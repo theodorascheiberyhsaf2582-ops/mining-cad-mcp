@@ -21,7 +21,7 @@ import sync_store as S
 import sync_scenarios as C
 import sync_roads as R
 
-VERSION="2.9.1"
+VERSION="2.9.2"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -58,7 +58,7 @@ def html(*,snapshot=None,desktop=False):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_plans.js","desk_classroom.js","desk.js"]:
+    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk.js"]:
         src=(HERE/name).read_text("utf8")
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
@@ -240,7 +240,7 @@ class Desk:
         if action=="watch":return self.monitor(name,args['enabled'])
         if action=="new":
             data=S.create(self.work,name,demo=args.get("demo",False),batch=args.get("batch"),
-                          expected_sha256=args.get("expected_sha256"))
+                          expected_sha256=args.get("expected_sha256"),example=args.get("example"))
             return self.attach(data)
         if action=="apply":
             mode=args["mode"]

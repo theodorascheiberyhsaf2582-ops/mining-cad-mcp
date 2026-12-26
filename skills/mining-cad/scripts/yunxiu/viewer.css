@@ -242,6 +242,21 @@ footer {display:flex;gap:12px;border-top:1px solid var(--line2);padding:0 var(--
 #practice {border:1px solid #7f653d;background:#3a3021;color:#ffe3a3;font-size:13px;white-space:nowrap;gap:6px}
 #practice:hover,#practice[aria-pressed=true]{background:#624626;color:white}
 #practice b {font-size:12px;font-weight:500}
+.jump[data-work-case]{border-color:#336863;background:#113937}
+.jump[data-work-case]:hover{background:#164941}
+.jump[data-work-case] em{color:#82e8d6}
+.jump[data-work-case="yunxiu_air"]{background:#14334a;border-color:#346788}
+.jump[data-work-case="yunxiu_air"]:hover{background:#194362}
+.jump[data-work-case="yunxiu_air"] em{color:#99d8ff}
+.view[data-compact] .right{left:var(--pad);right:var(--pad);width:auto;top:auto;bottom:60px;max-height:47%;padding:10px 13px;background:#0c2534f5}
+.view[data-compact] .right .cap{margin-bottom:3px}
+.view[data-compact] .right h2{font-size:16px;margin:2px 0 6px}
+.view[data-compact] .right .block{padding-top:9px;margin-top:9px}
+.view[data-compact] .right .row{padding-top:3px;padding-bottom:3px}
+.view[data-compact] .navigation{bottom:calc(47% + 70px)}
+.view[data-compact] #compass{width:32px}
+.view[data-compact] .right .jump{padding:8px}
+.view[data-compact] .right h3{margin:0 0 5px}
 .quizBox {padding:12px 0 14px;margin:0 0 15px;border-bottom:1px solid var(--line)}
 .quizBox b,.quizSum b {color:var(--gold)}
 .quizBox p {font-size:13px;color:var(--fg);margin:6px 0;line-height:1.65}

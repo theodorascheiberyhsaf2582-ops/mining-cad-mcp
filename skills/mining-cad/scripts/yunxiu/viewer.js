@@ -34,6 +34,10 @@ if(embedded){
   $('fallbackList').textContent='请使用另附的云岫案例包查看图集和数据表。';
   $('full').innerHTML=ico('x')+'<span>返回工作台</span>';$('full').title='返回工作台';$('full').setAttribute('aria-label','返回工作台');
   $('full').onclick=embedded.close;
+  if(embedded.edit)$('filesList').insertAdjacentHTML('afterbegin','<h3>从全矿进入工作台</h3>'+
+    '<button class="jump" data-work-case="yunxiu_physical">实体井巷 · 238 条轴线<em>联用 ›</em></button>'+
+    '<button class="jump" data-work-case="yunxiu_air">通风教学 · 199 条风路<em>联用 ›</em></button>'+
+    '<p>可以进入已有会话或另建副本。在图上选中一段井巷，还可以直接定位到对应编号。</p>');
 }
 all('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 let timer;
@@ -145,6 +149,28 @@ function clearGroup(arr){
   for(const obj of arr){scene.remove(obj);obj.geometry.dispose();obj.material.dispose();}
   arr.length=0;
 }
+let comparison=null;
+const overlay=[];
+function selectedReference(){
+  return comparison&&comparison.id===st.id&&get(st.id)?.visible?comparison:null;
+}
+function workingAxis(clip){
+  clearGroup(overlay);
+  const c=selectedReference();
+  if(!c||!c.moved)return;
+  const m=meta(c.id);
+  const put=(a,b,color,r,order)=>{
+    const x=splitPoint(a,true),y=splitPoint(b,true);
+    if(x.distanceTo(y)<.001)return;
+    const mat=highlightMaterial(color,.96);
+    mat.depthWrite=false;mat.depthTest=false;mat.clippingPlanes=clip;
+    const line=tube(x,y,r,mat,overlay);line.renderOrder=order;
+  };
+  put(m.a,m.b,0xffbb67,.78,30);
+  put(c.a,c.b,0x5ce9fb,.44,31);
+  put(m.a,c.a,0xffecba,.19,29);
+  put(m.b,c.b,0xffecba,.19,29);
+}
 function guides(){
   clearGroup(conn);
   if(!st.split||st.solo||st.clip||!st.filter.has('collar'))return;
@@ -203,6 +229,7 @@ function refreshMeshes() {
     f.material.clippingPlanes=clipB;
   }
   guides();
+  workingAxis(clipB);
   for(const t of trail)t.material.clippingPlanes=st.path?.kind==='ug'?clipB:clipA;
   const n=meshes.filter(a=>a.visible).length;
   $('status').textContent=n+' / '+items.length+' 对象　'+(st.solo?'单独显示':st.level?'+'+st.level+' 中段':modes[st.mode][0]);
@@ -225,7 +252,7 @@ function edges(){
   const vw=st.width,vh=st.height;
   let l=small()?10:st.left?$('layercard').offsetWidth+28:18,r=small()?10:st.right?$('side').offsetWidth+28:18;
   if(l+r>vw*.6){l=15;r=15;}
-  const t=small()?55:67,b=small()?70:78;
+  const t=small()?55:67,b=compactCard()?$('side').offsetHeight+74:small()?70:78;
   return {l,r,t,b,w:Math.max(100,vw-l-r),h:Math.max(60,vh-t-b)};
 }
 function fit(group=null,margin=1.08){
@@ -244,6 +271,8 @@ function fit(group=null,margin=1.08){
     }
     if(!pts.length)pts=visible.flatMap(o=>bounds(o.userData));
   }
+  const work=selectedReference();
+  if(work?.moved)pts.push(splitPoint(work.a,true),splitPoint(work.b,true));
   if(!pts.length)return;
   const span=dir=>{const ar=pts.map(p=>p.dot(dir)),lo=Math.min(...ar),hi=Math.max(...ar);return [(lo+hi)/2,hi-lo];};
   const [cx,dx]=span(u),[cy,dy]=span(v),[cz]=span(w);
@@ -287,10 +316,15 @@ function sizes(){
   const old=small(),vw=$('view').clientWidth,vh=$('view').clientHeight;
   if(vw<1||vh<1)return;
   st.width=vw;st.height=vh;gpu.setSize(vw,vh,false);
-  if(old!==small()&&small()){st.left=false;st.right=false;panels();}
+  if(old!==small()&&small()){st.left=false;st.right=false;}
+  panels();
   if(st.frame&&st.id)fit([meta(st.id)],1.4);else fit();
 }
+function compactCard(){
+  return !!(embedded?.edit&&small()&&st.height>=342&&st.right&&meta(st.id)?.axis);
+}
 function panels(){
+  $('view').toggleAttribute('data-compact',compactCard());
   $('side').hidden=!st.right;$('layercard').hidden=!st.left;
   press('layers',st.left,'expanded');press('props',st.right,'expanded');
 }
@@ -456,9 +490,32 @@ function profile(m){
   const path=p.map(([s,x,y,z])=>fixed(8+186*s/m.length)+','+fixed(93-(z-lo)*62/(hi-lo))).join(' ');
   return '<svg id="profile" aria-label="纵断面，横轴里程，纵轴高程，可点选桩号" viewBox="0 0 202 116"><path d="M8 31h186M8 62h186M8 93h186" stroke="#254556" stroke-dasharray="2 3"/><polygon points="8,93 '+path+' 194,93" fill="#15464c"/><polyline points="'+path+'" fill="none" stroke="#6ceacf" stroke-width="2"/><path d="M0 27v67" id="trackLine" stroke="#ffbd67" stroke-width="1.5"/><text x="8" y="18">'+lo+' – '+hi+' m</text><text x="8" y="108">0</text><text x="194" y="108" text-anchor="end">'+num(m.length,0)+' m</text></svg>';
 }
+function handoff(m=null,mode=st.mode){
+  if(!embedded?.edit)return '';
+  const attr=m?' data-axis="'+m.axis+'"':'';
+  const phys=jump('data-work-case="yunxiu_physical"'+attr,'实体井巷',m?m.id:'238 段','#5de3bf');
+  const air=m&&m.q==null?'':jump('data-work-case="yunxiu_air"'+attr,'通风教学',m?m.id:'199 段','#78caff');
+  return block(m?'进入会话并定位':'进入可编辑会话',mode==='air'?air+phys:phys+air);
+}
+function comparisonCard(m){
+  const c=selectedReference();
+  if(!c||c.id!==m.id)return '';
+  const delta=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  const label=c.key==='yunxiu_air'?'通风':'实体';
+  return block('会话第 '+c.no+' 版 · '+label+'对照',
+    row('轴长 / m',num(m.length,2)+' → '+num(c.length,2))+
+    row('会话宽 × 高 / m',num(c.width,2)+' × '+num(c.height,2))+
+    row('会话摩擦系数',fixed(c.k,5))+
+    row('起点移动 / m',num(delta(c.a,m.a),3))+row('终点移动 / m',num(delta(c.b,m.b),3))+
+    (Number.isFinite(c.flow)?row(c.saved?'会话存档 / m³/s':'会话试算 / m³/s',fixed(c.flow,6)):'')+
+    '<p>'+(c.moved?dot('#ffbb67')+' 原轴　'+dot('#5ce9fb')+' 会话轴。':'两端坐标与原图一致。')+
+    '实体、风向箭头及下方参数均保留教学原值。</p>'+
+    jump('data-op="session"','返回当前会话','继续编辑'));
+}
 function overview(){
   const mode=st.mode,z=st.level;
   let h=info(...modes[mode].slice(1));
+  if(['ug','air','joint'].includes(mode))h+=handoff();
   if(mode==='joint'){
     h+=stats([[M.mine.levels.length,'生产中段','层'],[M.mine.stope_count,'采场','个'],[M.mine.edges,'井巷轴段','条'],[fixed(M.roads.total_m/1000,2),'地面道路','km']]);
     h+=block('从这里开始',moveto('ug','井下开拓','5 中段')+moveto('pad','主副井与选矿厂','工业广场')+moveto('road','进矿与外运','11 条')+moveto('air','查看风向','199 风路'));
@@ -492,6 +549,8 @@ function overview(){
 function detail(m){
   let h='<div class="cap"><strong class="eyebrow">'+m.id+'　'+groups[m.group]+'</strong><button data-op="back" aria-label="返回概览">'+ico('x')+'</button></div><h2>'+m.name+'</h2>'+hitControls();
   if(m.axis){
+    const cmp=comparisonCard(m);
+    h+=cmp||handoff(m);
     h+=block('轴段参数',row('轴长',num(m.length,2)+' m')+row('模型宽 × 高',m.width+' × '+m.height+' m')+row('装配体','S'+String(m.axis).padStart(4,'0'))+row('方向',m.nodes.join(' → ')));
     if(m.q!=null){
       const q=qval(m);
@@ -730,6 +789,7 @@ function updateAll(tree=true){
   syncTools();if(tree)layerTree();refreshMeshes();showSide();tags();updateCam();
 }
 function unselect(){
+  comparison=null;
   st.ghost=false;st.solo=false;st.id=null;st.frame=false;
   if(st.path?.kind==='road')resetPath();
   $('coord').textContent='ENZ · 米';
@@ -744,6 +804,7 @@ function enter(mode){
 }
 function select(id,focus=false){
   const m=meta(id);if(!m)return;
+  if(id!==comparison?.id)comparison=null;
   if(m.profile){track(id,false);return;}
   if(st.path)resetPath();
   if(!get(id).visible||st.clip){
@@ -830,6 +891,15 @@ $('modes').innerHTML=Object.entries(modes).map(([k,v])=>'<button data-mode="'+k+
 root.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
+  if(d.op==='session'&&embedded){embedded.close();return;}
+  if(d.workCase&&embedded?.edit){
+    if($('library').open)$('library').close();
+    const m=d.axis?meta(st.id):null;
+    if(d.axis&&(!m||String(m.axis)!==d.axis||d.workCase==='yunxiu_air'&&m.q==null))return toast('请选择对应的井巷。');
+    const problem=embedded.edit({key:d.workCase,id:m?.axis??null,nodes:m?.nodes??null});
+    if(problem)toast(problem);
+    return;
+  }
   if(d.origin){st.source=d.origin;updateAll();}
   if(d.mode)enter(d.mode);
   if(d.find){if($('lookup').open)$('lookup').close();select(d.find,true);}
@@ -951,7 +1021,30 @@ else if(/^0?([1-9]|1[0-2])$/.test(init.get('quiz')||''))beginTask(exams[Number(i
 new ResizeObserver(()=>{if(st.width!==$('view').clientWidth||st.height!==$('view').clientHeight)sizes();}).observe($('view'));
 $('load').hidden=true;
 anchor.dataset.ready=String(items.length);
-if(embedded){embedded.wake=()=>{sizes();redraw();};embedded.locate=id=>{if(idx.has(id))select(id,true);};}
+if(embedded){
+  function leaveQuestion(){
+    if($('quizList').open)$('quizList').close();
+    if(task){task=null;scoreLabel();}
+  }
+  embedded.wake=()=>{sizes();redraw();};
+  embedded.locate=id=>{if(idx.has(id)){leaveQuestion();select(id,true);}};
+  embedded.compare=c=>{
+    if(!c){
+      if(comparison){comparison=null;updateAll();}
+      return;
+    }
+    const m=meta(c.id),point=p=>Array.isArray(p)&&p.length===3&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e7);
+    if(!m?.axis||!['yunxiu_air','yunxiu_physical'].includes(c.key)||c.key==='yunxiu_air'&&m.q==null||
+      m.nodes[0]!==c.from||m.nodes[1]!==c.to||!point(c.a)||!point(c.b)||!Number.isInteger(c.no)||
+      ![c.length,c.width,c.height,c.k].every(n=>Number.isFinite(n)&&n>0)){
+      comparison=null;updateAll();toast('会话与云岫原图的轴线不匹配。');return;
+    }
+    leaveQuestion();
+    enter(c.key==='yunxiu_air'?'air':'ug');
+    comparison={...c,moved:c.a.some((v,i)=>Math.abs(v-m.a[i])>1e-6)||c.b.some((v,i)=>Math.abs(v-m.b[i])>1e-6)};
+    select(c.id,true);
+  };
+}
 redraw();
 // QA_HOOK
 }

@@ -79,7 +79,7 @@ def build(root,local=False):
     html=f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light"><title>云岫铜矿 · 图件与使用说明</title><style>{STYLE}</style></head>
-<body id="start"><header><div class="wrap"><div><div class="k">YUNXIU　/　{ver}　/　2.9.1</div>
+<body id="start"><header><div class="wrap"><div><div class="k">YUNXIU　/　{ver}　/　2.9.2</div>
 <h1>云岫铜矿</h1><p>从工业广场下到五个生产中段，沿出矿路线追到主井，再去风井看回风。全部 406 个对象共用一套坐标，按编号就能找到相应的图纸和数据。</p>
 <div class="btns">{link(PAGE,"打开三维模型　↗")}{link("云岫铜矿导览.pdf","16 页图册")}{view("quiz=list","做场景练习")}</div></div>{hero}</div></header>
 <nav><div class="wrap">"""
@@ -87,7 +87,7 @@ def build(root,local=False):
     html+="".join(f'<a href="#{k}">{t}</a>' for k,t in topics)+'</div></nav><main class="wrap">'
     html+=chapter(1,*topics[0])
     opening="""<article><h3>两种桌面入口</h3>
-<p>在解压目录双击 <code>打开工作台.cmd</code> 进入三维案例。双击 <code>编辑联用模型.cmd</code> 进入会话列表，在井巷联动中选实体井巷或通风教学。</p></article>""" if local else """<article><h3>交换文件</h3><p>本包可独立查看几何和数值记录。它不带原生 VSM、DWG、桌面运行库或工作副本。要安装工作台，请另取 2.9.1 的 Windows 便携包。</p></article>"""
+<p>在解压目录双击 <code>打开工作台.cmd</code> 进入三维案例。双击 <code>编辑联用模型.cmd</code> 进入会话列表，在井巷联动中选实体井巷或通风教学。</p></article>""" if local else """<article><h3>交换文件</h3><p>本包可独立查看几何和数值记录。它不带原生 VSM、DWG、桌面运行库或工作副本。要安装工作台，请另取 2.9.2 的 Windows 便携包。</p></article>"""
     html+=f"""<div class="grid"><article><h3>先解压，再打开</h3><p>直接打开 <code>{PAGE}</code>。模型、读数与 12 题练习已内嵌。若图形环境不支持 WebGL 2，打开 PDF 或图集。离线使用时请保留目录结构。</p></article>
 {opening}<article><h3>旋转与定位</h3><p>拖动旋转，右键拖动平移，滚轮缩放。按 / 搜索编号，双击聚焦，按 F 复位或重定位。点「展开」恢复原比例，再选剖切轴查看井口。</p></article></div>
 <div class="blurb">云岫铜矿采用虚构矿体、地形和参数。示例不对应真实矿区，不能用于施工放样、生产调度、通风安全判断或避险决策。</div></section>"""

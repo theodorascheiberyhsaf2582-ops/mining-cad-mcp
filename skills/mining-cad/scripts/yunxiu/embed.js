@@ -45,20 +45,24 @@ window.MiningShowcase=(()=>{
     const bytes=await unpack(data);
     const root=host.shadowRoot||host.attachShadow({mode:'open'});
     root.replaceChildren(document.getElementById('yxShell').content.cloneNode(true));
-    const p={info:data.info,bytes,active:()=>dialog.open,close:()=>dialog.close()};
+    const p={info:data.info,bytes,active:()=>dialog.open,close:()=>dialog.close(),edit:window.MiningCaseEdit};
     status.hidden=true;host.hidden=false;
     yunxiuViewer(root,p);
     panel=p;
   }
-  dialog.addEventListener('close',()=>{document.getElementById('yxLaunch')?.focus({preventScroll:true});});
-  return async function startCase(){
+  dialog.addEventListener('close',()=>{
+    if(!document.getElementById('dialog')?.open)document.getElementById('yxLaunch')?.focus({preventScroll:true});
+  });
+  return async function startCase(pick=null,axis=null){
     if(!dialog.open)dialog.showModal();
-    if(panel){panel.wake?.();return;}
-    if(loading)return loading;
-    loading=mount().catch(error=>{
+    if(!panel&&!loading)loading=mount().catch(error=>{
       status.hidden=false;host.hidden=true;
       document.getElementById('yxStatus').textContent=error?.message||'无法打开案例。';
     }).finally(()=>{loading=null;});
-    return loading;
+    if(loading)await loading;
+    if(panel&&dialog.open){
+      panel.wake?.();panel.compare?.(pick);
+      if(!pick&&Number.isInteger(axis))panel.locate?.('V'+String(axis).padStart(3,'0'));
+    }
   };
 })();

@@ -151,7 +151,10 @@ def version(root,head,index=None,verify=True):
 def source(root,head):
     seed=local(root/SEED)
     need(M.digest(tree(seed))==head['seed'],"来源快照被改动。请从原始批次另建会话。")
-    return seed,L.data(seed/'basis.json',192*1024**2)
+    base=L.data(seed/'basis.json',192*1024**2)
+    example=M.training_id(head)
+    if example:M.check_training(example,base)
+    return seed,base
 
 def _work(root,tag):
     need(tag in M.NAMES,"不支持此软件。")
@@ -216,7 +219,14 @@ def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation
     version(root,new)
     return new,out,doc
 
-def create(work,session,*,demo=False,batch=None,expected_sha256=None):
+def create(work,session,*,demo=False,batch=None,expected_sha256=None,example=None):
+    if example is not None:
+        need(demo is False and batch is None and expected_sha256 is None,
+             "云岫练习、星岚教学和工程批次只能选择一种来源。")
+        base=M.training(example)
+        def start(seed):
+            return base,base["spec"],"open","内置教学 · "+base["name"],{}
+        return new_session(work,session,start)
     need(type(demo)==bool and ((demo and not batch and not expected_sha256) or
          (not demo and batch and expected_sha256)),"请选择内置教学或提供原联用批次及其独立摘要。")
     def prepare(seed):
@@ -267,6 +277,7 @@ def catalog(work):
                 a=h['history'][-1]
                 result.append(dict(session=h['session'],name=h['name'],teaching=h['teaching'],kind=h['kind'],
                                    no=a['no'],at=a['at'],revision=a['sha256']))
+                if (example:=M.training_id(h)):result[-1]['example']=example
             except (ValueError,OSError,KeyError,IndexError,TypeError,RuntimeError):continue
     return sorted(result,key=lambda x:x["at"],reverse=True)
 
@@ -281,6 +292,7 @@ def _describe(root,h,last,now,include=True):
         working=str(root/WORK),folder=str(path),inputs={k:M.NAMES[k] for k in h['copies']},
         pending=changed,ticket=ticket,metrics=doc["metrics"],flow_source=doc["flow_source"],
         native_solver_verified=False,production_approval=False,warnings=doc['warnings'])
+    if (example:=M.training_id(h)):result['example']=example
     if include:result['model']={k:v for k,v in doc.items() if k!='spec'}
     return result
 

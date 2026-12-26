@@ -33,8 +33,9 @@ def configure(server,a,groups):
     simple=dict(type="number")
     if "mine3d" in groups:
         uri=server.ui_uri=app().resource()[0]
-        tools[OPEN]=a.tool(TITLE,"在对话打开井巷、同步、历史或道路断面。用 example=yunxiu 直达云岫全矿只读案例，包含井下、工业广场、道路和通风。",
-                           dict(session=name,road=name,example=a.string("只读案例，不能与 session 或 road 同传。",16,enum=["yunxiu"])))
+        axis=dict(type="integer",minimum=1,description="按风路 ID 定位一段井巷，V088 对应 88。")
+        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图。可与 example 或 session 一起传 airway_id 定位。打开不创建会话。",
+                           dict(session=name,road=name,airway_id=axis,example=a.string("只读案例，不能与 session 或 road 同传。",16,enum=["yunxiu"])))
         tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
             "openai/ui":{"entrypoints":[{"type":"global"},{"type":"thread"}]},"openai/outputTemplate":uri})
         tools[UI]=a.tool("工作台交互","仅用于工作台内部交互。",
@@ -42,13 +43,16 @@ def configure(server,a,groups):
         tools[UI]["_meta"]={"ui":{"visibility":["app"]}}
         tools["sync_status"]=a.tool("检查副本与版本","无会话时列出项目和可用批次。指定会话时检查软件副本，返回 revision、ticket、差异和冲突。仅本机文件级同步。",
             dict(session=name,include=a.flag("包含模型和历史明细。"),verify=a.flag("同时核查来源与版本文件。"),
+                 airway_id=dict(axis,description="在已发布版本中核对单段参数、三端编号和相邻段。可用 revision_no 查历史版，当前工作副本的待处理改变另列 pending。与 audit=true 或 include=true 互斥。"),
                  audit=a.flag("逐版核查全部历史。"),revision_no=dict(type="integer",minimum=1,description="只读某个历史版本。")))
         tools["sync_open_h"]=a.tool("用 3DMine H 版打开联用副本",
             "仅在用户明确要求时调用。检查当前会话与工程后启动本机 H 版，打开工作副本，不打开封存文件或任意路径。启动不代表已导入，需核对界面。",
             dict(pair,open_in_3dmine=a.flag("已明确要求打开本机 H 版窗口。")),
             ["session","revision","open_in_3dmine"],writes=True)
-        tools["sync_create"]=a.tool("建立联用会话","使用 demo=true 建教学会话，或提供联用批次名及独立核对的清单摘要。只新建工作副本。",
-            dict(session=name,demo=a.flag("使用内置虚拟风网。"),batch=name,expected_sha256=sha),["session"],writes=True)
+        tools["sync_create"]=a.tool("建立联用会话","选 example 建云岫可编辑副本，或 demo=true 建星岚教学，或提供原联用批次与独立清单摘要。三者互斥。新建不继承存档风量。",
+            dict(session=name,demo=a.flag("使用星岚教学风网。"),batch=name,expected_sha256=sha,
+                 example=a.string("yunxiu_physical 含 238 条实体轴线。yunxiu_air 含 196 条共用轴线与 3 条通风边界。",20,
+                                  enum=["yunxiu_physical","yunxiu_air"])),["session"],writes=True)
         tools["sync_watch"]=a.tool("启停保存监听","经用户明确选择后启停此 MCP 进程的保存监听。只处理本会话的约定副本。无心跳 120 秒后暂停，常驻请用桌面版。",
             dict(session=name,enabled=a.flag("true 开启，false 暂停。")),["session","enabled"],writes=True)
         tools["sync_edit"]=a.tool("修改联用模型","按风路号编辑一个字段，发布新版本。长度只限可调自由端。坐标按东、北、高，单位 m。旧存档风量失效。",
@@ -89,6 +93,24 @@ def configure(server,a,groups):
         server.handlers[key]=(invoke,(server,a,key))
     return set(tools)
 
+def _selected(data,number):
+    """Read one model-space segment, with adjacent IDs grouped by endpoint."""
+    rows=data["model"]["segments"]
+    selected=[row for row in rows if row["airway_id"]==number]
+    L.need(len(selected)==1,"指定版本中没有唯一对应的风路 ID。")
+    row=selected[0]
+    linked={}
+    for side in ("start_node","end_node"):
+        n=row[side]
+        linked[n]=sorted({x["airway_id"] for x in rows if x["airway_id"]!=number
+                          and n in (x["start_node"],x["end_node"])})
+    out={k:v for k,v in data.items() if k not in ("model","history")}
+    out.update(segment=row,connected=linked,flow_source=data["model"]["flow_source"],scope="published_revision",
+               native_solver_verified=False,production_approval=False)
+    if not data.get("historical"):out["history"]=data["history"][-1:]
+    return out
+
+
 def invoke(server,a,action,/,**kw):
     try:
         if action=="hint_surface_build":return R.from_work(server.work,**kw)
@@ -99,15 +121,22 @@ def invoke(server,a,action,/,**kw):
             return R.verify(server.work,**kw)
         engine=details(server)
         if action==OPEN:
+            number=kw.pop("airway_id",None)
             a.need(len(kw)<=1,"会话、道路和内置案例只能指定一项。")
+            a.need(number is None or "session" in kw or "example" in kw,"要定位井巷，请指定会话或内置案例。")
             if "example" in kw:
                 a.need(kw["example"]=="yunxiu","不支持此案例。")
-                return dict(ok=True,title=TITLE,example="yunxiu",read_only=True)
+                a.need(number is None or number<=238,"云岫场景只含 V001 至 V238 实体轴线。")
+                return dict(ok=True,title=TITLE,example="yunxiu",read_only=True,
+                            **({"airway_id":number} if number is not None else {}))
             if kw:
                 name=kw.get("session",kw.get("road"))
                 if "session" in kw:available=[x['session'] for x in S.catalog(server.work)]
                 else:available=[x['name'] for x in R.catalog(server.work)]
                 a.need(name in available,"指定项目不可用。请先用 sync_status 查看目录。")
+                if number is not None:
+                    _selected(S.status(server.work,name,verify=True,inspect=False),number)
+                    kw["airway_id"]=number
             return dict(ok=True,title=TITLE,**kw)
         if action==UI:
             return engine.request(kw["action"],app().decode(kw.get("body","{}")))
@@ -116,6 +145,11 @@ def invoke(server,a,action,/,**kw):
             if "session" not in kw:
                 a.need(not kw,"请指定会话后再检查。")
                 return engine.home()
+            number=kw.pop("airway_id",None)
+            if number is not None:
+                a.need(not kw.get("audit") and not kw.get("include"),"单段核对不能同时请求完整历史或全部模型。")
+                data=S.status(server.work,kw["session"],revision_no=kw.get("revision_no"),verify=True)
+                return _selected(data,number)
             if kw.get("audit"):
                 a.need("revision_no" not in kw,"全历史核对不接受单个版本号。")
                 return engine.request("audit",kw)
@@ -123,7 +157,10 @@ def invoke(server,a,action,/,**kw):
                 return S.status(server.work,kw["session"],revision_no=kw["revision_no"],verify=True)
             kw.setdefault("include",False)
             return engine.request("state",kw)
-        if action=="sync_create":return engine.request("new",kw)
+        if action=="sync_create":
+            data=engine.request("new",kw)
+            if "example" in kw:data.pop("model",None)
+            return data
         if action=="sync_watch":return engine.request("watch",kw)
         if action in ("sync_preview","sync_compare"):
             start=kw.pop("offset",0)

@@ -24,6 +24,38 @@ LABEL = {"3dmine":"3DMine 工程","strings":"3DMine 点线","ventsim":"Ventsim",
 FLOW_NOTE = "独立试算只用于检查输入。VSM 的存档读数未证明本次原厂解算、收敛或生产适用性。"
 digest = shared._digest
 
+# Match the content digest of the training basis, never a user editable name or
+# an airway number alone. Only the ENZ inputs travel with the skill. Saved F5
+# values and file identities belong to the particular scenario that produced them.
+YUNXIU = {
+    "yunxiu_physical": ("51c03c85829a3a6d2eaa87bf74429e8df084fc537dcb1a2187c710f7c48076a6",
+                        "1f6eb52e6bf2ffac811880862b0e7265c5a98253c485d12ea6a9d31fe753161e"),
+    "yunxiu_air": ("0b844666f0f04b560de32d8b52e4311577b4f343583e40f5e7b82770a40d4198",
+                   "d47bf5b5c858e809cd5c5051121acba8b3a9eb0422f9d142da364002e4145f00"),
+}
+
+
+def training_id(head):
+    if head.get("teaching") is True and head.get("kind")=="network":
+        return next((key for key,(pin,_) in YUNXIU.items() if head.get("source_sha256")==pin),None)
+
+
+def check_training(key,base):
+    need(isinstance(key,str) and key in YUNXIU,"请选择云岫实体井巷或通风教学。")
+    pin,expected=YUNXIU[key]
+    # Forks record their parents separately without changing the original inputs.
+    need(isinstance(base,dict) and digest({k:v for k,v in base.items() if k!="forked_from"})==expected
+         and base.get("pin")==pin and digest([base["spec"],base["placement"]])==pin,
+         "教学模型来源与内置版不一致，请检查原始资料。")
+
+
+def training(key):
+    need(isinstance(key,str) and key in YUNXIU,"请选择云岫实体井巷或通风教学。")
+    data=L.data(Path(__file__).resolve().parents[1]/"assets"/(key+".json"),128*1024)
+    check_training(key,data)
+    need("forked_from" not in data,"内置教学数据不能含分支来源。")
+    return data
+
 
 def example():
     """Two symmetric branches plus a return gallery and two editable terminal drifts."""

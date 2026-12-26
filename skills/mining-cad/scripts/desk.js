@@ -87,17 +87,20 @@ function context(ctx){
   $('expand').hidden=!canExpand;
 }
 let caseRequested=!!document.body.dataset.yunxiu||(!snapshot&&!child&&location.hash==='#yunxiu');
+let initialAxis=null;
 function applyTarget(t){
   if(t?.example==='yunxiu'){
-    if(!appReady){caseRequested=true;return;}
-    if(!$('yxCase')?.open)window.MiningShowcase().catch(fail);
+    const axis=Number.isInteger(t.airway_id)&&t.airway_id>=1&&t.airway_id<=238?t.airway_id:null;
+    if(!appReady){caseRequested=true;initialAxis=axis;return;}
+    if(!$('yxCase')?.open&&!$('dialog').open&&!busy)window.MiningShowcase(null,axis).catch(fail);
     return;
   }
   if(!t?.session&&!t?.road)return;
-  if(t.session===session?.session&&kind==='mine'||t.road===roadItem?.name&&kind==='road')return;
+  if(t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
+  if(t.road&&t.road===roadItem?.name&&kind==='road')return;
   if(appReady&&(draft||$('dialog').open||$('yxCase')?.open)){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
-  if(appReady&&!busy&&!$('dialog').open)run('正在切换项目',()=>loadHome(target));
+  if(appReady&&!busy)run('正在切换项目',()=>loadHome(t));
 }
 if(native)on(window.chrome.webview,'message',e=>{
   const r=e.data;if(r&&Number.isInteger(r.id))finish(r.id,r.ok,r.ok?r.data:r.error);
@@ -120,6 +123,15 @@ if(child)on(window,'message',e=>{
 let userTheme=false,home={},kind='mine',session=null,model=null,selected=11,query='',draft=false;
 let currentRoad=null,roadItem=null,index=0,track=false,polling=false,latest=null,pinBatch=null,editBaseline=null;
 let roadCache=null;
+const examples=window.MineExamples({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,toast,
+  state:()=>({session,busy,draft,ready:appReady}),
+  activate:(data,id)=>{
+    home.sessions=[data,...home.sessions.filter(x=>x.session!==data.session)];
+    showState(data);
+    if(id!==null){selectSegment(id);view.focus();}
+  },
+  refreshCatalog:async()=>{home=await call('home');if(model||currentRoad)bar();return home;}});
+if(!snapshot&&(native||child||side))window.MiningCaseEdit=examples.start;
 const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
   state:()=>({session,kind,latest,model,selected,native}),history,coords,coordChanges,captureChanges,draftGuard,
   opened:async data=>{
@@ -143,6 +155,10 @@ function fail(err){
 }
 function waiting(value,label='处理中'){
   busy=value;
+  if(!value&&appReady&&target){
+    const pending=target;target=null;
+    queueMicrotask(()=>applyTarget(pending));
+  }
   if(!value)updateDialogProgress();
   $('app').inert=value;
   $('dcontent').inert=value;$('dactions').inert=value;
@@ -269,7 +285,8 @@ function mineTree(){
   segmentList();
 }
 function segmentList(){
-  const list=model.segments.filter(x=>[x.route,x.airway_name,x.start_node,x.end_node,x.body,x.axis_layer,'V'+x.airway_id].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const token=query.trim().toLowerCase();
+  const list=model.segments.filter(x=>[x.route,x.airway_name,x.start_node,x.end_node,x.body,x.axis_layer,'V'+x.airway_id,'V'+String(x.airway_id).padStart(3,'0')].join(' ').toLowerCase().includes(token));
   $('segments').innerHTML=list.map(x=>btn('segment',sw(tint(x))+'<span>'+esc(x.route)+(x.segment>1?' / '+x.segment:'')+'</span>'+
     '<small>'+number(x.length_m,1)+' m</small>','','treeItem '+(selected===x.airway_id?'active':''),
     x.airway_name+'  /  '+x.start_node+' → '+x.end_node,'data-segment="'+x.airway_id+'"')).join('')||note('没有匹配的井巷。');
@@ -285,6 +302,22 @@ function selectSegment(id){
   }
 }
 const activeRow=()=>model.segments.find(s=>s.airway_id===selected);
+function adjacent(s){
+  const group=(node,label)=>{
+    if(!node)return '';
+    const rows=model.segments.filter(x=>x.airway_id!==s.airway_id&&(x.start_node===node||x.end_node===node))
+        .sort((a,b)=>a.airway_id-b.airway_id);
+    const links=rows.map(x=>{
+      const code='V'+String(x.airway_id).padStart(3,'0');
+      const other=x.start_node===node?x.end_node:x.start_node;
+      return btn('neighbor','<b>'+code+'</b><span>'+esc(other)+'</span><small>'+number(x.length_m,1)+' m</small>',
+        '','framed',code+' · '+x.airway_name+' · '+x.start_node+' → '+x.end_node,'data-neighbor="'+x.airway_id+'"');
+    }).join('');
+    return '<div class="neighbors"><div>'+label+' · '+esc(node)+'　'+(rows.length?rows.length+' 段':'无其他连接')+'</div>'+links+'</div>';
+  };
+  const body=group(s.start_node,'起点')+group(s.end_node,'终点');
+  return body?block('相邻井巷',body):'';
+}
 function mineDetails(){
   const s=activeRow();if(!s)return;
   const canEdit=!snapshot&&session&&!session.pending?.length&&session.state==='clean'&&!latest;
@@ -294,7 +327,8 @@ function mineDetails(){
   $('detail').innerHTML=heading('对象属性',tag('风路 '+s.airway_id))+
     block('','<div class="row"><div class="big cut" title="'+esc(s.route)+'">'+esc(s.route)+'</div>'+ic('focus','aim','定位到这段井巷','framed')+'</div>'+
     '<p class="muted">'+esc(s.start_node)+' → '+esc(s.end_node)+'　'+esc(s.airway_name)+'</p>'+
-    '<div class="pills">'+tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':'')+tag(s.equivalent?'等效通风断面':rect?'矩形断面':s.profile||'报告断面')+'</div>')+
+      '<div class="pills">'+tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':'')+tag(s.equivalent?'等效通风断面':rect?'矩形断面':s.profile||'报告断面')+'</div>'+
+      (!snapshot?examples.reverse(session,s):''))+
     block('几何与风阻'+(canEdit&&rect?btn('coords','节点坐标','pen','link'):''),
       '<div class="pair">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
       num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div>'+
@@ -313,7 +347,8 @@ function mineDetails(){
     block('三端对应',row('3DMine',s.axis_layer)+row('Ventsim','ID '+s.airway_id)+row('SolidCraft',s.body)+row('断面积',number(s.mesh_area_m2,2)+' m²')+
       (s.prism_m3!=null?row('单段体积',number(s.prism_m3,2)+' m³'):'')+
       (s.length_editable?row('长度参数',s.length_parameter):''),'props')+
-    block('起止点 · 东 / 北 / 高','<div class="mono">'+esc(val(s.start_m))+'<br>'+esc(val(s.end_m))+'</div><p class="muted">'+esc(model.z_datum)+'</p>');
+    block('起止点 · 东 / 北 / 高','<div class="mono">'+esc(val(s.start_m))+'<br>'+esc(val(s.end_m))+'</div><p class="muted">'+esc(model.z_datum)+'</p>')+
+    adjacent(s);
 }
 function captureChanges(){
   const s=activeRow(),changes=[];
@@ -442,15 +477,21 @@ async function loadSession(name,keep=false){
 }
 async function loadHome(t){
   home=await call('home');channel();
+  // Host notifications can arrive while the initial directory request is in flight.
+  // Consume only the most recent target. A later request remains queued during state loading.
+  if(target){t=target;target=null;}
   if(t?.road){
     const item=home.roads.find(s=>s.name===t.road);
     if(!item)throw Error('未找到该道路项目。');
     await loadRoad(item);
   }else if(t?.session||home.sessions.length){
     await loadSession(t?.session||home.monitored||home.sessions[0].session,true);
+    if(t?.session&&Number.isInteger(t.airway_id)){
+      if(!model.segments.some(s=>s.airway_id===t.airway_id))throw Error('当前会话中未找到指定风路。');
+      selectSegment(t.airway_id);view.focus();
+    }
   }else if(home.roads.length)await loadRoad(home.roads[0]);
   else showState(await call('preview'));
-  target=null;
 }
 async function refresh(){
   if(kind==='mine'&&session)await loadHome({session:session.session});
@@ -469,7 +510,7 @@ function chooseNew(){
        cancel+btn('createRoad',native?'选择项目并建模':'生成曲面','road','primary'));
     return;
   }
-  const options=option('demo','星岚教学矿 · 12 条风路')+(home.batches||[]).map((b,k)=>option(k,b.name+' · '+b.count+' 段')).join('');
+  const options=option('demo','星岚教学矿 · 12 条风路')+examples.options()+(home.batches||[]).map((b,k)=>option(k,b.name+' · '+b.count+' 段')).join('');
   modal('新建井巷联用会话',field('会话名称',txt('newName','例如 星岚方案 02'))+
     field('基础模型','<select id="seed">'+options+'</select>')+
     '<div id="batchPin" hidden></div>'+note('为每个会话准备独立的工作副本，并核对可用的 3DMine、Ventsim 和 SolidCraft 文件。')+
@@ -478,7 +519,8 @@ function chooseNew(){
   pinBatch=null;$('newName').focus();
 }
 function loadBatchPin(){
-  const k=$('seed').value,el=$('batchPin');pinBatch=k==='demo'?null:home.batches[Number(k)];
+  const k=$('seed').value,el=$('batchPin');pinBatch=k==='demo'||examples.known(k)?null:home.batches[Number(k)];
+  if(examples.known(k)){el.hidden=false;el.innerHTML=examples.description(k);return;}
   el.hidden=!pinBatch;el.innerHTML=pinBatch?'<small>当前检测到的清单摘要</small>'+pathRow(pinBatch.sha256)+
       field('请按原交接记录核对并输入 SHA-256',txt('pin','64 位摘要',64)):'';
 }
@@ -486,7 +528,8 @@ async function saveNew(){
   const name=$('newName').value.trim();
   if(!name)throw Error('请填写未使用的名称。');
   if(kind==='mine'){
-    const args={session:name,demo:!pinBatch};
+    const key=$('seed').value;
+    const args=examples.known(key)?{session:name,example:key}:{session:name,demo:key==='demo'};
     if(pinBatch){
       args.batch=pinBatch.name;args.expected_sha256=$('pin').value.trim().toLowerCase();
       if(args.expected_sha256!==pinBatch.sha256)throw Error('输入的摘要与本批次不符。');
@@ -705,6 +748,13 @@ function act(el){
   if(action==='close')return close();
   if(action==='layer')return chooseLayer(el.dataset.layer,view.layers[el.dataset.layer]===false);
   if(action==='segment')return selectSegment(+el.dataset.segment);
+  if(action==='neighbor'){
+    if(draft){toast('请先提交或撤销当前输入。',true);return;}
+    const id=Number(el.dataset.neighbor);
+    if(!model?.segments?.some(s=>s.airway_id===id))return;
+    query='';if($('filter'))$('filter').value='';
+    selectSegment(id);$('detail').scrollTop=0;view.focus();return;
+  }
   if(action==='gap')return setStation(+el.dataset.idx,true);
   if(action==='prev'||action==='next')return setStation(index+(action==='next'?1:-1));
   if(action==='chart'){$('profile').classList.toggle('collapsed');return;}
@@ -740,6 +790,9 @@ function act(el){
     close();return window.MiningShowcase().catch(fail);
   }
   if(action==='yxBack')return $('yxCase')?.close();
+  if(action==='yxLocate'&&kind==='mine'&&!snapshot){
+    draftGuard();return examples.locate(session,activeRow());
+  }
   if(action==='selfCheck')return run('用内置教学模型检查本机功能',async()=>{
     const check=await call('self_check');
     const items=check.rows.map(r=>'<h3>'+tag(r.passed?'通过':'待查',r.passed?'ok':'')+'　'+esc(r.title)+'</h3>'+
@@ -752,6 +805,7 @@ function act(el){
   if(action==='workspace')return run('打开本机目录',async()=>{await reveal('workspace');close();});
   if(action.startsWith('legacy-'))return run('打开本机工具',async()=>{await call('legacy',{tool:action.slice(7)});close();});
   draftGuard();
+  if(action==='yxUse'||action==='yxMake')return examples.connect(action);
   if(action==='switch'||action==='return')return run('选择本机工作区',()=>changeWorkspace(action==='return'));
   if(action==='export')return run('核对数据并写入本机目录',saveView);
   if(action==='mine'||action==='road'){
@@ -847,7 +901,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.1'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.2'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){
@@ -861,7 +915,7 @@ async function boot(){
     appReady=true;document.documentElement.dataset.ready='true';
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
     if(!snapshot)setInterval(poll,child?3200:1650);
-    if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase().catch(fail);}
+    if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase(null,initialAxis).catch(fail);}
   }catch(err){
     $('empty').hidden=false;
     $('empty').innerHTML=icon('cube')+'<h2>工作台未连接</h2><p>'+esc(err.message)+'</p>'+(snapshot?'':btn('retry','重新连接','sync'));

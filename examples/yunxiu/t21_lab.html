@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>云岫铜矿 · T21 改线与通风复算</title>
+<style>
+:root{--ink:#102f3b;--mute:#536f78;--green:#0e7261;--sea:#0d2937;--line:#d4e2df;--bg:#f1f6f5;--gold:#ffd07a;--aqua:#52e0c2}
+*{box-sizing:border-box}html{scroll-padding-top:20px;color-scheme:light}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 'Segoe UI','Microsoft YaHei UI',sans-serif;font-variant-numeric:tabular-nums}a{color:var(--green);text-underline-offset:4px}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f2994b;outline-offset:2px}button,select,input{font:inherit;color:inherit;max-width:100%;border:1px solid #ccdcda;border-radius:8px;padding:7px 13px;background:white}button,select{cursor:pointer}button:hover{background:#e6f5ef;border-color:#93c9bb}button.active,button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3.25vw,43px);line-height:1.36;letter-spacing:.015em;margin:13px 0}h2{font-size:21px;line-height:1.5}h3{font-size:16px}b,strong{font-weight:650}.wrap{width:min(1200px,94%);margin:0 auto}header{background:var(--sea);color:#fbffff;padding:28px 0 32px}header p{color:#bad8dd;max-width:74ch;line-height:1.8}
+.top,.between,.selects,.modes,.chips,.foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px}.top{font-size:13px;color:#8fdcca;letter-spacing:.04em}.top a{color:#b8e3dc;margin-left:12px}.tag{font-size:12px;color:var(--green);background:#dcf3e9;padding:3px 10px;border-radius:20px;display:inline-flex;gap:5px;align-items:center}.top .tag{background:#234552;color:#c6e5e4}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:25px}.stat{border-top:1px solid #37545f;padding:12px 0 0}.stat small{color:#aacacf}.stat b{display:block;color:#fff;font-size:24px;line-height:1.45}.stat b span{font-size:14px;color:#badee0}.stat:first-child b{color:var(--aqua)}
+main{padding:24px 0 42px}.grid{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:19px}.card{min-width:0;background:white;border:1px solid var(--line);border-radius:15px;padding:23px;box-shadow:0 5px 13px #163e4404}.plot{background:var(--sea);color:#fff;border-color:var(--sea)}.plot p{font-size:13px;color:#b2ced5}.plot button{color:#bed7dd;background:#173847;border:1px solid #3a5b66;padding:5px 13px}.plot button:hover,.plot button[aria-pressed=true]{color:#0a3740;background:#a9eedc;border-color:#a9eedc}.plot svg{display:block;width:100%;margin:7px auto;max-height:340px;overflow:visible}.plot svg text{fill:#cce1e8;font-size:14px}.plot svg .hot{fill:var(--gold);font-size:16px;font-weight:700}.plot svg g[data-id]{cursor:pointer}.plot svg g[data-id]:hover .route,.plot svg g[data-id]:focus .route{stroke:white}.plot .caption{border-top:1px solid #2a4857;padding-top:11px}.caption b{color:#f3cd80}.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:13px;color:#b7d4d9;margin:12px 0}.legend i{display:inline-block;vertical-align:middle;width:17px;border-top:3px solid var(--aqua);margin-right:6px}.legend span:first-child i{border-top:2px dashed var(--gold)}
+#object{font-size:21px}#name{color:var(--mute);font-weight:500}#arrow{font-size:21px;font-weight:650;margin:8px 0 12px}#reason{color:var(--mute);font-size:13px;margin-top:10px;min-height:40px}.muted{color:var(--mute);font-size:13px}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}td,th{text-align:right;padding:9px 8px;border-bottom:1px solid #e0eae8}th{text-align:right;background:#f3f7f6;color:#4a666f;font-weight:550;font-size:13px}td:first-child,th:first-child{text-align:left}.prop td:first-child{white-space:normal}.prop td:last-child{color:var(--green);font-weight:600}.table{overflow:auto;min-width:0}.chips{justify-content:flex-start;gap:7px;margin-top:14px}.chips button{padding:6px 11px;font-size:13px}.chips span{font-size:13px;color:var(--mute)}.proof{margin-top:18px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:22px}.proof h3{font-size:14px;color:var(--green);margin-bottom:6px}.proof p{font-size:14px;line-height:1.75}.all{margin-top:18px}.selects{justify-content:flex-start;margin:16px 0}.selects input{width:275px;min-width:0}.selects select,.selects input{height:43px;font-size:14px}.selects span{font-size:13px;color:var(--mute);margin-left:auto}.all .table{max-height:465px;border-radius:9px;border:1px solid var(--line)}.all th{position:sticky;top:0;z-index:1;text-align:right;background:#e9f2f0}.all th:first-child,.all th:nth-child(2),.all td:nth-child(2){text-align:left}.all td{padding:8px 12px}.all th{padding:11px 12px}.all tbody tr:hover{background:#f3f9f7}.all tbody tr.sel{background:#dff5eb}.all td button{font-weight:650;font-size:14px;padding:2px 9px}.change{font-weight:650;color:var(--green)}.all .muted{margin-top:12px}.foot{margin:18px 0 4px;font-size:13px;color:var(--mute)}details{margin-top:17px}summary{font-weight:600;cursor:pointer}details p{font-size:14px;margin:9px 0}details code{word-break:break-all;font-size:13px;color:#345966}#empty{padding:14px;text-align:center}#empty[hidden]{display:none}.plot svg .flag{font-size:12px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.proof{grid-template-columns:1fr;gap:15px}.plot svg{max-width:535px}.card{padding:18px}.stat b{font-size:21px}.stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:510px){.wrap{width:94%}.card{padding:14px}.stat b{font-size:19px}header{padding:20px 0}.top a{margin:0 13px 0 0}.top{gap:12px}#object{font-size:19px}#arrow{font-size:17px}.modes{gap:6px}.modes button{font-size:13px}.prop td,.prop th{font-size:12px;padding:8px 3px}.selects input{width:100%}.selects select{max-width:100%;flex:1}.selects span{margin:0;width:100%}.between h2{font-size:19px}.legend{gap:10px}.table{scrollbar-width:thin}.plot p{font-size:12px}}
+@media print{body{background:white}.wrap{width:100%}header,.plot{print-color-adjust:exact;-webkit-print-color-adjust:exact}.top nav,.modes,.chips,.selects,.all,details,.foot{display:none}.grid{grid-template-columns:1fr 1.1fr;gap:10px}.proof{display:block}.proof p{margin:4px 0 8px}.card{padding:12px}h1{font-size:25px}h2{font-size:18px}header{padding:12px 0}.prop td,.prop th{font-size:11px;padding:6px 2px}.stat b{font-size:18px}.plot svg{max-height:260px}.card{break-inside:avoid}.grid{break-inside:avoid}}
+</style>
+</head>
+<body id="top">
+<header><div class="wrap">
+<div class="top"><div>云岫铜矿　/　+840 中段　/　通风实训</div><nav><a href="#network">查风路</a><a href="风路对照.csv" download>下载 CSV</a><a href="#audit">查看记录</a></nav></div>
+<h1>T21 东移 4 米，哪些风路变了？</h1>
+<p>起点向东移动，西翼运输巷 V088 缩短，另一侧的 V084 加长。下方按相同建模方向比较两次 Ventsim 存档。点图上的风路或搜索编号，可以查看轴长、带符号风量和独立试算。</p>
+<div class="stats">
+<div class="stat"><small>V088 轴长</small><b>48 → 44 <span>m</span></b></div>
+<div class="stat"><small>几何改变</small><b>3 <span>条 / 共 199 条风路</span></b></div>
+<div class="stat"><small>风量变化最大 · V084</small><b id="peak">—</b></div>
+<div class="stat"><small>改线存档与试算最大绝对差</small><b id="error">—</b></div>
+</div></div></header>
+<main class="wrap">
+<div class="grid">
+<section class="card plot">
+<div class="between"><h2>局部风流方向</h2><div class="modes"><button data-mode="before">原线</button><button data-mode="after" aria-pressed="true">改线</button></div></div>
+<div class="legend"><span><i></i>原轴位置</span><span><i></i>当前轴线</span><span>箭头指向实际风流</span></div>
+<svg id="drawing" viewBox="0 0 510 318" role="group" aria-label="T21 相连的三条风路等比例平面图，北向上"></svg>
+<p class="caption" id="balance"></p>
+</section>
+<section class="card" id="detail">
+<div class="between"><h2 id="object"></h2><span class="tag" id="kind"></span></div>
+<p id="name"></p><div id="arrow"></div>
+<div class="table"><table class="prop"><thead><tr><th>项目</th><th>原线</th><th>改线</th><th>改后减原线</th></tr></thead><tbody id="fields"></tbody></table></div>
+<p id="reason"></p>
+<div class="chips" id="neighbors"></div>
+</section>
+</div>
+<section class="card proof">
+<div><h3>01　先看几何</h3><p>T21 的东坐标由 −235 变为 −231 米，北坐标 40 米，高程 840 米。V085 斜向偏转，长度只增加 <b id="slope"></b> 米。</p></div>
+<div><h3>02　再核风向</h3><p>文件中 V088、V117、V146、V175 调换了首尾。这里按建模轴向还原符号。V088 实际从 J2 流向 T21，负号不表示风量为零。</p></div>
+<div><h3>03　区分存档和试算</h3><p>第 1、3 版是零初值，工作台可显示独立试算。第 2、4 版接收各自的 F5 另存件。图表比较第 2 版和第 4 版。</p></div>
+</section>
+<section class="card all" id="network">
+<div class="between"><h2>全部风路</h2><a href="风路对照.csv" download>导出逐段对照 ↗</a></div>
+<div class="selects"><input id="query" type="search" placeholder="查 V088、T21 或巷道名称" aria-label="查找风路">
+<select id="subset" aria-label="筛选风路"><option value="all">全部风路</option><option value="move">几何改变</option><option value="reverse">存档调换首尾</option><option value="bound">虚拟边界</option><option value="significant">风量变化 ≥ 0.001 m³/s</option></select>
+<select id="sort" aria-label="排序"><option value="delta">按风量变化绝对值</option><option value="id">按编号</option><option value="error">按试算偏差绝对值</option></select>
+<button id="reset">重置</button><span id="count" aria-live="polite"></span></div>
+<div class="table" id="list"><table><thead><tr><th>编号</th><th>名称</th><th>建模轴向</th><th>改后长度 / m</th><th>原线存档</th><th>改线存档</th><th>风量变化</th><th>改线存档减试算</th></tr></thead><tbody id="rows"></tbody></table><p id="empty" hidden>没有匹配的风路。请调整筛选项或重置。</p></div>
+<p class="muted">风量单位为 m³/s。局部图固定在 T21，切换其他风路时可在详情查看两端连接。虚拟边界只参与教学风网，不计入实体开挖。筛选阈值仅用于阅读。</p>
+</section>
+<details class="card" id="audit"><summary>核对依据、重开记录和文件摘要</summary>
+<p>中文版 Ventsim DESIGN 6.0 的两轮记录均为载入后自动模拟 11 次迭代，手动 F5 重算 4 次迭代，F12 另存，切到其他模型再重开后显示 4 次迭代成功。文件读数与界面观察分别记录，网页不会启动解算程序。</p>
+<p>模型采用局部东、北、高坐标，按米计。风网含 170 个节点、196 条共用轴线和 3 条虚拟边界。固定总风量 94 m³/s，采用定常、不可压缩的教学工况，未计自然风压。独立试算用于复核文件读数。</p>
+<div id="hashes"></div><a href="对照数据.json">查看完整数据</a></details>
+<div class="foot"><span>云岫铜矿 · 虚构教学模型 · 不用于生产、施工或安全决策</span><a href="#top">返回页首 ↑</a></div>
+</main>
+<script type="application/json" id="dataset">__T21_DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),data=JSON.parse($('dataset').textContent);
+const find=n=>data.rows.find(r=>r.id===n),code=n=>'V'+String(n).padStart(3,'0');
+const num=(n,d=6)=>new Intl.NumberFormat('en-US',{useGrouping:false,minimumFractionDigits:d,maximumFractionDigits:d}).format(n).replace('-','−');
+const abs=Math.abs,diff=(n,d=6)=>abs(n)<0.5*10**(-d)?num(0,d):(n>0?'+':'')+num(n,d);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const adj=r=>data.rows.filter(x=>x.id!==r.id&&[x.start,x.end].some(n=>n===r.start||n===r.end));
+let mode='after',picked=88;
+$('peak').innerHTML=num(data.max_change)+' <span>m³/s</span>';
+$('error').innerHTML=num(data.after.max_diff,8)+' <span>m³/s</span>';
+$('slope').textContent=num(find(85).dl,5);
+$('hashes').innerHTML=['before','after'].map(k=>'<p><b>'+(k==='before'?'原线':'改线')+'　初始 VSM / SHA-256</b><br><code>'+data[k].input_sha+'</code><br><b>另存 VSM / SHA-256</b><br><code>'+data[k].saved_sha+'</code></p>').join('');
+const plane=p=>[239+(p[0]+235)*1.48,273-(p[1]-40)*1.48];
+function plot(){
+ const out=['<defs><pattern id="grid" width="37" height="37" patternUnits="userSpaceOnUse" x="17" y="14"><path d="M37 0H0V37" stroke="#204352" fill="none" stroke-width="1.1"/></pattern></defs><rect x="0" y="0" rx="10" width="510" height="318" fill="url(#grid)"/>',
+  '<path d="M41 62V23M34 36L41 22L48 36" fill="none" stroke="#a1c0c7" stroke-width="1.8"/><text x="35" y="82">N</text>',
+  '<path d="M406 286v6h74v-6" stroke="#99b2c2" stroke-width="1.5" fill="none"/><text x="424" y="281">50 m</text>',
+  '<text x="330" y="32" class="flag">T21　东坐标 / m</text><text id="pos" x="330" y="57" class="hot">'+num(find(88)[mode].a[0],0)+'</text>',
+  '<text x="330" y="94" class="flag">对照段长度 / m</text><text x="330" y="119" class="hot">V088　'+num(find(88)[mode].length,2)+'</text>'];
+ const labels={84:[99,221],85:[117,117],88:[274,203]}, routes=[84,85,88];
+ for(const i of routes){
+  const f=find(i).before;
+  out.push('<path d="M'+plane(f.a)+'L'+plane(f.b)+'" stroke="#ffd07a" stroke-width="2.5" stroke-dasharray="6 4" fill="none"/>');
+ }
+ for(const i of routes){
+  const f=find(i)[mode],a=plane(f.a),b=plane(f.b),c=labels[i],chosen=picked===i;
+  let ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI+(f.saved<0?180:0);
+  const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],path='M'+a+'L'+b;
+  out.push('<g data-id="'+i+'" role="button" tabindex="0" aria-label="查看 '+code(i)+'">'+
+   '<path d="'+path+'" stroke="transparent" stroke-width="22"/>'+
+   '<path class="route" d="'+path+'" stroke="#52e0c2" stroke-width="'+(chosen?6:4)+'"/>'+
+   '<path d="M-9 -7L8 0L-9 7Z" fill="#e6fffa" stroke="#092e35" stroke-width="1.1" transform="translate('+mid+') rotate('+ang+')"/>'+
+   '<g transform="translate('+c+')"><rect rx="7" width="99" height="50" y="-13" fill="'+(chosen?'#245957':'#163745')+'" stroke="'+(chosen?'#7ce7c5':'#31515c')+'"/>'+
+   '<text x="10" y="6" style="font-weight:650;fill:#95f0d9">'+code(i)+'</text><text x="10" y="26">'+num(f.saved,5)+'</text></g></g>');
+ }
+ for(const [name,i,e,dx,dy] of [['B21',85,'b',12,6],['T21',88,'a',-13,27],['R20',84,'a',-16,25],['J2',88,'b',-4,25]]){
+  const [x,y]=plane(find(i)[mode][e]);
+  out.push('<circle cx="'+x+'" cy="'+y+'" r="5.5" fill="'+(name==='T21'?'#ffd07a':'#e9feff')+'" stroke="#0b2836" stroke-width="2"/><text x="'+(x+dx)+'" y="'+(y+dy)+'">'+name+'</text>');
+ }
+ $('drawing').innerHTML=out.join('');
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+ $('balance').innerHTML='<b>T21 流量核对</b>　V084 与 V088 流入、V085 流出。<br>'+num(find(84)[mode].saved)+' + '+num(-find(88)[mode].saved)+' ≈ '+num(find(85)[mode].saved)+' m³/s';
+}
+function detail(){
+ const r=find(picked),b=r.before,a=r.after,from=a.saved<0?r.end:r.start,to=a.saved<0?r.start:r.end;
+ $('object').textContent=code(r.id)+'　'+r.name;
+ $('name').textContent='建模轴向　'+r.start+' → '+r.end;
+ $('kind').textContent=r.boundary?'虚拟边界':r.moved?'T21 关联段':'共用风路';
+ $('arrow').textContent='改线风向　'+from+' → '+to;
+ $('fields').innerHTML=[['长度 / m','length',4],['存档 / m³/s','saved',6],['试算 / m³/s','calculated',6]].map(([label,k,d])=>'<tr><td>'+label+'</td><td>'+num(b[k],d)+'</td><td>'+num(a[k],d)+'</td><td>'+diff(a[k]-b[k],d)+'</td></tr>').join('');
+ $('reason').textContent=(a.reversed_file?'文件已调换首尾。风量按原始轴线显示。':r.boundary?'此段用于闭合风网。':r.moved?'此段与移动的 T21 节点相连。':'此段的端点位置未变。')+'改线存档与独立试算的绝对差为 '+num(abs(a.saved-a.calculated),8)+' m³/s。';
+ $('neighbors').innerHTML='<span>相邻风路</span>'+adj(r).map(x=>'<button data-id="'+x.id+'" title="'+esc(x.name)+'">'+code(x.id)+'</button>').join('');
+ document.querySelectorAll('tbody#rows tr').forEach(el=>el.classList.toggle('sel',+el.dataset.row===picked));
+}
+function list(){
+ const query=$('query').value.toLowerCase().trim(),group=$('subset').value,sort=$('sort').value;
+ const number=/^v?\d{1,3}$/.test(query)?parseInt(query.replace(/^v/,''),10):null;
+ const rows=data.rows.filter(x=>{
+  if(group==='move'&&!x.moved||group==='bound'&&!x.boundary||group==='reverse'&&!x.after.reversed_file||group==='significant'&&abs(x.dq)<.001)return false;
+  return number!==null?x.id===number:[x.name,x.start,x.end,code(x.id)].join(' ').toLowerCase().includes(query);
+ });
+ const rank=r=>sort==='id'?-r.id:sort==='error'?abs(r.after.saved-r.after.calculated):abs(r.dq);
+ rows.sort((a,b)=>rank(b)-rank(a)||a.id-b.id);
+ $('rows').innerHTML=rows.map(x=>'<tr data-row="'+x.id+'" class="'+(x.id===picked?'sel':'')+'"><td><button data-id="'+x.id+'">'+code(x.id)+'</button></td><td class="'+(x.moved?'change':'')+'">'+esc(x.name)+'</td><td>'+esc(x.start)+' → '+esc(x.end)+'</td><td>'+num(x.after.length,3)+'</td><td>'+num(x.before.saved)+'</td><td>'+num(x.after.saved)+'</td><td>'+diff(x.dq)+'</td><td>'+diff(x.after.saved-x.after.calculated,8)+'</td></tr>').join('');
+ $('count').textContent=rows.length+' / '+data.rows.length+' 条';
+ $('empty').hidden=!!rows.length;$('list').scrollTop=0;
+}
+function pickControl(el){
+ if(el.dataset.mode){mode=el.dataset.mode;plot();return;}
+ picked=+el.dataset.id;plot();detail();
+ if(el.closest('#network'))$('detail').scrollIntoView({block:'center'});
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-id],[data-mode]');if(el)pickControl(el);});
+$('drawing').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.dataset.id){e.preventDefault();const id=e.target.dataset.id;pickControl(e.target);$('drawing').querySelector('[data-id="'+id+'"]').focus();}});
+$('query').oninput=list;$('subset').onchange=list;$('sort').onchange=list;
+$('reset').onclick=()=>{$('query').value='';$('subset').value='all';$('sort').value='delta';list();};
+if(location.hash==='#audit')$('audit').open=true;
+if(/^#V\d{1,3}$/i.test(location.hash)&&find(+location.hash.slice(2)))picked=+location.hash.slice(2);
+list();plot();detail();
+</script></body></html>

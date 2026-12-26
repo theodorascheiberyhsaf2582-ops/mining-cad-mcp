@@ -1,2 +1,3 @@
-1a465ed00e0ed8a4a9278fe2a064c8a909fbd7bbba518f157ce6dcee3ed32117  mining-cad-mcp-2.9.1-Win64-Portable.zip
-376515899d8edbd9d630a07b7abd694bed3dddc6786a414a882c967d4d640d1c  mining-cad-mcp-2.9.1-Win64-Complete.zip
+e310b66f5f625ff2125c703440d6a91d7ac2bc4dd694475719d2e5c36f18d722  mining-cad-mcp-2.9.2-Win64-Portable.zip
+4c495a3f2a99e898e26968d735ffcf01a7088acb38414ad3ab90f9fd9e4f1240  mining-cad-mcp-2.9.2-Win64-Complete.zip
+f00b35221a5e19e065b22e57b1e49161b3fe06b13e4b5853331605836ab0f65e  Yunxiu-2.9.2-F5.zip
