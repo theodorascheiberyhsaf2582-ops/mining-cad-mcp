@@ -21,6 +21,8 @@ import project_check as review
 import project_inputs as inputs
 import project_workbench as projects
 import report_source as source
+import native_tools
+from types import SimpleNamespace
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 MAX_LINE = 1024 * 1024
@@ -105,6 +107,11 @@ TOOLS = {
 }
 
 
+NATIVE = native_tools.schemas(SimpleNamespace(string=string, flag=flag, tool=tool, NAME=NAME,
+                                             REPORT=REPORT, REPORT_RULES=REPORT_RULES))
+TOOLS.update(NATIVE)
+
+
 def validate(key, v, spec):
     """Validate the small subset of JSON Schema used in tool arguments."""
     fail = f"参数 {key} 不符合工具说明，请检查格式、取值和长度。"
@@ -127,7 +134,7 @@ def validate(key, v, spec):
     elif kind == "boolean":
         need(type(v) is bool, fail)
     elif kind == "number":
-        need(type(v) in (int, float) and math.isfinite(v) and abs(v) <= 1e60, fail)
+        need(type(v) in (int, float) and abs(v) <= 1e60 and math.isfinite(v), fail)
     elif kind == "array":
         need(type(v) is list and spec["minItems"] <= len(v) <= spec["maxItems"], fail)
         for item in v:
@@ -150,6 +157,14 @@ def arguments(name, args):
         validate(key, value, fields[key])
     need("grade_decimals" not in args or "h_export" in args, "请同时提供 H 回导文件 h_export。")
     need("drifts" not in args or "road" not in args, "道路和井巷请分轮提交。")
+    if name == "native_view":
+        need(("section_axis" in args) == ("coordinate" in args), "剖切轴和坐标须成对提供。")
+        if args["scene"] in ("model","block_surface"):
+            need(not args.keys() & native_tools.native_view.GEO_KEYS and
+                 (args["scene"] != "model" or args.get("direction","default") == "default"),
+                 "请选择 MAT、CAT、品位或质心高程范围。model 保持 default，可在 block_surface 中调整视角。")
+        else:
+            need(not args.keys() & native_tools.native_view.GRID_KEYS, "筛选原块属性请使用 model，几何场景仅支持选层、视角和剖切。")
     if name == "practice_submit":
         need("answers" in args or "submission" in args, "请交读数、文件或两者。")
     return args
@@ -366,6 +381,7 @@ def report_args(work, report, project=None, combined=False, basic=False, grade="
     need(sum(p.stat().st_size for _, p in rows) <= 256 * source.MIB, "点名资料合计超过 256 MiB，请分轮处理。")
     dest = local(work / relative(project, single=True)) if project else None
     if dest:
+        need(dest.name.casefold() not in inputs.RESERVED, "3DMine原生和3DMine运行是保留目录，请另选项目名。")
         need(not dest.exists(), "项目目录已存在，请换用新目录名，保留原件。")
     return inputs.arguments(rows, combined=combined, basic=basic, grade=grade, out=dest)
 
@@ -477,6 +493,11 @@ class Server:
                              practice_progress=(progress, (self.home,)), practice_d01=(d01, (self.home,)),
                              report_preflight=(preflight, (self.work,)), project_build=(build, (self.work,)),
                              project_check=(check, (self.work,)))
+        api = SimpleNamespace(Problem=Problem, need=need, local=local, regular=regular, relative=relative,
+                              document=document, report_args=report_args, projects=projects, review=review,
+                              project_files=project_files)
+        for name in NATIVE:
+            self.handlers[name] = (native_tools.invoke, (api, name, self.work))
 
     def call(self, name, args):
         problem = None
@@ -498,6 +519,9 @@ class Server:
                 problem = "复查未完成。请检查项目目录、移交基线和回导文件。"
             elif name == "project_build":
                 problem = "项目未完整生成。请保留已生成的内容，核实资料和映射后换新目录重试。"
+            elif name in NATIVE:
+                problem = ("本轮未确认完成。请先检查资料、项目与原生清单。已存在的目录不会覆盖。"
+                           "如已请求启动 H 版，请核对软件窗口和运行记录后再决定是否重试。")
             else:
                 problem = "未能读取指定资料，请核对文件格式、版本、用途和映射。"
         return dict(content=[dict(type="text", text=problem)], isError=True)
@@ -531,9 +555,11 @@ class Server:
                 return error(uid, -32602, "请提供 protocolVersion、clientInfo 和 capabilities。")
             self.version = asked if asked in VERSIONS else VERSIONS[0]
             result = dict(protocolVersion=self.version, capabilities=dict(tools=dict(listChanged=False)),
-                          serverInfo=dict(name="3dmine", version="2.3.0"),
+                          serverInfo=dict(name="3dmine", version="2.4.0"),
                           instructions=f"工作区 {self.work}。练习目录 {self.home}。只使用相对路径和明确指定的资料。"
-                                       "提交件相对本轮「提交」。报告项目须为单层新目录。"+NOTICE)
+                                       "提交件相对本轮「提交」。报告项目须为单层新目录。"
+                                       "全流程用 design_run。native_inspect 选层，native_view 生成剖面或筛选块体。实机设 open_in_3dmine。"
+                                       "记录 run_id，区分文件校验、程序启动、解包和另存核对。")
         elif not self.ready:
             return error(uid, -32002, "请先完成 initialize 和 notifications/initialized。")
         elif method == "tools/list":
@@ -590,7 +616,7 @@ def run(server, reader, writer):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="3DMine 2.3 本地 MCP 服务，仅通过标准输入输出通信。")
+    parser = argparse.ArgumentParser(description="3DMine 2.4 本地 MCP 服务，仅通过标准输入输出通信。")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "Documents" / "3DMine项目",
                         help="项目专用本机绝对路径，默认为 Documents/3DMine项目")
     parser.add_argument("--practice-root", type=Path, default=practice.DEF_HOME,

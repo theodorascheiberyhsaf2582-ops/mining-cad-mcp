@@ -20,7 +20,7 @@ $s = Join-Path $home23 'skills\3dmine-control'
 
 若资源管理器中找不到 Codex CLI，可在能运行 codex 的终端执行上面两条命令。其他支持本机 stdio 的客户端也可直接指定上述解释器，参数依次为 -I、-B、-X、utf8 和 scripts\mine_mcp.py 的绝对路径。无须监听端口、网络转发或密钥。
 
-## 九个工具
+## 20 个工具
 
 | 调用 | 适用范围 |
 |---|---|
@@ -33,12 +33,51 @@ $s = Join-Path $home23 'skills\3dmine-control'
 | report_preflight | 只读预检报告、角色和映射，返回文本项数、主题线索及提示，不返回报告正文。 |
 | project_build | 在项目工作区下新建单层目录。状态 blocked 时先查补表，partial 查未完成项。study 仍是复核稿。 |
 | project_check | 复查已登记的项目。可提供包外 H 文件及包外留存的基线摘要。 |
+| design_run | 从点名报告新建一轮，按已知条件计算方案、复核移交、建原生工程。open_in_3dmine 可请求打开。 |
+| design_resume | 复查 previous 对应的上轮副本，追加依据和专题资料后，另建新的 project。 |
+| design_status | 核对项目和已有原生件。分页查看进度、待补事项、能力缺口。 |
+| native_status | 查询安装版本。加 run_id 后看本次副本、解包记录、同一进程是否还在运行。 |
+| native_prepare | 从已完成的报告项目建原生包。再次调用仅核验，不覆盖。 |
+| native_check | 对照原始图和质心逐项复核几何、属性、场景清单。 |
+| native_inspect | 从已核对的项目查场景图层、模型范围或原始块体属性分布。 |
+| native_open | 在已识别的 H 版中打开本轮场景的独立工作副本。 |
+| native_view | 从核验件生成选层、定向、剖面、筛选块体或外表面副本。可直接用 H 版看。 |
+| native_compare | 对照原场景或本次 run_id 核对独立工程、几何、块体、质心或显示读数。 |
+| native_reopen | 按回件摘要复核后重开其几何或一致的 BLK。源工程保留。 |
+
+## 设计与原生操作
+
+详见[原生控制与证据](native-control.md)。下面是按调用顺序的参数示例，文件名和坐标只供演示，真实项目须从已核对的来源和场景取得。每个对象单独调用相应工具，不能整段作为 JSON 发送。
+
+~~~text
+report_preflight  {"report":"资料/地质报告.docx","basis":["资料/设计条件.docx"]}
+design_run        {"project":"第一轮","report":"资料/地质报告.docx","basis":["资料/设计条件.docx"],"open_in_3dmine":true}
+design_status     {"project":"第一轮","limit":12}
+native_check      {"project":"第一轮"}
+native_inspect    {"project":"第一轮","scene":"design"}
+native_view       {"project":"第一轮","scene":"design","layers":["PIT_SHELL","DTM"],"section_axis":"x","coordinate":482000,"open_in_3dmine":true}
+native_inspect    {"project":"第一轮","scene":"model"}
+native_view       {"project":"第一轮","scene":"model","material":1,"category":[2],"min_z":125}
+native_view       {"project":"第一轮","scene":"block_surface","material":1,"category":[2],"min_z":125,"open_in_3dmine":true}
+~~~
+
+第一轮若只有报告且缺依据，先取缺项清单。得到真实条件后，追加资料时使用 `design_resume`，例如 `{"previous":"第一轮","project":"第二轮","basis":["资料/新增条件.docx"],"road":"资料/道路条件.json"}`。资料不足时保留核查结果，禁止把演示条件当作依据。
+
+核验另存件时，请将下方的运行编号和摘要换成本轮实值。另存路径需位于原生目录和移交包之外。
+
+~~~text
+native_status     {"run_id":"运行编号"}
+native_compare    {"project":"第一轮","scene":"design","run_id":"运行编号","saved_project":"回导/剖面.3dp"}
+native_reopen     {"project":"第一轮","scene":"design","run_id":"运行编号","returned":"回导/剖面.3dp","return_sha256":"上一步的project_sha256"}
+~~~
+
+原生件有两份摘要。expected_sha256 对应移交基线，native_sha256 对应原生清单。生成时应独立留存复核。在实机启动后保留 copy_path 和 run_id。只有实际观察到软件内命令或结果时才写明实机测试。
 
 ## 文件范围与交接
 
 - 默认项目根为用户目录下的 Documents\3DMine项目。把选用资料放进该目录的「资料」子目录，例如 资料/勘探报告.docx。预检传 report，另有设计任务书传 basis 数组。生成时再传 project，例如 第一轮。只列明确选用的资料。MCP 可使用的源文件类型和总字节数有限制，其他受支持的本机文件可用报告窗口操作。
 - 地质附表、仅索引附件、经核对的列映射及各专业条件按[报告工作台](project-workbench.md)选择。H 版回导文件放在根目录下单独的「回导」子目录，例如 回导/原块.txt。核对时传 project 和 h_export，默认精确匹配。只有明确核实导出品位为四位小数时传 grade_decimals 为 4。
 - 默认练习根为 Documents\3DMine练习。服务可用 --workspace 和 --practice-root 分别指定本机专用目录，必须使用彼此独立的绝对路径。不要设置成磁盘根、个人资料根、源码目录或装有无关文件的位置。
-- 不通过此接口控制 H 版窗口。导入、保存、重开和回导各自记录实机证据。工具只经本机管道与发起调用的客户端交换消息。客户端会收到题号、文件名、工作路径、核查数量和状态等结果，按项目保密要求选用。勿将私有原件、成绩和回导放进 Git 仓库。
+- 原生控制通过已核验的 H 程序、独立原生文件与回件复查实现。普通命令不会在任意活动窗口代替用户点击或修改旧图。先读版本和运行状态，避免重复开窗。工具与客户端使用本机标准输入输出。客户端会收到题号、工作路径、计量与任务摘要等结果，按保密要求选用。勿将私有原件、成绩和回导放进 Git 仓库。
 
 [Codex 官方 MCP 指南](https://developers.openai.com/codex/mcp/) · [MCP 连接生命周期](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) · [工具调用规范](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)

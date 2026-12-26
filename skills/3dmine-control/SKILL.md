@@ -1,17 +1,19 @@
 ---
 name: 3dmine-control
-description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘探附表、设计条件完成露天或地下矿山方案建模、比选、工程量、图册、生产计划和复核。适用于矿山初步设计辅助、钻孔建库与估值、地形 DTM、剖面圈连、块体、境界、道路、井巷、排产、DXF/BLK 交换、阿德采矿和 47 讲视频跟做、实机核验与排错。也用于用户提及的 3DMine 插件练习、选题、做题、批改导出件、复习错题和与本机练习助手同步进度，也支持 mine3d 本地 MCP、分轮建项目和移交复查。"
+description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘探附表、设计条件完成露天或地下矿山方案建模、比选、工程量、图册、生产计划和复核。适用于矿山初步设计辅助、钻孔建库与估值、地形 DTM、剖面圈连、块体、境界、道路、井巷、排产、DXF/BLK 交换、阿德采矿和 47 讲视频跟做、实机核验与排错。也用于用户提及的 3DMine 插件练习、选题、做题、批改导出件、复习错题和与本机练习助手同步进度，也支持 mine3d 本地 MCP、从地质报告自动建方案、补资料续建、生成及打开 H 版 3DP、3DS、3DM、BLK，按图层剖切或筛选原块，核对并重开另存几何。"
 ---
 
-# 3DMine 操作与矿山方案设计 · 2.3
+# 3DMine 操作与矿山方案设计 · 2.4
 
 先识别目标成果、阶段、可用资料和当前软件窗口。教学给出输入、菜单、操作、一个可复核结果和排错。用户要求实做时实际生成、打开、执行或核验到所要求的阶段。任务是从地质报告做设计时，优先执行下面的设计流程。只读取当前分支有关的参考。
 
 ## 选择入口
 
-- 已连接本机 mine3d 时，先查本次可用工具。按[本地 MCP](references/mcp-local.md)查题、查菜单、交件、预检或复查。读写只用点名的资料和轮次。工具响应中断时先查本轮状态，避免重复提交或重建。工具未暴露、项目不在专用根目录或需要更多专题时，用下面的本地脚本。
-- 给出一份地质报告时，优先按[我的地质报告](references/project-workbench.md)用 preview 查资料，再用 build 建新一轮。用户想自己选文件时运行 scripts/project_workbench.py gui。资料不足时先交核查、补表和问题清单，不填入示例参数。
-- 有移交基线时先用 check 复查。用 compare 对照同一项目两轮资料与任务变化。把移交复查、矿量复算、原生软件证据和专业判断分别报告。
+- 需要从地质报告做设计、在 3DMine 中看原生图或核对另存结果时，先读[原生控制](references/native-control.md)。已连接 mine3d 时先查本次可用工具，使用[本地 MCP](references/mcp-local.md)。查菜单、查练习、交件和建项目均用点名的材料。MCP 未加载或材料在项目根以外时，直接用随包脚本处理指定路径，保留原件。
+- 设计任务先 `report_preflight` 确认输入，再 `design_run`。用户要求全流程、原生实操或在软件里看时启用 `open_in_3dmine`，仅生成文件时保持关闭。只有原文可核实设计依据，才用 combined。缺件先完成核查、补表和待办，可补充资料后用 `design_resume` 另建新轮。勿用样例参数填空。
+- 再次接手先 `design_status`，核对步骤、待补条件、配套异常和能力缺口。按返回的 next_offset 继续读，处理所有紧要项。已有移交包用 `project_check`。需要新的原生交付用 `native_prepare`。重复前先查状态，避免覆盖或重复启动。原生件已核对不表示工程适用。
+- 联合观察优先 overview，算量复核回到设计全图、原始网格与计算表。先 `native_inspect` 取实际层名和范围，再 `native_view` 筛层、切剖面或按品位和高程选块。需要实机时实际打开独立副本。复查运行编号、视口和对象。另存在包外，用 `native_compare` 按相同范围核对，需要重看回件时用 `native_reopen`。报告时分列文件、启动、解包、实际显示、原生另存与重开证据。
+- 用户想自己选文件时运行 `scripts/project_workbench.py gui`。原始项目及报告工作台见[我的地质报告](references/project-workbench.md)。两轮资料与任务变化用 compare 核实。矿量复算和专业判断单列。
 
 ## 便携运行环境
 
@@ -39,7 +41,7 @@ $py = Join-Path $skillRoot 'runtime\python.exe'
 
 ### 用户直接给一份文件时
 
-尚未建项目时，执行 `scripts/project_workbench.py build 地质报告.docx --out 本轮`，按已核实的来源追加 --basis、--tables 等。只有原件明确包含设计依据和条件时才用 --combined。该入口复用[报告处理与三种样例](references/from-report.md)，增加输入预检、复核任务和移交基线。阅读 index.html、复核任务.csv、状态.json。用户要求设计时实际生成可核实的成果，明确条件缺口。移交后以 `scripts/project_workbench.py check 本轮` 只读复查。校验通过与方案完成是两个独立状态。
+尚未建项目时，CLI 全流程用 `scripts/project_workbench.py design 地质报告.docx --out 本轮`，需要进入实机时加 `--open-in-3dmine`。按实际依据追加 --basis、--tables 等。仅做报告包时用 build。只有原件明确包含设计依据和条件时才用 --combined。该入口复用[报告处理与三种样例](references/from-report.md)，增加输入预检、复核任务和移交基线。阅读 index.html、复核任务.csv、状态.json。移交后以 `scripts/project_workbench.py check 本轮` 只读复查。校验通过与方案完成是两个独立状态。
 
 ### 按报告内容选路径
 

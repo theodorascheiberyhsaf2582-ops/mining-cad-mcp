@@ -18,6 +18,8 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+if (ROOT / "src/skills/3dmine-control").is_dir():
+    ROOT = ROOT / "src"
 PYTHON = ROOT / "skills/3dmine-control/runtime/python.exe"
 SERVER = Path(os.environ.get("MINE_MCP_TEST_SCRIPT", ROOT / "skills/3dmine-control/scripts/mine_mcp.py")).resolve()
 PROTOCOL = "2025-11-25"
@@ -130,8 +132,9 @@ class StdioTests(unittest.TestCase):
         c.send(dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=1)))
         c.send(dict(jsonrpc="2.0", method="tools/call", params=dict(name="practice_start", arguments=dict(code="V01"))))
         tools = c.rpc("tools/list")["tools"]
-        self.assertEqual(len(tools), 9)
-        writes = {"practice_start", "practice_submit", "practice_d01", "project_build"}
+        self.assertEqual(len(tools), 20)
+        writes = {"practice_start", "practice_submit", "practice_d01", "project_build",
+                  "design_run", "design_resume", "native_prepare", "native_open", "native_view", "native_reopen"}
         for row in tools:
             self.assertFalse(row["inputSchema"]["additionalProperties"])
             self.assertEqual(row["annotations"]["readOnlyHint"], row["name"] not in writes)
@@ -255,7 +258,7 @@ class StdioTests(unittest.TestCase):
         self.assertTrue(result["files"][0]["records"])
         self.assertNotIn("PRIVATE_BODY_SAMPLE", json.dumps(result))
         self.assertEqual(original, snapshot(self.work))
-        for project in ["../外", "多/层", "C:/任意", "NUL", "x."]:
+        for project in ["../外", "多/层", "C:/任意", "NUL", "x.", "3DMine运行", "3dmine原生"]:
             self.call("project_build", project=project, **args, fail=True)
         self.call("project_build", project="演示", **args, systems="../材料.json", fail=True)
         result = self.call("project_build", project="演示", **args)
@@ -269,6 +272,12 @@ class StdioTests(unittest.TestCase):
         self.assertTrue(checked["ok"])
         self.assertEqual(checked["status"], "blocked")
         self.assertFalse(self.call("project_check", project="演示", expected_sha256="0" * 64)["ok"])
+        check = self.call("design_status", project="演示", limit=1)
+        self.assertTrue(check["ok"] and not check["design_approval"])
+        self.assertEqual(check["stage"],"needs_inputs")
+        self.assertEqual(len(check["issues"]),1)
+        self.assertFalse(self.call("native_prepare", project="演示")["ok"])
+        self.call("native_open", project="演示",scene="design",fail=True)
         self.assertEqual(before, snapshot(self.work))
         (self.work / "演示/index.html").write_text("ALTERED_BODY_SAMPLE", encoding="utf-8")
         self.assertFalse(self.call("project_check", project="演示")["ok"])
@@ -330,6 +339,81 @@ class StdioTests(unittest.TestCase):
         self.assertEqual(checked["h_rounded_blocks"], count)
         export.write_bytes(("\r\n".join(lines[:2] + rows[:-1]) + "\r\n").encode("gb18030"))
         self.assertFalse(self.call("project_check", **req, grade_decimals=4)["ok"])
+
+    def test_native_report_resume_selection_and_return(self):
+        """A wrong hash or incomplete run must never start H. THREEDMINE_HOME is isolated."""
+        self.pipe.hello()
+        d = self.call("practice_start",code="D01")
+        self.work.mkdir()
+        for name in d["materials"]:
+            shutil.copyfile(Path(d["folder"])/"材料"/name,self.work/Path(name).name)
+        a = self.call("design_run",project="核查",report="01_青岚铜矿地质报告.docx",
+                      grade="CU",basic=True,open_in_3dmine=True)
+        self.assertEqual(a["stage"],"needs_inputs")
+        self.assertNotIn("session",a)
+        before = snapshot(self.work/"核查")
+        args = dict(previous="核查",project="完整",basis=["02_地下方案设计条件.docx"],
+                    support=["教学手算对表.csv"],tables="映射.json",systems="工况.json",drifts="井巷断面.json")
+        self.call("design_resume",expected_sha256="e"*64,**args,fail=True)
+        b = self.call("design_resume",expected_sha256=a["baseline_sha256"],**args)
+        self.assertEqual(b["stage"],"native_ready")
+        self.assertEqual(b["native"]["block_count"],96)
+        self.assertTrue(b["teaching"] and b["requires_review"])
+        self.assertEqual(snapshot(self.work/"核查"),before)
+        target = self.work / "完整"
+        base = self.work / "3DMine原生/完整"
+        frozen = snapshot(target),snapshot(base)
+        p = dict(project="完整",expected_sha256=b["baseline_sha256"],native_sha256=b["native"]["native_sha256"])
+        self.assertTrue(self.call("design_status",**p)["ok"])
+        self.assertTrue(self.call("native_prepare",project="完整")["reused"])
+        self.assertEqual(self.call("native_inspect",scene="model",**p)["model"]["grade"],"CU")
+        self.assertEqual(self.call("native_inspect",scene="design",limit=1,**p)["next_offset"],1)
+        for bad in (dict(scene="design",layers=["missing"]),dict(scene="model",material=[1,1]),
+                    dict(scene="design",coordinate=12),dict(scene="model",min_z=9e9),
+                    dict(scene="overview",min_grade=1),dict(scene="model",direction="plan")):
+            self.call("native_view",**p,**bad,fail=True)
+        self.assertFalse((self.work/"3DMine运行").exists())
+        # A workstation without the supported build retains a verifiable copy.
+        self.assertFalse(self.call("native_status")["launch_available"])
+        failed = self.call("native_open",scene="design",**p)
+        self.assertTrue(failed["launch_failed"] and not failed["app_started"])
+        self.assertFalse(failed["ok"] or failed["import_verified"])
+        receipt = self.call("native_status",run_id=failed["run_id"])
+        self.assertTrue(receipt["copy_unchanged"] and receipt["recorded"])
+        self.assertFalse(receipt["app_started"] or receipt["active_view_verified"])
+        for params in (dict(scene="model",min_z=1117.5,material=1),
+                       dict(scene="block_surface",min_z=1117.5,material=[1]),
+                       dict(scene="design",section_axis="x",coordinate=500020),
+                       dict(scene="overview",direction="front")):
+            scene=params["scene"]
+            r=self.call("native_view",**p,**params)
+            self.assertFalse(r["app_started"] or r["import_verified"])
+            self.assertEqual(r["teaching"],True)
+            rid=r["run_id"]
+            st=self.call("native_status",run_id=rid)
+            self.assertTrue(st["recorded"] and st["copy_unchanged"] and not st["app_started"])
+            if scene in ("model","block_surface"):
+                self.assertEqual(r["details"]["count"],16)
+            if scene=="block_surface":
+                self.assertEqual(r["details"]["exposed_quads"]*2,r["details"]["faces"])
+            if scene=="design":
+                self.assertEqual(r["direction"],"side")
+            path=Path(r["copy_path"])
+            rel=path.relative_to(self.work).as_posix()
+            field="block_model" if scene=="model" else "saved_project"
+            same=self.call("native_compare",scene=scene,run_id=rid,**p,**{field:rel})
+            self.assertTrue(same["ok"] and same["same_as_generated"] and not same["provenance_verified"])
+            self.call("native_reopen",scene=scene,run_id=rid,returned=rel,return_sha256="d"*64,**p,fail=True)
+            if scene!="overview":
+                self.assertFalse(self.call("native_compare",scene=scene,**p,**{field:rel})["ok"])
+            path.write_bytes(path.read_bytes()[:-1])
+            self.assertFalse(self.call("native_status",run_id=rid)["copy_unchanged"])
+            self.assertFalse(self.call("native_compare",scene=scene,run_id=rid,**p,**{field:rel})["ok"])
+        self.assertEqual(frozen,(snapshot(target),snapshot(base)))
+        (base/"overview"/"geometry.3dp").write_bytes(b"broken")
+        self.assertFalse(self.call("native_check",**p)["ok"])
+        self.assertFalse(self.call("design_status",**p)["ok"])
+        self.call("native_open",scene="overview",**p,fail=True)
 
 
 if __name__ == "__main__":

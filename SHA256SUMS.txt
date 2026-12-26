@@ -1,2 +1,2 @@
-4cf588d58644279747a0f424f5456d2b31ca945ee5eb6f81247dd1a586ce4a6b  3DMine-2.3.0-Win64-Portable.zip
-80ce98498f6d543ed4e7fa2f3caa18aee9197151abf035fffc82d5a42e93d38f  3DMine-2.3.0-Win64-Complete.zip
+0b084c1074c32643808bb549ba8e110dc562a8ebe8005bbf22be7a55a9528f1a  3DMine-2.4.0-Win64-Portable.zip
+5abc37b2c3f53d89410dbbfebaf72c5de60054e45fe8138f75f02390f7cd06ed  3DMine-2.4.0-Win64-Complete.zip

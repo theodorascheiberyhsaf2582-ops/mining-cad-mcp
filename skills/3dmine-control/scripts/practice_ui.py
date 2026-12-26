@@ -49,7 +49,7 @@ class Desk:
         self.states={};self.busy=None;self.old=[];self.lock=False
         self.q=tk.StringVar(root);self.mode=tk.StringVar(root,value='全部课程')
         self.message=tk.StringVar(root,value='选题后点「开始练习」。未提交的读数切换题目时临时保留。')
-        root.title('3DMine 练习助手   /   3dmine-control  ·  2.3')
+        root.title('3DMine 练习助手   /   3dmine-control  ·  2.4')
         w=min(1190,root.winfo_screenwidth()-38);h=min(804,root.winfo_screenheight()-86)
         root.geometry(f'{max(900,w)}x{max(590,h)}');root.minsize(885,585)
         root.option_add('*Font',(FONT,10));root.configure(bg=BG)

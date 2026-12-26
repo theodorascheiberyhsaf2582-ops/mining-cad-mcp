@@ -27,11 +27,27 @@ INTRO = """先选地质报告，再按资料用途添加附件。
 
 预检只读文件。生成时保留原件，在新目录中核查、计算和登记移交基线。用「载入上轮」复用已核对的输入，补充资料后另建一轮。
 
-本工具不向外部发送文件。模型和图表供专业复核，原生导入、回导及签审需另行完成。"""
+默认在方案完成后另存 3DMine 原生工程，不启动软件。旧项目可用「载入上轮」后点「补建原生」或「复核原生」。选好场景后点「打开原生设计」，用 H 版查看副本。
+
+「视图筛选」可选图层、剖切、换视角。选原块模型可按属性筛选并生成 BLK 或按 MAT 着色的外表面 3DP。只点「生成副本」不会启动 H 版。
+
+本工具不向外部发送文件。模型和图表供专业复核，实机导入、回导及签审需另行核实。"""
 
 
 def round_name():
     return datetime.now().strftime("项目-%Y%m%d-%H%M%S-%f")[:-3]
+
+
+def native_result(folder, digest, progress, *, verify=False, native_sha256=None):
+    """Keep the report usable even when the optional native module is missing."""
+    try:
+        import native_project
+        if verify:
+            return native_project.verify(folder, expected_sha256=digest, native_sha256=native_sha256,
+                                         progress=progress)
+        return native_project.prepare(folder, expected_sha256=digest, progress=progress)
+    except Exception as exc:
+        return dict(ok=False, status="blocked", summary=str(exc) or type(exc).__name__)
 
 
 class Workbench:
@@ -43,6 +59,13 @@ class Workbench:
         self.pending = None
         self.messages = queue.Queue()
         self.current = None
+        self.baseline = None
+        self.native = None
+        self.native_sha256 = None
+        self.scene_keys = []
+        self.view_panel = None
+        self.auto_native = tk.BooleanVar(root, value=True)
+        self.target = tk.StringVar(root)
         self.preview = None
         self.round = tk.StringVar(root, value=round_name())
         self.parent = tk.StringVar(root, value=str(parent or Path.home() / "Documents" / "3DMine项目"))
@@ -53,27 +76,28 @@ class Workbench:
         self.rounding = tk.BooleanVar(root)
         self.expected = tk.StringVar(root)
         self.status = tk.StringVar(root, value="尚未选取报告")
-        root.title("3DMine　/　我的地质报告　·　2.3")
+        root.title("3DMine　/　我的地质报告　·　2.4")
         root.configure(bg=BG)
-        root.geometry(f"{min(1170, max(930, root.winfo_screenwidth()-50))}x{min(792, max(615, root.winfo_screenheight()-80))}")
-        root.minsize(930, 610)
+        width = min(1170, max(480, root.winfo_screenwidth()-50))
+        height = min(824, max(360, root.winfo_screenheight()-100))
+        root.geometry(f"{width}x{height}")
+        root.minsize(min(width, 640), min(height, 420))
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.rowconfigure(1, weight=1)
         root.columnconfigure(0, weight=1)
         self.style()
-        header = tk.Frame(root, bg=INK, padx=18, pady=12)
+        header = tk.Frame(root, bg=INK, padx=12, pady=8)
         header.grid(row=0, column=0, sticky="ew")
-        tk.Label(header, text="3DMine   /   我的地质报告", bg=INK, fg=CARD,
-                 font=(FONT, 15, "bold")).pack(side="left")
         self.btn(header, "使用说明", lambda: self.write(INTRO)).pack(side="right")
         self.btn(header, "载入上轮", self.load_round).pack(side="right", padx=7)
         self.btn(header, "比较两轮", self.diff).pack(side="right")
-        body = tk.Frame(root, bg=BG)
-        body.grid(row=1, column=0, sticky="nsew", padx=12, pady=11)
+        tk.Label(header, text="3DMine   /   我的地质报告", bg=INK, fg=CARD,
+                 font=(FONT, 14, "bold")).pack(side="left")
+        body = self.scrollable_body()
         body.columnconfigure(0, weight=11, uniform="main")
         body.columnconfigure(1, weight=10, uniform="main")
         body.rowconfigure(0, weight=1)
-        left = tk.Frame(body, bg=CARD, padx=14, pady=12)
+        left = tk.Frame(body, bg=CARD, padx=12, pady=8)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         left.rowconfigure(4, weight=1)
         left.columnconfigure(0, weight=1)
@@ -86,10 +110,10 @@ class Workbench:
         self.btn(bar, "添加", self.add_other).pack(side="left")
         self.btn(bar, "移除", self.remove).pack(side="left", padx=(6, 0))
         self.tick(left, "主报告已含经核实的设计条件", self.combined, 2)
-        self.label(left, "文件按用途列入。选中后点击「移除」只会移出本轮清单。", 3)
+        self.label(left, "「移除」只会移出本轮清单，保留原件。", 3)
         panel = self.strip(left, 4, pady=(4, 6))
         self.listing = ttk.Treeview(panel, columns=("role", "name"), show="headings",
-                                    selectmode="extended", height=5, style="Mine.Treeview")
+                                    selectmode="extended", height=3, style="Mine.Treeview")
         self.listing.heading("role", text="用途")
         self.listing.heading("name", text="文件名")
         self.listing.column("role", width=120, stretch=False)
@@ -103,7 +127,7 @@ class Workbench:
         options = self.strip(left, 5)
         self.plain(options, "品位列名").pack(side="left")
         self.entry(options, self.grade, width=9).pack(side="left", padx=(6, 9))
-        self.checkbox(options, "仅基础成果，省略 Word 和 PDF", self.basic).pack(side="left")
+        self.checkbox(options, "省略 Word 和 PDF", self.basic).pack(side="left")
         self.title(left, "02   新一轮输出", 6)
         location = self.strip(left, 7)
         self.entry(location, self.parent).pack(side="left", fill="x", expand=True)
@@ -111,15 +135,16 @@ class Workbench:
         line = self.strip(left, 8)
         self.plain(line, "新目录名").pack(side="left")
         self.entry(line, self.round).pack(side="left", fill="x", expand=True, padx=(8, 0))
-        start = self.strip(left, 9, pady=(9, 0))
+        self.tick(left, "方案完成后另存 3DMine 原生工程（不启动 H 版）", self.auto_native, 9)
+        start = self.strip(left, 10, pady=(6, 0))
         self.btn(start, "资料预检", self.inspect).pack(side="left", fill="x", expand=True)
         self.btn(start, "生成新一轮", self.build, True).pack(side="left", fill="x", expand=True, padx=(8, 0))
-        right = tk.Frame(body, bg=CARD, padx=14, pady=12)
+        right = tk.Frame(body, bg=CARD, padx=12, pady=8)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         right.rowconfigure(1, weight=1)
         right.columnconfigure(0, weight=1)
         self.title(right, "03   预检与成果", 0)
-        self.output = ScrolledText(right, wrap="word", width=24, height=8, font=(FONT, 10),
+        self.output = ScrolledText(right, wrap="word", width=24, height=5, font=(FONT, 10),
                                    bg="#f3f7f6", fg=INK, relief="flat", padx=11, pady=10, spacing3=4)
         self.output.grid(row=1, column=0, sticky="nsew", pady=(7, 6))
         self.write(INTRO)
@@ -128,13 +153,30 @@ class Workbench:
         self.open_page.pack(side="left", fill="x", expand=True)
         self.open_dir = self.btn(bar, "项目目录", self.open_file)
         self.open_dir.pack(side="left", fill="x", expand=True, padx=(6, 0))
-        self.title(right, "04   移交与回导", 3)
-        self.label(right, "复查时选项目根目录，H 回导 TXT 另存于该目录外。", 4)
-        digest = self.strip(right, 5)
-        self.plain(digest, "外存基线摘要（可选）").pack(side="left")
+        self.title(right, "04   3DMine 原生工程", 3)
+        tk.Label(right, textvariable=self.target, font=(FONT, 9), width=1, anchor="w",
+                 bg=CARD, fg=MUTE).grid(row=4, sticky="ew")
+        actions = self.strip(right, 5)
+        self.btn(actions, "补建原生", self.prepare_native).pack(side="left", fill="x", expand=True)
+        self.btn(actions, "复核原生", lambda: self.prepare_native(True)).pack(
+            side="left", fill="x", expand=True, padx=6)
+        self.native_dir = self.btn(actions, "原生目录", self.open_native_dir)
+        self.native_dir.pack(side="left", fill="x", expand=True)
+        scene = self.strip(right, 6)
+        self.plain(scene, "场景").pack(side="left")
+        self.scenes = ttk.Combobox(scene, width=10, font=(FONT, 10), state="readonly")
+        self.scenes.pack(side="left", fill="x", expand=True, padx=6)
+        self.open_model = self.btn(scene, "打开原生设计", self.launch_native, True)
+        self.open_model.pack(side="right")
+        self.toggle = self.btn(scene, "视图筛选", self.toggle_view)
+        self.toggle.pack(side="right", padx=(0, 6))
+        self.title(right, "05   移交与回导", 8)
+        self.label(right, "复查时选项目根目录，H 回导 TXT 另存于包外。", 9)
+        digest = self.strip(right, 10)
+        self.plain(digest, "项目基线摘要（可选）").pack(side="left")
         self.entry(digest, self.expected).pack(side="left", fill="x", expand=True, padx=(6, 0))
-        self.tick(right, "H 品位仅四位小数（已核实导出精度）", self.rounding, 6)
-        tools = self.strip(right, 7, pady=(6, 0))
+        self.tick(right, "H 品位仅四位小数（已核实导出精度）", self.rounding, 11)
+        tools = self.strip(right, 12, pady=(4, 0))
         self.btn(tools, "复查项目", self.verify).pack(side="left", fill="x", expand=True)
         self.btn(tools, "核对 H 回导", lambda: self.verify(True)).pack(side="left", fill="x", expand=True, padx=(6, 0))
         footer = tk.Frame(root, bg=INK, padx=15, pady=7)
@@ -144,6 +186,79 @@ class Workbench:
         tk.Label(footer, textvariable=self.status, bg=INK, fg="#d3eeea",
                  font=(FONT, 9), width=2, anchor="w").pack(side="left", fill="x", expand=True)
         self.set_busy(False)
+
+    def scrollable_body(self):
+        """Keep every control reachable on small screens and at high DPI."""
+        frame = tk.Frame(self.root, bg=BG)
+        frame.grid(row=1, column=0, sticky="nsew", padx=8, pady=8)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(0, weight=1)
+        canvas = tk.Canvas(frame, bg=BG, highlightthickness=0, width=1, height=1)
+        canvas.grid(row=0, column=0, sticky="nsew")
+        x = ttk.Scrollbar(frame, orient="horizontal", command=canvas.xview)
+        y = ttk.Scrollbar(frame, command=canvas.yview)
+        body = tk.Frame(canvas, bg=BG)
+
+        def scroll_x(first, last):
+            x.set(first, last)
+            body.place_configure(x=-canvas.canvasx(0))
+
+        def scroll_y(first, last):
+            y.set(first, last)
+            body.place_configure(y=-canvas.canvasy(0))
+
+        canvas.configure(xscrollcommand=scroll_x, yscrollcommand=scroll_y)
+
+        def fit(event=None):
+            width, height = body.winfo_reqwidth(), body.winfo_reqheight()
+            if width <= 1 or height <= 1:
+                return
+            w, h = frame.winfo_width(), frame.winfo_height()
+            horizontal, vertical = width > w, height > h
+            horizontal |= width > w - (y.winfo_reqwidth() if vertical else 0)
+            vertical |= height > h - (x.winfo_reqheight() if horizontal else 0)
+            if horizontal:
+                x.grid(row=1, column=0, sticky="ew")
+                h -= x.winfo_reqheight()
+            else:
+                x.grid_remove()
+            if vertical:
+                y.grid(row=0, column=1, sticky="ns")
+                w -= y.winfo_reqwidth()
+            else:
+                y.grid_remove()
+            width, height = max(width, w), max(height, h)
+            body.place_configure(width=width, height=height)
+            canvas.configure(scrollregion=(0, 0, width, height))
+
+        def reveal(event):
+            widget = event.widget
+            if not isinstance(widget, tk.Misc) or not str(widget).startswith(str(body) + "."):
+                return
+            for offset, size, view, total, move in (
+                (widget.winfo_rootx()-body.winfo_rootx(), widget.winfo_width(),
+                 canvas.xview(), body.winfo_width(), canvas.xview_moveto),
+                (widget.winfo_rooty()-body.winfo_rooty(), widget.winfo_height(),
+                 canvas.yview(), body.winfo_height(), canvas.yview_moveto),
+            ):
+                if offset < view[0] * total:
+                    move((offset-6) / total)
+                elif offset+size > view[1] * total:
+                    move((offset+size+6)/total - (view[1]-view[0]))
+
+        def wheel(event):
+            if isinstance(event.widget, tk.Misc) and event.widget.winfo_class() not in (
+                    "Text", "Treeview", "TCombobox", "Listbox"):
+                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+        frame.bind("<Configure>", fit)
+        body.bind("<Configure>", fit)
+        body.place(x=0, y=0)
+        self.fit_body = fit
+        self.root.after_idle(fit)
+        self.root.bind("<MouseWheel>", wheel, add="+")
+        self.root.bind("<FocusIn>", reveal, add="+")
+        return body
 
     def style(self):
         st = ttk.Style(self.root)
@@ -214,6 +329,8 @@ class Workbench:
         for item in self.buttons + self.controls:
             item.configure(state="disabled" if busy else "normal")
         self.combo.configure(state="disabled" if busy else "readonly")
+        self.scenes.configure(state="disabled" if busy or not self.native else "readonly")
+        self.target.set("当前项目　" + self.current.name if self.current else "补建或复核时请选择已建项目目录")
         if busy:
             self.progress.start(22)
         else:
@@ -221,6 +338,32 @@ class Workbench:
             if not self.current:
                 for item in (self.open_page, self.open_dir):
                     item.configure(state="disabled")
+            if not self.native:
+                self.toggle.configure(state="disabled")
+                self.open_model.configure(state="disabled")
+                self.native_dir.configure(state="disabled")
+        if self.view_panel:
+            self.view_panel.set_busy(busy)
+
+    def toggle_view(self):
+        if self.view_panel is None:
+            from native_panel import NativePanel
+            self.view_panel = NativePanel(self, self.scenes.master.master)
+        self.view_panel.toggle()
+
+    def select_project(self, folder=None, baseline=None):
+        self.current = Path(folder) if folder else None
+        self.baseline = baseline
+        self.native_sha256 = None
+        self.clear_native()
+
+    def clear_native(self):
+        if self.view_panel:
+            self.view_panel.hide()
+        self.native = None
+        self.scene_keys = []
+        self.scenes.set("")
+        self.scenes.configure(values=())
 
     def run(self, label, fn, done):
         require(self.pending is None, "当前任务仍在进行。")
@@ -233,7 +376,12 @@ class Workbench:
                 self.messages.put(("done", fn()))
             except Exception as e:
                 self.messages.put(("error", e))
-        threading.Thread(target=work, daemon=False).start()
+        try:
+            threading.Thread(target=work, daemon=False).start()
+        except Exception:
+            self.pending = None
+            self.set_busy(False)
+            raise
         self.root.after(90, self.listen)
 
     def listen(self):
@@ -259,7 +407,7 @@ class Workbench:
             self.listing.insert("", "end", iid=str(i), values=(src.ROLES[role], Path(file).name),
                                 tags=("stripe",) if i % 2 else ())
         self.preview = None
-        self.current = None
+        self.select_project()
         self.set_busy(False)
         self.status.set(f"已列入 {len(self.rows)} 份文件　·　选中行可看完整路径")
         self.write("资料清单已更新。请核对文件用途和版本，再点「资料预检」。\n\n" +
@@ -335,15 +483,125 @@ class Workbench:
     def build(self):
         opts = self.settings(True)
         prior = self.preview
-        self.current = None
-        def done(data):
-            self.current = Path(data["root"])
+        auto = self.auto_native.get()
+        self.select_project()
+
+        def work():
+            data = desk.build(opts, previous_check=prior, progress=self.progress_message)
+            native = None
+            if auto and data["status"] == "study" and data["handoff"]["ok"]:
+                self.progress_message("方案已保存，正在另建 3DMine 原生工程")
+                native = native_result(Path(data["root"]), data["handoff"]["baseline_sha256"],
+                                       self.progress_message)
+            return data, native
+
+        def done(result):
+            data, native = result
+            self.select_project(data["root"], data["handoff"]["baseline_sha256"])
             self.round.set(round_name())
             self.expected.set("")
-            self.write(desk.report_result(data))
-            self.status.set(f"已保存　{self.current}　·　{project_check.LABEL[data['status']]}")
-        self.run("创建新项目", lambda: desk.build(opts, previous_check=prior,
-                    progress=lambda msg: self.messages.put(("progress", msg))), done)
+            label = project_check.LABEL[data["status"]]
+            if native is not None:
+                note = self.show_native(native)
+            elif data["status"] != "study":
+                note = "方案尚未完成，未建原生工程。请先处理复核任务。"
+            else:
+                note = "已跳过原生工程，需要时可点「补建原生」。"
+            self.write(note + "\n\n" + desk.report_result(data))
+            self.status.set(f"项目已保存　·　{label}　·　{note.splitlines()[0]}")
+
+        self.run("创建新项目", work, done)
+
+    def progress_message(self, msg):
+        self.messages.put(("progress", msg))
+
+    def show_native(self, result):
+        self.clear_native()
+        if not (result["ok"] and result["status"] == "ready"):
+            return ("原生工程未就绪，基础成果保留。\n" + result["summary"] +
+                    "\n请核对项目、缺项和版本。未建工程可点「补建原生」。")
+        scenes = list(result.get("scenes") or [{"key": "design", "title": "设计全图"}])
+        if result["block_count"] and not any(item["key"] == "model" for item in scenes):
+            scenes.insert(2, {"key": "model", "title": "原块模型 BLK"})
+        self.scene_keys = [item["key"] for item in scenes]
+        self.scenes.configure(values=[item["title"] for item in scenes])
+        self.scenes.current(self.scene_keys.index("design") if "design" in self.scene_keys else 0)
+        self.native = result
+        self.native_sha256 = result["native_sha256"]
+        self.baseline = result.get("baseline_sha256") or self.baseline
+        badge = "教学案例" if result.get("teaching") else "方案复核稿"
+        return (f"原生工程已就绪　·　{badge}\n"
+                f"{result['summary']}\n{result['folder']}\n"
+                "选择场景后点「打开原生设计」，请在 H 版核对副本。\n"
+                f"原生工程 SHA-256（请另存于包外）\n{self.native_sha256}")
+
+    def prepare_native(self, verify=False):
+        folder = self.current or self.pick("请选择已建项目根目录（含移交基线.json）")
+        if not folder:
+            return
+        folder = Path(folder)
+        digest = self.expected.get().strip() or self.baseline
+        pinned = self.native_sha256
+        # Never replace the trusted digest by asking prepare to adopt an existing folder.
+        verify = verify or bool(pinned)
+
+        def done(result):
+            # A checked but incomplete project still has a report and a task list.
+            if not self.current and (result.get("baseline_sha256") or result["ok"]):
+                self.select_project(folder, result.get("baseline_sha256") or digest)
+            note = self.show_native(result)
+            self.write(note + "\n\n项目目录　" + str(folder))
+            self.status.set(note.splitlines()[0])
+
+        label = "正在只读复核原生工程" if verify else "正在核验项目并补建原生工程"
+        self.run(label, lambda: native_result(folder, digest, self.progress_message,
+                                             verify=verify, native_sha256=pinned), done)
+
+    def open_native_dir(self):
+        require(self.native, "请先补建或复核原生工程。")
+        path = src.rs._local(self.native["folder"])
+        require(path.is_dir(), "原生目录已变动，请重新复核。")
+        os.startfile(str(path))
+
+    def launch_native(self):
+        require(self.native and self.current, "请先补建或复核原生工程。")
+        idx = self.scenes.current()
+        require(0 <= idx < len(self.scene_keys), "请选择要打开的场景。")
+        scene, title = self.scene_keys[idx], self.scenes.get()
+        folder, digest = self.current, self.expected.get().strip() or self.baseline
+        pinned = self.native_sha256
+
+        def work():
+            try:
+                import native_project
+                return native_project.open_model(folder, scene=scene, expected_sha256=digest,
+                                                 native_sha256=pinned)
+            except Exception as exc:
+                return {"error": str(exc) or type(exc).__name__}
+
+        def done(result):
+            if "error" in result:
+                self.status.set("未能确认打开原生设计，项目已保留。")
+                self.write(f"{self.status.get()}\n\n{result['error']}\n\n"
+                           "请先检查 H 版窗口、安装和项目文件。可用「复核原生」重新核对文件。")
+                return
+            if result.get("launch_failed"):
+                self.status.set("工作副本已保留，H 版启动失败。")
+                self.write(result["note"] + "\n\n工作副本　" + result["copy_path"] + "\n运行编号　" + result["run_id"])
+                return
+            label = ("H 版启动进程已退出" if result.get("exited") else "已请求 H 版打开副本") + "　·　" + title
+            self.status.set(label)
+            receipt = "\n运行副本与回执　" + result["folder"] if result.get("folder") else ""
+            if result.get("run_id"):
+                receipt += "\nrun_id　" + result["run_id"]
+            if result.get("copy_path"):
+                receipt += "\n副本　" + result["copy_path"]
+            if scene == "model":
+                receipt += "\nBLK 在 H 版中可能需用 dblock 显示。"
+            self.write(f"{label}\n进程号　{result['pid']}\n{result['note']}\n\n"
+                       f"请在软件中核对导入结果、坐标和对象，修改后另存。{receipt}\n原生目录　{self.native['folder']}")
+
+        self.run("正在复核文件并请求 H 版打开副本", work, done)
 
     def pick(self, title):
         base = self.current or Path(self.parent.get())
@@ -365,7 +623,9 @@ class Workbench:
             self.basic.set(opts.basic)
             self.expected.set("")
             self.sync_rows()
-            self.current = Path(folder)
+            self.select_project(folder)
+            self.write(f"已载入项目　{folder}\n\n要使用本轮方案，请点「补建原生」或「复核原生」。"
+                       "\n\n要修改资料，请在左侧调整后生成新一轮。")
             self.status.set("已载入上轮副本　·　添加或移除资料后另建一轮")
         self.run("检查旧版本及资料副本", lambda: src.reload_inputs(folder), done)
 
@@ -394,7 +654,11 @@ class Workbench:
         decimals = 4 if h and self.rounding.get() else None
         digest = self.expected.get().strip() or None
         def done(data):
-            self.current = Path(folder) if data["ok"] else None
+            if data["ok"]:
+                if Path(folder) != self.current or self.baseline != data.get("baseline_sha256"):
+                    self.select_project(folder, data.get("baseline_sha256"))
+            else:
+                self.select_project()
             self.checked(data)
         self.run("正在核对版本及已声明的成果", lambda: project_check.check(
             folder, h_export=h, grade_decimals=decimals, expected_sha256=digest), done)

@@ -96,6 +96,9 @@ def cli():
     subs = p.add_subparsers(dest="verb", required=True)
     for key, label in (("preview", "只读预检"), ("build", "生成新一轮并登记移交基线")):
         source.command(subs.add_parser(key, help=label), need_out=key == "build")
+    full = subs.add_parser("design", help="从地质报告生成一轮方案及 H 版原生工程")
+    source.command(full)
+    full.add_argument("--open-in-3dmine", action="store_true", help="核对通过后在 H 版打开联合场景的工作副本")
     r = subs.add_parser("resume", help="复用已复查的上轮副本，追加附件后另建一轮")
     r.add_argument("root", type=Path)
     r.add_argument("--out", type=Path, required=True)
@@ -119,6 +122,12 @@ def cli():
             return 0
         if a.verb == "preview":
             result = source.preflight(a)
+        elif a.verb == "design":
+            import native_flow
+            built = build(a)
+            result = native_flow.finish(a.out.absolute(),built,a.open_in_3dmine)
+            code = int(result["stage"] not in ("launch_requested","native_ready") or
+                       (a.open_in_3dmine and result["stage"] != "launch_requested"))
         elif a.verb == "check":
             result = project_check.check(a.root, h_export=a.h_export, grade_decimals=a.grade_decimals,
                                          expected_sha256=a.expected_sha256)

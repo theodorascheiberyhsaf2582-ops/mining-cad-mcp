@@ -7,7 +7,7 @@ import hashlib, importlib.util, json, os, platform, shutil, sys, subprocess, tem
 ROOT=Path(__file__).resolve().parent
 ID='3dmine-control'
 SRC=ROOT/'skills'/ID
-RELEASE='2.3.0'
+RELEASE='2.4.0'
 def demand(flag,text):
     if not flag:raise ValueError(text)
 def link(p):

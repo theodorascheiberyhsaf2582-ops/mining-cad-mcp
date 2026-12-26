@@ -1,15 +1,15 @@
 {
   "name": "3dmine-control",
-  "version": "2.3.0",
-  "description": "Windows x64 版矿山设计与练习助手。支持报告预检、方案复查、128 道练习与本地 MCP。",
+  "version": "2.4.0",
+  "description": "Windows x64 矿山设计与练习助手。从地质报告生成方案、原生 3DP 和 BLK，支持 H 版实机复查、128 道练习及本地 MCP。",
   "skills": "./skills/",
   "interface": {
     "displayName": "3DMine 矿山设计与练习",
-    "shortDescription": "从报告核查到方案复查，核对回导件与练习进度",
-    "longDescription": "用个人地质报告分轮建项目，核对矿量、图册及 H 版回导质心。练习助手和 Codex 共用 128 题，90 题支持文件核对。便携发行包自带 Python，3DMine 软件另备。",
+    "shortDescription": "从地质资料建方案，在 H 版查看剖面、筛选块体并核对回件",
+    "longDescription": "从报告、附表和已确认的设计条件生成图册、排产、矿量复算和 H 版工程。在本机按图层、剖面和块体条件创建工作副本，核验另存结果。20 个 MCP 工具，128 道练习。随包 Python 可离线运行，3DMine 需另备。",
     "category": "Productivity",
     "defaultPrompt": [
-      "用 $3dmine-control 预检我提供的地质报告，先列出缺项",
+      "用 $3dmine-control 核查地质报告和设计条件，建矿山方案并在 3DMine 打开联合场景，缺项单列",
       "用 $3dmine-control 开始 P12 并先隐藏答案",
       "用 $3dmine-control 复查上轮方案的文件和 H 回导质心"
     ]

@@ -16,7 +16,10 @@ SERVER = "mine3d"
 ROOT = Path(__file__).resolve().parents[1]
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 EXPECTED = {"practice_search", "practice_start", "practice_submit", "practice_progress",
-            "report_preflight", "project_build", "project_check"}
+            "report_preflight", "project_build", "project_check", "design_run",
+            "native_status", "native_prepare", "native_open", "native_check", "native_compare",
+            "native_inspect", "native_view", "mine_menu", "practice_d01", "design_resume", "native_reopen",
+            "design_status"}
 
 
 def command(root):
@@ -31,7 +34,7 @@ def probe(root=ROOT):
     cmd = command(root)
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.3.0"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.4.0"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
         {"id": 3, "method": "tools/call", "params": {"name": "practice_search", "arguments": {"query": "P12"}}},

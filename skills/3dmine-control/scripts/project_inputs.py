@@ -24,6 +24,9 @@ SPECIAL = ("mapping", "tables", "systems", "road", "drifts")
 READABLE = (".docx", ".xlsx", ".pdf", ".txt", ".csv", ".tsv")
 CONFIG = "本轮资料.json"
 SCHEMA = "3dmine-inputs/1"
+NATIVE_OUT, NATIVE_RUNS = "3DMine原生", "3DMine运行"
+RESERVED = frozenset(x.casefold() for x in (NATIVE_OUT, NATIVE_RUNS))
+SEALS = ("移交基线.json", "状态.json", "项目.json", "manifest.json", "原生成果.json", "请求.json")
 
 
 def arguments(rows, *, combined=False, basic=False, grade="", out=None):
@@ -61,12 +64,14 @@ def normalize(opts):
 def check_target(dest):
     require(dest is not None, "请选择新的项目目录。")
     dest = rs._local(dest)
+    require(not any(part.casefold() in RESERVED for part in dest.parts),
+            "3DMine原生和3DMine运行是保留目录，请在两者以外另选轮次名。")
     require(not dest.exists(), "目录已存在，请改用新的轮次名，原件和早前成果将保留。")
     for ancestor in dest.parents:
         if not ancestor.exists():
             continue
         require(ancestor.is_dir(), "输出位置包含同名文件。")
-        require(not any((ancestor / x).is_file() for x in ("移交基线.json", "manifest.json", "状态.json")),
+        require(not any((ancestor / x).is_file() for x in SEALS),
                 "新一轮请放在已有项目以外，避免改变已核验的文件。")
     require(not dest.is_relative_to(Path(__file__).resolve().parents[1]),
             "请把成果保存在技能安装目录以外。")
