@@ -13,6 +13,8 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+if (ROOT / "src/skills/hintcad-control/scripts/hint_road.py").is_file():
+    ROOT = ROOT / "src"
 sys.path.insert(0, str(ROOT / "skills" / "hintcad-control" / "scripts"))
 import hint_formats
 import hint_road as bridge

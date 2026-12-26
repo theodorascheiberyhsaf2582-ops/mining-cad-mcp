@@ -31,11 +31,11 @@ class LinkServices(unittest.TestCase):
             self.assertEqual(set(svc.handlers),set(svc.catalog))
             self.assertFalse(set(svc.catalog)&keys)
             keys.update(svc.catalog)
-        self.assertEqual(len(keys),42)
+        self.assertEqual(len(keys),46)
         self.assertTrue(self.servers['ventsim'].call('hint_status',{})['isError'])
         self.assertTrue(self.servers['hintcad'].call('hint_status',{'extra':1})['isError'])
     def test_reserved_names_and_seals(self):
-        for name in ('..','联合建模','3DMine运行','3DMine原生','A/B','A:stream',' bad','folder.'):
+        for name in ('..','联合建模','3DMine运行','3DMine原生','原生联动','A/B','A:stream',' bad','folder.'):
             with self.subTest(name=name),self.assertRaises(ValueError):link.single(name)
         for seal in link.project_inputs.SEALS:
             parent=self.work/seal.replace('.json','');parent.mkdir()

@@ -40,7 +40,7 @@ INTRO = """选择「我的地质报告」生成的项目文件夹。窗口会核
 
 灰色选项暂不可用。补齐资料、完成方案或补建原生工程后，重新读取项目。
 
-每次写入新的批次目录，保留原件。已有批次可直接选择复核。有另存的批次摘要时，请先填入下方 SHA-256。"""
+每次生成新批次，保留原件。旧批次先填外部留存的 SHA-256 再选旧批复核，才能继续准备纬地或 F5 副本。已有复测任务可直接填任务摘要并选任务核对。"""
 LIMIT = "交换文件仍需在目标软件中导入并复核。生成文件不表示已完成原厂解算或工程审查。"
 
 
@@ -143,6 +143,50 @@ def _summary(info):
     return "\n".join(lines)
 
 
+def _native_summary(data):
+    if data["status"] == "prepared":
+        rows = [data["batch"]+"　·　准备完成，尚未启动软件", "打开输入文件", data["entry"],
+                "另存到指定位置", data["save_as"], "", "复测任务 SHA-256（请在目录外留存）",
+                data["task_sha256"], "任务号  "+data["run_id"]]
+        rows.extend("注意　"+s for s in data["summary"].get("warnings", []))
+        rows.extend(f"{n}. {s}" for n,s in enumerate(data["steps"],1))
+        return "\n".join(rows)
+    rows = [data["batch"]+"　·　"+("文件核对通过" if data["file_checks_passed"] else "待复查"),
+            data["note"], data["return_path"]]
+    details = data.get("details", {})
+    if data["kind"] == "ventsim":
+        rows.extend(f"风路 {r['id']}　{r['saved_m3s']:.5g} m³/s" for r in details.get("flows", []))
+        if details.get("surface_changed") or details.get("surface_needs_review"):
+            rows.append(f"地表标高需复核　初值 {details.get('before_surface_m')} m，回件 {details.get('after_surface_m')} m")
+        if details.get("proof"):
+            p = details["proof"]
+            rows.append(f"节点最大流量差 {p['max_node_residual_m3s']:.4g} m³/s　回路最大压力差 {p['max_loop_residual_pa']:.4g} Pa")
+    elif details:
+        rows.append(f"交点 {details['total']} 个　顺序与坐标{'一致' if details['control_match'] else '需复核'}　曲线参数{'一致' if details['curve_fields_match'] else '需复核'}")
+    if data.get("return_sha256"):
+        rows += ["回件 SHA-256", data["return_sha256"]]
+    return "\n".join(rows)
+
+
+def _exchange(work, kind, **args):
+    import native_exchange as nx
+    if "batch" in args:
+        return nx.prepare(work,kind,**args)
+    return nx.check(work,kind,**args)
+
+
+def _resume_exchange(folder, digest):
+    import native_exchange as nx
+    _require(folder.parent.name == nx.EXCHANGE_RUNS and re.fullmatch(nx.RUN,folder.name),
+             "请选择「原生联动」里的单轮任务文件夹。")
+    work=folder.parent.parent
+    seal=nx.link.api().regular(folder/nx.EXCHANGE_SEAL,16*1024)
+    _require(digest and nx.link.sha(seal)==digest, "请核对独立留存的任务摘要，所选任务不匹配。")
+    kind=nx.link.data(seal,16*1024).get("kind")
+    _require(kind in nx.ENTRY, "任务类型不受支持。")
+    return _exchange(work,kind,run_id=folder.name,task_sha256=digest)
+
+
 class LinkWindow(Workbench):
     """Use the report workbench's scrolling, controls and Tk-safe worker queue."""
 
@@ -164,6 +208,10 @@ class LinkWindow(Workbench):
         self.vent_settings = tk.StringVar(root)
         self.start_station = tk.StringVar(root, "0")
         self.old_digest = tk.StringVar(root)
+        self.task_digest = tk.StringVar(root)
+        self.task_dir = None
+        self.native_targets = set()
+        self.trusted_receipt = False
         root.title("3DMine　/　联合建模")
         root.configure(bg=BG)
         width = min(1120, max(480, root.winfo_screenwidth()-50))
@@ -298,6 +346,21 @@ class LinkWindow(Workbench):
         self.entry(row, self.old_digest).pack(side="left", expand=True, fill="x", padx=5)
         self.old = self.btn(row, "选旧批复核", self.pick_existing)
         self.old.pack(side="right")
+        self.title(parent, "04   软件内复测", 8)
+        row = self.strip(parent,9)
+        self.prep = {}
+        for kind,text in (("hintcad","纬地副本"),("ventsim","F5 副本")):
+            self.prep[kind] = self.btn(row,text,lambda k=kind:self.prepare_native(k))
+            self.prep[kind].pack(side="left",expand=True,fill="x",padx=2)
+        self.task_folder = self.btn(row,"任务目录", self.open_task)
+        self.task_check = self.btn(row,"核对回件", lambda:self.check_task(False))
+        for b in self.task_folder,self.task_check:
+            b.pack(side="left",expand=True,fill="x",padx=2)
+        row = self.strip(parent,10)
+        self.plain(row,"任务 SHA-256").pack(side="left")
+        self.entry(row,self.task_digest).pack(side="left",expand=True,fill="x",padx=5)
+        self.resume_task = self.btn(row,"选任务核对",lambda:self.check_task(True))
+        self.resume_task.pack(side="right")
 
     def set_busy(self, busy):
         for widget in self.buttons + self.controls:
@@ -353,6 +416,10 @@ class LinkWindow(Workbench):
         enable(self.generate, self.current and active)
         for widget in self.page, self.folder, self.recheck:
             enable(widget, self.receipt is not None)
+        for kind,b in self.prep.items():
+            enable(b, self.receipt and kind in self.native_targets)
+        for b in self.task_folder,self.task_check:
+            enable(b,self.task_dir is not None)
 
     def error(self, exc):
         if self.stage.get() == "读取项目中":
@@ -371,6 +438,8 @@ class LinkWindow(Workbench):
         folder = _folder(path)
         self.current = folder
         self.info, self.receipt, self.routes, self.scene_keys = {}, None, {}, []
+        self.reset_task()
+        self.trusted_receipt = False
         self.path.set(str(folder))
         self.stage.set("读取项目中")
         self.batch.set(_fresh())
@@ -479,6 +548,8 @@ class LinkWindow(Workbench):
 
         def done(data):
             self.receipt = _receipt(data, work, batch)
+            self.reset_task(data.get("results", {}))
+            self.trusted_receipt = True
             label = "含待复核项" if data.get("status") == "review" else "已生成"
             self.status.set(f"{batch}　·　{label}")
             self.write(_summary(data))
@@ -487,9 +558,47 @@ class LinkWindow(Workbench):
         self.run(f"生成 {batch}，共 {len(targets)} 项",
                  lambda: _call("build", work, project.name, batch, targets, **opts), done)
 
+    def reset_task(self, targets=()):
+        self.task_dir = None
+        self.task_digest.set("")
+        self.native_targets = set(targets)
+
+    def prepare_native(self,kind):
+        _require(self.receipt and kind in self.native_targets, "请先生成本批，或用留存摘要复核已有批次。")
+        folder,pin=self.receipt
+        self.task_dir=None
+        self.task_digest.set("")
+        def done(data):
+            self.task_dir=_folder(data["folder"])
+            self.task_digest.set(data["task_sha256"])
+            self.status.set("副本已就绪，请在目标软件内操作后另存")
+            self.write(_native_summary(data))
+        self.run("核对原件并准备复测副本",
+                 lambda:_exchange(folder.parent.parent,kind,batch=folder.name,expected_sha256=pin),done)
+
+    def open_task(self):
+        _require(self.task_dir is not None,"请先准备或选取任务。")
+        os.startfile(str(_folder(self.task_dir)))
+
+    def check_task(self,pick):
+        pin=_digest(self.task_digest.get())
+        _require(pin,"请先填入独立留存的复测任务 SHA-256。")
+        directory=self.task_dir
+        if pick:
+            name=filedialog.askdirectory(parent=self.root,title="选择「原生联动」内的任务目录",mustexist=True)
+            if not name:return
+            directory=_folder(name)
+        _require(directory is not None,"请先选取任务目录。")
+        def done(data):
+            self.task_dir=directory
+            self.status.set("回件字段已核对，原厂操作另查" if data["file_checks_passed"] else "查看下方回件提示")
+            self.write(_native_summary(data))
+        self.run("核对任务、原件与另存值",lambda:_resume_exchange(directory,pin),done)
+
     def verify_current(self):
         _require(self.receipt, "请先生成或选取批次。")
-        self._verify(*self.receipt)
+        folder,pin=self.receipt
+        self._verify(folder,pin,same=True)
 
     def pick_existing(self):
         pin = _digest(self.old_digest.get())
@@ -501,16 +610,20 @@ class LinkWindow(Workbench):
         if name:
             self._verify(_folder(name), pin)
 
-    def _verify(self, folder, pin):
+    def _verify(self, folder, pin,same=False):
         _require(folder.parent.name == "联合建模", "请选择「联合建模」下的单个批次目录。")
         work, batch = folder.parent.parent, _batch_name(folder.name)
+        trusted=bool(pin and (not same or self.trusted_receipt))
+        if not same:self.reset_task()
         self.receipt = None
 
         def done(data):
             self.receipt = _receipt(data, work, batch, pin)
+            self.trusted_receipt=trusted
+            self.native_targets=set(data.get("targets",())) if trusted else set()
             self.old_digest.set("")
             self.status.set(f"{batch}　·　已复核批次文件")
-            evidence = "已核对留存摘要。" if pin else "未提供外部摘要，仅核对批次内部记录。"
+            evidence = "已核对留存摘要。" if trusted else "未提供外部摘要，仅核对批次内部记录。使用软件内复测前请凭留存摘要选旧批复核。"
             self.write(evidence + "\n\n" + _summary(data))
 
         self.run(f"复核批次 {batch}", lambda: _call("verify", work, batch, expected_sha256=pin), done)

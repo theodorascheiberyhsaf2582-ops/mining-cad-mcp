@@ -3,7 +3,7 @@ name: solidcraft-control
 description: "使用 SolidCraft 原有 MCP 或本机 CLI，将 3DMine 地下井巷轴线与断面逐段建成可编辑的参数化实体，导出 SC、STEP、DXF 与定位矩阵，核对封闭性、截面积、长度、体积和单位。"
 ---
 
-# SolidCraft 井巷实体 · 2.5
+# SolidCraft 井巷实体 · 2.6
 
 用户只做零件或希望交互改尺寸时，用已连接的 SolidCraft 官方 MCP，按当前版本返回的工具说明操作。若有已打开的设计，先辨认当前文档，避免覆盖其他工作。编辑前记录参数和单位，编辑后重建、读回拓扑和体积，导出到新文件。
 

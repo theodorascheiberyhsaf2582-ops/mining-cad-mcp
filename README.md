@@ -1,6 +1,6 @@
 # 3DMine 控制技能与本地 MCP
 
-Windows x64 · 2.5.0 · 128 道练习 · 5 个技能 · 3 个本机 MCP 服务 · 42 个工具
+Windows x64 · 2.6.0 · 128 道练习 · 5 个技能 · 3 个本机 MCP 服务 · 46 个工具
 
 用报告、附表和有依据的设计条件生成可复核的露天或地下方案。Codex 可通过本地 `mine3d` 服务准备 3DMine Plus H 版工程、选择视图与图层、切剖面、筛选块体、启动工作副本并核对另存件。数据不全时先出缺项和补表。
 
@@ -8,11 +8,11 @@ Windows x64 · 2.5.0 · 128 道练习 · 5 个技能 · 3 个本机 MCP 服务 �
 
 | 下载 | 用途 |
 | --- | --- |
-| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/3dmine-control/releases/download/v2.5.0/3DMine-2.5.0-Win64-Portable.zip) | 完整解压即可打开练习窗口、报告工作台、联合建模和本地自检。 |
-| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/3dmine-control/releases/download/v2.5.0/3DMine-2.5.0-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
+| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/3dmine-control/releases/download/v2.6.0/3DMine-2.6.0-Win64-Portable.zip) | 完整解压即可打开练习窗口、报告工作台、联合建模和本地自检。 |
+| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/3dmine-control/releases/download/v2.6.0/3DMine-2.6.0-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
 | [SHA-256 文件摘要](SHA256SUMS.txt) | 核对下载文件。 |
 
-1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.5.0 版、便携解释器、字体和题库。
+1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.6.0 版、便携解释器、字体和题库。
 2. 双击 **打开练习.cmd**、**我的地质报告.cmd** 或 **联合建模.cmd**。需要在 Codex 中调用时再运行 **安装到Codex.cmd**，已有版本会先备份。
 3. 本机能运行 Codex CLI 时，先运行 **检查MCP.cmd**，再运行 **连接Codex-MCP.cmd**。新开会话输入「用 mine3d 查本机 H 版是否匹配，再查 P12，不要启动程序」。连接只走本机标准输入输出。已有不同配置或已停用的同名连接会保留。每个服务可单独移除，例如 `codex mcp remove hintcad`。退回旧版前先移除其不支持的连接。
 
@@ -34,8 +34,8 @@ Windows x64 · 2.5.0 · 128 道练习 · 5 个技能 · 3 个本机 MCP 服务 �
 | 服务 | 职责 | 使用说明 |
 |---|---|---|
 | mine3d · 24 | 报告、练习、原生操作和联动。新增 link_environment、link_status、link_build、link_verify。 | [联合建模](skills/3dmine-control/references/joint-modeling.md) |
-| ventsim · 12 | 读取 VSM、井巷风路转换、初始模型、闭环试算、回件映射、已配置的静态情景。 | [风路模型](skills/ventsim-control/SKILL.md) |
-| hintcad · 6 | 识别 AutoCAD 2014 和纬地组件、读取示例与项目引用、道路交换和回件核对。 | [路线与桩号](skills/hintcad-control/SKILL.md) |
+| ventsim · 14 | 读取 VSM、井巷风路转换、初始模型、闭环试算、F5 副本与回读、回件映射、已配置的静态情景。 | [风路模型](skills/ventsim-control/SKILL.md) |
+| hintcad · 8 | 识别 AutoCAD 2014 和纬地组件、读取示例与项目引用、道路交换、JDZB_IN 导入准备与 JD 回件核对。 | [路线与桩号](skills/hintcad-control/SKILL.md) |
 
 独立 DWG 走 [AutoCAD 2026 控制台](skills/autocad-control/SKILL.md)。[SolidCraft](skills/solidcraft-control/SKILL.md) 的本机 CLI 建立分段实体，交互调参可用原有的官方 MCP。另可导出 [GeoPackage 与 XYZ](skills/3dmine-control/references/mine-gis.md)。五个技能共用 3dmine-control 里的解释器。升级前备份受影响技能，恢复旧版按上次安装记录恢复原状态，配置与工程另行保存。
 
@@ -48,12 +48,20 @@ Windows x64 · 2.5.0 · 128 道练习 · 5 个技能 · 3 个本机 MCP 服务 �
 
 [原生操作说明](skills/3dmine-control/references/native-control.md) · [技能入口](skills/3dmine-control/SKILL.md) · [MCP 调用和目录](skills/3dmine-control/references/mcp-local.md) · [个人报告与移交](skills/3dmine-control/references/project-workbench.md) · [练习命令](skills/3dmine-control/references/practice.md) · [原生验证范围](skills/3dmine-control/references/native-status.md)
 
+## 复测原厂操作
+
+「联合建模」新加软件内复测。生成批次或以外部摘要核对旧批次，再点「纬地副本」或「F5 副本」。在指定软件中操作并另存，回到窗口点「核对回件」。重新进窗口可凭任务 SHA-256 选择任务目录。MCP 共享这套校验。
+
+- [Ventsim F5](skills/ventsim-control/references/f5.md) 使用 `vent_f5_prepare` / `vent_f5_check`。虚拟例题可选 `vent_demo` 的 `equal` 和 `south_x4`。要分别记录打开时自动计算、手动 F5、警告、另存和重新打开。
+- [纬地 JDZB_IN](skills/hintcad-control/references/road.md) 使用 `hint_native_prepare` / `hint_native_check`。从 R2014 入口导入控制折线，保留北东坐标顺序，在独立目录对照 JDW 与另存 JD。
+- 这些工具不向其他窗口发送快捷键。用户要求实测时，Codex 另用电脑操作技能执行窗口步骤。没有授权或没有回件时，软件操作和文件检查各自报告。
+
 ## 开发与复测
 
-仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/3dmine-control/releases/tag/v2.5.0) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
+仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/3dmine-control/releases/tag/v2.6.0) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
 
 ```powershell
-python -B -X utf8 .\tools\restore_runtime.py '.\3DMine-2.5.0-Win64-Portable.zip'
+python -B -X utf8 .\tools\restore_runtime.py '.\3DMine-2.6.0-Win64-Portable.zip'
 $skill = '.\skills\3dmine-control'
 $py = "$skill\runtime\python.exe"
 & $py -I -B -X utf8 .\manage.py check
@@ -67,4 +75,6 @@ $py = "$skill\runtime\python.exe"
 
 H 版实机抽查了露天联合图、工程另存、切面重开和 BLK 显示读数。MCP 按文件和运行编号控制独立副本，不接管已有活动图。右键显示和另存经软件界面操作。文件相符和启动成功不能单独证明画面正确。支持的 3DP 为本工具生成的点线和三角网，BLK 限零旋转、同尺寸网格及单列品位。方案、计算和图纸供专业复核，仍需按项目条件论证与签审。
 
-本版在教学数据上测试了独立出图、逐段 SC / STEP 回读和已存风路对照。Ventsim DESIGN 的初始文件、独立闭环试算和厂商重算是不同结果，示例井巷没有闭合回路。未验证厂商 F5 及静态情景求解。纬地只完成文件层交换，没有启动 2014 宿主进行导入。GIS 和点云支持交换文件，未验证目标软件的界面操作。合订教程沿用前版，新功能见上述说明。
+教学环境中 Ventsim DESIGN 6.0.1.8 的等阻与增阻两组均实按 F5，分别观察到两支 10.0 / 10.0 和 13.3 / 6.7 m³/s，均报告 4 次迭代成功。等阻组另存、重开及文件核对通过。增阻组在该次计算后另存不可用，重启后为 Viewer。当前仅有这次操作的画面和另一时点的留档。原厂静态脚本求解未验证。
+
+纬地在 AutoCAD 2014 实际执行交点导入时遇到软件锁限制，未取得本轮 JD。已单独比较原厂示例 2 的两份文件，19 个控制点坐标对应，3 个点的曲线参数有差异。GIS 与点云支持文件交换。合订教程沿用前版，新功能见上述说明。

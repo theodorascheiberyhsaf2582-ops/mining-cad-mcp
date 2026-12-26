@@ -22,7 +22,7 @@ $s = Join-Path $home23 'skills\3dmine-control'
 
 ## mine3d 的 24 个工具
 
-其他两个服务共享项目目录和解释器。ventsim 的 12 个工具、hintcad 的 6 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
+其他两个服务共享项目目录和解释器。ventsim 的 14 个工具、hintcad 的 8 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
 
 | 调用 | 适用范围 |
 |---|---|

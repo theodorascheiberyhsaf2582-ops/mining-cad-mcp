@@ -7,7 +7,7 @@ import hashlib, importlib.util, json, os, platform, shutil, sys, subprocess, tem
 ROOT=Path(__file__).resolve().parent
 ID='3dmine-control'
 SRC=ROOT/'skills'/ID
-RELEASE='2.5.0'
+RELEASE='2.6.0'
 IDS=(ID,'ventsim-control','solidcraft-control','hintcad-control','autocad-control')
 GROUP='3dmine-control-suite'
 def demand(flag,text):

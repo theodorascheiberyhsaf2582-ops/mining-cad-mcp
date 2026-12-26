@@ -1,9 +1,9 @@
 ---
 name: ventsim-control
-description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟文件，读取和导出 VSM 风路、建立模型、将 3DMine 井巷映射至风网、核对回件、独立闭环试算及调用已配置的厂商静态情景。仅用于模拟和复核。"
+description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟文件，读取和导出 VSM 风路、建立模型、将 3DMine 井巷映射至风网、F5 风流模拟实测、另存重开、核对回件、独立闭环试算及调用已配置的厂商静态情景。仅用于模拟和复核。"
 ---
 
-# Ventsim DESIGN 后台建模与分析 · 2.5
+# Ventsim DESIGN 后台建模与分析 · 2.6
 
 优先使用本地 `ventsim` MCP。服务通过同包 Python 和本机文件适配器执行，未连接现场设备。缺少本会话工具时，使用相邻 3dmine-control 技能的 runtime/python.exe，加 -I -B -X utf8 运行对应脚本，或使用便携包联合建模窗口。旧版单机脚本从本技能目录执行。
 
@@ -14,6 +14,8 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 3. 独立网络有节点、矩形断面与阻力参数时可用 `vent_build`。闭环且有约束时再用 `vent_solve`。仅学习时用 `vent_demo` 的虚拟案例。核实结果中的初始模型、独立试算、连续性和闭合压差。已知网络用 `vent_check` 配 spec 和 model，按需要设置 flows。
 4. 回件须另存到原批次外。用 `vent_reconcile` 传原批次 previous、原摘要 expected_sha256、工作区相对 model 和新 batch，按编号、方向、断面、阻力和支路状态检查并映射保存值。再用 `vent_verify` 核对新批次及其摘要。导出的 balances.csv 只列节点净流量。
 5. `vent_static` 只在明确要求厂商操作、模型已配置静态脚本、输入工况可核实时使用。须有 model、scenario、二者独立的 model_sha256 与 scenario_sha256、新 batch。只调用已核对的本机程序，检查输出文件、单位和收敛信息。独立算法不会调用 F5。风网模拟结果均需专业复核。
+
+6. 要求实测 F5 时，按[F5 重算与回件核对](references/f5.md)操作。用 `vent_f5_prepare` 从校验过的初始批次建立副本，核实当前会话的 Run → Airflows 和 File → Save As。用电脑操作技能在目标绘图区实按 F5，留存按键前、后及重开记录。初次打开可能自动解算，另存命令还可能在运行中消失。回件用 `vent_f5_check` 逐条核对。未能保存则明确记为 save_unavailable。教学练习选 `vent_demo` 的 equal 或 south_x4。矿区地表按已核实的 `surface_elevation_m` 处理。
 
 ## 定位当前程序
 
@@ -50,7 +52,7 @@ python scripts/build-model.py SPEC.json NEW.vsm --template DEMOMINE.vsm --dxf NE
 
 新目录内的 initial.vsm 是初始状态；model.vsm 标注独立解算来源，只将本次从零建立的示范模型填入风量、表压、风阻等有依据的结果字段。results.csv 和 solution.json 分别给出所有风路和数值收敛证据，geometry.dxf 可核对几何。软件不会写入用户已有模型。需要原厂求解或热、湿、自然风压、真实风机选型等功能时，使用原厂相应流程并验证输出。该算法不能替代完整矿井通风设计验算。
 
-验收案例为 6 节点、7 条风路、供风 24 m³/s。两支路等阻时分别为 12 和 12 m³/s；南支路风阻增至四倍时，北、南分别为 16 和 8 m³/s。两案均通过独立回读和节点连续性验证。check-solution.py 另用树势差校验无动力闭环压力。固定风量边界缺失、非正风阻、不连通网络会报错，不发布不完整结果。
+旧版独立算法例题为 6 节点、7 条风路、供风 24 m³/s。两支路等阻时分别为 12 和 12 m³/s；南支路风阻增至四倍时，北、南分别为 16 和 8 m³/s。两案均通过独立回读和节点连续性验证。check-solution.py 另用树势差校验无动力闭环压力。固定风量边界缺失、非正风阻、不连通网络会报错，不发布不完整结果。
 
 ## 官方静态情景命令
 
@@ -62,7 +64,7 @@ python scripts/ventsim.py static BASE.vsm --exe PATH/TO/VVentsim.exe --input sce
 
 ## 已验证范围
 
-本机测试版本 6.0.1.8。原厂 DemoMine.vsm 的 SOURCE SHA-256 为 e5ab534843deaeacdd9a94f503f1e13b1214e4acce23d50da73749712230b322。示例工作副本导出了 250 条风路，ID 1 为 M39 Shaft，保存的 Quantity 为 258.192199707031。该示例的 STATICSCRIPT 和 STATICSCRIPTDATA 均为空；在本机调用厂商静态参数返回 0 但未产出文件，本轮未证实后台原生重算。教学模型创建、读回和三维中心线生成可独立执行。
+本机测试版本 6.0.1.8。原厂 DemoMine.vsm 的 SOURCE SHA-256 为 e5ab534843deaeacdd9a94f503f1e13b1214e4acce23d50da73749712230b322。示例工作副本导出了 250 条风路，ID 1 为 M39 Shaft，保存的 Quantity 为 258.192199707031。该示例的 STATICSCRIPT 和 STATICSCRIPTDATA 均为空；在本机调用厂商静态参数返回 0 但未产出文件，该次后台静态情景未取得结果。另有前台 F5 实测，见上文。教学模型创建、读回和三维中心线生成可独立执行。
 
 本技能用于本机文件和 Ventsim DESIGN 模拟；不向 Ventsim CONTROL、传感器或实际通风设备发送命令。
 

@@ -34,8 +34,11 @@ def status():
     return dict(hint_root=str(root("hint80")) if h else None,adapter="HintCAD 8",
                 component_version="8.0.8.2" if h else None,host="AutoCAD 2014",
                 host_match=cad,component_match=h,formats=sorted(hint_road.EXTENSIONS),
-                native_loaded_verified=False,license_checked=False,can_exchange=True,
-                note="本服务检查本地组件与原厂格式，仅作文件读写，不加载 ARX。独立 DWG 出图另用 2026。")
+                native_loaded_verified=False,license_checked=False,can_exchange=True,can_import=None,
+                shortcut="纬地三维道路CAD系统(R2014)",command="JDZB_IN",
+                menu=["数据","交点坐标导入/导出"], blocked_if=["未检测到软件锁","不能正常启动纬地软件"],
+                note="组件指纹与菜单不能证明授权。先用 hint_native_prepare 准备副本，再由纬地 2014 导入。"
+                     "遇到软件锁或加载警告请停止并记录。独立 DWG 出图另用 2026。")
 def example(sample,format):
     if sample not in EXAMPLES or format not in hint_road.EXTENSIONS or not re.fullmatch("[a-z0-9]+",format):
         raise ValueError("不支持此示例或文件类型。")

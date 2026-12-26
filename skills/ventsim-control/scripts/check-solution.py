@@ -10,9 +10,14 @@ from ventsim import read_model,sha256
 
 def evaluate(spec,path,flow_tol,pressure_tol):
     _,_,rows=read_model(path)
+    return evaluate_rows(spec,rows,flow_tol,pressure_tol,model=str(path),digest=sha256(path))
+
+
+def evaluate_rows(spec,rows,flow_tol,pressure_tol,*,model,digest):
+    """The MCP bridge passes its already bounded MAIN snapshot here."""
     by_id={int(r['Unique No']):r for r in rows}
     expected={b['id']:b for b in spec['airways']}
-    if not by_id or set(by_id)!=set(expected):
+    if not by_id or len(by_id)!=len(rows) or set(by_id)!=set(expected):
         raise ValueError('Airway IDs differ from the scenario specification')
     nodes={n['id']:tuple(float(n[k]) for k in ('x','y','z')) for n in spec['nodes']}
     balance=collections.defaultdict(float)
@@ -36,6 +41,8 @@ def evaluate(spec,path,flow_tol,pressure_tol):
         if not math.isfinite(flow):raise ValueError('Non-finite saved airflow')
         balance[a]-=flow;balance[z]+=flow
         pressure=resistance*flow*abs(flow)
+        if not math.isfinite(pressure) or not math.isfinite(balance[a]) or not math.isfinite(balance[z]):
+            raise ValueError('Pressure or flow accumulation is out of range')
         results.append(dict(id=i,start=a,end=z,quantity_m3s=flow,reference_resistance=resistance,
                             reference_pressure_drop_pa=pressure,native_pressure_branch=float(row['Pressure Branch'])))
         if 'fixed_flow_m3s' in b:
@@ -53,14 +60,18 @@ def evaluate(spec,path,flow_tol,pressure_tol):
             here=queue.pop()
             for there,dp in neighbours[here]:
                 predicted=potentials[here]+dp
+                if not math.isfinite(predicted):
+                    raise ValueError('Loop potential is out of range')
                 if there in potentials:
-                    max_residual=max(max_residual,abs(predicted-potentials[there]))
+                    delta=abs(predicted-potentials[there])
+                    if not math.isfinite(delta):raise ValueError('Loop pressure difference is out of range')
+                    max_residual=max(max_residual,delta)
                 else:
                     potentials[there]=predicted;queue.append(there)
     if not checks:
         raise ValueError('This validation mode expects at least one fixed volume-flow boundary')
     continuity_ok=all(checks) and max(map(abs,balance.values()))<=flow_tol
-    return dict(checked_model=str(path),sha256=sha256(path),airways=results,node_residual_m3s=dict(balance),
+    return dict(checked_model=model,sha256=digest,airways=results,node_residual_m3s=dict(balance),
                 allowable_flow_error_m3s=flow_tol,max_passive_loop_pressure_residual_pa=max_residual,
                 fixed_flow_and_continuity_passed=continuity_ok, allowable_loop_residual_pa=pressure_tol,
                 checked_conditions_passed=continuity_ok and max_residual<=pressure_tol,

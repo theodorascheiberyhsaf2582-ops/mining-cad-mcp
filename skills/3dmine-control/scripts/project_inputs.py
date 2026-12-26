@@ -25,8 +25,9 @@ READABLE = (".docx", ".xlsx", ".pdf", ".txt", ".csv", ".tsv")
 CONFIG = "本轮资料.json"
 SCHEMA = "3dmine-inputs/1"
 NATIVE_OUT, NATIVE_RUNS = "3DMine原生", "3DMine运行"
-RESERVED = frozenset(x.casefold() for x in (NATIVE_OUT, NATIVE_RUNS, "联合建模"))
-SEALS = ("移交基线.json", "状态.json", "项目.json", "manifest.json", "原生成果.json", "请求.json", "联动清单.json")
+EXCHANGE_RUNS, EXCHANGE_SEAL = "原生联动", "复测任务.json"
+RESERVED = frozenset(x.casefold() for x in (NATIVE_OUT, NATIVE_RUNS, "联合建模", EXCHANGE_RUNS))
+SEALS = ("移交基线.json", "状态.json", "项目.json", "manifest.json", "原生成果.json", "请求.json", "联动清单.json", EXCHANGE_SEAL)
 
 
 def arguments(rows, *, combined=False, basic=False, grade="", out=None):

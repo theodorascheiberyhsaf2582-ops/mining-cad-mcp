@@ -1,15 +1,19 @@
 ---
 name: hintcad-control
-description: "通过 hintcad 本地 MCP 读取纬地道路、路线、桩号、地面线、纵断和横断文件，将 3DMine 露天矿运输道路生成纬地交换件、放样表，对照独立回件。纬地 8.0 使用 AutoCAD 2014，独立 CAD 出图用 2026。"
+description: "通过 hintcad 本地 MCP 读取纬地道路、路线、桩号、地面线、纵断和横断文件，将 3DMine 露天矿运输道路生成纬地交换件、放样表，操作 JDZB_IN 交点坐标导入并对照另存 JD。纬地 8.0 使用 AutoCAD 2014，独立 CAD 出图用 2026。"
 ---
 
-# 纬地道路和矿山运输 · 2.5
+# 纬地道路和矿山运输 · 2.6
 
-先读[道路交换说明](references/road.md)。优先用 `hintcad` 的六个工具。先查 `hint_status`，分别报告 2014 宿主、纬地组件和文件能力。切勿将版本匹配写成已启动、已加载、已导入或已通过授权。不要用 AutoCAD 2026 代开纬地。
+先读[道路交换说明](references/road.md)。优先用 `hintcad` 的八个工具。先查 `hint_status`，分别报告 2014 宿主、纬地组件和文件能力。切勿将版本匹配写成已启动、已加载、已导入或已通过授权。不要用 AutoCAD 2026 代开纬地。
 
 - 只读原厂示例用 `hint_example`。用户文件用 `hint_inspect`，限定项目工作区内的相对路径，按 next_offset 翻页。PRJ 内文件名只是引用清单，另行指定真实文件。注意断链、编号、坐标轴序与高程基准。
 - 读取 `mine3d.link_status` 返回的可用目标。从已复核的道路专题调用 `hint_from_mine`，填写 project、全新 batch 和已知起桩 start_station_m。没有起桩依据时说明相对里程。联合交付可在 `mine3d.link_build` 中一次选择 hintcad、cad 和 gis。
-- 用 `hint_verify` 复查批次和原项目。调用 `hint_compare` 时给原批次 batch、包外保存的 expected_sha256 和工作区中单独另存的 returned。支持 JDW、STA、DMX、ZDM、HDM，核对头部、记录数、首处差异和原始字节是否相同。独立文件相符不证明来源。
+- 用 `hint_verify` 复查批次和原项目。调用 `hint_compare` 时给原批次 batch、包外保存的 expected_sha256 和工作区中单独另存的 returned。支持 JDW 对 JD，以及 JDW、STA、DMX、ZDM、HDM，核对头部、记录数、首处差异和原始字节是否相同。独立文件相符不证明来源。
 - 报告平距与空间长度、桩数、断面覆盖、缺测及被排除的折点。未核定圆曲线、缓和曲线、断链、超高和加宽时只能交控制折线。实际导入和重算必须逐项留证。
 
-未载入 MCP 时可用同包「联合建模.cmd」生成交换件。当前适配器只进行文件转换和核对，不会改动 CAD 的注册信息、启动配置、插件或当前图面。
+未载入 MCP 时可用同包「联合建模.cmd」生成交换件。文件适配器不改 CAD 注册信息或启动配置。
+
+## 实机导入
+
+用 `hint_native_prepare` 传 batch 和外部保存的 expected_sha256，记录 run_id、task_sha256 和输入路径。要求实测时用电脑操作技能在纬地 R2014 新项目里执行「数据 → 交点坐标导入/导出」（JDZB_IN），按[导入步骤](references/road.md)核对并另存 imported.jd。调用 `hint_native_check` 传本轮编号、任务摘要和 observation。授权或启动失败时记录提示并停止，不加载未核实组件，不把示例和文件对照作实机结果。

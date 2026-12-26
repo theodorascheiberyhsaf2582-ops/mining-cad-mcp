@@ -322,6 +322,65 @@ class LinkTests(unittest.TestCase):
         self.assertFalse(self.app.refresh.instate(["disabled"]))
         self.bridge.build.assert_not_called()
 
+    def test_prepare_native_and_resume(self):
+        self.read()
+        a = self.app
+        a.toggles["ventsim"].invoke()
+        a.generate.invoke()
+        self.wait()
+        self.assertTrue(a.prep["hintcad"].instate(["disabled"]))
+        self.assertFalse(a.prep["ventsim"].instate(["disabled"]))
+        folder = self.work / "原生联动" / "20260101-020304-1234567890ab"
+        folder.mkdir(parents=True)
+        receipt = dict(status="prepared",kind="ventsim",folder=str(folder),entry=str(folder/"initial.vsm"),
+                       save_as=str(folder/"F5.vsm"),steps=["核对菜单","F5"],summary={},task_sha256="d"*64,
+                       batch=a.receipt[0].name,run_id=folder.name)
+        with patch.object(ui,"_exchange",return_value=receipt) as exchange:
+            a.prep["ventsim"].invoke()
+            self.wait()
+            exchange.assert_called_once_with(self.work,"ventsim",batch=receipt["batch"],expected_sha256="c"*64)
+        self.assertEqual(a.task_digest.get(),"d"*64)
+        self.assertIn("F5.vsm",self.message())
+        self.assertIn("尚未启动软件",self.message())
+        a.task_folder.invoke()
+        self.open.assert_called_once_with(str(folder))
+        pending = dict(kind="ventsim",batch=receipt["batch"],status="awaiting_return",
+                       file_checks_passed=False,note="等候回件",return_path=receipt["save_as"])
+        with patch.object(ui,"_resume_exchange",return_value=pending) as resume:
+            a.task_check.invoke()
+            self.wait()
+            resume.assert_called_once_with(folder,"d"*64)
+            self.assertIn("等候回件",self.message())
+            a.refresh.invoke()
+            self.wait()
+            self.assertIsNone(a.task_dir)
+            self.assertEqual(a.task_digest.get(),"")
+            self.assertTrue(a.task_check.instate(["disabled"]))
+            a.task_digest.set("e"*64)
+            self.pick_dir.return_value=str(folder)
+            a.resume_task.invoke()
+            self.wait()
+            resume.assert_called_with(folder,"e"*64)
+
+    def test_existing_receipt_does_not_gain_external_pin_on_recheck(self):
+        self.read()
+        a=self.app
+        a.generate.invoke()
+        self.wait()
+        folder,pin=a.receipt
+        self.pick_dir.return_value=str(folder)
+        self.bridge.verify.side_effect=lambda w,b,**kw:dict(self.verify(w,b,**kw),targets=["hintcad"])
+        a.old.invoke()
+        self.wait()
+        self.assertTrue(a.prep["hintcad"].instate(["disabled"]))
+        a.recheck.invoke()
+        self.wait()
+        self.assertTrue(a.prep["hintcad"].instate(["disabled"]))
+        a.old_digest.set(pin)
+        a.old.invoke()
+        self.wait()
+        self.assertFalse(a.prep["hintcad"].instate(["disabled"]))
+
     def test_scrollable_small_screen(self):
         self.host.place_configure(width=620, height=410)
         self.root.update()

@@ -23,6 +23,7 @@ TEMPLATE="e5ab534843deaeacdd9a94f503f1e13b1214e4acce23d50da73749712230b322"
 MIB=1024*1024
 BANNER="只用于 Ventsim DESIGN 离线模拟。未向真实设备发送指令，未证明原厂重算、收敛或生产适用性。"
 EXTRA=("QuantityFix","Branch Flags","Perimeter","kFactor","Resistance","Shape Type",
+       "GUID","Show Flag","Primary Layer","Secondary Layer","Branch Flags2","Fan Type","Fan Numbers",
        "shock factor","Pressure From","Pressure To","Calc Sim Pressure","Pressure Fix")
 class VError(ValueError):pass
 
@@ -61,7 +62,10 @@ def status():
     app=_asset(exe,APPLICATION)
     return dict(product="Ventsim DESIGN 6",application_match=app,version="6.0.1.8" if app else None,
                 program=str(exe) if app else None,template_match=t,can_create_vsm=t,
-                can_read_saved=True,license_checked=False,native_solver_verified=False,device_control=False,note=BANNER)
+                can_read_saved=True,license_checked=False,native_solver_verified=False,device_control=False,
+                f5_available=None, blocked_editions=["Viewer","查看器"],
+                preflight="实机核实帮助 → 关于的版本类型和运行、另存菜单。Viewer 不能验收 F5。"
+                          "用 vent_f5_prepare 取零初值副本，核对焦点、解算、另存与重开。",note=BANNER)
 
 def _file(p,data):
     with p.open("xb") as fp:fp.write(data)
@@ -89,8 +93,12 @@ def _num(v):
     return type(v) in (int,float) and -1e10<v<1e10 and math.isfinite(v)
 
 def validate(spec, *, solve=False):
-    require(isinstance(spec,dict) and set(spec)=={"name","nodes","airways"} and _name(spec["name"]),
-            "请给风网指定名称、节点 nodes 和风路 airways，额外配置另附。")
+    require(isinstance(spec,dict) and {"name","nodes","airways"}<=spec.keys()<=
+            {"name","nodes","airways","surface_elevation_m"} and _name(spec["name"]),
+            "风网须指定名称、节点和风路，可另给有依据的地表标高 surface_elevation_m。")
+    if "surface_elevation_m" in spec:
+        z=spec["surface_elevation_m"]
+        require(_num(z) and abs(z)<=1e9,"地表标高必须是矿区坐标系中以米计的有限数值。")
     nodes=spec["nodes"]; ways=spec["airways"]
     require(isinstance(nodes,list) and isinstance(ways,list) and 1<=len(ways)<= (250 if solve else 5000)
             and 2<=len(nodes)<=5001,"建模请提供 1～5000 条风路，独立试算限 250 条。")
@@ -140,6 +148,7 @@ def read(path):
               native_solver_verified=False,result_type="saved_state",note=BANNER)
     stream=gzip.GzipFile(fileobj=io.BytesIO(raw)) if packed else io.BytesIO(raw)
     fields=None; indexes=None;rows=[]; ids=set();main=False;closed=False;size=0;script=False
+    env_next=None
     with stream:
         for seq in range(300000):
             part=stream.readline(2*MIB+1)
@@ -148,6 +157,17 @@ def read(path):
             require(len(part)<=2*MIB and size<=128*MIB,"VSM 解压内容超过上限。")
             line=part.rstrip(b"\r\n").decode("utf-8-sig")
             require("\x00" not in line,"VSM 内容包含空字符。")
+            if line=="HEATPHYSICALS":
+                require(env_next is None, "环境设置重复。")
+                env_next=seq+2
+            elif env_next is not None and seq==env_next-1:
+                if line!="Description":env_next=-1
+            elif seq==env_next and info.get("format")=="4.0":
+                env=line.split("\t")
+                if len(env)==28 and env[0]=="":
+                    level=float(env[1])
+                    require(math.isfinite(level) and abs(level)<=1e9,"地表标高数值无效。")
+                    info["stored_surface_m"]=level
             if seq==0:
                 head=line.split("\t")
                 require(len(head)>=2 and head[0] and len(head[1])<=500,"不支持此 VSM 文件头。")
@@ -197,6 +217,9 @@ def report(path,out):
 def check_geometry(spec,path,*,exact=False):
     validate(spec)
     info,rows=read(path)
+    if "surface_elevation_m" in spec:
+        require(abs(info.get("stored_surface_m",math.inf)-spec["surface_elevation_m"])<=.001,
+                "另存件缺少可核对的地表标高，或与指定矿区基准不符。")
     xy={n['id']:tuple(n[k] for k in 'xyz') for n in spec["nodes"]}
     tab={int(r["Unique No"]):r for r in rows}
     require(len(rows)==len(spec["airways"]),"原始风路数与回件不一致。")
@@ -232,7 +255,9 @@ def check(spec,path,flows=False):
     data=dict(ok=True,geometry=geo,flow_tested=False,native_solver_verified=False,note=BANNER)
     if flows:
         validate(spec,solve=True)
-        item=_script("check-solution").evaluate(spec,path,0.05,0.1)
+        info,rows=read(path)
+        require(info["sha256"]==geo["model_sha256"],"回件在复查期间发生变化。")
+        item=_script("check-solution").evaluate_rows(spec,rows,0.05,0.1,model=str(path),digest=info["sha256"])
         require(ventsim.sha256(path)==geo["model_sha256"],"回件在复查期间发生变化。")
         data.update(ok=item["checked_conditions_passed"],flow_tested=True,
                     fixed_and_continuity=item["fixed_flow_and_continuity_passed"],
@@ -251,7 +276,8 @@ def create(spec,out,solve=False):
         tpl=template()
     except VError:
         tpl=None
-    data=dict(metrics=metrics,native_solver_verified=False,note=BANNER,initial_verified=False)
+    data=dict(metrics=metrics,native_solver_verified=False,note=BANNER,initial_verified=False,
+              declared_surface_m=spec.get("surface_elevation_m"),environment_checked=False)
     if tpl:
         _script("build-model").build(spec,tpl,out/"initial.vsm",out/"axis.dxf")
         geometry=check_geometry(spec,out/"initial.vsm",exact=True)
@@ -381,3 +407,127 @@ def static_run(model,scenario,out,expected_model,expected_scenario):
                note="厂商静态命令已请求。返回文件仍需核实工况号、收敛信息、单位和字段。结果不能直接用于生产。")
     _json(out/"static.json",reply)
     return reply
+
+
+def _model_identity(rows):
+    """Per-airway identity survives a simple Save As. Missing or regenerated IDs need review."""
+    import uuid
+    result = {}
+    for r in rows:
+        try:
+            key = uuid.UUID(r.get("GUID", ""))
+        except (TypeError, ValueError, AttributeError) as error:
+            raise VError("缺少可核对的风路 GUID，请单独核实另存过程。") from error
+        require(key.int and key not in result, "风路 GUID 为空或重复。")
+        result[key] = int(r["Unique No"])
+    return result
+
+
+def _independent(title):
+    return "independent airflow" in title.casefold() or "独立风网解算" in title
+
+
+def _basic_case(rows):
+    for r in rows:
+        require(all(float(r.get(k,"nan")) == 0 for k in
+                    ("Fan Type","Fan Numbers","Branch Flags2","Calc NVP Pressure")),
+                "含风机、附加分支状态或自然风压，超出闭合教学风网核对范围。")
+        require(all(math.isfinite(float(r.get(k, "nan"))) for k in
+                    ("Resistance", "Resistance Total", "Pressure Branch", "Pressure Fan", "Dry Massflow",
+                     "Pressure From", "Pressure To", "Calc Sim Pressure", "Fan Power")),
+                "风阻、压力、质量流量或功率字段缺失或无效。")
+
+
+def f5_input(spec, initial):
+    """Read only the zero-quantity initial state, never the independent replay model."""
+    metrics = validate(spec, solve=True)
+    info, rows = read(initial)
+    require(not info["static_configured"] and not _independent(info["title"]) and info["title"] == spec["name"],
+            "请使用同一风网的零风量初始模型，不可使用独立解算件或已配置情景脚本的模型。")
+    _model_identity(rows)
+    _basic_case(rows)
+    require(all(float(r[k]) == 0 for r in rows for k in
+                ("Pressure Branch", "Pressure Fan", "Resistance Total", "Dry Massflow", "Calc Sim Pressure")),
+            "初始文件含已存的计算值，请重新生成不含结果的模型。")
+    geometry = check_geometry(spec, initial, exact=True)
+    require(info["sha256"] == geometry["model_sha256"], "检查期间初始模型已变化。")
+    warnings = []
+    if any(r.get("Show Flag") != "1" or r.get("Secondary Layer") == "0" for r in rows):
+        warnings.append("存在可能被旧视图隐藏的风路。核对后用 End 全部显示，再按 Home 显示全图。")
+    origin = [n["id"] for n in spec["nodes"] if n["x"] == n["y"] == 0]
+    if "surface_elevation_m" not in spec:
+        warnings.append("未指定矿区地表标高，模板环境值不能作为设计依据。请先核对地表基准。")
+    if origin:
+        warnings.append("存在平面原点节点。实机曾出现首段显示异常，请逐端核对连通性，切勿擅改坐标。")
+    return dict(**metrics, source_sha256=info["sha256"], title=info["title"], start_nonzero=0,
+                declared_surface_m=spec.get("surface_elevation_m"), stored_surface_m=info.get("stored_surface_m"),
+                length_m=math.fsum(float(r["Length"]) for r in rows), origin_node_count=len(origin),
+                fixed=[dict(id=e["id"], target_m3s=e["fixed_flow_m3s"])
+                       for e in spec["airways"] if "fixed_flow_m3s" in e], warnings=warnings)
+
+
+def f5_compare(spec, initial, returned):
+    """File diagnostics for a saved VSM. Only an observed native run can establish F5 provenance."""
+    source = f5_input(spec, initial)
+    before, old = read(initial)
+    after, rows = read(returned)
+    require(source["source_sha256"] == before["sha256"], "初值在对照期间发生变化。")
+    out = dict(ok=False, scope="saved_file", native_solver_verified=False, convergence_verified=False,
+               declared_surface_m=spec.get("surface_elevation_m"), before_surface_m=before.get("stored_surface_m"),
+               after_surface_m=after.get("stored_surface_m"),
+               surface_changed=before.get("stored_surface_m")!=after.get("stored_surface_m"),
+               surface_needs_review="surface_elevation_m" not in spec,
+               source_sha256=before["sha256"], return_sha256=after["sha256"],
+               status="pending", file_checks_passed=False, note=BANNER)
+    if before["sha256"] == after["sha256"]:
+        return {**out, "status":"unchanged_input", "note":"回件与零初值逐字节相同。没有可核对的新结果。"}
+    if _independent(after["title"]):
+        return {**out, "status":"independent_replay", "note":"这是有独立解算标志的回放件，不能作为 F5 回件。"}
+    if after["title"]!=before["title"]:
+        return {**out, "status":"title_review", "note":"模型内部标题发生变化。请核对本次另存对象及来源。"}
+    if after["static_configured"]:
+        return {**out, "status":"scripted_case", "note":"检测到静态脚本，须按独立的工况和输出核对。"}
+    if _model_identity(old) != _model_identity(rows):
+        return {**out, "status":"identity_review", "note":"风路 GUID 和 Unique No 对应关系已变，需核实模型来源。"}
+    _basic_case(rows)
+    proof = check(spec, returned, flows=True)
+    require(after["sha256"] == proof["geometry"]["model_sha256"] and ventsim.sha256(initial) == before["sha256"],
+            "前后文件在复查期间发生变化。")
+    # Check the recorded resistance, independently of the loop check which computes it from geometry.
+    suspect = []
+    pressure_review = []
+    max_pressure_error = 0.
+    flows = []
+    edges = {e["id"]:e for e in spec["airways"]}
+    for row in rows:
+        uid = int(row["Unique No"])
+        edge = edges[uid]
+        w, h = edge["width"], edge["height"]
+        r = edge["k"] * float(row["Length"]) * 2*(w+h)/(w*h)**3
+        flow = float(row["Quantity"])
+        if (not math.isclose(r, float(row["Resistance"]), rel_tol=2e-4, abs_tol=1e-8) or
+                abs(flow)>1e-9 and not math.isclose(r,float(row["Resistance Total"]),rel_tol=2e-4,abs_tol=1e-8)):
+            suspect.append(uid)
+        stored = float(row["Pressure Branch"])
+        expected = r*flow*abs(flow)
+        require(math.isfinite(expected), "保存风量和风阻导致压差溢出。")
+        if "fixed_flow_m3s" not in edge and abs(flow) > 1e-9:
+            # The idealized reference uses constant density and no local losses.
+            # A different convention/density needs review, not an automatic rejection of the engine.
+            error = abs(abs(stored)-abs(expected))
+            max_pressure_error = max(max_pressure_error, error)
+            if not stored or not math.isclose(abs(stored), abs(expected), rel_tol=.001, abs_tol=.1):
+                pressure_review.append(uid)
+        flows.append(dict(id=uid, saved_m3s=flow, initial_m3s=0., branch_pressure_pa=stored,
+                          reference_loss_pa=abs(expected), fixed_target_m3s=edge.get("fixed_flow_m3s")))
+    moved = sum(abs(f["saved_m3s"]) > 1e-9 for f in flows)
+    ok = bool(moved and proof["ok"] and not suspect and not pressure_review)
+    state = ("zero_flow" if not moved else "resistance_review" if suspect else
+             "flow_mismatch" if not proof["ok"] else "pressure_review" if pressure_review else
+             "saved_values_match")
+    out.update(ok=ok, file_checks_passed=ok, status=state, proof=proof, changed_flows=moved,
+               pressure_review=pressure_review, max_passive_pressure_error_pa=max_pressure_error,
+               resistance_review=suspect, airways=len(flows), flows=sorted(flows, key=lambda f:f["id"]),
+               note="已按风路号和 GUID 对照另存值。还需查看原厂运行、收敛和重开证据。" if ok else
+                    "请核对定风量、节点守恒、风阻及压差。无源风路按恒定密度和无局部损失对照压差绝对值，差异需复查。")
+    return out

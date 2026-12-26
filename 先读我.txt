@@ -1,4 +1,4 @@
-﻿3DMine 练习与矿山设计助手  2.5.0  |  Windows x64 含 Python 便携版
+﻿3DMine 练习与矿山设计助手  2.6.0  |  Windows x64 含 Python 便携版
 
 第一步　解压后直接用
 
@@ -36,6 +36,12 @@
 
 独立出图用 AutoCAD 2026。勾选 DWG 后会尝试后台另存并重开回导。未核实时保留 DXF。纬地使用 2014 宿主，在此仅交换和校对文本。原始路线需另核桩号、断链与平纵曲线。
 SolidCraft 用于井巷分段实体和 STEP。局部单位为毫米，定位以后再对照矿区米制坐标。不能直接相加作为扣重后工程量。
+软件内复测
+选择本次生成的联动批次，或在联合建模窗口填入外部留存的批次 SHA-256 后点「选旧批复核」。选择「纬地副本」或「F5 副本」，在别处留存任务号及任务 SHA-256。按窗口所列路径打开、操作、另存，点击「核对回件」。继续已有任务可填入任务摘要后点「选任务核对」。
+纬地从 R2014 入口到「数据 → 交点坐标导入/导出」，核对北东顺序，另存 imported.jd。软件锁不可用时停止。本机未完成原厂导入。
+Ventsim 两种教学风网可用 vent_demo 的 equal 或 south_x4，另存名 F5.vsm。确认 Run → Airflows 及 File → Save As 可用。打开会自动解算时须单独记录按 F5 前后状态。副本按地表基准处理，真实矿区切勿沿用教学标高。计算后若无法保存，单独保留实机读数。
+操作详见 skills/ventsim-control/references/f5.md 及 skills/hintcad-control/references/road.md。
+
 Ventsim DESIGN 只处理模拟文件。缺参数先交轴线与缺项。初始 VSM 建模需本机匹配的示例模板。试算和原厂重算分别核验。不得根据零风量或无闭合回路的模型做现场决定。
 GIS 生成带高程的 GeoPackage 和 XYZ 点云。请核实坐标系与高程基准。使用说明见 skills\3dmine-control\references\joint-modeling.md。
 
@@ -77,6 +83,6 @@ GIS 生成带高程的 GeoPackage 和 XYZ 点云。请核实坐标系与高程�
 安装技能后双击「连接Codex-MCP.cmd」。此步需本机 Codex CLI，使用已安装的便携解释器。已有不同的同名连接会保留。新开对话可说「用 mine3d 查 P12，先不做题」「用 ventsim 看示例风路 1」「用 hintcad 检查纬地宿主，读示例 1 的项目引用」。
 三个服务默认使用用户目录下的 Documents\3DMine项目，练习另存 Documents\3DMine练习。本地标准输入输出通信，不开放网络端口。客户端将收到所选工具返回的数据。请按资料保密要求使用。
 
-mine3d 有 24 个工具，ventsim 有 12 个，hintcad 有 6 个。官方 SolidCraft MCP 保留原有连接。切换到不支持新服务的旧版前，先执行 codex mcp remove ventsim 和 codex mcp remove hintcad。若旧版也不含 mine3d，再执行 codex mcp remove mine3d。只移除连接不会删除作业。恢复旧版按本安装器最近一次的备份恢复技能，未曾安装的技能会移回备份。
+mine3d 有 24 个工具，ventsim 有 14 个，hintcad 有 8 个。官方 SolidCraft MCP 保留原有连接。切换到不支持新服务的旧版前，先执行 codex mcp remove ventsim 和 codex mcp remove hintcad。若旧版也不含 mine3d，再执行 codex mcp remove mine3d。只移除连接不会删除作业。恢复旧版按本安装器最近一次的备份恢复技能，未曾安装的技能会移回备份。
 
 详细操作见 skills\3dmine-control\references 中的 mcp-local.md、native-control.md 和 joint-modeling.md。Complete 的「打开教程.html」仍为合订本，新增功能请看技能包内的说明。

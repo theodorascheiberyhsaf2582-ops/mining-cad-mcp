@@ -1,4 +1,4 @@
 interface:
-  display_name: "3DMine 矿山设计与联合建模 · 2.5"
+  display_name: "3DMine 矿山设计与联合建模 · 2.6"
   short_description: "从地质报告建矿山方案，在 H 版复查并联动 CAD、实体、通风与道路"
   default_prompt: "用 $3dmine-control 核对我的地质报告和设计条件，建一轮矿山方案，按实际资料列出能联动的软件和待补条件。"

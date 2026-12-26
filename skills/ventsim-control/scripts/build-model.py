@@ -100,7 +100,8 @@ def build(spec,template,out,dxf=None):
             'Length':length,'kFactor':k,'kFactor type':kvals[k],'shock Type':20,'shock factor':0,
             'Resistance':resistance,'Branch Flags':261 if fixed else 257,'QuantityFix':fixed or 0,
             'Quantity':0,'Resistance Total':0,'Calc Sim Pressure':0,'Pressure From':0,'Pressure To':0,
-            'Pressure Branch':0,'Dry Massflow':0,'PressureRes':0,'heat active':'False','Primary Layer':1}
+            'Pressure Branch':0,'Dry Massflow':0,'PressureRes':0,'heat active':'False',
+            'Primary Layer':1,'Secondary Layer':1,'Show Flag':1}
         for suffix,pt in [('1',p1),('2',p2)]:
             updates.update({axis+suffix:val for axis,val in zip('XYZ',pt)})
         for f in fields:
@@ -116,14 +117,37 @@ def build(spec,template,out,dxf=None):
     clean_table(lines,'MAIN',output)
     zs=[p[2] for p in nodes.values()]
     clean_table(lines,'LEVELS',['1\tProject\t'+str(min(zs))+'\t'+str(max(zs))])
-    # Set the camera focus for saved/default views so the model opens near its own geometry.
+    if "surface_elevation_m" in spec:
+        # Confirmed on this exact template by reading two independent Save As files.
+        # Only act on an explicit mine-datum elevation, never derive it from airway z.
+        elev=number(spec["surface_elevation_m"])
+        i=lines.index("HEATPHYSICALS")
+        env=lines[i+2].split("\t")
+        if (lines[i+1]!="Description" or lines[i+3]!="AIRSIM" or
+                len(env)!=28 or env[1]!="1944" or not -1e9<=elev<=1e9):
+            raise ValueError("Unexpected environment layout or invalid surface elevation")
+        env[1]=str(elev)
+        lines[i+2]="\t".join(env)
+    # The source row is on a hidden secondary layer. Use the enabled pair and
+    # avoid calling mine airways shafts just because the example did.
+    for section,label in (('PRIMARY','Network'),('SECONDARY','Project')):
+        idx=lines.index(section)+2
+        layer=lines[idx].split('\t')
+        if layer[0]!='1' or layer[2]!='True':
+            raise ValueError('Expected enabled first project layers')
+        layer[1]=label
+        lines[idx]='\t'.join(layer)
+    # Center on the project, never on the factory example.
     center=[(min(pt[i] for pt in nodes.values())+max(pt[i] for pt in nodes.values()))/2 for i in range(3)]
+    spread=max(math.dist(pt,center) for pt in nodes.values())*2
     for section in ('SAVEVIEWS','STATE'):
         i=lines.index(section)+1
         while lines[i]!='END\t'+section:
             parts=lines[i].split('\t')
             if len(parts)>=8:
                 parts[1:4]=[str(c) for c in center]
+                if section=='STATE':
+                    parts[4:7]=[str(max(8.,spread*1.20)),str(math.pi),'1.20']
                 lines[i]='\t'.join(parts)
             i+=1
     data=gzip.compress(('\r\n'.join(lines)+'\r\n').encode('utf-8'),mtime=0)

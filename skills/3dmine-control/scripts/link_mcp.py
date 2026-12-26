@@ -4,14 +4,17 @@ import re
 import math
 
 import mine_link as L
+import native_exchange as exchange
 
 GUIDE={
     "mine3d":"地质报告用 design_run，缺资料用 design_resume。native_inspect 查层，native_view 出视图。实机明确启用 open_in_3dmine。"
              "独立 CAD 2026、三维 GIS、井巷、风路、纬地交换先查 link_status 再 link_build，分清生成、实机操作和核验。",
     "ventsim":"仅操作 Ventsim DESIGN 教学和模拟文件，不连接真实设备。先用 vent_status 区分组件、模板和求解状态。"
-              "保存读数、独立解算与厂商静态脚本结果分别核对。需要风网依据才能试算，不补造边界。",
+              "F5 先 vent_f5_prepare 获取零初值副本，实机核对模式和收敛后另存，vent_f5_check 查回件。"
+              "查看器不能重算。独立解算、厂商脚本和实机结果分别核对，不补造边界。",
     "hintcad":"纬地按 AutoCAD 2014 配置。先查 hint_status，再查格式、读示例或从已完成的露天道路导出交换文件。"
-              "不启动宿主、不加载插件、不执行外部脚本。CAD 独立 DWG 出图交给 mine3d 的 link_build 使用 2026。"
+              "原生导入用 hint_native_prepare 建副本，实机 JDZB_IN 后用 hint_native_check 对照另存 JD。"
+              "文件工具不启动宿主、不执行外部脚本。CAD 独立 DWG 出图交给 mine3d 的 link_build 使用 2026。"
 }
 def schemas(a,key):
     S,T,B=a.string,a.tool,a.flag
@@ -20,6 +23,11 @@ def schemas(a,key):
     sha=S("在本批次之外保留的 SHA-256 摘要。",64,pattern=r"^[A-Fa-f0-9]{64}$")
     batch=S("联合建模目录下的新批次名，不含路径。",80,pattern=a.NAME["pattern"])
     review=dict(batch=S("此前生成的联动批次名。",80,pattern=a.NAME["pattern"]),expected_sha256=sha)
+    if key in exchange.STOPS:
+        receipt=dict(run_id=S("准备步骤返回的本轮编号。",28,pattern=exchange.RUN),
+                     task_sha256=S("独立保存的复测任务 SHA-256，区别于批次摘要。",64,pattern=r"^[A-Fa-f0-9]{64}$"),
+                     observation=one("本次实机观察，仅作限制或记录，默认 unknown，不能单独证明成功。",
+                                     ("unknown","reopened",*exchange.STOPS[key])))
     build=dict(project=a.NAME,batch=batch,expected_sha256=S("报告移交基线的 SHA-256。",64,pattern=r"^[A-Fa-f0-9]{64}$"))
     offset=dict(type="integer",minimum=0,maximum=1000000,description="略过的条数，默认 0。")
     paging=dict(offset=offset,limit=a.LIMIT)
@@ -45,7 +53,7 @@ def schemas(a,key):
                           vent_settings=vent,start_station_m=start),["project","batch","targets"],writes=True),
           "link_verify":T("复查联合建模批次",checktext,review,["batch"])}
     if key=="hintcad":
-        fmt=one("原厂道路示例的文件类别。",("prj","jd","pm","sta","dmx","zdm","hdm","wid","sup","lj","tf","ctr","3dr"))
+        fmt=one("原厂道路示例的文件类别。JDW 适用于示例 2。",("prj","jdw","jd","pm","sta","dmx","zdm","hdm","wid","sup","lj","tf","ctr","3dr"))
         sample=one("安装示例 1、2 或 15t。",("1","2","15t"))
         return {
           "hint_status":T("查纬地组件","核对 AutoCAD 2014 和本机纬地 8.0.8.2 指纹及支持的文件类型。",{}),
@@ -55,18 +63,32 @@ def schemas(a,key):
           "hint_from_mine":T("导出矿山道路","从本轮道路专题生成纬地交换件、桩号和放样坐标。无曲线设计依据时仅作控制折线。"
                        "不会打开 AutoCAD。",dict(**build,start_station_m=start),["project","batch"],writes=True),
           "hint_verify":T("复核纬地批次",checktext,review,["batch"]),
-          "hint_compare":T("对照纬地回件","复查联动批次后对照同格式的独立纬地文本回件。按解析记录顺序严格比较，列出首处变化。"
+          "hint_native_prepare":T("准备纬地实机导入","核对独立保存的批次摘要，在原批次之外另建工作副本。"
+                     "返回 AutoCAD 2014 的 JDZB_IN 操作说明、交点检查值、另存位置和复测任务摘要。不会启动 CAD。",
+                     review,["batch","expected_sha256"],writes=True),
+          "hint_native_check":T("查原生 JD 回件","重验任务和原始批次，读取同轮 imported.jd，逐点核对 JDW 与 JD。"
+                     "遇到未检测到软件锁请标记 lock_missing。此工具不能证明实机操作。",
+                     receipt,["run_id","task_sha256"]),
+          "hint_compare":T("对照纬地回件","复查联动批次后对照独立回件。支持 JDW 对 JD 及同格式的文本回件。"
                     "不执行文件指向的其他程序。",dict(**review,returned=S("单独回件的工作区相对路径。")),["batch","returned"])}
     model=S("工作区内点名的本地 .vsm 相对路径。")
     spec=S("含 name、nodes 和 airways 的工作区相对 JSON。")
     airway=dict(type="integer",minimum=1,maximum=2147483647,description="精确指定风路 Unique No，非表格序号。")
     return {
       "vent_status":T("检查 Ventsim DESIGN","检查程序和教学模板指纹，不启动程序。不连接真实设备。",{}),
+      "vent_f5_prepare":T("准备 F5 复测","只提取本轮已核对的零风量初值和明确边界的闭合模拟风网。"
+                     "另建工作副本，返回操作说明、目标路径及任务摘要。不会向桌面发送按键。",
+                     review,["batch","expected_sha256"],writes=True),
+      "vent_f5_check":T("查 F5 另存回件","重验原批次和副本，核对同轮 F5.vsm 的风路标识、边界、变化值、守恒及压差。"
+                     "查看器填 viewer，已算但不能另存填 save_unavailable，地表未明填 elevation_review。文件不证明按键或收敛。",
+                     receipt,["run_id","task_sha256"]),
       "vent_example":T("查看原厂示例风路","按 Unique No 或页码只读已核对的本机 DemoMine.vsm。",dict(airway=airway,**paging)),
       "vent_inspect":T("读已保存风路","读取风路坐标、断面、风量和压力等已存字段，绝不把保存值认作新计算。",dict(model=model,airway=airway,**paging),["model"]),
       "vent_report":T("导出已存风量","将指定模型的已保存风路值导出为独立 CSV，未启动求解。",dict(model=model,batch=batch),["model","batch"],writes=True),
       "vent_build":T("从风网建初始模型","从有明确节点、断面和摩擦依据的矩形模拟风网新建 VSM 和 DXF。无模板保留结构化风网。",dict(spec=spec,batch=batch),["spec","batch"],writes=True),
-      "vent_demo":T("运行闭环教学案例","仅用内置虚拟教学风网。建立初始模型，独立试算并回读，不调用厂商 F5。",dict(batch=batch),["batch"],writes=True),
+      "vent_demo":T("运行闭环教学案例","虚拟六节点七风路，地表 100 米，总风量 20 m³/s。建立零初值和独立回放，不触发 F5。",
+                    dict(batch=batch, variant=one("equal 等阻（默认）或 south_x4 南支两段摩擦系数乘四。",("equal","south_x4"))),
+                    ["batch"],writes=True),
       "vent_solve":T("独立试算模拟风网","闭合矩形、定风量边界、等温稳态、无局阻的独立试算。不能代替实际矿井通风设计或厂商重算。",dict(spec=spec,batch=batch),["spec","batch"],writes=True),
       "vent_check":T("按风路号核对回件","核对 Unique No、方向、长度、断面和摩擦条件。启用 flows 时还核对指定风量、节点连续性和无动力回路压差。",
                     dict(spec=spec,model=model,flows=B("仅限有明确边界的闭合矩形试算。")),["spec","model"]),
@@ -107,8 +129,13 @@ def _environment():
 def _hint_compare(a,work,batch,returned,expected_sha256=None):
     mod=L.mod("hint_road")
     root,meta,digest=L._verified(work,batch,expected_sha256,kind="hintcad")
-    path=a.document(work,returned,(".jdw",".sta",".dmx",".zdm",".hdm"))
+    path=a.document(work,returned,(".jdw",".jd",".sta",".dmx",".zdm",".hdm"))
     a.need(not path.is_relative_to(root),"请提供原交付目录之外的回件。")
+    if path.suffix.lower()==".jd":
+        result=L.mod("hint_return").compare(a.regular(root/"hintcad/road.jdw"),path)
+        a.need(result["source_sha256"]==meta["files"]["hintcad/road.jdw"]["sha256"]
+               and L.sha(path)==result["return_sha256"] and L.sha(root/L.MANIFEST)==digest,"对照期间文件变化。")
+        return dict(**result,baseline_sha256=digest)
     source=a.regular(root/"hintcad"/("road"+path.suffix.lower()))
     a.need(L.sha(source)==meta["files"][source.relative_to(root).as_posix()]["sha256"],"原件已发生变化。")
     p=mod.inspect_file(source,offset=0,limit=100);q=mod.inspect_file(path,offset=0,limit=100)
@@ -133,6 +160,8 @@ def _hint_compare(a,work,batch,returned,expected_sha256=None):
 def _hint_run(a,work,name,**kw):
     mod=L.mod("hint_road")
     if name=="hint_status":return _hint().status()
+    if name=="hint_native_prepare":return exchange.prepare(work,"hintcad",**kw)
+    if name=="hint_native_check":return exchange.check(work,"hintcad",**kw)
     if name=="hint_from_mine":return L.build(work,targets=["hintcad"],**kw)
     if name=="hint_verify":return L.verify(work,kind="hintcad",**kw)
     if name=="hint_compare":return _hint_compare(a,work,**kw)
@@ -145,6 +174,8 @@ def _hint_run(a,work,name,**kw):
 def _vent_run(a,work,name,**kw):
     v=L.mod("vent_bridge")
     if name=="vent_status":return v.status()
+    if name=="vent_f5_prepare":return exchange.prepare(work,"ventsim",**kw)
+    if name=="vent_f5_check":return exchange.check(work,"ventsim",**kw)
     if name=="vent_verify":return L.verify(work,kind="ventsim",**kw)
     if name=="vent_from_mine":return L.build(work,targets=["ventsim"],vent_settings=kw.pop("settings",None),**kw)
     if name=="vent_example":return v.inspect(v.template(),**kw)
@@ -159,6 +190,16 @@ def _vent_run(a,work,name,**kw):
         copies.append(scenario)
     before={str(i):L.sha(p) for i,p in enumerate(copies)}
     spec=L.data(specfile,16*1024**2) if specfile else None
+    if name=="vent_demo":
+        variant=kw.pop("variant","equal")
+        a.need(variant in ("equal","south_x4") and len(spec["nodes"])==6 and len(spec["airways"])==7
+               and all(n["z"]==100 for n in spec["nodes"]),"教学模型与既定场景不符。")
+        spec["surface_elevation_m"]=100
+        if variant=="south_x4":
+            spec["name"]="Loop split test - South x4"
+            for edge in spec["airways"]:
+                if edge["id"] in (4,5):
+                    edge["k"]*=4
     if name=="vent_check":return v.check(spec,model,**kw)
     batch=kw.pop("batch")
     def make(dest):
@@ -166,7 +207,11 @@ def _vent_run(a,work,name,**kw):
         more={};warnings=[]
         if name in ("vent_build","vent_solve","vent_demo"):
             answer=v.create(spec,out,solve=(name!="vent_build"))
-            if name=="vent_demo":more["teaching"]=True
+            if name=="vent_demo":
+                more["teaching"]=True
+                answer["teaching_variant"]=variant
+            if spec.get("surface_elevation_m") is None:
+                warnings.append("尚未提供地表标高。模板中的环境参数仅供占位。实机计算前应按矿区基准核实。")
             if not answer["initial_verified"]:warnings.append(answer["action"])
         elif name=="vent_report":
             answer=v.report(model,out)

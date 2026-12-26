@@ -22,8 +22,9 @@ EXPECTED = {"practice_search", "practice_start", "practice_submit", "practice_pr
             "design_status", "link_environment", "link_status", "link_build", "link_verify"}
 CATALOG={SERVER:EXPECTED,
     "ventsim":{"vent_status","vent_example","vent_inspect","vent_report","vent_build","vent_solve","vent_check",
-               "vent_from_mine","vent_verify","vent_reconcile","vent_demo","vent_static"},
-    "hintcad":{"hint_status","hint_example","hint_inspect","hint_from_mine","hint_compare","hint_verify"}}
+               "vent_from_mine","vent_verify","vent_reconcile","vent_demo","vent_static","vent_f5_prepare","vent_f5_check"},
+    "hintcad":{"hint_status","hint_example","hint_inspect","hint_from_mine","hint_compare","hint_verify",
+               "hint_native_prepare","hint_native_check"}}
 
 
 def command(root, server=SERVER):
@@ -42,7 +43,7 @@ def probe(root=ROOT,server=SERVER):
         "name":"vent_status" if server=="ventsim" else "hint_status","arguments":{}}
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.5.0"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.6.0"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
         {"id": 3, "method": "tools/call", "params": call},
@@ -64,7 +65,7 @@ def probe(root=ROOT,server=SERVER):
     needle={"mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
     require(CATALOG[server]==tools and not answers[3].get("isError",False)
             and needle in json.dumps(answers[3]["content"],ensure_ascii=False)
-            and answers[1]["serverInfo"]["version"]=="2.5.0",server+" 接口检查未通过。")
+            and answers[1]["serverInfo"]["version"]=="2.6.0",server+" 接口检查未通过。")
     return server+" MCP 本机连接通过，协议 "+answers[1]["protocolVersion"]+f"，{len(tools)} 个工具，已查询 {needle}。"
 
 

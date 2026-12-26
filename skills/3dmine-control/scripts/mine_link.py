@@ -35,7 +35,8 @@ def need(test,why):
     if not test:raise LinkError(why)
 
 def mod(name):
-    owner={"vent_bridge":"ventsim","drift_solid":"solidcraft","hint_road":"hintcad","mine_cad":"autocad"}
+    owner={"vent_bridge":"ventsim","drift_solid":"solidcraft","hint_road":"hintcad",
+           "hint_return":"hintcad","mine_cad":"autocad"}
     need(name in owner,"没有此适配器。")
     path=BASE/(owner[name]+"-control")/"scripts"
     if str(path) not in sys.path:sys.path.insert(0,str(path))
@@ -194,7 +195,7 @@ aside{background:#fff8e9;color:#704616}p{font-size:14px}dl,.links{display:flex;f
 dl div{padding:8px 14px;background:#eff6f5;border-radius:6px}dt{font-size:12px}dd{margin:0;font:600 17px/1.6 "Segoe UI",sans-serif}
 a{color:#006659;text-underline-offset:3px;overflow-wrap:anywhere}.links a{padding:5px 10px;border:1px solid #d0dbda;border-radius:5px;font-size:14px}
 a:hover{background:#d3f7f0}details{margin-top:12px}summary{cursor:pointer}li{margin:.3em 0}footer{font-size:14px}header,li,section{overflow-wrap:anywhere}
-</style><main><header><small>矿山联合建模 · 2.5"""+(" · 教学数据" if meta.get("teaching") else "")+f"""</small><h1>{p}　/　{which}</h1><p>{sub}</p></header>
+</style><main><header><small>矿山联合建模 · 2.6"""+(" · 教学数据" if meta.get("teaching") else "")+f"""</small><h1>{p}　/　{which}</h1><p>{sub}</p></header>
 {('<aside><strong>使用前请复核</strong><ul>'+notes+'</ul></aside>') if notes else ''}{"".join(cards)}
 <footer>以下文件只供交换与专业复核。请另复制工作件，保留本目录原状。 <a href="{quote(MANIFEST)}">查文件清单与来源摘要</a></footer></main></html>"""
 

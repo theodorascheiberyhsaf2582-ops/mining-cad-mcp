@@ -1,1 +1,107 @@
-{"name":"Loop split test","nodes":[{"id":"A","x":0,"y":0,"z":100},{"id":"B","x":50,"y":0,"z":100},{"id":"C","x":100,"y":30,"z":100},{"id":"D","x":100,"y":-30,"z":100},{"id":"E","x":150,"y":0,"z":100},{"id":"F","x":75,"y":-75,"z":100}],"airways":[{"id":1,"name":"Supply","from":"A","to":"B","width":4,"height":3,"k":0.012,"fixed_flow_m3s":20},{"id":2,"name":"North 1","from":"B","to":"C","width":4,"height":3,"k":0.012},{"id":3,"name":"North 2","from":"C","to":"E","width":4,"height":3,"k":0.012},{"id":4,"name":"South 1","from":"B","to":"D","width":4,"height":3,"k":0.012},{"id":5,"name":"South 2","from":"D","to":"E","width":4,"height":3,"k":0.012},{"id":6,"name":"Return 1","from":"E","to":"F","width":4,"height":3,"k":0.012},{"id":7,"name":"Return 2","from":"F","to":"A","width":4,"height":3,"k":0.012}]}
+{
+  "name": "Loop split test",
+  "nodes": [
+    {
+      "id": "A",
+      "x": 5000,
+      "y": 3100,
+      "z": 100
+    },
+    {
+      "id": "B",
+      "x": 5050,
+      "y": 3100,
+      "z": 100
+    },
+    {
+      "id": "C",
+      "x": 5100,
+      "y": 3130,
+      "z": 100
+    },
+    {
+      "id": "D",
+      "x": 5100,
+      "y": 3070,
+      "z": 100
+    },
+    {
+      "id": "E",
+      "x": 5150,
+      "y": 3100,
+      "z": 100
+    },
+    {
+      "id": "F",
+      "x": 5075,
+      "y": 3025,
+      "z": 100
+    }
+  ],
+  "airways": [
+    {
+      "id": 1,
+      "name": "Supply",
+      "from": "A",
+      "to": "B",
+      "width": 4,
+      "height": 3,
+      "k": 0.012,
+      "fixed_flow_m3s": 20
+    },
+    {
+      "id": 2,
+      "name": "North 1",
+      "from": "B",
+      "to": "C",
+      "width": 4,
+      "height": 3,
+      "k": 0.012
+    },
+    {
+      "id": 3,
+      "name": "North 2",
+      "from": "C",
+      "to": "E",
+      "width": 4,
+      "height": 3,
+      "k": 0.012
+    },
+    {
+      "id": 4,
+      "name": "South 1",
+      "from": "B",
+      "to": "D",
+      "width": 4,
+      "height": 3,
+      "k": 0.012
+    },
+    {
+      "id": 5,
+      "name": "South 2",
+      "from": "D",
+      "to": "E",
+      "width": 4,
+      "height": 3,
+      "k": 0.012
+    },
+    {
+      "id": 6,
+      "name": "Return 1",
+      "from": "E",
+      "to": "F",
+      "width": 4,
+      "height": 3,
+      "k": 0.012
+    },
+    {
+      "id": 7,
+      "name": "Return 2",
+      "from": "F",
+      "to": "A",
+      "width": 4,
+      "height": 3,
+      "k": 0.012
+    }
+  ]
+}
