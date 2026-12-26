@@ -3,7 +3,9 @@ name: autocad-control
 description: "将 3DMine 矿山设计场景、地形、井巷、道路或剖面在 Windows 上导出 DXF，用 AutoCAD 2026 控制台另存 DWG 并回读图层和坐标。用于矿山 CAD 出图与三维几何复核。纬地道路宿主另用 AutoCAD 2014。"
 ---
 
-# 矿山 CAD 出图 · 2.6
+# 矿山 CAD 出图 · 2.7
+
+全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 
 本机独立出图按 AutoCAD 2026 处理。通过本地 MCP `mine3d` 调用。这个适配器只处理已核对过的矿山模型，不接受任意 DWG、SCR、LISP 或外部程序路径。
 

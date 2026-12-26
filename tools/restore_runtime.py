@@ -34,7 +34,7 @@ def main():
     target = ROOT/RUNTIME
     need(not target.exists() and not target.is_symlink(), "运行库目录已存在，不会覆盖。")
     need(target.resolve() == target and target.parent.is_dir(), "请检查源目录和目录链接。")
-    kit = "3DMine-" + manifest["version"] + "-Win64/"
+    kit = "mining-cad-mcp-" + manifest["version"] + "-Win64/"
     entries = {key: value for key, value in manifest["files"].items() if key.startswith(RUNTIME)}
     need(RUNTIME+"python.exe" in entries, "清单缺失运行库。")
     with zipfile.ZipFile(args.release) as archive, tempfile.TemporaryDirectory(dir=target.parent) as tmp:

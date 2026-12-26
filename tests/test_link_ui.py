@@ -114,6 +114,60 @@ class LinkTests(unittest.TestCase):
     def message(self):
         return self.app.output.get("1.0", "end")
 
+    def test_share_button_pins_and_routes(self):
+        self.info["scenes"].append("drifts")
+        self.read()
+        a=self.app
+        self.assertTrue(a.shared_build.instate(["!disabled"]))
+        self.assertTrue(a.sc_check.instate(["disabled"]))
+        a.vent_settings.set(str(self.settings))
+        a.dwg.set(True)
+        a.shared_build.invoke()
+        self.wait()
+        args,kw=self.bridge.build.call_args
+        self.assertEqual(args[-1],["ventsim","solidcraft"])
+        self.assertTrue(kw["shared"] and kw["all_segments"])
+        self.assertFalse(kw["dwg"])
+        self.assertEqual(kw["expected_sha256"],"a"*64)
+        self.assertEqual(kw["native_sha256"],"b"*64)
+        self.assertEqual(kw["vent_settings"],"条件/settings.json")
+        self.open.assert_not_called()
+
+    def test_cannot_share_missing_scene(self):
+        self.read()
+        a=self.app
+        self.assertTrue(a.shared_build.instate(["disabled"]))
+        self.assertTrue(a.reverse_build.instate(["disabled"]))
+        self.assertTrue(a.sc_check.instate(["disabled"]))
+
+    def test_review_sc_returns_without_opening_desktop(self):
+        self.read()
+        a=self.app
+        folder=self.work/"联合建模"/"原联用"
+        folder.mkdir(parents=True)
+        a.receipt=(folder,"b"*64)
+        a.trusted_receipt=True
+        a.native_targets={"shared","solidcraft","ventsim"}
+        a.sync()
+        self.assertTrue(a.sc_check.instate(["!disabled"]))
+        model=self.work/"副本.sc"
+        model.write_bytes(b"mock")
+        self.pick_file.return_value=str(model)
+        module=Mock()
+        module.check.return_value=dict(can_rebuild=True,model_sha256="f"*64,changed_count=1,blockers=[],
+             changes=[dict(body="S0001",route="A",segment=1,airway_id=9,before_m=20,after_m=22,before_end_m=[10,20,40],after_end_m=[12,20,40])],note="仅核对")
+        with patch.dict(sys.modules,solid_return=module):
+            a.sc_check.invoke()
+            self.wait()
+            self.assertIn("20 → 22",self.message())
+            self.assertIn("10 / 20 / 40 → 12 / 20 / 40",self.message())
+            self.assertIsNotNone(a.sc_receipt)
+            self.assertEqual(a.sc_check.cget("text"),"另建复核稿")
+            with patch.object(ui.simpledialog,"askstring",return_value=None):
+                a.sc_check.invoke()
+            module.build.assert_not_called()
+            self.open.assert_not_called()
+
     def test_defaults_and_background_build(self):
         a = self.app
         self.assertTrue(a.generate.instate(["disabled"]))

@@ -8,6 +8,10 @@ def start():
     import manage
     manage.verify()
     sys.path.insert(0,str(manage.SRC/'scripts'))
+    if sys.argv[1:2]==['suite']:
+        import link_ui
+        link_ui.main(suite=True)
+        return
     if sys.argv[1:2]==['link']:
         import link_ui
         link_ui.main()

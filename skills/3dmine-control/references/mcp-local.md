@@ -1,13 +1,15 @@
-# 用 mine3d、ventsim 和 hintcad 连接 Codex
+# 用 mining-cad 连接 Codex
+
+新机默认通过一个标准输入输出接口调用 52 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
 
 MCP 是本地调用入口。练习窗口、对话与本机工具调用同一套校验脚本。选择能满足任务的入口即可。同一提交只记一次，写入后先查现有记录，再决定是否需要重试。
 
 ## 连接和自检
 
 1. 在 Windows x64 发行包根目录双击 **检查MCP.cmd**。它会从随包 Python 启动隔离子进程，核对初始化、工具列表、P12 检索、Ventsim 程序状态、纬地宿主和 ping。无需先启动 3DMine。
-2. 使用已有 Codex CLI 的电脑，双击 **安装到Codex.cmd**。确认已安装的是这一版，再双击 **连接Codex-MCP.cmd**。命令只登记安装目录中的 mine3d、ventsim 和 hintcad。它会保留其他连接与已存在的不同配置。
-3. 新会话先试「用 mine3d 查 P12，不要开始练习」。需要做题时再说「开始这道题，只显示题目和材料」。若工具在当前会话未加载，使用已安装技能的 CLI 完成同一任务。
-4. 检查不同连接时替换命令末尾的服务名。检查注册用 `codex mcp get mine3d`。只移除本连接用 `codex mcp remove mine3d`，不会删除技能或作业。切换到不含 MCP 的旧版前先移除此连接。换机请在新电脑重新登记，别复制旧机器的绝对路径。
+2. 在使用 Codex CLI 的电脑上先双击 **安装到Codex.cmd**，再运行 **连接Codex-MCP.cmd**。只登记已安装版本。首次登记使用 mining-cad。检测到既有分立配置时沿用原模式，已有不同命令或停用的同名连接保持原状。
+3. 新会话先试「用 $mining-cad 查 P12，先不做题」。也可让它根据项目名调用 suite_plan 查看可交付内容。
+4. 检查单入口注册可用 codex mcp get mining-cad。分立模式请替换成对应服务名。只移除指定注册使用 codex mcp remove 后跟对应名字，原项目仍会保留。
 
 在本机的 PowerShell 里也可以从技能目录执行以下命令。若设置了 CODEX_HOME，使用其下的 skills 目录。检查命令不修改配置，register 命令将连接写进 Codex。
 
@@ -20,7 +22,7 @@ $s = Join-Path $home23 'skills\3dmine-control'
 
 若资源管理器中找不到 Codex CLI，可在能运行 codex 的终端执行上面两条命令。其他支持本机 stdio 的客户端也可直接指定上述解释器，参数依次为 -I、-B、-X、utf8 和 scripts\mine_mcp.py 的绝对路径。无须监听端口、网络转发或密钥。
 
-## mine3d 的 24 个工具
+## 兼容服务 mine3d 的 30 个工具
 
 其他两个服务共享项目目录和解释器。ventsim 的 14 个工具、hintcad 的 8 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
 
@@ -46,9 +48,15 @@ $s = Join-Path $home23 'skills\3dmine-control'
 | native_view | 从核验件生成选层、定向、剖面、筛选块体或外表面副本。可直接用 H 版看。 |
 | native_compare | 对照原场景或本次 run_id 核对独立工程、几何、块体、质心或显示读数。 |
 | native_reopen | 按回件摘要复核后重开其几何或一致的 BLK。源工程保留。 |
+| suite_plan | 按项目核查可用专题、场景和条件，返回两项基线。 |
+| suite_build | 按同一轮基线生成适用的整套成果并复核。 |
 | link_environment | 查看本机 3DMine、AutoCAD 2026、SolidCraft、Ventsim、纬地宿主和数据交换能力。 |
 | link_status | 查询项目、成果类型、可用场景和真实井巷段号。 |
 | link_build | 从已核对项目向所选目标生成联合建模批次。 |
+| link_shared | 同一井巷生成 3DMine、Ventsim 和 SolidCraft 总装。[参数和步骤](shared-model.md) |
+| link_segments | 按路线、段号、风路号、总装体反查。 |
+| link_solid_check | 核对工作区内另存的 SC 总装副本，识别毫米长度调整与节点冲突。 |
+| link_solid_build | 对已核过的自由末端长度另建三软件复核稿。 |
 | link_verify | 复核批次摘要、文件清单及移交基线。 |
 
 ## 设计与原生操作

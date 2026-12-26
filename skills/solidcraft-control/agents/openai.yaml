@@ -1,4 +1,4 @@
 interface:
   display_name: "SolidCraft 井巷实体"
-  short_description: "从井巷断面逐段建立参数实体并回读 STEP、体积与空间定位"
+  short_description: "建立井巷实体与可编辑总装，核对 STEP、风路映射和改长回件"
   default_prompt: "用 $solidcraft-control 读取指定井巷的首段，生成独立的 SC 和 STEP，核对实体封闭性、尺寸和体积。"

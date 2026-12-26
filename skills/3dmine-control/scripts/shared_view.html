@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;base-uri 'none';form-action 'none'">
+<title>井巷联用 · 逐段核对</title>
+<style>
+:root{--ink:#14333b;--muted:#506b72;--soft:#e5edee;--teal:#076f62;--bg:#f2f5f4;--line:#d4e0df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 'Microsoft YaHei UI','Segoe UI',sans-serif;font-variant-numeric:tabular-nums}
+a,button,select,input{font:inherit}button,select,input,.link{border:1px solid #c7d9d7;background:#fff;color:#164249;padding:7px 12px;border-radius:6px}
+button,select{cursor:pointer}a{color:var(--teal);text-underline-offset:3px}button:hover,.link:hover{background:#ebf7f4}a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #d59232;outline-offset:2px}
+header{background:#0f343b;color:white}main,.wrap{max-width:1550px;margin:auto;padding:0 clamp(14px,3.6vw,50px)}
+.wrap{padding-top:19px;padding-bottom:20px}nav,.flex,.tools,.foot,.badge,.stats{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+nav{justify-content:space-between;font-size:13px;letter-spacing:1px;color:#b4e5dc}nav a{color:#d7efe9}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,2vw,31px);line-height:1.36;margin:12px 0 4px;overflow-wrap:anywhere}
+h2{font-size:18px}h3{font-size:15px}.sub{color:#d0e3e2;font-size:13px}.stats{margin:15px 0;gap:0;display:grid;grid-template-columns:repeat(5,1fr)}
+.stats>div{border-left:1px solid #cedcda;padding:0 15px}.stats>div:first-child{border:0;padding-left:0}
+.stats b{display:block;font-size:21px;line-height:1.36}small,.muted{color:var(--muted);font-size:12px}
+.panel{background:white;border-radius:12px;border:1px solid var(--line);min-width:0;overflow:hidden}
+.grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(350px,1fr);gap:14px}
+.tools{padding:12px 14px;justify-content:space-between}.tools button,.tools select{font-size:13px;padding:6px 9px}
+#view{display:block;touch-action:none;width:100%;height:clamp(390px,50vh,640px);background:#122e35;cursor:grab}
+#view:active{cursor:grabbing}.foot{justify-content:space-between;color:#526871;padding:10px 14px;font-size:12px}
+.detail{padding:16px 17px}.top{justify-content:space-between}.badge{background:#dff3ec;padding:4px 10px;color:#116655;border-radius:999px;font-size:12px;font-weight:600}.badge.pending{background:#fff0d9;color:#885516}
+dl{display:grid;grid-template-columns:minmax(68px,max-content) 1fr;gap:4px 12px;margin:6px 0;font-size:13px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}.detail section{padding-top:11px;margin-top:11px;border-top:1px solid var(--soft)}
+.links{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;margin-top:8px}
+.link{padding:7px 10px;font-weight:600;text-decoration:none;font-size:13px}
+.link.primary,.active{background:var(--teal);color:white;border-color:var(--teal)}
+.link.primary:hover,button.active:hover{background:#03594e}
+.actions{padding:13px 15px;margin-top:13px}.actions .links{margin:0}
+#cut{width:100%;height:110px;display:block;background:#f2f7f6;border-radius:6px}
+.cutbox{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center}
+.table{margin-top:13px}.scroll{overflow:auto;max-height:450px}table{border-collapse:collapse;white-space:nowrap;width:100%;text-align:right;font-size:13px}
+td,th{padding:8px 12px;border-top:1px solid var(--soft)}th{position:sticky;top:0;background:#eaf1f0;z-index:1;font-weight:600}
+tr th:first-child,tr td:first-child{text-align:left}tbody tr{cursor:pointer}tbody tr:hover{background:#ecf7f1}
+tbody tr.sel{background:#dff3ea;box-shadow:inset 4px 0 #1d896e}td button{border:0;background:none;color:var(--teal);font-weight:600;padding:3px}
+aside{padding:16px 20px;border-radius:10px;background:#fff6e7;margin-top:14px;border:1px solid #e8daba;color:#67451b}
+ul{margin:6px 0 0;padding-left:20px}footer{padding:14px 0 28px;overflow-wrap:anywhere;color:var(--muted);font-size:12px}
+#source{color:#28645b}#filter{max-width:100%;width:245px}.legend{display:inline-block;border-radius:50%;width:9px;height:9px;margin-right:4px}
+@media(max-width:955px){.grid{grid-template-columns:1fr}#view{height:420px}.stats{grid-template-columns:repeat(3,1fr);row-gap:10px}.stats b{font-size:18px}.stats>div:nth-child(4){padding-left:0;border:0}}
+@media(max-width:560px){#view{height:330px}.wrap{padding-top:12px;padding-bottom:14px}.stats>div{padding:0 6px}.stats b{font-size:16px}.detail{padding:12px}.cutbox{grid-template-columns:95px 1fr}nav{font-size:12px}.links{gap:6px}.tools{padding:10px}.flex{gap:6px}}
+@media print{header{color:#14333b;background:white}.sub,nav{color:inherit}.actions,button,.tools select,.foot,nav a,#filter{display:none}.grid{display:block}.detail{break-inside:avoid}.scroll{overflow:visible;max-height:none}table{font-size:9px}td,th{padding:4px}#view{height:350px}}
+</style></head>
+<body>
+<header><div class="wrap"><nav><b>井巷联用　/　3DMine　·　Ventsim　·　SolidCraft</b><a href="../index.html">返回批次首页 ↗</a></nav>
+<h1 id="title"></h1><p class="sub" id="datum"></p></div></header>
+<main>
+<div class="stats" id="stats"></div>
+<div class="grid">
+<section class="panel">
+<div class="tools"><div class="flex" id="poses">
+<button data-pose="iso" class="active">轴测</button><button data-pose="top">俯视</button><button data-pose="side">立面</button>
+<button id="fit">复位</button></div>
+<select id="mode" aria-label="图形显示内容"><option value="section">实体与轴线</option><option value="axis">风路与编号</option></select></div>
+<canvas id="view" aria-label="井巷三维图。拖动旋转，滚轮缩放，点选任一分段。下方表格也可逐段选择。"></canvas>
+<div class="foot"><span id="legend"></span><span>拖动旋转 · 滚轮缩放 · 点击选段</span></div>
+</section>
+<section class="panel detail">
+<div class="flex top"><h2 id="pick"></h2><div class="flex"><button id="prev" aria-label="上一段">←</button><button id="next" aria-label="下一段">→</button></div></div>
+<div id="detail" aria-live="polite"></div>
+</section>
+</div>
+<section class="panel actions"><div class="links" id="files"></div></section>
+<section class="panel table">
+<div class="tools"><h2>逐段对照</h2><div class="flex"><span id="count" class="muted"></span><input type="search" id="filter" placeholder="路线、风路号、图层或实体号" aria-label="搜索分段"></div></div>
+<div class="scroll"><table><thead><tr><th>路线 / 段</th><th>3DMine 轴层</th><th>风路号</th><th>总装体</th><th>轴长 m</th><th>实体断面 m²</th><th>风路断面 m²</th><th>独立试算 m³/s</th><th>另存风量 m³/s</th><th>核对</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<aside><h3>本批使用范围</h3><ul id="warnings"></ul></aside>
+<footer id="hash"></footer>
+</main><script>
+'use strict';
+const D=__SHARED_MODEL__;
+const rows=D.segments, $=id=>document.getElementById(id);
+const add=(parent,tag,label,cl)=>{let e=document.createElement(tag);if(label!=null)e.textContent=label;if(cl)e.className=cl;parent.append(e);return e};
+const fmt=(x,n=4)=>x==null?'—':Number(x).toLocaleString('zh-CN',{useGrouping:false,maximumFractionDigits:n});
+const coords=p=>p.map(x=>fmt(x,5)).join('  /  ');
+const go=(parent,label,file,cl)=>{let a=add(parent,'a',label,cl);a.href=file;return a};
+const list=(p,a)=>{let dl=add(p,'dl');for(let [k,v] of a){add(dl,'dt',k);add(dl,'dd',v)}};
+const keys=s=>s.route+' / '+s.segment;
+const color=(s,sel)=>sel?'#ffbf62':s.equivalent?'#8dbaee':'#5bd4c1';
+const ok=s=>s.sc_checked&&s.vsm_checked&&D.assembly_verified;
+let chosen=0;
+$('title').textContent=D.name+(D.teaching?'　·　教学示例':'');
+document.title=D.name+' · 井巷联用';
+$('datum').textContent=D.crs+'　/　'+D.z_datum+'　·　东、北、高程（m）';
+for(const [k,v] of [['三软件核对',D.verified_count+' / '+rows.length+' 段'],['轴线总长',fmt(D.metrics.total_length_m,2)+' m'],['节点 / 回路',D.metrics.nodes+' / '+D.metrics.cycles],['总装顶点',fmt(D.vertices_checked,0)],['风量来源',({none:'未解算',checked_return:'另存回件',independent:'独立试算'})[D.flow_source]]]){
+ const box=add($('stats'),'div');add(box,'small',k);add(box,'b',v)
+}
+const files=$('files');
+for(const [key,path] of [['3DMine 工程','mine/geometry.3dp'],['SolidCraft 总装',D.assembly_verified?'assembly/mine.sc':null],['STEP 总装',D.assembly_verified?'assembly/mine.step':null],['Ventsim 初值',D.vsm?'../'+D.vsm:null],['Ventsim 另存回件',D.f5_return_sha256?'../ventsim/F5.vsm':null],['分段表 CSV','segments.csv'],['模型数据 JSON','model.json'],['定位与参数','assembly/assembly.json']]){
+ if(path)go(files,key,path,'link'+(key.includes('工程')?' primary':''))
+}
+if(D.source_kind==='solidcraft_revision')go(files,'变更明细','revision.json','link');
+for (let note of [...D.warnings,'点击文件链接可定位到交付件。编辑时请将文件另复制到批次外，以保留核验依据。'])add($('warnings'),'li',note);
+$('hash').textContent='分段几何 SHA-256　'+D.geometry_sha256+'　·　按米制位置和断面比较，风阻及风量另核。';
+$('legend').textContent='金色为选段　蓝色为等效断面　青色为原矩形';
+if(D.flow_source!=='none'){let opt=add($('mode'),'option',D.f5_return_sha256?'另存风量':'独立试算');opt.value='flow';$('mode').value='flow'}
+
+function table(){
+ let term=$('filter').value.trim().toLowerCase();let found=0;
+ $('rows').replaceChildren();
+ rows.forEach((s,i)=>{
+  if(term&&![s.route,keys(s),s.body,s.axis_layer,s.mesh_layer,s.profile,'风路'+s.airway_id,s.airway_name].filter(Boolean).some(x=>x.toLowerCase().includes(term))&&String(s.airway_id)!==term)return;
+  found++;
+  let tr=add($('rows'),'tr');tr.dataset.i=i;tr.onclick=()=>choose(i);if(i===chosen)tr.className='sel';
+  add(add(tr,'td'),'button',keys(s)).title='在三维图中选中';
+  for(let v of [s.axis_layer,s.airway_id,s.body,fmt(s.length_m),fmt(s.mesh_area_m2),fmt(s.vent_area_m2)+(s.equivalent?' *':''),fmt(s.independent_m3s),fmt(s.saved_m3s),ok(s)?'已核对':'待补齐'])add(tr,'td',v)
+ });
+ $('count').textContent='显示 '+found+' / '+rows.length+' 段'
+}
+function canvas(id){
+ let e=$(id),w=e.clientWidth,h=e.clientHeight,r=Math.min(2,devicePixelRatio||1);
+ if(e.width!==Math.round(w*r)||e.height!==Math.round(h*r)){e.width=Math.round(w*r);e.height=Math.round(h*r)}
+ let c=e.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);return {c,w,h}
+}
+function path(c,points,fill,edge,width=1,closed=false){
+ c.beginPath();points.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));if(closed)c.closePath();
+ if(fill){c.fillStyle=fill;c.fill()}if(edge){c.strokeStyle=edge;c.lineWidth=width;c.stroke()}
+}
+function section(s){
+ let {c,w,h}=canvas('cut'),p=s.section_xy_mm;
+ let x=p.map(q=>q[0]),y=p.map(q=>q[1]),lo=Math.min(...x),hi=Math.max(...x),b=Math.min(...y),t=Math.max(...y);
+ let sc=Math.min((w-20)/(hi-lo),(h-20)/(t-b)),sx=a=>w/2+(a-(hi+lo)/2)*sc,sy=a=>h/2-(a-(t+b)/2)*sc;
+ path(c,p.map(([a,b])=>[sx(a),sy(b)]),'#c7e9e1','#087266',2,true);
+ c.strokeStyle='#9a6934';c.lineWidth=1.6;c.setLineDash([4,3]);
+ if(s.equivalent&&s.height_m)c.strokeRect(sx(-s.width_m*500),sy(b+s.height_m*1000),s.width_m*1000*sc,s.height_m*1000*sc);
+ c.setLineDash([]);c.fillStyle='#10383a';c.beginPath();c.arc(sx(0),sy(0),3,0,Math.PI*2);c.fill()
+}
+function detail(){
+ let s=rows[chosen],box=$('detail');box.replaceChildren();
+ $('pick').textContent=keys(s);let top=add(box,'div',null,'flex top');
+ add(top,'span',ok(s)?'三端几何已核对':'部分文件待补','badge'+(ok(s)?'':' pending'));
+ add(top,'small','段长 '+fmt(s.length_m)+' m　·　'+(chosen+1)+' / '+rows.length);
+ let a=add(box,'section');add(a,'h3','3DMine　·　'+s.axis_layer);
+ list(a,[['实体图层',s.mesh_layer+'　/　'+s.section_layer],['起点 m',coords(s.start_m)],['终点 m',coords(s.end_m)]]);
+ let b=add(box,'section',null,'cutbox');let cv=add(b,'canvas');cv.id='cut';cv.setAttribute('aria-label','原断面轮廓，点为轴线位置');
+ let r=add(b,'div');add(r,'h3','断面 '+s.profile+'　·　'+({rectangle:'矩形',polygon:'多边形',three_center:'三心拱'})[s.shape]);
+ list(r,[['实体面积',fmt(s.mesh_area_m2,6)+' m²'],['风路面积',fmt(s.vent_area_m2,6)+' m²']]);
+ if(s.equivalent)add(r,'small','虚线为等效矩形，底边居中示意');
+ let f=add(box,'section');add(f,'h3','Ventsim　·　风路 '+s.airway_id+(s.airway_name?'　'+s.airway_name:''));
+ const listV=[['节点方向',s.start_node+' → '+s.end_node],['模型 k',s.k_kg_m3==null?'缺依据':fmt(s.k_kg_m3,7)+' kg/m³']];
+ if(s.fixed_flow_m3s!=null)listV.push(['定风量',fmt(s.fixed_flow_m3s)+' m³/s']);
+ if(s.saved_m3s!=null)listV.push(['另存风量',fmt(s.saved_m3s)+' m³/s'],['支路压差',fmt(s.pressure_pa)+' Pa']);
+ if(s.independent_m3s!=null)listV.push(['独立试算',fmt(s.independent_m3s)+' m³/s']);
+ if(s.saved_m3s==null&&s.independent_m3s==null)listV.push(['计算状态',s.vsm_checked?'初值已核，未解算':'仅风路几何']);
+ list(f,listV);
+ let so=add(box,'section');add(so,'h3','SolidCraft　·　'+s.body);
+ list(so,[['轴长参数',s.length_parameter+'　'+fmt(s.length_m*1000,3)+' mm'],['直棱柱体积',fmt(s.prism_m3,6)+' m³']]);
+ let l=add(so,'div',null,'links'),base='../solidcraft/'+s.body+'/';
+ if(s.sc_checked){go(l,'分段 SC',base+'drift.sc');go(l,'分段 STEP',base+'drift.step')}
+ go(l,'定位矩阵',base+'transform.json');go(l,'回读报告',base+'report.json');
+ section(s)
+}
+function choose(i){chosen=(i+rows.length)%rows.length;detail();for(let e of $('rows').children)e.classList.toggle('sel',Number(e.dataset.i)===chosen);draw()}
+const P=rows.map(s=>{
+ let local=p=>p.map((v,j)=>v-D.origin_m[j]),a=local(s.start_m),b=local(s.end_m);
+ let ring=p=>s.section_xy_mm.map(([u,v])=>p.map((x,j)=>x+(s.u_axis[j]*u+s.v_axis[j]*v)/1000));
+ return {a,b,r:ring(a),t:ring(b)}
+});
+let yaw,pitch,zoom,panX,panY,pressed=null,hit=[],pose='iso';
+function reset(p){
+ pose=p;[yaw,pitch]=({iso:[-.56,.48],side:[0,0],top:[0,Math.PI/2]})[p];zoom=1;panX=panY=0;
+ for(let b of $('poses').querySelectorAll('[data-pose]'))b.classList.toggle('active',b.dataset.pose===p);
+ draw()
+}
+function draw(){
+ let {w,h,c}=canvas('view'); if(!w||!h)return;
+ const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,'#173d45');g.addColorStop(1,'#0d242d');c.fillStyle=g;c.fillRect(0,0,w,h);
+ c.fillStyle='#41626a';for(let x=16;x<w;x+=25)for(let y=16;y<h;y+=25)c.fillRect(x,y,1,1);
+ const A=Math.cos(yaw),B=Math.sin(yaw),C=Math.cos(pitch),F=Math.sin(pitch);
+ function rotate([x,y,z]){let d=x*B+y*A;return [x*A-y*B,-z*C-d*F,z*F-d*C]}
+ let lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
+ for(let p of P)for(let v of p.r.concat(p.t)){const q=rotate(v);for(let k=0;k<2;k++){lo[k]=Math.min(lo[k],q[k]);hi[k]=Math.max(hi[k],q[k])}}
+ let sc=zoom*Math.min((w-90)/Math.max(.00001,hi[0]-lo[0]),(h-100)/Math.max(.00001,hi[1]-lo[1]));
+ function screen(v){let [x,y,z]=rotate(v);return [w/2+panX+(x-(lo[0]+hi[0])/2)*sc,h/2+panY+(y-(lo[1]+hi[1])/2)*sc,z]}
+ let mode=$('mode').value,segments=P.map((p,i)=>({i,a:screen(p.a),b:screen(p.b),r:p.r.map(screen),t:p.t.map(screen)}));
+ let faces=[];hit=[];
+ function face(p,i){faces.push([p.reduce((s,q)=>s+q[2],0)/p.length,p,i])}
+ for(let {i,r,t} of segments){
+  if(mode==='section'||i===chosen){face(r,i);face(t,i);
+   for(let j=0;j<r.length;j++){let k=(j+1)%r.length;face([r[j],r[k],t[k],t[j]],i)}}
+ }
+ faces.sort((a,b)=>a[0]-b[0]);
+ for(const [,p,i] of faces){let sel=i===chosen,col=color(rows[i],sel);path(c,p,col+(sel?'65':'36'),col+(sel?'96':'55'),.85,true)}
+ let labels=[];
+ for(let {i,a,b} of segments.sort((u,v)=>Number(u.i===chosen)-Number(v.i===chosen))){
+  let s=rows[i],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1];
+  let len=Math.hypot(dx,dy),sel=i===chosen,q=s.saved_m3s??s.independent_m3s;
+  let col=color(s,sel),width=mode==='flow'?Math.min(9,2+Math.sqrt(Math.abs(q??0))):sel?3.2:1.8;
+  path(c,[a,b],null,col,width);
+  for(let point of [a,b]){c.beginPath();c.arc(point[0],point[1],sel?4:3,0,Math.PI*2);c.fillStyle=sel?'#ffe0a5':'#e0faf6';c.fill()}
+  if(mode==='flow'&&q!=null&&Math.abs(q)>1e-9&&len>30){
+   let u=dx/len*Math.sign(q),v=dy/len*Math.sign(q);
+   path(c,[[x+u*7,y+v*7],[x-u*6-v*6,y-v*6+u*6],[x-u*6+v*6,y-v*6-u*6]],col,null,0,true)
+  }
+  hit.push({i,a,b});
+  if(sel||rows.length<=50)labels.push({x,y,i,sel,col,text:(mode==='flow'?'#'+s.airway_id+'  '+fmt(q,2):mode==='axis'?'#'+s.airway_id:keys(s))})
+ }
+
+ const occupied=[];c.font='600 12px Segoe UI,Microsoft YaHei,sans-serif';c.textBaseline='middle';
+ for(let {x,y,i,sel,col,text} of labels.reverse()){
+  const ww=c.measureText(text).width+14;
+  let tries=[[x+7,y-25],[x+7,y+6],[x-ww-7,y-26],[x-ww-7,y+6],[x+10,y-44]];
+  for(let [xx,yy] of tries){
+   if(xx<2||xx+ww>w-2||yy<2||yy+22>h-2||occupied.some(([a,b,z])=>a<xx+ww+3&&xx<a+z+3&&Math.abs(b-yy)<24))continue;
+   occupied.push([xx,yy,ww]);c.fillStyle=sel?col:'#0b222ae8';c.fillRect(xx,yy,ww,21);
+   c.fillStyle=sel?'#122d34':'#d8f3f0';c.fillText(text,xx+7,yy+10);hit.push({i,box:[xx,yy,ww]});break;
+  }
+ }
+ const axis=[[1,0,0],[0,1,0],[0,0,1]];
+ for(let i=0;i<3;i++){
+  let [x,y]=rotate(axis[i]),col=['#ff977f','#8be2bf','#a2cfff'][i];
+  if(Math.hypot(x,y)<.1)continue;
+  let a=[43,h-43],b=[a[0]+x*26,a[1]+y*26];path(c,[a,b],null,col,1.6);
+  c.fillStyle=col;c.fillText(['东','北','高'][i],a[0]+x*35-6,a[1]+y*35)
+ }
+ let scale=10**Math.floor(Math.log10(80/sc));
+ if(sc*scale<18)scale*=5;else if(sc*scale<36)scale*=2;
+ c.fillStyle='#d5e5e5';c.textAlign='right';c.fillText(fmt(scale,5)+' m',w-18,h-29);c.fillRect(w-18-sc*scale,h-18,sc*scale,2);c.textAlign='left';
+ $('legend').textContent=mode==='flow'?'金色为选段　箭头表示流向　'+(D.f5_return_sha256?'回件':'试算')+' m³/s':mode==='axis'?'金色为选段　编号对应 Ventsim 风路':'金色为选段　蓝色为等效断面　青色为原矩形'
+}
+const cv=$('view');
+function probe(x,y){
+ let best=13,id=-1;
+ for(let t of hit){
+  if(t.box){let [a,b,w]=t.box;if(x>=a&&x<=a+w&&y>=b&&y<=b+21){id=t.i;break}continue}
+  let {a,b,i}=t,dx=b[0]-a[0],dy=b[1]-a[1],k=Math.min(1,Math.max(0,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));
+  let d=Math.hypot(x-a[0]-k*dx,y-a[1]-k*dy);if(d<best){best=d;id=i}
+ }if(id>=0)choose(id)
+}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pressed=[e.clientX,e.clientY,yaw,pitch,panX,panY,e.shiftKey]};
+cv.onpointermove=e=>{
+ if(!pressed)return;let [x,y,a,b,px,py,shift]=pressed,dx=e.clientX-x,dy=e.clientY-y;
+ if(shift){panX=px+dx;panY=py+dy}
+ else{yaw=a+dx*.009;pitch=Math.max(-1.57,Math.min(1.57,b+dy*.008));for(const b of $('poses').querySelectorAll('button[data-pose]'))b.classList.remove('active')}
+ draw()
+};
+cv.onpointerup=e=>{
+ if(pressed&&Math.hypot(e.clientX-pressed[0],e.clientY-pressed[1])<4){let r=cv.getBoundingClientRect();probe(e.clientX-r.left,e.clientY-r.top)}
+ pressed=null
+};cv.onpointercancel=()=>pressed=null;
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(10,Math.max(.35,zoom*Math.exp(-e.deltaY*.001)));draw()},{passive:false});
+$('mode').onchange=draw;$('fit').onclick=()=>reset('iso');
+for(let b of $('poses').querySelectorAll('[data-pose]'))b.onclick=()=>reset(b.dataset.pose);
+$('prev').onclick=()=>choose(chosen-1);$('next').onclick=()=>choose(chosen+1);$('filter').oninput=table;
+window.addEventListener('resize',()=>{draw();section(rows[chosen])});
+table();detail();reset('iso');
+</script></body></html>

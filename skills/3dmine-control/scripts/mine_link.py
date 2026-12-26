@@ -23,8 +23,9 @@ BASE=Path(__file__).resolve().parents[2]
 FOLDER="联合建模"
 MANIFEST="联动清单.json"
 VERSION="mine-link/1"
-NAMES={"cad":"AutoCAD 2026","gis":"QGIS 与 CloudCompare","solidcraft":"SolidCraft",
+TARGET_NAMES={"cad":"AutoCAD 2026","gis":"QGIS 与 CloudCompare","solidcraft":"SolidCraft",
        "ventsim":"Ventsim DESIGN 6","hintcad":"纬地 / AutoCAD 2014"}
+NAMES={"shared":"三软件联用",**TARGET_NAMES}
 DRIFT="成果/06_井巷/drifts.json"
 ROAD="成果/06_道路/road.json"
 GEO="成果/03_方案/geometry/geometry.json"
@@ -35,10 +36,10 @@ def need(test,why):
     if not test:raise LinkError(why)
 
 def mod(name):
-    owner={"vent_bridge":"ventsim","drift_solid":"solidcraft","hint_road":"hintcad",
+    owner={"mining_suite":"mining","drift_assembly":"solidcraft","vent_bridge":"ventsim","drift_solid":"solidcraft","hint_road":"hintcad",
            "hint_return":"hintcad","mine_cad":"autocad"}
     need(name in owner,"没有此适配器。")
-    path=BASE/(owner[name]+"-control")/"scripts"
+    path=BASE/("mining-cad" if name=="mining_suite" else owner[name]+"-control")/"scripts"
     if str(path) not in sys.path:sys.path.insert(0,str(path))
     module=importlib.import_module(name)
     need(Path(module.__file__).resolve()==path/(name+".py"),"请完整安装当前版本的配套技能。")
@@ -173,9 +174,14 @@ def _page(meta,links):
                        "independent_verified":"独立试算已回读","template_missing":"缺原厂模板","independent_only":"独立试算"}.get(v,v)
                 stats.append(f'<div><dt>{cn}</dt><dd>{escape(_summary(v))}</dd></div>')
         groups=[n for n in links if n.startswith(key+"/")]
+        if key=="shared":
+            groups.remove("shared/index.html")
+            groups.insert(0,"shared/index.html")
         files=[]
         for n in groups:
-            label=n.split("/",1)[1]
+            label={"shared/index.html":"查看逐段三维对照","shared/mine/geometry.3dp":"3DMine 井巷工程",
+                   "shared/assembly/mine.sc":"SolidCraft 总装","shared/assembly/mine.step":"STEP 总装",
+                   "shared/segments.csv":"巷道与风路对照表"}.get(n,n.split("/",1)[1])
             files.append(f'<a href="{quote(n)}">{escape(label)}</a>')
         cards.append(f'<section><h2>{escape(NAMES[key])}</h2><dl>{"".join(stats)}</dl>'
                      f'<p>{escape(b.get("note",""))}</p><div class="links">{"".join(files[:18])}</div>'+
@@ -195,13 +201,14 @@ aside{background:#fff8e9;color:#704616}p{font-size:14px}dl,.links{display:flex;f
 dl div{padding:8px 14px;background:#eff6f5;border-radius:6px}dt{font-size:12px}dd{margin:0;font:600 17px/1.6 "Segoe UI",sans-serif}
 a{color:#006659;text-underline-offset:3px;overflow-wrap:anywhere}.links a{padding:5px 10px;border:1px solid #d0dbda;border-radius:5px;font-size:14px}
 a:hover{background:#d3f7f0}details{margin-top:12px}summary{cursor:pointer}li{margin:.3em 0}footer{font-size:14px}header,li,section{overflow-wrap:anywhere}
-</style><main><header><small>矿山联合建模 · 2.6"""+(" · 教学数据" if meta.get("teaching") else "")+f"""</small><h1>{p}　/　{which}</h1><p>{sub}</p></header>
+</style><main><header><small>矿山联合建模 · 2.7"""+(" · 教学数据" if meta.get("teaching") else "")+f"""</small><h1>{p}　/　{which}</h1><p>{sub}</p></header>
 {('<aside><strong>使用前请复核</strong><ul>'+notes+'</ul></aside>') if notes else ''}{"".join(cards)}
 <footer>以下文件只供交换与专业复核。请另复制工作件，保留本目录原状。 <a href="{quote(MANIFEST)}">查文件清单与来源摘要</a></footer></main></html>"""
 
 
 def _response(dst,m,digest):
     return dict(ok=True,folder=str(dst),index=str(dst/"index.html"),sha256=digest,batch=m["batch"],
+                **({"shared_index":str(dst/"shared/index.html")} if "shared" in m["results"] else {}),
                 project=m.get("project"),status=m["status"],warnings=m["warnings"][:45],teaching=m.get("teaching",False),
                 results=m["results"],files=len(m["files"]),baseline_sha256=m.get("baseline_sha256"),
                 native_sha256=m.get("native_sha256"),note="文件校验不等于应用内操作、适用性或签审结论。")
@@ -247,6 +254,29 @@ def _verified(work,batch,expected_sha256=None,*,kind=None,verify_source=True):
         need(v["status"]=="study","原项目尚未形成方案。")
         if m.get("native_sha256"):
             need(native_project.verify(p,m["baseline_sha256"],m["native_sha256"])["ok"],"原生清单未通过。")
+    if "shared" in m["results"]:
+        need("shared/model.json" in m["files"] and "shared/index.html" in m["files"] and
+             {"solidcraft","ventsim"}<=m["results"].keys() and
+             m.get("operation") in ("shared_from_report","shared_from_vent","shared_from_solid"),"联用批次不完整。")
+        if m["operation"]=="shared_from_report":
+            need(m.get("project") and m.get("native_sha256"),"联用项目来源不完整。")
+        elif m["operation"]=="shared_from_solid":
+            need(m.get("project") and m.get("native_sha256") and "shared/revision.json" in m["files"],
+                 "SC 复核稿的来源记录不完整。")
+            if verify_source:
+                need(m.get("source_sha256") and m.get("source_batch"),"缺少父批次摘要。")
+                _,previous,_=_verified(work,m["source_batch"],m["source_sha256"],kind="shared",verify_source=False)
+                need(previous["operation"]=="shared_from_report" and
+                     all(previous[k]==m[k] for k in ("project","native_sha256","baseline_sha256")),
+                     "原报告联用批次发生变化。")
+        elif verify_source:
+            import vent_placement
+            _,_,pin=vent_placement.checked_network(work,m["source_batch"],m["source_sha256"])
+            if m.get("task"):
+                task=m["task"]
+                saved=vent_placement.observed(work,m["source_batch"],pin,task["run_id"],task["task_sha256"])
+                need(saved["return_sha256"]==task["return_sha256"]==m["files"]["ventsim/F5.vsm"]["sha256"],
+                     "原任务回件与联用件不一致。")
     if "hintcad" in m["results"]:
         need(mod("hint_road").verify(root/"hintcad")["ok"],"纬地输出不匹配。")
     return root,m,code
@@ -263,23 +293,26 @@ def verify(work,batch,*,expected_sha256=None,kind=None):
                 note="批次目录和文件与清单相符。有关联报告时已复查其基线。请另行确认资料来源、专业结论及软件内回读。")
 
 def build(work,project,batch,targets,*,scene="overview",route=None,segment=1,all_segments=False,
-          vent_settings=None,dwg=False,start_station_m=0.,expected_sha256=None,native_sha256=None,run_id=None):
+          vent_settings=None,dwg=False,start_station_m=0.,expected_sha256=None,native_sha256=None,run_id=None,shared=False,suite_info=None):
     work=folder(work)
-    need(isinstance(targets,list) and 1<=len(targets)<=len(NAMES) and all(type(x)==str and x in NAMES for x in targets)
+    need(isinstance(targets,list) and 1<=len(targets)<=len(TARGET_NAMES) and all(type(x)==str and x in TARGET_NAMES for x in targets)
          and len(set(targets))==len(targets),"请列出不重复的目标软件。")
     need(type(dwg)==bool and (not dwg or "cad" in targets),"需要 DWG 时请同时勾选 CAD。")
     need((not vent_settings or "ventsim" in targets) and (not start_station_m or "hintcad" in targets),
          "风路依据须配合 Ventsim 使用，起桩须配合纬地使用。")
     need(type(segment)==int and segment>0 and type(all_segments)==bool and not (all_segments and (route or segment!=1)),
          "请指定一段，或选择全段，不能同时指定。")
+    need(type(shared)==bool and (not shared or (all_segments and {"solidcraft","ventsim"}<=set(targets))),
+         "三软件联用需同时选择 SolidCraft 全段与 Ventsim。")
     use_geo=bool({"cad","gis"}.intersection(targets))
     need(use_geo or (not run_id and scene=="overview"),"场景或运行视图只适用于 CAD 或 GIS。")
     need("solidcraft" in targets or (not route and not all_segments and segment==1),"路线和井巷段号仅用于 SolidCraft。")
     need(type(start_station_m) in (float,int) and math.isfinite(start_station_m) and 0<=start_station_m<=1e9
          and abs(start_station_m-round(start_station_m,3))<1e-10,"起桩为米，最多三位小数。")
-    p,base,pack=baseline(work,project,expected_sha256,native_sha256,native=use_geo)
+    p,base,pack=baseline(work,project,expected_sha256,native_sha256,native=use_geo or shared)
     need(base["stage"]!="needs_inputs" and set(targets)<=set(base["targets"]),
          "本轮缺少所选专题或原生场景，先查 link_status。补全依据后再另建批次。")
+    need(not shared or "drifts" in base["scenes"],"请先在 3DMine 原生项目中生成井巷场景。")
     need(not use_geo or scene in base["scenes"],"未找到所选场景。")
     if "solidcraft" in targets:
         pairs=[(s["route"],s["segment"]) for s in base["segments"]]
@@ -297,6 +330,11 @@ def build(work,project,batch,targets,*,scene="overview",route=None,segment=1,all
                   baseline_sha256=base["baseline_sha256"],native_sha256=base["native_sha256"],
                   scene=scene if use_geo else None,source_run=run_id,settings_sha256=origin_hash,
                   results=results,warnings=notes)
+        if suite_info is not None:
+            meta["suite"]=suite_info
+            notes.extend(suite_info["missing"])
+            partial|=bool(suite_info["missing"])
+            if suite_info["relative_station"]:notes.append("未给出起桩依据。纬地交换件从零起仅表示相对里程。")
         if use_geo:
             if run_id:
                 import native_tools
@@ -352,10 +390,16 @@ def build(work,project,batch,targets,*,scene="overview",route=None,segment=1,all
                 if not r["verified"]:
                     notes.append("未确认匹配的 SolidCraft 引擎，仅交付断面和建模命令。");partial=True
                 if "ventsim" in targets:notes.append("实体按分段离散轮廓生成。风网使用流通断面与指定等效策略，二者面积口径需分别核对。")
+        if shared:
+            import shared_model
+            item=shared_model.from_project(p,out,source,base["teaching"])
+            meta["results"]={"shared":item,**results}
+            partial|=not item["verified"]
+            meta["operation"]="shared_from_report"
         if settings is not None:need(sha(vf)==origin_hash,"风路条件在处理过程中发生改变。")
         final=project_check.check(p,expected_sha256=base["baseline_sha256"])
         need(final["ok"],"处理过程中报告文件已变化。")
-        if use_geo:need(native_project.verify(p,base["baseline_sha256"],base["native_sha256"])["ok"],"原生件发生变化。")
+        if use_geo or shared:need(native_project.verify(p,base["baseline_sha256"],base["native_sha256"])["ok"],"原生件发生变化。")
         meta["status"]="review" if partial else "complete"
         return meta
     return _publish(work,batch,create)

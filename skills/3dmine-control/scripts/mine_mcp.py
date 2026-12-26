@@ -502,11 +502,20 @@ class Server:
         for name in NATIVE:
             self.handlers[name] = (native_tools.invoke, (api, name, self.work))
         import link_mcp
-        self.catalog = dict(TOOLS) if service=="mine3d" else {}
+        self.catalog = dict(TOOLS) if service in ("mine3d","mining-cad") else {}
         if not self.catalog:self.handlers.clear()
         self.service = service
         module = sys.modules.get(__name__) or SimpleNamespace(**globals())
-        self.instructions, self.linked = link_mcp.configure(self, module, service)
+        groups=("mine3d","ventsim","hintcad") if service=="mining-cad" else (service,)
+        self.linked=set()
+        guides=[]
+        for group in groups:
+            guide,linked=link_mcp.configure(self,module,group)
+            need(self.linked.isdisjoint(linked),"MCP 目录存在工具重名。")
+            self.linked.update(linked)
+            guides.append(guide)
+        self.instructions=" ".join(guides)
+        need(self.catalog.keys()==self.handlers.keys(),"本地 MCP 的工具清单与处理程序不符。")
 
     def call(self, name, args):
         problem = None
@@ -566,7 +575,7 @@ class Server:
                 return error(uid, -32602, "请提供 protocolVersion、clientInfo 和 capabilities。")
             self.version = asked if asked in VERSIONS else VERSIONS[0]
             result = dict(protocolVersion=self.version, capabilities=dict(tools=dict(listChanged=False)),
-                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.6.0"),
+                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.7.0"),
                           instructions=f"项目工作区 {self.work}。只使用相对路径和明确指定的资料。"+self.instructions)
         elif not self.ready:
             return error(uid, -32002, "请先完成 initialize 和 notifications/initialized。")
@@ -624,7 +633,7 @@ def run(server, reader, writer):
 
 
 def main(service="mine3d"):
-    parser = argparse.ArgumentParser(description=f"{service} 2.6 本地 MCP 服务，仅通过标准输入输出通信。")
+    parser = argparse.ArgumentParser(description=f"{service} 2.7 本地 MCP 服务，仅通过标准输入输出通信。")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "Documents" / "3DMine项目",
                         help="项目专用本机绝对路径，默认为 Documents/3DMine项目")
     parser.add_argument("--practice-root", type=Path, default=practice.DEF_HOME,

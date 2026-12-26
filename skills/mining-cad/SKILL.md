@@ -1,0 +1,32 @@
+---
+name: mining-cad
+description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说整套建模、三软件共用、联动设计或按项目出一套成果时优先使用。"
+---
+
+# 矿山设计统一入口
+
+按任务选择下列专项指南。只读需要的部分。可以在同一对话中完成多项工作，沿用同一份报告、工作区、坐标基准和批次摘要。
+
+| 用户要做的事 | 先读 | 主要操作 |
+| --- | --- | --- |
+| 地质报告、矿块、方案与原生工程 | [3DMine](../3dmine-control/SKILL.md) | report_preflight、design_run、design_resume、native_prepare、native_inspect |
+| 一套井巷给三个软件，或改完总装回传长度 | [联用与改长](../3dmine-control/references/shared-model.md) | link_shared、link_segments、link_solid_check、link_solid_build |
+| 通风建模、定风量试算、核对 F5 | [Ventsim](../ventsim-control/SKILL.md) | vent_status、vent_from_mine、vent_solve、vent_f5_prepare、vent_f5_check |
+| 参数化实体与 STEP | [SolidCraft](../solidcraft-control/SKILL.md) | link_build 或 link_shared。交互编辑使用已有官方 MCP。 |
+| 露天运输道路、交点导入和复查 | [纬地](../hintcad-control/SKILL.md) | hint_status、hint_from_mine、hint_native_prepare、hint_native_check，宿主为 AutoCAD 2014 |
+| 独立 CAD 出图、剖面、图层和点云 | [AutoCAD](../autocad-control/SKILL.md)、[GIS](../3dmine-control/references/mine-gis.md) | link_build，默认 DXF。用户需要 DWG 时才启用 AutoCAD 2026 后台转换。 |
+| 学习、练习和交卷 | [课程入口](../3dmine-control/SKILL.md) | practice_search、practice_start、practice_submit、practice_progress |
+
+## 生成整套
+
+1. 有单份报告先核资料，分清报告事实、设计条件和假设。资料不足用 design_status 查缺口，补齐后 design_resume。仅用户给出的项目资料和有依据的参数可用于该项目。
+2. 有移交项目先调 suite_plan，参数为项目名 project。看 ready、scene、targets、total_segments、missing、options 和 next_tool。需要时用 link_environment 查组件。井巷按 drifts 场景，露天按设计图场景。方案之外的功能单列。
+3. 用户要按方案生成整套，且 ready 为真，调 suite_build。传 project、全新 batch、expected_sha256（本轮 baseline_sha256）和 native_sha256。仅在确有依据时传 vent_settings、start_station_m。需要 DWG 再传 dwg 为 true。无起桩时只出相对里程。无风阻依据可先出几何。
+4. 返回批次首页 index、可用的 shared_index、清单摘要和逐项核验结果。suite_build 已复核批次。后续再次读取用 link_verify 加外部保存的摘要。对照分段用 link_segments。超出全段限制、只做单段、指定剖面或选部分成果时用 [联合建模](../3dmine-control/references/joint-modeling.md)。
+5. SC 长度回件只在原报告的单段直线自由终点上另建复核稿。改动后重查坐标、地质边界和工况。联动文件、独立试算、原厂重算、另存重开及专业审查分别陈述。缺少资料或授权时报告实际限制。禁止将教学风量替代真实矿井计算。
+
+## 单管道与兼容模式
+
+新安装使用 mining-cad 一个本机标准输入输出 MCP，包含 52 个不同工具。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+
+MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要桌面工作台时使用包根目录「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

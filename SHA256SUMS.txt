@@ -1,2 +1,2 @@
-f6776a4aafa8cf88c56d47670cf17bffd1ef4e70047bcb39b67f3ff91fa6b5cc  3DMine-2.6.0-Win64-Portable.zip
-2c033bc39d74aff969a435667a7eeb52af36177830a831b616a8f1ec93c26b00  3DMine-2.6.0-Win64-Complete.zip
+ca410faccdcdfdb4d3cb9bf59fcb248a0f74efac214a4763d752e5924466a228  mining-cad-mcp-2.7.0-Win64-Portable.zip
+defac8267a9425df2c8788b701c381d02a7225c520547fa204008a977d3124d6  mining-cad-mcp-2.7.0-Win64-Complete.zip

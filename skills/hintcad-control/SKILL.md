@@ -3,7 +3,9 @@ name: hintcad-control
 description: "通过 hintcad 本地 MCP 读取纬地道路、路线、桩号、地面线、纵断和横断文件，将 3DMine 露天矿运输道路生成纬地交换件、放样表，操作 JDZB_IN 交点坐标导入并对照另存 JD。纬地 8.0 使用 AutoCAD 2014，独立 CAD 出图用 2026。"
 ---
 
-# 纬地道路和矿山运输 · 2.6
+# 纬地道路和矿山运输 · 2.7
+
+全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 
 先读[道路交换说明](references/road.md)。优先用 `hintcad` 的八个工具。先查 `hint_status`，分别报告 2014 宿主、纬地组件和文件能力。切勿将版本匹配写成已启动、已加载、已导入或已通过授权。不要用 AutoCAD 2026 代开纬地。
 

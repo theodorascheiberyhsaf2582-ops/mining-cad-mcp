@@ -7,8 +7,8 @@ import mine_link as L
 import native_exchange as exchange
 
 GUIDE={
-    "mine3d":"地质报告用 design_run，缺资料用 design_resume。native_inspect 查层，native_view 出视图。实机明确启用 open_in_3dmine。"
-             "独立 CAD 2026、三维 GIS、井巷、风路、纬地交换先查 link_status 再 link_build，分清生成、实机操作和核验。",
+    "mine3d":"跨软件整套成果先用 suite_plan 再用 suite_build。地质报告用 design_run，缺资料用 design_resume。native_inspect 查层，native_view 出视图。实机明确启用 open_in_3dmine。"
+             "3DMine、Ventsim 和 SolidCraft 共用分段先查 link_status，再 link_shared 与 link_segments。独立 CAD 2026、三维 GIS、井巷、风路、纬地交换先查 link_status 再 link_build，分清生成、实机操作和核验。",
     "ventsim":"仅操作 Ventsim DESIGN 教学和模拟文件，不连接真实设备。先用 vent_status 区分组件、模板和求解状态。"
               "F5 先 vent_f5_prepare 获取零初值副本，实机核对模式和收敛后另存，vent_f5_check 查回件。"
               "查看器不能重算。独立解算、厂商脚本和实机结果分别核对，不补造边界。",
@@ -36,13 +36,20 @@ def schemas(a,key):
     checktext="核对指定批次内所有文件及原项目基线。expected_sha256 为此前保存在包外的联动清单摘要。"
     if key=="mine3d":
         return {
+          "suite_plan":T("规划矿山设计交付","只读检查报告、原生项目和专题。列出本轮能交付的内容、软件分工、缺项与选项。",
+                         dict(project=a.NAME),["project"]),
+          "suite_build":T("按项目生成整套矿山成果","按 suite_plan 的同一报告与原生摘要生成独立批次，复核后返回入口。"
+                         "井巷选全段、风路、参数总装和场景，露天运输选纬地交换。默认 DXF 与 GIS，明确选择 dwg 才调用 2026 控制台。",
+                         dict(**build,native_sha256=sha,dwg=B("开关 AutoCAD 2026 后台 DWG 导出。"),
+                              vent_settings=vent,start_station_m=start),
+                         ["project","batch","expected_sha256","native_sha256"],writes=True),
           "link_environment":T("查联合建模组件","核对 SolidCraft CLI、Ventsim DESIGN、纬地 2014 组件及 AutoCAD 2026 控制台，不启动应用。",{}),
           "link_status":T("查可联动成果","只读复查设计和原生目录。返回可用专题、原生场景和井巷路线段号。翻页看其余段号。",
                           dict(project=a.NAME,**paging),["project"]),
           "link_build":T("新建联合建模批次","从已复核的报告项目向一个或多个目标生成独立交付件。"
                      "cad 默认 DXF，明确要求 DWG 时启用 dwg。solidcraft 须选路线或明确全段。"
                      "ventsim 无参数时只出几何与缺项。hintcad 要有道路专题。自定义视图仅约束 CAD 与 GIS。",
-                     dict(**build,targets=dict(type="array",items=one("目标",L.NAMES),minItems=1,maxItems=5,uniqueItems=True,
+                     dict(**build,targets=dict(type="array",items=one("目标",L.TARGET_NAMES),minItems=1,maxItems=5,uniqueItems=True,
                             description="cad、gis、ventsim、solidcraft、hintcad 中选取。"),
                           scene=S("CAD 与 GIS 原生场景，默认 overview，基准全图为 design。",64),
                           run_id=S("用 native_view 生成的原始筛选范围，须同项目、同场景。",32,pattern=r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{12}$"),
@@ -51,6 +58,24 @@ def schemas(a,key):
                           all_segments=B("明确要求时按原段建多个独立 SolidCraft 模型。"),
                           dwg=B("调用已核对的 AutoCAD 2026 后台控制台另存 DWG 并重开回导。"),
                           vent_settings=vent,start_station_m=start),["project","batch","targets"],writes=True),
+          "link_shared":T("同一井巷联用三个软件","按原分段生成 3DMine 工程、Ventsim 风路、SolidCraft 可编辑总装和逐段对照页。"
+                   "报告项目给 project、expected_sha256（基线）、native_sha256，可传 vent_settings。"
+                   "独立矩形风网用 source_batch、expected_sha256（原批次）和 placement，可配对提供 F5 的 run_id 与 task_sha256。"
+                   "不会启动桌面或推定解算通过。最多 250 段。",
+                   dict(**build,native_sha256=sha,vent_settings=vent,source_batch=review["batch"],
+                        placement=S("米制 ENZ 定位依据 JSON，工作区相对路径。"),
+                        run_id=S("原生任务号，仅用于所选风网的 F5 回件。",28,pattern=exchange.RUN),
+                        task_sha256=sha),["batch","expected_sha256"],writes=True),
+          "link_segments":T("查联用分段","按路线、段号、风路号或实体号定位，返回原生层、对照坐标、断面与分开的风量来源。",
+                   dict(**review,**paging,route=S("原路线名。",80),segment=dict(type="integer",minimum=1,maximum=50000),
+                        airway_id=dict(type="integer",minimum=1,maximum=2147483647),
+                        body=S("总装体编号。",5,pattern=r"^S[0-9]{4}$")),["batch","expected_sha256"]),
+          "link_solid_check":T("核对总装回件","读取本批 mine.sc 另存副本的毫米轴长，逐段列出新旧终点、风路号与共用节点冲突。只读参数，不执行回件。",dict(**review,
+                   model=S("工作区内原批次外的 SC 总装副本相对路径。")),["batch","expected_sha256","model"]),
+          "link_solid_build":T("按核对过的长度另建三软件复核稿","仅原报告联用批次的单直段自由末端。需先 link_solid_check，给原批次摘要、回件摘要和调整依据。保留原始设计，不继承风量。",
+                   dict(batch=batch,previous=review["batch"],expected_sha256=sha,model=S("已核对的 SC 副本相对路径。"),
+                        model_sha256=sha,basis=S("调整依据及用途。",512)),
+                   ["batch","previous","expected_sha256","model","model_sha256","basis"],writes=True),
           "link_verify":T("复查联合建模批次",checktext,review,["batch"])}
     if key=="hintcad":
         fmt=one("原厂道路示例的文件类别。JDW 适用于示例 2。",("prj","jdw","jd","pm","sta","dmx","zdm","hdm","wid","sup","lj","tf","ctr","3dr"))
@@ -241,7 +266,9 @@ def _vent_run(a,work,name,**kw):
 def invoke(a,name,work,**kwargs):
     try:
         work=L.folder(work)
-        if name=="link_environment":
+        if name=="suite_plan":result=L.mod("mining_suite").plan(work,**kwargs)
+        elif name=="suite_build":result=L.mod("mining_suite").build(work,**kwargs)
+        elif name=="link_environment":
             result=_environment()
         elif name=="link_status":
             d=L.status(work,kwargs["project"])
@@ -251,6 +278,12 @@ def invoke(a,name,work,**kwargs):
             d["next_offset"]=offset+limit if offset+limit<d["total_segments"] else None
             result=d
         elif name=="link_build":result=L.build(work,**kwargs)
+        elif name in ("link_shared","link_segments"):
+            import shared_model
+            result=(shared_model.build if name=="link_shared" else shared_model.inspect)(work,**kwargs)
+        elif name in ("link_solid_check","link_solid_build"):
+            import solid_return
+            result=(solid_return.check if name=="link_solid_check" else solid_return.build)(work,**kwargs)
         elif name=="link_verify":result=L.verify(work,**kwargs)
         elif name.startswith("hint_"):result=_hint_run(a,work,name,**kwargs)
         elif name.startswith("vent_"):result=_vent_run(a,work,name,**kwargs)

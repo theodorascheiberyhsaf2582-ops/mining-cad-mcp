@@ -10,7 +10,7 @@ import queue
 import re
 import sys
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 if __name__ == "__main__":
@@ -40,7 +40,7 @@ INTRO = """选择「我的地质报告」生成的项目文件夹。窗口会核
 
 灰色选项暂不可用。补齐资料、完成方案或补建原生工程后，重新读取项目。
 
-每次生成新批次，保留原件。旧批次先填外部留存的 SHA-256 再选旧批复核，才能继续准备纬地或 F5 副本。已有复测任务可直接填任务摘要并选任务核对。"""
+联用井巷时勾选 Ventsim 并选参数，再点「三软件全段联用」。可不选参数先看分段与缺项。独立风网先凭摘要选旧批复核，再点「风网转总装」选定位文件。\n\n每次生成新批次，保留原件。旧批次先填外部留存的 SHA-256 再选旧批复核，才能继续准备纬地或 F5 副本。已有复测任务可直接填任务摘要并选任务核对。"""
 LIMIT = "交换文件仍需在目标软件中导入并复核。生成文件不表示已完成原厂解算或工程审查。"
 
 
@@ -126,7 +126,7 @@ def _summary(info):
     if info.get("status") == "review":
         lines.append("有待复核项，请先查看下方提示。")
     for key, result in info.get("results", {}).items():
-        label = TARGETS.get(key, key)
+        label = "三软件联用" if key=="shared" else TARGETS.get(key, key)
         detail = STATES.get(result.get("status")) or result.get("note") or "详见批次首页"
         lines.append(label + "　" + str(detail))
         values = result.get("summary") or result.get("metrics") or result
@@ -190,7 +190,9 @@ def _resume_exchange(folder, digest):
 class LinkWindow(Workbench):
     """Use the report workbench's scrolling, controls and Tk-safe worker queue."""
 
-    def __init__(self, root, project=None):
+    def __init__(self, root, project=None, *, suite=False):
+        self.suite = suite
+        self.suite_plan = {}
         self.root = root
         self.pending = None
         self.messages = queue.Queue()
@@ -211,8 +213,9 @@ class LinkWindow(Workbench):
         self.task_digest = tk.StringVar(root)
         self.task_dir = None
         self.native_targets = set()
+        self.sc_receipt = None
         self.trusted_receipt = False
-        root.title("3DMine　/　联合建模")
+        root.title("矿山设计 · Mining CAD MCP" if suite else "3DMine　/　联合建模")
         root.configure(bg=BG)
         width = min(1120, max(480, root.winfo_screenwidth()-50))
         height = min(760, max(360, root.winfo_screenheight()-105))
@@ -225,10 +228,17 @@ class LinkWindow(Workbench):
 
         head = tk.Frame(root, bg=INK, padx=14, pady=9)
         head.grid(row=0, column=0, sticky="ew")
-        tk.Label(head, text="3DMine   /   联合建模", bg=INK, fg=CARD,
+        tk.Label(head, text="矿山设计" if suite else "3DMine   /   联合建模", bg=INK, fg=CARD,
                  font=(FONT, 14, "bold")).pack(side="left")
         tk.Label(head, textvariable=self.stage, bg=INK, fg="#bce8df",
                  font=(FONT, 10)).pack(side="right")
+        if suite:
+            self.report_btn=self.btn(head,"报告建模",self._suite_report)
+            self.practice_btn=self.btn(head,"练习题库",self._suite_practice)
+            self.guide_btn=self.btn(head,"联用指南",self._suite_help)
+            self.suite_btn=self.btn(head,"按方案生成全套",self._suite_build,True)
+            for widget in (self.report_btn,self.practice_btn,self.guide_btn,self.suite_btn):
+                widget.pack(side="left",padx=(8,0))
         body = self.scrollable_body()
         body.columnconfigure(0, weight=11, uniform="columns")
         body.columnconfigure(1, weight=10, uniform="columns")
@@ -237,6 +247,8 @@ class LinkWindow(Workbench):
         top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
         self.choose = self.btn(top, "选择报告项目", self.pick_project, True)
         self.choose.pack(side="left")
+        self.demo_btn=self.btn(top,"联用练习",self.demo)
+        self.demo_btn.pack(side="left",padx=(6,0))
         self.refresh = self.btn(top, "重新读取", lambda: self.load(self.current))
         self.refresh.pack(side="right")
         ttk.Entry(top, textvariable=self.path, font=(FONT, 10), state="readonly", width=15).pack(
@@ -257,7 +269,7 @@ class LinkWindow(Workbench):
         self.progress.pack(side="right")
         tk.Label(foot, textvariable=self.status, bg=INK, fg="#d3eeea",
                  font=(FONT, 9), width=2, anchor="w").pack(side="left", fill="x", expand=True)
-        self.write(INTRO)
+        self.write(("从「报告建模」开始，或选择已有报告项目。点「按方案生成全套」将读取全部适用专题，并按本轮基线核对。若只需要选中的几个目标，请点「生成所选成果」。\n\n" if suite else "")+INTRO)
         self.set_busy(False)
         if project:
             self.guard(lambda: self.load(project))
@@ -328,8 +340,12 @@ class LinkWindow(Workbench):
         self.entry(row, self.batch).pack(side="left", fill="x", expand=True, padx=7)
         self.btn(row, "换新名称", lambda: self.batch.set(_fresh())).pack(side="right")
         self.label(parent, "写入项目上级目录下的「联合建模」，已有批次不覆盖。", 2)
-        self.generate = self.btn(parent, "生成所选成果", self.build, True)
-        self.generate.grid(row=3, sticky="ew", pady=(6, 7))
+        row = self.strip(parent,3)
+        self.generate = self.btn(row, "生成所选成果", self.build, True)
+        self.shared_build = self.btn(row, "三软件全段联用", lambda: self.build(True), True)
+        self.reverse_build = self.btn(row, "风网转总装", self.from_vent)
+        for widget in (self.generate,self.shared_build,self.reverse_build):
+            widget.pack(side="left",expand=True,fill="x",padx=2,pady=(6,7))
         self.title(parent, "03   结果与复核", 4)
         parent.rowconfigure(5, weight=1)
         self.output = ScrolledText(parent, width=24, height=7, wrap="char", bg="#f3f7f6", fg=INK,
@@ -339,7 +355,8 @@ class LinkWindow(Workbench):
         self.page = self.btn(row, "打开首页", lambda: self.open_result(True))
         self.folder = self.btn(row, "批次目录", self.open_result)
         self.recheck = self.btn(row, "复核本批", self.verify_current)
-        for widget in (self.page, self.folder, self.recheck):
+        self.sc_check = self.btn(row,"核对 SC",self.solid_return)
+        for widget in (self.page, self.folder, self.recheck, self.sc_check):
             widget.pack(side="left", expand=True, fill="x", padx=2)
         row = self.strip(parent, 7)
         self.plain(row, "旧批次 SHA-256（选填）").pack(side="left")
@@ -414,8 +431,15 @@ class LinkWindow(Workbench):
         enable(self.station_input, "hintcad" in active)
         enable(self.refresh, self.current is not None)
         enable(self.generate, self.current and active)
+        if self.suite:enable(self.suite_btn,self.current and self.info.get("ok") and self.suite_plan.get("ready"))
+        enable(self.shared_build, self.current and {"ventsim","solidcraft"}<=available
+               and "drifts" in self.scene_keys and len(self.info.get("segments",[]))<=250)
+        enable(self.reverse_build,self.receipt and self.trusted_receipt and self.native_targets=={"ventsim"})
         for widget in self.page, self.folder, self.recheck:
             enable(widget, self.receipt is not None)
+        if self.sc_receipt and self.sc_receipt[0]!=self.receipt:self.sc_receipt=None
+        enable(self.sc_check,self.receipt and self.trusted_receipt and "shared" in self.native_targets)
+        self.sc_check.configure(text="另建复核稿" if self.sc_receipt else "核对 SC")
         for kind,b in self.prep.items():
             enable(b, self.receipt and kind in self.native_targets)
         for b in self.task_folder,self.task_check:
@@ -484,6 +508,14 @@ class LinkWindow(Workbench):
         if data.get("crs") and data.get("z_datum"):
             lines.append(data["crs"] + "　·　" + data["z_datum"])
         lines.append(str(data.get("note") or "").replace("native_prepare", "报告工作台的「补建原生」"))
+        if self.suite:
+            import mine_link
+            self.suite_plan=mine_link.mod("mining_suite").route(data)
+            plan=self.suite_plan
+            if plan["ready"]:
+                lines+=["","全套　"+"、".join(plan["applications"]),
+                        "场景　"+_scene_title(plan["scene"])+"。全套按专题自动选取，不限左侧勾选范围。"]
+            lines+=plan["missing"]+plan["options"]
         if self.routes:
             lines.append(f"井巷　{len(self.routes)} 条路线，{sum(map(len, self.routes.values()))} 段")
             if len(data["segments"]) > 250:
@@ -510,14 +542,145 @@ class LinkWindow(Workbench):
         if path:
             self.vent_settings.set(_settings(work, path))
 
-    def build(self):
+    def _suite_report(self):
+        import project_ui
+        return project_ui.main(parent=self.root)
+
+    def _suite_practice(self):
+        import practice,practice_ui
+        child=tk.Toplevel(self.root)
+        return practice_ui.Desk(child,practice.DEF_HOME,"P12",practice.LOCAL)
+
+    def _suite_help(self):
+        path=Path(__file__).resolve().parents[3]/"三软件联用.html"
+        if not path.is_file():path=Path(__file__).resolve().parents[1]/"references/shared-model.md"
+        _require(path.is_file(),"请完整安装统一入口与联用说明。")
+        os.startfile(str(_local(path)))
+
+    def _suite_build(self):
+        _require(self.current and self.suite_plan.get("ready"),"请先选择具有原生场景的报告项目。")
+        work=self.current.parent
+        plan=self.suite_plan
+        batch=_batch_name(self.batch.get())
+        opts=dict(project=self.current.name,batch=batch,expected_sha256=plan["baseline_sha256"],
+                  native_sha256=plan["native_sha256"],dwg=self.checked["cad"].get() and self.dwg.get())
+        if "ventsim" in plan["targets"] and self.checked["ventsim"].get():
+            opts["vent_settings"]=_settings(work,self.vent_settings.get())
+        if "hintcad" in plan["targets"] and self.checked["hintcad"].get():
+            opts["start_station_m"]=_station(self.start_station.get())
+        self.receipt=None
+        self.reset_task()
+        self.dwg.set(False)
+        def launch():
+            import mine_link
+            return mine_link.mod("mining_suite").build(work,**opts)
+        def done(data):
+            self.receipt=_receipt(data,work,batch)
+            self.reset_task(data["results"])
+            self.trusted_receipt=True
+            self.status.set(batch+"　·　已复核批次文件，专业结论另查")
+            self.write(_summary(data))
+            self.batch.set(_fresh())
+        self.run("按本轮专题生成并复核整套文件",launch,done)
+
+    def demo(self):
+        selected=filedialog.askdirectory(parent=self.root,mustexist=True,title="选择练习的本机工作区，示例将按新名称单独保存")
+        if not selected:return
+        work=_folder(selected)
+        batch="联用练习-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        def create():
+            import shared_model
+            return shared_model.practice(work,batch)
+        def done(data):
+            self.receipt=_receipt(data,work,batch)
+            self.reset_task(data["results"])
+            self.trusted_receipt=True
+            self.write("练习　找到 4 号风路，核对起终点、实体编号和独立试算风量。"
+                       "再比较 2 号风路，留意两支风阻与分流差异。\n\n"+_summary(data))
+            self.status.set("教学练习已生成，点「打开首页」查看")
+            self.batch.set(_fresh())
+        self.run("生成七条风路的联用练习",create,done)
+
+    def solid_return(self):
+        _require(self.receipt and self.trusted_receipt and "shared" in self.native_targets,
+                 "请先用清单摘要核对报告联用批次。")
+        folder,pin=self.receipt
+        work=folder.parent.parent
+        if not self.sc_receipt:
+            name=filedialog.askopenfilename(parent=self.root,title="选工作区内的 SolidCraft 总装另存副本",
+                   initialdir=str(work),filetypes=[("SolidCraft 总装","*.sc")])
+            if not name:return
+            path=_local(Path(name))
+            _require(path.is_relative_to(work) and not path.is_relative_to(folder),"请选择工作区内、原批次外的 SC 副本。")
+            rel=path.relative_to(work).as_posix()
+            def inspect_sc():
+                import solid_return
+                return solid_return.check(work,folder.name,pin,rel)
+            def show(report):
+                if report["can_rebuild"]:self.sc_receipt=(self.receipt,rel,report["model_sha256"])
+                self.status.set("已核对长度，请查看变更明细")
+                lines=[f"变更 {report['changed_count']} 段　·　原件未修改"]
+                for s in report["changes"]:
+                    lines.append(f"{s['body']} / {s['route']} 第 {s['segment']} 段 / 风路 {s['airway_id']}　"
+                                 f"{s['before_m']:.6g} → {s['after_m']:.6g} m")
+                    old=" / ".join(f"{v:.10f}".rstrip("0").rstrip(".") for v in s["before_end_m"])
+                    new=" / ".join(f"{v:.10f}".rstrip("0").rstrip(".") for v in s["after_end_m"])
+                    lines.append("终点（东 / 北 / 高，m）　"+old+" → "+new)
+                lines+=report["blockers"]+[report["note"]]
+                if self.sc_receipt:lines.append("确认明细后，点「另建复核稿」并填写调整依据。复核本批可重新选件。")
+                self.write("\n".join(lines))
+            self.run("只读核对 SC 长度参数",inspect_sc,show)
+            return
+        original,rel,model_hash=self.sc_receipt
+        _require(original==self.receipt,"联用批次已更换，请重选回件。")
+        batch=_batch_name(self.batch.get())
+        basis=simpledialog.askstring("长度复核稿","请填写本次调整的依据和用途。只生成新批次，原设计不变。",parent=self.root)
+        if not basis:return
+        def create():
+            import solid_return
+            return solid_return.build(work,batch,folder.name,pin,rel,model_hash,basis)
+        def done(data):
+            self.receipt=_receipt(data,work,batch)
+            self.reset_task(data["results"])
+            self.trusted_receipt=True
+            self.write(_summary(data))
+            self.status.set(batch+"　·　已另建长度复核稿")
+            self.batch.set(_fresh())
+        self.run("重建三软件几何复核稿",create,done)
+
+    def from_vent(self):
+        _require(self.receipt and self.trusted_receipt and self.native_targets=={"ventsim"},
+                 "请先用原批次摘要复核独立矩形风网。")
+        folder,pin=self.receipt
+        work=folder.parent.parent
+        path=filedialog.askopenfilename(parent=self.root,title="选择风网定位依据，明确坐标系、高程与轴线位置",
+                                       initialdir=str(work),filetypes=[("米制定位","*.json")])
+        if not path:return
+        batch=_batch_name(self.batch.get())
+        opts=dict(batch=batch,expected_sha256=pin,source_batch=folder.name,placement=_settings(work,path))
+        if self.task_dir and (self.task_dir/"F5.vsm").is_file():
+            _require(self.task_dir.parent.parent==work,"回件与原风网应在同一工作区。")
+            opts.update(run_id=self.task_dir.name,task_sha256=_digest(self.task_digest.get()))
+        def create():
+            import shared_model
+            return shared_model.build(work,**opts)
+        def done(data):
+            self.receipt=_receipt(data,work,batch)
+            self.reset_task(data["results"])
+            self.trusted_receipt=True
+            self.write(_summary(data))
+            self.status.set(batch+"　·　请打开首页查看三软件对照")
+            self.batch.set(_fresh())
+        self.run("按风路恢复矩形实体并核对定位",create,done)
+
+    def build(self, shared=False):
         _require(self.current and self.info.get("ok"), "请先读取可用的项目。")
         project = self.current
         work = project.parent
         batch = _batch_name(self.batch.get())
         destination = _local(work / "联合建模" / batch)
         _require(project != destination.parent and not destination.exists(), "输出目录已存在，请更换批次名或项目。")
-        targets = [k for k, var in self.checked.items() if var.get()]
+        targets = ["ventsim","solidcraft"] if shared else [k for k, var in self.checked.items() if var.get()]
         _require(targets and set(targets) <= set(self.info.get("targets", [])), "请选择当前项目可生成的成果。")
         scene = "overview"
         if "cad" in targets or "gis" in targets:
@@ -526,7 +689,7 @@ class LinkWindow(Workbench):
             scene = self.scene_keys[i]
         route, segment, all_segments = None, 1, False
         if "solidcraft" in targets:
-            all_segments = self.all_segments.get()
+            all_segments = shared or self.all_segments.get()
             _require(self.routes, "当前项目没有可供建模的井巷段。")
             if not all_segments:
                 route = self.route.get()
@@ -542,6 +705,7 @@ class LinkWindow(Workbench):
             expected_sha256=_digest(self.info.get("baseline_sha256")),
             native_sha256=_digest(self.info.get("native_sha256")),
         )
+        if shared:opts["shared"]=True
         self.receipt = None
         self.dwg.set(False)
         self.all_segments.set(False)
@@ -559,6 +723,7 @@ class LinkWindow(Workbench):
                  lambda: _call("build", work, project.name, batch, targets, **opts), done)
 
     def reset_task(self, targets=()):
+        self.sc_receipt = None
         self.task_dir = None
         self.task_digest.set("")
         self.native_targets = set(targets)
@@ -613,6 +778,7 @@ class LinkWindow(Workbench):
     def _verify(self, folder, pin,same=False):
         _require(folder.parent.name == "联合建模", "请选择「联合建模」下的单个批次目录。")
         work, batch = folder.parent.parent, _batch_name(folder.name)
+        self.sc_receipt=None
         trusted=bool(pin and (not same or self.trusted_receipt))
         if not same:self.reset_task()
         self.receipt = None
@@ -631,14 +797,15 @@ class LinkWindow(Workbench):
     def open_result(self, page=False):
         _require(self.receipt, "请先生成或复核批次。")
         folder, _ = self.receipt
-        target = _local(folder / "index.html" if page else folder)
+        page_path="shared/index.html" if "shared" in self.native_targets else "index.html"
+        target = _local(folder / page_path if page else folder)
         _require(target.is_file() if page else target.is_dir(), "文件位置已变动，请重新复核。")
         os.startfile(str(target))
 
 
-def main(project=None, *, parent=None):
+def main(project=None, *, parent=None, suite=False):
     root = tk.Toplevel(parent) if parent is not None else tk.Tk()
-    app = LinkWindow(root, project)
+    app = LinkWindow(root, project, suite=suite)
     if parent is None:
         root.mainloop()
     return app

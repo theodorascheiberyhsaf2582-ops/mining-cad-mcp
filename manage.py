@@ -7,8 +7,8 @@ import hashlib, importlib.util, json, os, platform, shutil, sys, subprocess, tem
 ROOT=Path(__file__).resolve().parent
 ID='3dmine-control'
 SRC=ROOT/'skills'/ID
-RELEASE='2.6.0'
-IDS=(ID,'ventsim-control','solidcraft-control','hintcad-control','autocad-control')
+RELEASE='2.7.0'
+IDS=(ID,'ventsim-control','solidcraft-control','hintcad-control','autocad-control','mining-cad')
 GROUP='3dmine-control-suite'
 def demand(flag,text):
     if not flag:raise ValueError(text)
@@ -45,12 +45,15 @@ def verify():
     skill={k[len(prefix):]:v for k,v in needed.items() if k.startswith(prefix)}
     required={'SKILL.md','scripts/practice.py','runtime/python.exe','runtime/pythonw.exe','runtime/python314.dll','runtime/python314._pth','runtime/python314.zip','runtime/DLLs/_tkinter.pyd','runtime/fonts/MinePracticeSC-Regular.ttf'}
     required.update('scripts/'+name+'.py' for name in ('project_ui','project_inputs','project_workbench',
-        'project_summary','project_check','from_report','practice_ui','practice_extra','mine_mcp','mcp_setup','mine_link','link_mcp','link_ui','mine_gis'))
+        'project_summary','project_check','from_report','practice_ui','practice_extra','mine_mcp','mcp_setup','mine_link','link_mcp','link_ui','mine_gis','shared_model','vent_placement','solid_return'))
+    required.add("scripts/shared_view.html")
+    demand("skills/solidcraft-control/scripts/drift_assembly.py" in needed,"缺少井巷总装模块。")
     demand(required<=set(skill) and {'manage.py','start.pyw','我的地质报告.cmd','联合建模.cmd','打开练习.cmd','检查MCP.cmd',
-           '连接Codex-MCP.cmd','安装到Codex.cmd','.codex-plugin/plugin.json'}<=set(needed),'技能或运行库清单不完整。')
+           '连接Codex-MCP.cmd','安装到Codex.cmd','矿山设计.cmd','三软件联用.html','.codex-plugin/plugin.json'}<=set(needed),'技能或运行库清单不完整。')
     expected={key:{n[len('skills/'+key+'/'):]:h for n,h in needed.items() if n.startswith('skills/'+key+'/')} for key in IDS}
-    for key,entry in zip(IDS,('mine_mcp','ventsim_mcp','drift_solid','hintcad_mcp','mine_cad')):
+    for key,entry in zip(IDS,('mine_mcp','ventsim_mcp','drift_solid','hintcad_mcp','mine_cad','suite_mcp')):
         demand({'SKILL.md','agents/openai.yaml','scripts/'+entry+'.py'}<=expected[key].keys(),'缺少技能或入口。'+key)
+    demand('scripts/mining_suite.py' in expected['mining-cad'],'缺少统一调度模块。')
     demand(all(not n.startswith('skills/') or n.split('/')[1] in IDS for n in needed),'技能清单混入其他目录。')
     for key,h in needed.items():
         demand(not Path(key).is_absolute() and '..' not in Path(key).parts and ':' not in key,'无效的清单路径。')
@@ -155,14 +158,14 @@ def install(skills):
     changes=[k for k in IDS if not equal(skills[k],old[k])]
     print('安装到',dest.parent,' '.join(changes))
     if not changes:
-        print('五个技能均为相同版本，无需重复安装。');return
+        print('统一入口与五个专项技能均为相同版本，无需重复安装。');return
     if any(old[k] is not None for k in changes):
         print('继续会先保留旧版和未安装状态。备份目录',archives)
         if not confirmed('请先关闭正在使用这些技能的任务和练习窗口。更新以上技能吗？'):
             print('已取消，现有版本未变。');return
     backed=apply(ROOT/'skills',skills,old)
     print('上次状态和备份保存在',backed)
-    print('已核对五个技能共',sum(len(d) for d in skills.values()),'个文件。可另行运行「连接Codex-MCP.cmd」。')
+    print('已核对统一入口与五个专项技能共',sum(len(d) for d in skills.values()),'个文件。可另行运行「连接Codex-MCP.cmd」。')
 def restore():
     _,dest,archives=locations()
     demand(archives.is_dir(),'没有由本版安装程序保存的技能组备份。')
@@ -230,24 +233,25 @@ def entry():
         sys.path.insert(0,str(SRC/'scripts'))
         import mcp_setup
         if op=='mcp-check':
-            for key in mcp_setup.CATALOG:print(mcp_setup.probe(SRC,key))
+            for key in mcp_setup.PROFILES:print(mcp_setup.probe(SRC,key))
         else:
             dest=locations()[1]
             current=snapshot(dest.parent)
             demand(all(equal(skill[key],current[key]) for key in IDS),'请先双击本包的「安装到Codex.cmd」，再连接已安装的版本。')
             print('将连接到本机已安装技能。项目和练习文件仅在本地指定的目录内读写。')
-            if confirmed('通过 Codex CLI 登记 mine3d、ventsim 和 hintcad 三个本机服务吗？'):
-                states={k:mcp_setup.status(dest,k) for k in mcp_setup.CATALOG}
-                for k,v in states.items():
-                    if v in ('active','absent'):print(mcp_setup.register(dest,k))
+            states={k:mcp_setup.status(dest,k) for k in mcp_setup.PROFILES}
+            selected=mcp_setup.choose_servers(states)
+            if confirmed('通过 Codex CLI 登记或检查本机服务 '+ '、'.join(selected)+' 吗？'):
+                for k in selected:
+                    if states[k] in ('active','absent'):print(mcp_setup.register(dest,k))
                     else:print(k,'已有其他配置或已停用，保留原设置。')
             else:print('已取消。')
-    elif op in ('open','project','link'):
+    elif op in ('open','project','link','suite'):
         import tkinter
         w=Path(sys.executable).with_name('pythonw.exe')
         demand(w.is_file(),'便携环境不完整，请完整解压。')
         subprocess.Popen([str(w),'-I','-B','-X','utf8',str(ROOT/'start.pyw'),op],cwd=ROOT)
-    else:raise ValueError('操作必须为 check、open、project、link、mcp-check、mcp-setup、install 或 restore。')
+    else:raise ValueError('操作必须为 check、open、project、link、suite、mcp-check、mcp-setup、install 或 restore。')
 if __name__=='__main__':
     try:entry()
     except (Exception,KeyboardInterrupt) as exc:

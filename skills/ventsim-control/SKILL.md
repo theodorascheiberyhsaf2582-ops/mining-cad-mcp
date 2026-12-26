@@ -1,11 +1,17 @@
 ---
 name: ventsim-control
-description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟文件，读取和导出 VSM 风路、建立模型、将 3DMine 井巷映射至风网、F5 风流模拟实测、另存重开、核对回件、独立闭环试算及调用已配置的厂商静态情景。仅用于模拟和复核。"
+description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟文件，读取和导出 VSM 风路、建立模型、将 3DMine 井巷映射至风网、F5 风流模拟实测、另存重开、核对回件、独立闭环试算及调用已配置的厂商静态情景。支持按风路号反查同一井巷的 3DMine 图层和 SolidCraft 实体。仅用于模拟和复核。"
 ---
 
-# Ventsim DESIGN 后台建模与分析 · 2.6
+# Ventsim DESIGN 后台建模与分析 · 2.7
+
+全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 
 优先使用本地 `ventsim` MCP。服务通过同包 Python 和本机文件适配器执行，未连接现场设备。缺少本会话工具时，使用相邻 3dmine-control 技能的 runtime/python.exe，加 -I -B -X utf8 运行对应脚本，或使用便携包联合建模窗口。旧版单机脚本从本技能目录执行。
+
+## 跨软件联用
+
+读[同一井巷联用三个软件](../3dmine-control/references/shared-model.md)。通过 mine3d 的 link_shared 和 link_segments 核对风路与井巷。独立矩形风网须给出坐标基准、断面方向和轴线位置。使用既有回件时须核对任务与源批次，不能把独立解算值标为原厂结果。几何变更后重新审查工况。
 
 ## MCP 操作顺序
 

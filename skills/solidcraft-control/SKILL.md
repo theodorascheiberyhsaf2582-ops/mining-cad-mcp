@@ -1,11 +1,15 @@
 ---
 name: solidcraft-control
-description: "使用 SolidCraft 原有 MCP 或本机 CLI，将 3DMine 地下井巷轴线与断面逐段建成可编辑的参数化实体，导出 SC、STEP、DXF 与定位矩阵，核对封闭性、截面积、长度、体积和单位。"
+description: "使用 SolidCraft 原有 MCP 或本机 CLI，将 3DMine 地下井巷轴线与断面建成单段参数实体与多体总装，查询对应风路、核对总装副本并回传自由末端长度，导出 SC、STEP、DXF 与定位矩阵，核对封闭性、截面积、长度、体积和单位。"
 ---
 
-# SolidCraft 井巷实体 · 2.6
+# SolidCraft 井巷实体 · 2.7
+
+全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 
 用户只做零件或希望交互改尺寸时，用已连接的 SolidCraft 官方 MCP，按当前版本返回的工具说明操作。若有已打开的设计，先辨认当前文档，避免覆盖其他工作。编辑前记录参数和单位，编辑后重建、读回拓扑和体积，导出到新文件。
+
+全矿井巷联用、总装与 SC 改长回件先读[三软件联用](../3dmine-control/references/shared-model.md)。通过 mine3d 使用 link_shared、link_segments。总装的 mine.sc 与 mine.step 共用平移后的毫米坐标，按 assembly.json 的 origin_m 复位。想从回件更新其他模型时，先用 link_solid_check 检查原批次外的副本，只按明确意图和依据用 link_solid_build 另建复核稿。
 
 来自 3DMine 的单段与批量任务先读[井巷实体说明](references/drift-solid.md)。`mine3d` 的联合建模调用本地 SolidCraft CLI。无需再登记第二个同名 MCP。
 

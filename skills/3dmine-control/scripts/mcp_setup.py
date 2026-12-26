@@ -15,11 +15,11 @@ from design_project import require
 SERVER = "mine3d"
 ROOT = Path(__file__).resolve().parents[1]
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-EXPECTED = {"practice_search", "practice_start", "practice_submit", "practice_progress",
+EXPECTED = {"suite_plan", "suite_build", "practice_search", "practice_start", "practice_submit", "practice_progress",
             "report_preflight", "project_build", "project_check", "design_run",
             "native_status", "native_prepare", "native_open", "native_check", "native_compare",
             "native_inspect", "native_view", "mine_menu", "practice_d01", "design_resume", "native_reopen",
-            "design_status", "link_environment", "link_status", "link_build", "link_verify"}
+            "design_status", "link_environment", "link_status", "link_build", "link_shared", "link_segments", "link_solid_check", "link_solid_build", "link_verify"}
 CATALOG={SERVER:EXPECTED,
     "ventsim":{"vent_status","vent_example","vent_inspect","vent_report","vent_build","vent_solve","vent_check",
                "vent_from_mine","vent_verify","vent_reconcile","vent_demo","vent_static","vent_f5_prepare","vent_f5_check"},
@@ -27,11 +27,25 @@ CATALOG={SERVER:EXPECTED,
                "hint_native_prepare","hint_native_check"}}
 
 
+COMBINED="mining-cad"
+PROFILES={**CATALOG,COMBINED:set().union(*CATALOG.values())}
+
+
+def choose_servers(states):
+    """Default to one server on new installations. Never register overlapping endpoints."""
+    require(set(states)==set(PROFILES),"无法确认本机 MCP 状态。")
+    split=any(states[k]!="absent" for k in CATALOG)
+    combined=states[COMBINED]!="absent"
+    require(not (combined and split),"已有合并和分立两类配置。已保留，未重复登记。")
+    return tuple(CATALOG) if split else (COMBINED,)
+
+
 def command(root, server=SERVER):
-    require(server in CATALOG,"未知服务。")
+    require(server in PROFILES,"未知服务。")
     root = _local(root)
     python = _local(root / "runtime/python.exe")
     script = _local(root/"scripts/mine_mcp.py" if server==SERVER else
+                    root.parent/"mining-cad/scripts/suite_mcp.py" if server==COMBINED else
                     root.parent/(server+"-control")/"scripts"/(server+"_mcp.py"))
     require(python.is_file() and script.is_file(), "请先安装含 Python 的完整技能。")
     return [str(python), "-I", "-B", "-X", "utf8", str(script)]
@@ -39,11 +53,11 @@ def command(root, server=SERVER):
 
 def probe(root=ROOT,server=SERVER):
     cmd = command(root,server)
-    call={"name":"practice_search","arguments":{"query":"P12"}} if server==SERVER else {
+    call={"name":"practice_search","arguments":{"query":"P12"}} if server in (SERVER,COMBINED) else {
         "name":"vent_status" if server=="ventsim" else "hint_status","arguments":{}}
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.6.0"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.7.0"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
         {"id": 3, "method": "tools/call", "params": call},
@@ -62,10 +76,10 @@ def probe(root=ROOT,server=SERVER):
     answers = {r["id"]: r["result"] for r in replies}
     require(set(answers) == {1, 2, 3, 4} and answers[4] == {}, "MCP 请求编号不完整。")
     tools = {t["name"] for t in answers[2]["tools"]}
-    needle={"mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
-    require(CATALOG[server]==tools and not answers[3].get("isError",False)
+    needle={COMBINED:"P12","mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
+    require(PROFILES[server]==tools and len(tools)==len(answers[2]["tools"]) and not answers[3].get("isError",False)
             and needle in json.dumps(answers[3]["content"],ensure_ascii=False)
-            and answers[1]["serverInfo"]["version"]=="2.6.0",server+" 接口检查未通过。")
+            and answers[1]["serverInfo"]["version"]=="2.7.0",server+" 接口检查未通过。")
     return server+" MCP 本机连接通过，协议 "+answers[1]["protocolVersion"]+f"，{len(tools)} 个工具，已查询 {needle}。"
 
 
@@ -80,7 +94,7 @@ def cli_command(*args):
 
 
 def status(root=ROOT,server=SERVER):
-    require(server in CATALOG,"未知服务。")
+    require(server in PROFILES,"未知服务。")
     p = cli_command("get", server, "--json")
     if p.returncode:
         require("No MCP server named" in p.stderr and server in p.stderr, "无法查询 Codex 本机连接，已保留原设置。")
@@ -106,6 +120,8 @@ def register(root=ROOT,server=SERVER):
     if state == "active":
         return msg + "\n已有相同连接，无需重复登记。"
     require(state == "absent", "已有其他或已停用的 "+server+" 配置，已保留。")
+    others=tuple(CATALOG) if server==COMBINED else (COMBINED,)
+    require(all(status(root,k)=="absent" for k in others),"另一种配置已存在，保留原连接且不重复登记。")
     p = cli_command("add", server, "--", *command(root,server))
     require(p.returncode == 0 and status(root,server) == "active","登记未通过，请用 codex mcp get "+server+" 核实。")
     return msg + "\n已登记 "+server+"。新开对话即可使用。仅移除连接可运行 codex mcp remove "+server+"。"
@@ -114,10 +130,13 @@ def register(root=ROOT,server=SERVER):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="检查或登记本机矿山建模 MCP 服务。")
     p.add_argument("op",choices=("check","register","status"),nargs="?",default="check")
-    p.add_argument("--server",default=SERVER,choices=(*CATALOG,"all"))
+    p.add_argument("--server",default=SERVER,choices=(*PROFILES,"all"))
     args=p.parse_args()
     try:
-        for name in (CATALOG if args.server=="all" else [args.server]):
+        selected=PROFILES if args.server=="all" else [args.server]
+        if args.server=="all" and args.op=="register":
+            selected=choose_servers({k:status(ROOT,k) for k in PROFILES})
+        for name in selected:
             result={"check":probe,"register":register,"status":status}[args.op](ROOT,name)
             print(name+" "+result if args.op=="status" and args.server=="all" else result)
     except Exception as exc:

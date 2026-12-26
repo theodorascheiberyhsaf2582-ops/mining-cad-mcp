@@ -1,17 +1,17 @@
 {
   "name": "3dmine-control",
-  "version": "2.6.0",
-  "description": "从地质报告建矿山方案与 H 版工程，联动实体、风网、运输道路、CAD 出图与 GIS，提供 128 道练习及三个本机 MCP。",
+  "version": "2.7.0",
+  "description": "矿山设计统一入口、五个专项技能、52 个本机 MCP 工具和 128 道练习。",
   "skills": "./skills/",
   "interface": {
-    "displayName": "3DMine 设计与联合建模",
-    "shortDescription": "从地质报告建方案，联动井巷实体、风网、道路和 CAD，复查回件",
-    "longDescription": "五个技能共享便携 Python。mine3d 提供 24 个本机工具，ventsim 提供 14 个，hintcad 提供 8 个。独立 DWG 使用 AutoCAD 2026，纬地按 2014 宿主准备 JDW 并复查 JD。支持 Ventsim F5 初值与另存回件对照。SolidCraft 支持分段实体与 STEP 核验。另含 GIS、点云和 128 道练习。需另备有关软件和许可。",
+    "displayName": "Mining CAD MCP · 矿山设计",
+    "shortDescription": "从地质报告生成矿山方案，联用实体、风网、道路与 CAD",
+    "longDescription": "统一技能 mining-cad 和五个专项技能共用便携 Python。单一 MCP 提供 52 个工具，兼容之前的三服务配置。按项目输出 3DMine、Ventsim、SolidCraft、纬地、CAD 和 GIS 成果。含 128 道练习。厂商程序与许可另备。",
     "category": "Productivity",
     "defaultPrompt": [
-      "用 $3dmine-control 核查地质报告和设计条件，建矿山方案并在 3DMine 打开联合场景，缺项单列",
+      "用 $mining-cad 检查我的报告项目，列出可联用的专题、输出范围和缺项。",
       "用 $3dmine-control 开始 P12 并先隐藏答案",
-      "用 $3dmine-control 读取我的方案，查可用的联合建模目标，按专题生成一批独立文件并核对。"
+      "用 $3dmine-control 把同一套井巷交给 3DMine、Ventsim 和 SolidCraft，打开分段对照，列出未核对项。"
     ]
   }
 }

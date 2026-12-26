@@ -1,0 +1,4 @@
+interface:
+  display_name: "矿山设计 · Mining CAD MCP"
+  short_description: "按项目联用矿山建模、通风、实体、运输道路、CAD 出图和核验"
+  default_prompt: "用 $mining-cad 查我的项目资料和设计条件，按能做的专题生成一套联用成果，逐项列出文件、回读和缺项。"
