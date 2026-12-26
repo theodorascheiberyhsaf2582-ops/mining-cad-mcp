@@ -276,7 +276,7 @@ def catalog(work):
                 h=_record(root)
                 a=h['history'][-1]
                 result.append(dict(session=h['session'],name=h['name'],teaching=h['teaching'],kind=h['kind'],
-                                   no=a['no'],at=a['at'],revision=a['sha256']))
+                                   no=a['no'],at=a['at'],revision=a['sha256'],source_sha256=h['source_sha256']))
                 if (example:=M.training_id(h)):result[-1]['example']=example
             except (ValueError,OSError,KeyError,IndexError,TypeError,RuntimeError):continue
     return sorted(result,key=lambda x:x["at"],reverse=True)

@@ -79,15 +79,15 @@ def build(root,local=False):
     html=f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light"><title>云岫铜矿 · 图件与使用说明</title><style>{STYLE}</style></head>
-<body id="start"><header><div class="wrap"><div><div class="k">YUNXIU　/　{ver}　/　2.9.2</div>
+<body id="start"><header><div class="wrap"><div><div class="k">YUNXIU　/　{ver}　/　2.9.3</div>
 <h1>云岫铜矿</h1><p>从工业广场下到五个生产中段，沿出矿路线追到主井，再去风井看回风。全部 406 个对象共用一套坐标，按编号就能找到相应的图纸和数据。</p>
-<div class="btns">{link(PAGE,"打开三维模型　↗")}{link("云岫铜矿导览.pdf","16 页图册")}{view("quiz=list","做场景练习")}</div></div>{hero}</div></header>
+<div class="btns">{link(PAGE,"打开三维模型　↗")}{link("云岫铜矿导览.pdf","18 页图册")}{view("quiz=list","做场景练习")}</div></div>{hero}</div></header>
 <nav><div class="wrap">"""
     topics=[("first","打开与操作"),("walk","沿线浏览"),("quiz","场景练习"),("links","联用与风量"),("sheets","图纸与数据"),("check","验证与限制")]
     html+="".join(f'<a href="#{k}">{t}</a>' for k,t in topics)+'</div></nav><main class="wrap">'
     html+=chapter(1,*topics[0])
     opening="""<article><h3>两种桌面入口</h3>
-<p>在解压目录双击 <code>打开工作台.cmd</code> 进入三维案例。双击 <code>编辑联用模型.cmd</code> 进入会话列表，在井巷联动中选实体井巷或通风教学。</p></article>""" if local else """<article><h3>交换文件</h3><p>本包可独立查看几何和数值记录。它不带原生 VSM、DWG、桌面运行库或工作副本。要安装工作台，请另取 2.9.2 的 Windows 便携包。</p></article>"""
+<p>在解压目录双击 <code>打开工作台.cmd</code> 进入三维案例。双击 <code>编辑联用模型.cmd</code> 进入会话列表，在井巷联动中选实体井巷或通风教学。</p></article>""" if local else """<article><h3>交换文件</h3><p>本包可独立查看几何和数值记录。它不带原生 VSM、DWG、桌面运行库或工作副本。要安装工作台，请另取 2.9.3 的 Windows 便携包。</p></article>"""
     html+=f"""<div class="grid"><article><h3>先解压，再打开</h3><p>直接打开 <code>{PAGE}</code>。模型、读数与 12 题练习已内嵌。若图形环境不支持 WebGL 2，打开 PDF 或图集。离线使用时请保留目录结构。</p></article>
 {opening}<article><h3>旋转与定位</h3><p>拖动旋转，右键拖动平移，滚轮缩放。按 / 搜索编号，双击聚焦，按 F 复位或重定位。点「展开」恢复原比例，再选剖切轴查看井口。</p></article></div>
 <div class="blurb">云岫铜矿采用虚构矿体、地形和参数。示例不对应真实矿区，不能用于施工放样、生产调度、通风安全判断或避险决策。</div></section>"""
@@ -136,10 +136,20 @@ def build(root,local=False):
         rows.append([view("mode=air&id="+k,k),{52:"副井进风",1:"斜坡道进风",53:"回风井出口"}.get(no,"西翼运输巷"),
                      f'{values["stored_flow"][str(no)]:.6f}',"原轴向为负" if no in values["reversed_airways"] else "顺轴"])
     html+=table(["定位","位置","沿轴风量 m³/s","方向"],rows)
+    if (root/'三工况/index.html').is_file():
+        html+='<h3>从 T21 改线到 V088 加宽</h3><p>从原线出发，先把 T21 向东平移 4 m，再把 V088 宽度从 5.4 m 调到 5.6 m。三轮 VSM 都沿原轴核对方向。V088 的存档值依次为 −1.936760、−1.943167 和 −1.944957 m³/s。</p>'
+        html+=group([("三工况/index.html","逐条核对与四道练习"),("三工况/逐段核对.csv","三工况 CSV"),
+                     (PAGE+"#mode=air&study=wide&id=V088&heat=1","定位加宽段并查看变化")])
+        if local and (root/'加宽实算').is_dir():
+            html+='<p>双击「打开共模联用.cmd」查看六个会话。「云岫-通风教学」第 2 和 4 版是原线与改线实算。「云岫-加宽通风」第 2 版是加宽实算。V088 属性里的“共用几何”可双向传递改线或断面，接收方保留通风条件。原会话不变，新方案需要重新解算。</p>'
+            html+=group([("改线实算/工作台对比/index.html","原线与改线方案"),("加宽实算/工作台对比/index.html","改线与加宽方案"),
+                         ("加宽实算/加宽预览.html","查看加宽风网"),("工作台/工作台使用说明.html#s3","共模练习步骤")])
     html+='<p>另存时 V088、V117、V146、V175 同时调换了首尾坐标与节点名。按 GUID、风路号和端点复核后恢复原始符号。全网回件与独立计算的最大绝对风量差约为 0.00000633 m³/s。</p>'
     if local:
         html+='<p>若要在 Ventsim 里重做，请复制下列初值文件，按 F5 后用 F12 保存到一个新文件。切换到其他文件再重开回件。请保管好教学原件，不直接覆盖工作副本。解算与另存需要相应授权。</p>'
         html+=group([("工况/air/原生实算/"+p,title)for p,title in [("Yunxiu199.vsm","零初值 VSM"),("YX_F5.vsm","实算 VSM"),("逐条对照.csv","逐条对照 CSV"),("重开观察.json","界面观察记录"),("核对结果.json","文件复核")]])
+    if local and (root/'加宽实算').is_dir():
+        html+=group([('改线实算/T21ZERO.vsm','改线初值'),('改线实算/T21F5.vsm','改线实算'),('加宽实算/W56ZERO.vsm','加宽初值'),('加宽实算/W56F5.vsm','加宽实算'),('加宽实算/重开观察.json','加宽重开记录')])
     html+=group([("工况/air/"+k,t)for k,t in [("network.json","工况输入"),("independent.json","独立解算"),("实算参考.json","199 条参考读数")]])
     html+='</section>'+chapter(5,*topics[4])
     html+='<h3>三维交换文件</h3>'
@@ -166,8 +176,10 @@ def build(root,local=False):
         html+=table(["定位","平面","纵断面","三维点","横断面","地面线","桩号","模型","结果"],rows)
     html+='</section>'+chapter(6,*topics[5])
     html+="""<p>三维模型含 79 576 个顶点、123 320 个三角面。井巷轴线连接 201 个节点，设 5 个生产中段、25 个采场、29 处硐室与车场。井上下通过三座井筒与一处斜坡道口对应。24 216.91 m 轴线总长含等效通道，不能用作工程量。</p>
-    <p>专题图采用 3DMine 文件回读和 AutoCAD 2026 核心控制台 DWG 回读。部分图元经过简化，未在 3DMine 窗口逐张验收本案例。四组管线做了几何连接检查，未进行设备选型、全场碰撞分析与施工净空核定。道路为合成源表，未在纬地原生程序中导入。</p>"""
+    <p>专题图采用 3DMine 文件回读和 AutoCAD 2026 核心控制台 DWG 回读。其中十项非道路专题另在 H 版完成另存和重开，按点、线、图层和三角网复核。四组管线做了几何连接检查，未进行设备选型、全场碰撞分析与施工净空核定。道路为合成源表，未在纬地原生程序中导入。</p>"""
     if local:
+        if (root/'3DMine实机回件/工程目录.html').is_file():
+            html+=group([('3DMine实机回件/工程目录.html','H 版逐图核对'),('3DMine实机回件/逐图核验.csv','十项回件 CSV')])
         html+='<p>内置 Windows x64 Python、工作台程序及其依赖。需要 .NET Framework 4.8、WebView2 和支持 WebGL 2 的图形环境。专业软件、许可和操作系统组件需在目标机具备。双击「重建案例.cmd」可在新目录生成本例的五份 GLB、11 套 DXF 与 3DMine 文件。此入口用独立计算，不运行原生 F5。双击「检查案例.cmd」可复核初始文件。编辑后出现差异请先核对个人修改，程序不会自动覆盖。</p>'
         html+='<p>移动整个文件夹可以保留相对路径。三维案例和网页是固定的展示版本，工作台会话另存历史。联动只读取支持的已保存变更，查看到的原生 F5 结果不会自动套用到新方案。</p>'
     else:

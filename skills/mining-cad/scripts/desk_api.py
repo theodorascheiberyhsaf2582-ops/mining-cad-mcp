@@ -19,9 +19,10 @@ from mine_link import need
 import sync_model as M
 import sync_store as S
 import sync_scenarios as C
+import sync_geometry as G
 import sync_roads as R
 
-VERSION="2.9.2"
+VERSION="2.9.3"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -58,7 +59,7 @@ def html(*,snapshot=None,desktop=False):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk.js"]:
+    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk.js"]:
         src=(HERE/name).read_text("utf8")
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
@@ -222,6 +223,15 @@ class Desk:
                 creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return dict(ok=True)
         name=L.single(args["session"]).name
+        if action in ("share_preview","share_fork"):
+            required={"session","revision","target_session","target_revision"}
+            optional={"decisions"}
+            if action=="share_fork":
+                required.update(("preview_sha256","new_session"))
+                optional.add("reason")
+            need(required<=args.keys()<=required|optional,"请指定来源、目标及对应的版本摘要，写入时还需新会话名和预览摘要。")
+            if action=="share_preview":return G.preview(self.work,**args)
+            return self.attach(G.fork(self.work,**args))
         if action=="plan":return C.preview(self.work,name,args["revision"],args["changes"])
         if action in ("compare","comparison_export"):
             options={k:args[k] for k in ("from_no","to_no","other_session","other_revision") if k in args}

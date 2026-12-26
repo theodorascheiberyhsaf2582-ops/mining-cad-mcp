@@ -11,6 +11,8 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 需要进入云岫井巷编辑时先查 `sync_status`，按返回的 example 和会话名核对来源。已有会话用 `open_mining_desk` 传 session、airway_id。需要新副本才调 `sync_create` 传未用的 session 和 example，`yunxiu_physical` 含 238 条实体轴线，`yunxiu_air` 含 196 条共用轴线和 3 条虚拟边界。两者各自保存。用 `sync_status` 加 airway_id 读已发布单段和邻段，可加 revision_no 看历史。未合并的副本变化见 pending。调整后独立试算不代表 F5 已执行。详见[改线练习](references/workbench.md#从井巷到会话再回原图)。实际项目须核实本项目的原始资料。
 
+用户要在风网与实体间传改线、断面或协调同源方案时，先读[共用几何步骤](references/workbench.md#把通风改线带回实体再把新断面带回风网)。先 `sync_status` 核实双方版本与副本，再 `sync_share_preview`。只接受同一封存来源或云岫成对基准。逐项处理冲突并复核联动专属段，`ready` 后以相同参数、选择和预览摘要调用 `sync_share_fork` 另建新名称。接收方保留摩擦系数、固定风量和专属轴线。核对新方案、两方来源和无旧风量，再单独验证 F5。只看结果时可在“通风”切换原线、改线、加宽，或在“全矿对照”选“查看本版全部井巷”。切换视图不会重新解算。
+
 用户要做云岫现场定位、读图或反向风路练习时，先打开此案例，再点右上角的「场景练习」或金色准星选题。点选实物或用放大镜搜索，按题意填写读数，再点「核对」。12 道定位练习在当前页面计分，刷新即清空，与教程 128 题的记录分开。用户要长期跟踪作业时继续走验题入口。
 
 用户说“打开矿山模型工作台”、要像模型工作台一样在 GPT 里看模型、查风路、看道路三维或继续保存联动时，首选直接调 `open_mining_desk`（统一服务或 mine3d）。默认不传参。已知对象时只传 `session` 或 `road` 其中一个。未知名称先用 `sync_status` 查目录。打开只显示窗口，不替用户启用监听、提交参数或启动原生程序。`mining_desk_request` 仅供界面调用。
@@ -46,6 +48,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 68 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 70 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

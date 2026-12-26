@@ -97,10 +97,19 @@ strong {color:var(--a);font-weight:600}
 .jump {background:#132f3f;border:1px solid #254455;border-radius:7px;padding:9px 10px;width:100%;justify-content:space-between;color:#d7ebf2;text-align:left;margin-top:6px;gap:6px;font-size:13px}
 .jump em {font-style:normal;font-size:11px;color:var(--hint)}
 .jump .swatch {margin-right:6px}
+.right .jump>span{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.right .jump>em{flex-shrink:0;max-width:49%;white-space:normal;overflow-wrap:anywhere;text-align:right}
+.right .row>span,.right .row>b{min-width:0;overflow-wrap:anywhere}
+.right h2{text-wrap:balance}
 .jump:hover {border-color:#447885}
 .jump.active,.primary,.primary:hover {border-color:#39817e;color:var(--a);background:#133f43}
 .opts {gap:6px;margin:14px 0 5px}
 .opts button {flex:1;border:1px solid var(--line);font-size:13px}
+.study-switch .opts,.study-actions{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}
+.study-switch .opts button,.opts.study-actions button{font-size:12px;padding:6px 4px;white-space:nowrap;min-width:56px}
+.study-switch button[aria-pressed=true],.study-actions button.active{background:#194844;border-color:#45c4ac;color:#b0ffeb}
+.study-switch h3{margin-top:0}
+.study-switch p{line-height:1.55;margin:7px 0 0}
 .mono {font:12px/1.5 Consolas,monospace;color:#c8dde5}
 .clip {top:71px;left:50%;transform:translateX(-50%);padding:10px;width:min(305px,75vw);z-index:4;font-size:13px}
 #cutRange {width:100%}

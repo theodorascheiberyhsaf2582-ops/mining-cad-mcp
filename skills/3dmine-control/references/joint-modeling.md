@@ -1,6 +1,6 @@
 # 一轮设计交给多个软件
 
-2.9 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。68 个登记接口包含 1 个仅供面板使用的请求。
+2.9 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。70 个登记接口包含 1 个仅供面板使用的请求。
 
 想让同一套井巷在 3DMine、Ventsim 与 SolidCraft 间联用，或从 SolidCraft 的另存副本回传长度，请读[三软件联用与练习](shared-model.md)。只要选定部分成果时继续用本页。
 

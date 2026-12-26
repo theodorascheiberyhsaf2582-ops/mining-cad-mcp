@@ -3,7 +3,9 @@
 window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
                    state,history,coords,coordChanges,captureChanges,opened,draftGuard})=>{
   let dispose=null, pending=null;
+  const share=window.MineShare({$,btn,esc,field,note,txt,option,modal,close,call,run,toast,state,opened,assertClean,draftGuard});
   function release(){
+    share.release();
     if(dispose)dispose();
     dispose=null;
     $('dialog').classList.remove('mc-wide','mc-batch');
@@ -32,7 +34,8 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     const catalog=await call('home');
     const current=catalog.sessions.find(t=>t.session===s.session);
     if(current?.revision!==s.revision)throw Error('当前版有更新，请刷新后再对比。');
-    const alternatives=catalog.sessions.filter(t=>t.session!==s.session&&s.teaching===t.teaching&&s.kind===t.kind);
+    const alternatives=catalog.sessions.filter(t=>t.session!==s.session&&s.teaching===t.teaching&&s.kind===t.kind&&
+      !(s.example&&t.example&&s.example!==t.example));
     const list=[current,...alternatives];
     const init=current.no===1&&list.length>1?1:0;
     const opts=list.map((t,i)=>option(i,(i?t.session:'当前会话')+' · 共 '+t.no+' 版',i===init)).join('');
@@ -44,7 +47,7 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
       note('按相同的坐标和高程基准、风路编号、端点方向及分段映射核对。差值为 B 减 A。');
     pending={list};
     modal('方案与版本',note('A 基准会话　'+s.session+' · 当前第 '+s.no+' 版')+chooseNo+
-      '<div class="plan-tools">'+plain('batchOpen','批量改参')+plain('forkVersion','另建方案')+plain('history','版本历史')+'</div>',
+      '<div class="plan-tools">'+plain('batchOpen','批量改参')+plain('forkVersion','另建方案')+plain('history','版本历史')+plain('share','共用几何')+'</div>',
       cancel+(disabled?'':primary('compareNow','查看方案差异')));
     if(!disabled)$('compareTarget').onchange=()=>{
       const i=+$('compareTarget').value;
@@ -201,6 +204,7 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     return changes;
   }
   function handle(el,action){
+    if(share.handle(action))return true;
     switch(action){
       case 'plans':draftGuard();run('读取方案目录',choose);break;
       case 'compareNow':run('核对两个版本',()=>compare(comparisonForm()));break;
@@ -230,5 +234,5 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     }
     return true;
   }
-  return {release,handle};
+  return {release,handle,canShare:share.available};
 };

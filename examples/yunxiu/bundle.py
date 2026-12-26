@@ -1,12 +1,12 @@
 """Compose a fully inline viewer. Only consumes the deterministic local example."""
-import argparse, base64, hashlib, json, re, struct, shutil
+import argparse, base64, hashlib, json, re, struct, shutil, sys
 from pathlib import Path
 here=Path(__file__).resolve().parent
 ui=here.parents[1]/"skills/mining-cad/scripts/yunxiu"
 NAME="云岫铜矿三维.html"
 
 
-def stats(out):
+def stats(out, skills=None):
     info=json.loads((out/"设计文件/模型摘要.json").read_bytes())
     ref=here/"f5_reference.json"
     spec=json.loads((out/"工况/air/network.json").read_bytes())
@@ -18,6 +18,11 @@ def stats(out):
             assert set(map(int,r["stored_flow"]))==set(q) and r["flow_axis"]=="source"
             assert all(q[i]*r["stored_flow"][str(i)]>0 and abs(q[i]-r["stored_flow"][str(i)])<.000007 for i in q)
             info["reference"]=r
+            sys.path.insert(0,str(here))
+            try:
+                from air_study import experiments
+                info["experiments"]=experiments(skills or here.parents[1]/"skills",spec)
+            finally:sys.path.pop(0)
     return info
 
 
@@ -31,7 +36,7 @@ def build(out,skills,library="local"):
     mit=(vendor/"THREE-LICENSE.txt").read_text("utf-8")
     three=(vendor/"three.min.js").read_text("utf-8")
     assert "MIT" in mit and "THREE" in three
-    info=stats(out)
+    info=stats(out,skills)
     glb=(out/"设计文件/云岫铜矿.glb").read_bytes()
     magic,ver,total,n,kind=struct.unpack("<5I",glb[:20])
     assert magic==0x46546c67 and ver==2 and total==len(glb) and kind==0x4e4f534a
@@ -43,6 +48,11 @@ def build(out,skills,library="local"):
         if present:blocks.append([title,present])
     links("导览与图集",[(i,i.split(".")[0],i.split(".")[-1].upper()) for i in ["使用说明.html","云岫铜矿导览.pdf"]]+[
         (i.relative_to(out).as_posix(),i.stem,"PNG") for i in sorted((out/"图集").glob("*.png"))])
+    links("通风 · 三工况",[
+        ("三工况/index.html","核对风量、断面与风速 · 4 道练习","HTML"),
+        ("三工况/逐段核对.csv","199 条风路逐段核对","CSV"),
+        ("三工况/三工况.json","原线、改线、加宽的轴线和风量","JSON"),
+        ("加宽实算/工作台对比/index.html","工作台 · 改线与加宽的逐项差异","HTML")])
     links("三维场景 · GLB",[("设计文件/"+key+".glb",key,"GLB") for key in ["云岫铜矿","井下","地表","道路","地质采场"]])
     if library=="local":
         links("独立专题",[("工况/air/原生实算/实算工作台预览.html","实算存档与 199 风路","HTML"),("工况/air/原生实算/逐条对照.csv","原生 F5 与独立解算的逐条对照","CSV"),("工况/physical/工作台预览.html","井巷轴线联用","HTML"),("工况/air/工作台预览.html","通风网络联用","HTML"),

@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 PINS = {
     'f5_reference.json': 'fa76a2444164d2cee29b5eeac12a6534b3585c5e6fdef91328d09c0a0f919ebf',
     't21_reference.json': 'ff0bf5dadab38b578b830387535a76eb32d356d8ece4d6063a880f66146dbe3b',
+    'wide_reference.json': 'c32bef97242921525748c9bf188d05632e5c314730f0ec25daedf08a0591586e',
 }
 
 
@@ -61,7 +62,7 @@ def sample(spec, record, solve):
                       reopened=record['reopened_iterations'])
 
 
-def build_data(skills):
+def solver(skills):
     path = skills / 'ventsim-control/scripts/solve-network.py'
     module = spec_from_file_location('yunxiu_air_solve', path)
     engine = module_from_spec(module)
@@ -70,11 +71,16 @@ def build_data(skills):
         module.loader.exec_module(engine)
     finally:
         sys.path.pop(0)
+    return engine.solve
+
+
+def build_data(skills):
+    solve = solver(skills)
     spec = json.loads((skills/'3dmine-control/assets/yunxiu_air.json').read_bytes())['spec']
-    old, old_record = sample(spec, reference('f5_reference.json'), engine.solve)
+    old, old_record = sample(spec, reference('f5_reference.json'), solve)
     node, = [p for p in spec['nodes'] if p['id'] == 'T21']
     node['x'] += 4
-    new, new_record = sample(spec, reference('t21_reference.json'), engine.solve)
+    new, new_record = sample(spec, reference('t21_reference.json'), solve)
     require(set(old) == set(new), '编号不同')
     moved = [i for i in old if old[i]['a'] != new[i]['a'] or old[i]['b'] != new[i]['b']]
     require(sorted(moved) == [84, 85, 88], '关联段不同')

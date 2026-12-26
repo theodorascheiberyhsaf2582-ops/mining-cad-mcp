@@ -66,6 +66,19 @@ def configure(server,a,groups):
                    items=dict(type="object",properties=fields,required=list(fields),additionalProperties=False))
         page=dict(offset=dict(type="integer",minimum=0,maximum=250),limit=dict(type="integer",minimum=1,maximum=50))
         comparison=dict(pair,from_no=version,to_no=version,other_session=name,other_revision=sha)
+        share=dict(pair,target_session=name,target_revision=sha)
+        rule=dict(key=a.string("预览返回的冲突字段 key。",256),
+                  use=a.string("取来源几何或保留目标几何。",6,enum=["source","target"]))
+        decisions=dict(type="array",minItems=0,maxItems=750,
+            items=dict(type="object",properties=rule,required=list(rule),additionalProperties=False))
+        tools["sync_share_preview"]=a.tool("核对共用几何",
+            "从 session 向 target_session 传递几何的只读预览。限同一封存来源，或云岫实体与通风。"
+            "两边均用当前版本。冲突逐项给 decisions 后重新预览。只在 ready 时返回 preview_sha256。",
+            dict(share,decisions=decisions,offset=dict(type="integer",minimum=0,maximum=749),limit=page["limit"]),list(share))
+        tools["sync_share_fork"]=a.tool("按共用几何另建方案",
+            "用核对过的预览和同组冲突选择在目标基础上另建联用会话。不改两份原件，不传风量、摩擦系数或虚拟边界。实际项目需依据。",
+            dict(share,decisions=decisions,new_session=name,preview_sha256=sha,reason=reason),
+            [*share,"new_session","preview_sha256"],writes=True)
         tools["sync_preview"]=a.tool("预览改动","按当前版本在内存重建几何和可用的独立风量，列出联动井巷和失效读数。不写副本。返回 preview_sha256。",
             dict(pair,changes=edits,**page),["session","revision","changes"])
         tools["sync_batch"]=a.tool("提交已预览参数","按已核对的 preview_sha256 一次提交同组改动，生成一个新版本。实际项目必须提供变更依据。",
@@ -162,6 +175,18 @@ def invoke(server,a,action,/,**kw):
             if "example" in kw:data.pop("model",None)
             return data
         if action=="sync_watch":return engine.request("watch",kw)
+        if action=="sync_share_preview":
+            start=kw.pop("offset",0)
+            size=kw.pop("limit",15)
+            data=engine.request("share_preview",kw)
+            rows=data["fields"]
+            a.need(start<len(rows) or start==0,"起始位置超出共用几何的差异范围。")
+            data["field_count"]=len(rows)
+            data["fields"]=rows[start:start+size]
+            data["next_offset"]=start+size if start+size<len(rows) else None
+            report=data.pop("comparison")
+            if report:data["summary"]=report["summary"]
+            return data
         if action in ("sync_preview","sync_compare"):
             start=kw.pop("offset",0)
             size=kw.pop("limit",15)
@@ -180,7 +205,8 @@ def invoke(server,a,action,/,**kw):
         if action=="sync_apply":
             a.need(("choice" in kw)==(kw["mode"]=="resolve"),"只有解决冲突时需要指定来源。")
             a.need(("ticket" in kw)==(kw["mode"]!="recover"),"请先核对工作副本和 ticket，中断恢复不需要票据。")
-        data=engine.request("fork" if action=="sync_fork" else "apply",kw)
+        verb={"sync_fork":"fork","sync_share_fork":"share_fork"}.get(action,"apply")
+        data=engine.request(verb,kw)
         data.pop("model",None)
         data['history']=data['history'][-1:]
         return data

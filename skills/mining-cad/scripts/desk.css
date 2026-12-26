@@ -94,4 +94,37 @@ body:has(#yxCase[open]) #app{visibility:hidden}
   #tabs svg{display:none}
 }
 @media (max-width:389px){#tabs button{padding:5px 4px}}
+#dialog.share-wide{width:min(658px,96vw)}
+.share-direction,.share-metrics,.share-coords{display:grid;align-items:center;gap:9px;overflow-wrap:anywhere}
+.share-direction{grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);background:var(--tint);padding:12px 15px;border-radius:10px;margin-bottom:10px}
+.share-direction>span{color:var(--brand);font-weight:600;font-size:20px;text-align:center}
+.share-direction>div:last-child{color:var(--brand)}
+.share-direction small,.share-metrics small,.share-coords small{display:block;font-size:12px;color:var(--muted)}
+.share-direction strong,.share-coords strong{display:block;font-size:13px;line-height:1.55;font-weight:600}
+.share-metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:13px 0;text-align:center}
+.share-metrics strong{color:var(--brand);font-size:20px;line-height:1.35;font-weight:600}
+.share-turn{text-align:right;margin:-3px 0 6px}
+.share-items{margin:8px 0 13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.share-items summary{cursor:pointer;color:var(--brand);padding:7px 0}
+.share-field{padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px}
+.share-field.dispute{border-color:var(--alert)}
+.share-field>header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 12px;padding:0;height:auto;border:0;margin:0 0 8px;width:auto;background:none}
+.share-field>header small{color:var(--brand);font-size:12px}
+.share-field.dispute>header small{color:var(--alert)}
+#dcontent .share-field .field{margin:9px 0 0}
+.share-coords{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.share-coords>div:nth-child(2){color:var(--brand)}
+#sharePeer,.share-field select{min-width:0;max-width:100%;width:100%}
+@media(max-width:580px){
+  .share-coords{grid-template-columns:minmax(0,1fr);gap:4px}
+  .share-coords>div{display:grid;grid-template-columns:60px minmax(0,1fr);gap:6px}
+  .share-coords strong{text-align:right}
+  .share-direction{grid-template-columns:minmax(0,1fr);gap:7px;padding:10px 12px}
+  .share-direction>span{display:none}
+  .share-direction>div{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px}
+}
+@media(max-width:350px){
+  .share-metrics{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dialog.share-wide #dactions{padding:9px;gap:5px}
+}
 

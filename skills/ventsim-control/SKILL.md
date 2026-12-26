@@ -15,6 +15,8 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 读[同一井巷联用三个软件](../3dmine-control/references/shared-model.md)。通过 mine3d 的 link_shared 和 link_segments 核对风路与井巷。独立矩形风网须给出坐标基准、断面方向和轴线位置。使用既有回件时须核对任务与源批次，不能把独立解算值标为原厂结果。几何变更后重新审查工况。
 
+由其他会话接收改线或宽高时，通过统一服务或 mine3d 的 `sync_share_preview` 确认双方版本、端点、断面与联动边界。按[共用几何步骤](../mining-cad/references/workbench.md#把通风改线带回实体再把新断面带回风网)另建。风阻参数与固定风量取接收方。先验证初始 VSM 未混入旧读数，再核对本次另存、换端方向和重开结果。云岫三轮实算是固定教学记录，不能充当当前项目的重算。
+
 ## MCP 操作顺序
 
 1. `vent_status` 查程序和模板指纹。只读原厂样例用 `vent_example`。用户指定模型用 `vent_inspect`，以 airway 指定 Unique No，按 next_offset 翻页。用 `vent_report` 将已存字段写到新批次。绝不把已存值报告成刚重算的值。

@@ -4,6 +4,7 @@ import json
 import math
 import os
 import struct
+import sys
 from pathlib import Path
 
 from reportlab.lib.colors import HexColor
@@ -31,8 +32,8 @@ CHAPTERS=[
     "井上下联合模型","井筒与中段的空间关系","地面道路与场地","生产与辅助工业广场",
     *[f"+{z} m 中段" for z in (920,840,760,680,600)],
     "从采场到主井","辅助系统与管线","通风网络与风量","四条风路的方向核对",
-    "风井联络路纵断面","从图件到工作台","成果索引与适用范围"]
-SECTIONS=["总览","开拓","地表","地表"]+["中段"]*5+["运输","辅助","通风","通风","道路","操作","核对"]
+    "风井联络路纵断面","从图件到工作台","改线、加宽与风速","井巷几何双向联用","成果索引与适用范围"]
+SECTIONS=["总览","开拓","地表","地表"]+["中段"]*5+["运输","辅助","通风","通风","道路","操作","通风","联用","核对"]
 FILENAME="云岫铜矿导览.pdf"
 
 
@@ -108,10 +109,10 @@ def page(p,subtitle):
     line([(42,105),(1148,105)],RULE)
     line([(42,790),(1148,790)],RULE)
     text(42,816,"教学案例   /   本地 ENZ 坐标，长度单位 m。示意数据不用于施工、生产调度或安全决策。",10,SOFT)
-    for n,x,link in [("目录",929,1),("上一页",989,max(1,p-1)),("下一页",1050,min(16,p+1))]:
+    for n,x,link in [("目录",929,1),("上一页",989,max(1,p-1)),("下一页",1050,min(len(CHAPTERS),p+1))]:
         text(x,816,n,10.6,JADE,"B","mid")
         jump(link,x-29,799,58,23)
-    text(1148,817,f"{p:02} / 16",12,INK,"B","right")
+    text(1148,817,f"{p:02} / {len(CHAPTERS)}",12,INK,"B","right")
 
 
 def sub(x,y,title,w=268):
@@ -159,17 +160,17 @@ def overview():
     text(67,68,"YUNXIU     /     UNDERGROUND COPPER MINE     ·     01",13,MINT,"B")
     text(66,113,"云岫铜矿    井上下联合模型",32,SNOW,"B")
     text(1146,70,"三维导览与读图练习",17,SNOW,"B","right")
-    text(1146,106,"虚构案例    /    16 页    /    A3 横版",12,MINT,"CN","right")
+    text(1146,106,"虚构案例    /    18 页    /    A3 横版",12,MINT,"CN","right")
     draw_picture(1,44,151,776)
     text(45,677,"打开《云岫铜矿三维》可旋转、剖切和沿路径漫游。上图为展开视图，虚线连接同一井口。",12,"#C8DBE2")
     text(855,172,"选择一个主题跳转",14,MINT,"B")
     for i,n in enumerate(CHAPTERS[1:],2):
-        y=176+(i-1)*33.7
+        y=176+(i-1)*30
         line([(854,y+9),(1145,y+9)],"#345261",.55)
         text(856,y,f"{i:02}",11.5,MINT,"B")
         text(895,y,n,12.6,SNOW,"CN")
         text(1142,y,SECTIONS[i-1],10,"#ADC4CA","CN","right")
-        jump(i,850,y-18,304,31)
+        jump(i,850,y-18,304,29)
     line([(44,718),(1146,718)],"#41616B")
     for i,(n,t) in enumerate([("05", "生产中段"),("25","采场"),("238","井巷轴段"),("199","计算风路"),("34","场地设施"),("11","道路")]):
         x=48+i*185
@@ -203,11 +204,11 @@ def practice():
 
 
 def index():
-    page(16,"先按用途选择文件     /     不同版本的附件以随包清单为准")
+    page(18,"先按用途选择文件     /     不同版本的附件以随包清单为准")
     sub(42,147,"三种打开方式",1106)
     cols=[("01","离线浏览",["直接打开云岫铜矿三维.html。","三维模型和风量一并内嵌。","图集与导览可在缺少 WebGL 时查看。"]),
           ("02","按专业复用",["设计文件中有 GLB、CAD 和对象表。","同一编号可查到场地、采场和轴段。","3DMine 项目保留同目录配套文件。"]),
-          ("03","工作台联用",["完整版包含井巷、通风两套工作区。","实时联用在工作副本中进行。","建议另建副本，保留原始基线。"])]
+          ("03","工作台联用",["联用版保留基准和共模两个工作区。","共模工作区包含六个教学会话。","建议另建副本，保留原始基线。"])]
     for j,(no,name,items) in enumerate(cols):
         x=42+j*375
         box(x,178,356,154,PAPER,r=5)
@@ -218,16 +219,16 @@ def index():
     table(42,409,[120,260,270],["内容","核对项目","边界"],[
         ["联合模型","406 对象，5 种 GLB","合成地形、矿体与设施"],
         ["井巷","201 节点、238 段，5 条示例路径","含等效通道，未作工程量与安全校核"],
-        ["通风","199 条风路的原生回件与独立解算","只对当前工况负责，修改后需重新计算"],
+        ["通风","三次实算，每次 199 条风路","只对当前工况负责，修改后需重新计算"],
         ["道路","11 条，928 站，1 856 个断面端点","合成纬地格式数据，未调用纬地原生软件"],
         ["CAD","总图、五个专题及五个中段","含部分示意图元，各格式详略不同"],
         ["对象表","井巷、采场、设施、路径与里程","表内长度与显示值均可能有末位舍入"]],37,11.5)
     sub(718,379,"继续做自己的项目",430)
     note(718,426,["替换真实资料之前，先统一坐标系、高程基准和单位。","地质边界、矿体模型、勘探实测与采矿条件需独立核实。","三维形状不包含围岩评价、装备能力与安全性结论。"],12,24)
-    note(718,531,["每次更改拓扑、断面或阻力后，都应重新建立工况，","检查风路编号和边界，另存计算结果再核对。","原生 F5 读数只对应本例的原始工况。"],12,24)
+    note(718,531,["每次更改拓扑、断面或阻力后，都应重新建立工况，","检查风路编号和边界，另存计算结果再核对。","每轮 F5 读数只对应当次输入。"],12,24)
     box(42,690,1106,75,INK,r=5)
-    text(62,719,"记录号     YX   /   2026-12-26       ·       工作台 2.9.2",14,MINT,"B")
-    text(62,746,"风网输入标识    "+ref["spec_sha"],10.9,SNOW)
+    text(62,719,"记录号     YX   /   2026-12-27       ·       工作台 2.9.3",14,MINT,"B")
+    text(62,746,"原线输入标识    "+ref["spec_sha"],10.9,SNOW)
     text(1122,732,"回到目录",13,MINT,"B","right")
     jump(1,1002,698,134,59)
     c.showPage()
@@ -239,8 +240,13 @@ def build(root,fonts=None):
     fonts=Path(fonts or Path(os.environ.get("WINDIR","C:/Windows"))/"Fonts")
     for k,name in [("CN","msyh.ttc"),("B","msyhbd.ttc")]:
         pdfmetrics.registerFont(TTFont(k,str(fonts/name),subfontIndex=0))
-    import bundle
-    meta=bundle.stats(folder)
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    try:
+        import bundle
+    finally:
+        sys.path.pop(0)
+    skills=folder/"工作台/skills"
+    meta=bundle.stats(folder,skills if skills.exists() else None)
     ref=meta["reference"]
     buf=(folder/"设计文件/云岫铜矿.glb").read_bytes()
     doc=json.loads(buf[20:20+struct.unpack_from("<I",buf,12)[0]])
@@ -258,18 +264,10 @@ def build(root,fonts=None):
     overview();profile();site();yard()
     for i,z in enumerate(meta["mine"]["levels"],1):
         level(i,z)
-    ore();aux();air();reverse();road();practice();index()
-    assert c.getPageNumber()==17
+    ore();aux();air();reverse();road();practice();junction_study();transfer_study();index()
+    assert c.getPageNumber()==len(CHAPTERS)+1==19
     c.save()
-    print(path,"16 pages",path.stat().st_size)
-
-
-if __name__=="__main__":
-    cli=argparse.ArgumentParser()
-    cli.add_argument("folder",type=Path)
-    cli.add_argument("--fonts",type=Path)
-    args=cli.parse_args()
-    build(args.folder,args.fonts)
+    print(path,len(CHAPTERS),"pages",path.stat().st_size)
 
 
 def reverse():
@@ -622,3 +620,133 @@ def profile():
     note(889,608,["投影线重叠不等于空间相交。","检查连通关系时，请在三维视图中","选择轴段并核对起终点编号。"],11.5,20)
     meter_panel(42,691,1106,[("201","井巷节点"),("238","井巷轴段"),("3 542.28 m","斜坡道轴线长度"),("24 216.91 m","合计含等效通道，不作工程量")])
     c.showPage()
+
+
+def junction_study():
+    page(16,"+840 m 西翼运输巷     /     先移动 T21，再调整 V088 宽度。图表沿建模轴向保留风量符号")
+    e=meta["experiments"]
+    moved=e["shift"]["geometry"]
+    wide=e["wide"]["geometry"]
+    old=ids["V088"]
+    a,b,d=old,moved["88"],wide["88"]
+    assert a["a"]==[-235,40,840] and b["a"]==d["a"]==[-231,40,840]
+    assert a["b"]==b["b"]==d["b"]==[-187,40,840]
+    assert b["width"]==5.4 and d["width"]==5.6 and b["height"]==d["height"]==4.7
+    sub(42,145,"T21 的三条关联轴线   /   平面",425)
+    box(42,172,425,386,PAPER,r=6)
+    scale=1.78
+    def xy(p):
+        return (108+(p[0]+340)*scale,477-(p[1]-40)*scale)
+    for j in range(5):
+        y=477-j*40*scale
+        line([(74,y),(435,y)],RULE,.42)
+        text(68,y+3,str(40+40*j),8.2,MUTE,"CN","right")
+    for j in range(5):
+        x=108+j*40*scale
+        line([(x,185),(x,488)],RULE,.42)
+    for n in (84,85,88):
+        r=ids[f"V{n:03}"]
+        u=moved[str(n)]
+        line([xy(u["a"]),xy(u["b"])],JADE,4.4)
+        line([xy(r["a"]),xy(r["b"])],GOLD,1.6,True)
+    for label,point,dx,dy in (("R20",ids["V084"]["a"],0,24),("B21",ids["V085"]["b"],29,5),
+                              ("J2",a["b"],0,24),("T21",b["a"],14,24)):
+        x,y=xy(point)
+        dot(x,y,5,JADE,SNOW)
+        text(x+dx,y+dy,label,11,INK,"B","mid")
+    dot(*xy(a["a"]),3.8,GOLD,SNOW)
+    badge(196,452,"V084",JADE)
+    badge(347,452,"V088",JADE)
+    badge(334,316,"V085",JADE)
+    line([(294,477),(254,397),(160,397)],GOLD,1,True)
+    text(158,386,"原 T21   E −235",11.3,GOLD,"B")
+    line([(302,466),(346,386),(418,386)],JADE,1)
+    text(418,376,"E −231",11.3,JADE,"B","right")
+    line([(108,256),(108,208)],INK,1.35)
+    line([(102,217),(108,208),(114,217)],INK,1.35)
+    text(108,201,"N",10,INK,"B","mid")
+    line([(108,268),(108+scale*40,268)],INK,2)
+    text(143,285,"40 m",10,SOFT,"CN","mid")
+    for x,t,col in [(77,"原线",GOLD),(249,"改线与加宽",JADE)]:
+        line([(x,532),(x+37,532)],col,2.7,x==77)
+        text(x+45,536,t,11,INK)
+    sub(42,593,"改线后轴长如何变化",425)
+    changes=[]
+    for n in (84,85,88):
+        r=ids[f"V{n:03}"]
+        u=moved[str(n)]
+        length=lambda j:math.dist(j["a"],j["b"])
+        changes.append([f"V{n:03}",f"{length(r):.5f}",f"{length(u):.5f}",f"{length(u)-length(r):+.5f}"])
+    table(42,618,[78,113,113,121],["关联段","原长 / m","改线 / m","差值 / m"],changes,35,11.5)
+    sub(502,145,"V088   /   三次存档，统一为 T21 至 J2 的原轴向",646)
+    values=[flow(88),e["shift"]["flow"]["88"][0],e["wide"]["flow"]["88"][0]]
+    dims=[(b["width"],b["height"]),(b["width"],b["height"]),(d["width"],d["height"])]
+    results=[]
+    for title,item,q,(w,h) in zip(("原线","改线","加宽"),(a,b,d),values,dims):
+        results.append([title,f"{math.dist(item['a'],item['b']):.0f}",f"{w:.1f} × {h:.1f}",f"{w*h:.2f}",f"{q:.6f}",f"{abs(q)/(w*h):.6f}"])
+    table(502,172,[64,78,111,109,142,142],["工况","长 / m","宽 × 高 / m","面积 / m²","存档 / m³/s","平均风速 / m/s"],results,39,11.6)
+    sub(502,368,"加宽 0.20 m 后，为什么平均风速反而降低？",646)
+    cx,cy,s=655,501,38
+    for w,h,co,fill in [(5.6,4.7,JADE,"#E3F3ED"),(5.4,4.7,GOLD,None)]:
+        box(cx-w*s/2,cy-h*s/2,w*s,h*s,fill,co,th=1.6)
+    text(cx,490,"5.6 × 4.7 m",15,JADE,"B","mid")
+    text(cx,517,"26.32 m²",13,INK,"CN","mid")
+    line([(552,609),(590,609)],GOLD,2)
+    text(598,613,"改线",11,SOFT)
+    line([(666,609),(704,609)],JADE,2)
+    text(712,613,"加宽",11,SOFT)
+    text(809,430,"平均风速 = 风量绝对值 ÷ 面积",14,INK,"B")
+    note(809,466,["从改线到加宽，断面增加了 0.94 m²。","风量绝对值增加约 0.001790 m³/s。","后者的相对增幅小于面积的相对增幅。"],12.3,23)
+    text(809,572,"−0.002666 m/s",23,JADE,"B")
+    text(809,600,"加宽后的平均风速减去改线时的平均风速",11.6,SOFT)
+    box(502,643,646,115,INK,r=6)
+    text(521,675,"自己核对一遍",14,MINT,"B")
+    note(521,706,["打开「三工况/index.html」，选「改线 → 加宽」并筛选几何变化。","点 V088，查看三维，再按未舍入的 CSV 原值复算。负风量表示风从 J2 吹向 T21。"],12,23,SNOW)
+    c.showPage()
+
+
+def transfer_study():
+    page(17,"双向联用练习     /     实体与风网各自保留，向新方案传递坐标和矩形断面")
+    sub(42,145,"把一处改线送到另一份模型",1106)
+    for i,(no,title,side,items) in enumerate([
+        ("01","先改通风模型","云岫-通风教学   ·   第 4 版",
+         ["T21 东移 4 m，V088 的轴长缩短为 44 m。","选择「共用几何」，接收方选实体井巷。","核对 V084、V085、V088 后另建方案。"]),
+        ("02","在实体一侧加宽","云岫-改线实体   →   云岫-加宽实体",
+         ["保持高度 4.7 m，将 V088 加宽至 5.6 m。","教学预置实体的摩擦系数设为 0.016。","这次由实体提供几何，改线风网接收。"]),
+        ("03","回到通风模型重算","云岫-加宽通风   ·   第 1 至 2 版",
+         ["接收方保留原摩擦系数 0.014 和固定风量。","第 1 版为零初值档，另列独立试算。","第 2 版接收重新计算并另存的风量。"])]):
+        x=42+378*i
+        box(x,177,350,194,PAPER,r=6)
+        badge(x+32,209,no,JADE,11)
+        text(x+60,215,title,16,INK,"B")
+        text(x+18,250,side,12,JADE,"B")
+        note(x+18,285,items,12,24)
+        if i<2:
+            line([(x+356,273),(x+372,273)],JADE,1.7)
+            line([(x+366,267),(x+372,273),(x+366,279)],JADE,1.7)
+    sub(42,412,"练一次坐标冲突   /   提供方为通风教学，接收方为异位方案",666)
+    table(42,444,[119,104,104,104,235],["内容","共同基准","提供方","接收方","本轮练习的决定"],[
+        ["T21 东坐标","−235 m","−231 m","−229 m","双方都改过，选提供方完整坐标"],
+        ["T21 北坐标","40 m","40 m","40 m","与东坐标、高程一起传入"],
+        ["T21 高程","840 m","840 m","840 m","标高不变"],
+        ["V088 宽度","5.4 m","5.4 m","5.7 m","只在接收方修改，保留 5.7 m"]],37,11.4)
+    note(42,663,["改完选择须点「重新核对」，再点「查看受影响井巷和试算」。","可取消演练，也可以用一个新名称另建。检查新井巷长 44 m，宽 5.7 m。","这个冲突练习与左上到右上的 5.6 m 加宽工况分开保存。"],12.5,25)
+    sub(744,412,"检查联用结果",404)
+    for i,(key,detail) in enumerate([
+        ("196 条共用轴线，169 个共用节点","另有 42 条实体专属段和 3 条虚拟边界。"),
+        ("3DMine 与 SolidCraft","核对工程轴线、实体数与断面，留意米和毫米。"),
+        ("Ventsim","核对本次初值和回件。几何改变后不继承旧风量。"),
+        ("历史和原图","用「全矿对照」查看本版井巷，比较原轴和新轴。")]):
+        y=461+i*79
+        dot(753,y-4,4.7,JADE)
+        text(769,y,key,12.8,INK,"B")
+        text(769,y+25,detail,11.7,SOFT)
+    c.showPage()
+
+
+if __name__=="__main__":
+    cli=argparse.ArgumentParser()
+    cli.add_argument("folder",type=Path)
+    cli.add_argument("--fonts",type=Path)
+    args=cli.parse_args()
+    build(args.folder,args.fonts)

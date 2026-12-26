@@ -81,3 +81,99 @@ def validate(root):
     return dict(h_projects=len(rows),versions=audit['checked'],native_pairs=2,airways=199,
                 moved=[x['id'] for x in calculated['rows'] if x['moved']],
                 max_error_m3s=calculated['after']['max_diff'])
+
+
+def validate_shared(root):
+    """Cross-check both hand-offs, the third native return and the offline study."""
+    from assemble import connect
+    from air_study import records
+    from t21_lab import digest as spec_digest
+    skills = root / '工作台/skills'
+    connect(skills)
+    import sync_geometry as G
+    import sync_scenarios as C
+    import sync_store as S
+    import vent_bridge as V
+
+    p, t, r, rw, tw, alt = ('云岫-'+name for name in ('实体井巷','通风教学','改线实体','加宽实体','加宽通风','异位方案'))
+    case = root/'加宽实算'
+    w = root/'改线工作区'
+    counts = {p:1, t:4, r:1, rw:1, tw:2, alt:1}
+    audit = {name:S.audit(w, name) for name in counts}
+    for name, result in audit.items():
+        require(result['clean'] and result['checked'] == counts[name], '交付会话有变化 · ' + name)
+    def rev(name):
+        return audit[name]['revision']
+    def preview(a,b):
+        return G.preview(w,a,rev(a),b,rev(b))
+    def status(name,n=None):
+        return S.status(w,name,verify=True,revision_no=n)
+    def axes(s):
+        return {e['airway_id']:e for e in s['model']['segments']}
+    def transfer(a,b,new,ids,adopted):
+        result = preview(a,b)
+        origin = status(new)['history'][0]['forked_from']
+        paths = origin['shared_geometry']
+        require(result['state'] == 'ready' and result['preview_sha256'] == paths['preview_sha256'],
+                '来源、目标与预览摘要不符 · ' + new)
+        require(paths['source']['revision'] == rev(a) and origin['revision'] == rev(b), '交接版本不符 · ' + new)
+        require(result['shared_axes'] == 196 and result['shared_nodes'] == 169
+                and sorted((len(result['source_only']),len(result['target_only']))) == [3,42], '共用井巷范围不符')
+        require(paths['adopted'] == result['adopted'] == adopted and paths['geometry_ids'] == result['geometry_ids'] == ids,
+                '联动范围不符 · ' + new)
+        check = preview(a,new)
+        require(check['state'] == 'unchanged' and not check['fields'], '交接后仍有几何差异 · ' + new)
+        return result
+    first = transfer(t,p,r,[84,85,88],['node:T21'])
+    second = transfer(rw,t,tw,[88],['section:88'])
+    require(not first['retained_friction'] and second['retained_friction'] == [88], '摩擦系数差异记录不符')
+    conflict = preview(t,alt)
+    require(conflict['state'] == 'conflict' and conflict['unresolved'] == ['node:T21']
+            and not conflict['preview_sha256'], '异位方案的冲突识别不符')
+    a, b = status(tw,1), status(tw)
+    x, y, solid = axes(a), axes(b), axes(status(rw))
+    require(len(solid) == 238 and len(x) == len(y) == 199, '三方轴线规模不符')
+    require(all(z['saved_m3s'] is None for z in x.values()) and a['model']['flow_source'] == 'independent'
+            and b['model']['flow_source'] == 'saved', '新分支错误继承了实算读数，或重算结果未回收')
+    require(solid[88]['k_kg_m3'] == .016 and x[88]['k_kg_m3'] == y[88]['k_kg_m3'] == .014,
+            '实体与通风参数未按工况隔离')
+    require(x[88]['width_m'] == y[88]['width_m'] == solid[88]['width_m'] == 5.6, '加宽未传递')
+    initial, saved = case/'W56ZERO.vsm', case/'W56F5.vsm'
+    data = records(skills)
+    chart = read(root/'三工况/三工况.json')
+    require(chart['schema'] == data['schema'] and chart['flow_axis'] == 'source' and chart['approval'] is False,
+            '三工况页面记录格式不符')
+    require(len(chart['rows']) == len(data['rows']) == 199 and len(chart['cases']) == 3, '三工况记录数不符')
+    for actual, expected in zip(chart['cases'],data['cases']):
+        require(actual['code'] == expected['code'] and actual['spec_sha'] == expected['spec_sha']
+                and all(actual['proof'][k] == expected['proof'][k] for k in ('input_sha','saved_sha','f5','reopened')),
+                '三工况原生记录不符')
+    triple = data['cases'][-1]
+    require(digest(initial) == triple['proof']['input_sha'] == digest(Path(a['folder'])/'ventsim/model/initial.vsm')
+            and digest(saved) == triple['proof']['saved_sha'] == digest(Path(b['folder'])/'ventsim/saved.vsm'),
+            '加宽 VSM 文件与工作台交件不匹配')
+    spec = read(case/'network.json')
+    require(spec_digest(spec) == triple['spec_sha'] and spec == read(Path(a['folder'])/'model.json')['spec']
+            == read(Path(b['folder'])/'model.json')['spec'], '加宽风网与预览来源不匹配')
+    proof = V.f5_compare(spec,initial,saved)
+    require(proof['ok'] and len(proof['flows']) == 199, '加宽初始档和回件配对失败')
+    for f in proof['flows']:
+        require(y[f['id']]['saved_m3s'] == f['saved_m3s'], '加宽风量轴向不符')
+    for row, stored in zip(data['rows'],chart['rows']):
+        i = row['id']
+        require(all(stored[k] == row[k] for k in ('id','start','end','boundary','reversed_file','k'))
+                and len(stored['cases']) == 3, '三工况风路元数据不符')
+        for exact, seen in zip(row['cases'],stored['cases']):
+            require(all(exact[k] == seen[k] for k in ('a','b','width','height','saved'))
+                    and abs(exact['calculated']-seen['calculated']) < 1e-9, '三工况核对页与复算值不符')
+        final = row['cases'][2]
+        require(y[i]['start_m'] == final['a'] and y[i]['end_m'] == final['b']
+                and y[i]['width_m'] == final['width'] and y[i]['height_m'] == final['height']
+                and y[i]['saved_m3s'] == final['saved'] and abs(y[i]['independent_m3s']-final['calculated']) < 1e-9,
+                '加宽后逐段几何或风量不匹配')
+    delta = C.compare(w,t,rev(t),other_session=tw,other_revision=rev(tw))
+    require(delta['comparison_sha256'] == read(case/'工作台对比/校验清单.json')['comparison_sha256']
+            and delta['summary']['geometry'] == 1 and delta['summary']['saved'] == 197, '加宽逐段对比不符')
+    return dict(sessions=len(audit),versions=sum(counts.values()),shared_axes=196,shared_nodes=169,
+                native_pairs=3,unresolved_example=conflict['unresolved'],max_error_m3s=triple['proof']['max_diff'],
+                changed_flow=delta['summary']['saved'],approval=False)

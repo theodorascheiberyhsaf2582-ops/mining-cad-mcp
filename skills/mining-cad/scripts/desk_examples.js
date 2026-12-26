@@ -75,7 +75,12 @@ window.MineExamples=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,r
   }
   function locate(session,row){
     if(!known(session?.example)||!session.teaching||row.airway_id>238)return;
+    const rows=session.model?.segments?.filter(x=>x.airway_id<=238).map(x=>({
+      id:x.airway_id,from:x.start_node,to:x.end_node,a:x.start_m,b:x.end_m,width:x.width_m,height:x.height_m,
+      k:x.k_kg_m3,u:x.u_axis,v:x.v_axis,independent:x.independent_m3s,saved:x.saved_m3s
+    }));
     return window.MiningShowcase({key:session.example,id:code(row.airway_id),no:session.no,
+      rows:rows?.length===(session.example==='yunxiu_air'?196:238)?rows:null,
       from:row.start_node,to:row.end_node,a:row.start_m,b:row.end_m,width:row.width_m,height:row.height_m,
       length:row.length_m,k:row.k_kg_m3,flow:row.saved_m3s??row.independent_m3s??null,
       saved:Number.isFinite(row.saved_m3s)}).catch(e=>toast(e.message,true));

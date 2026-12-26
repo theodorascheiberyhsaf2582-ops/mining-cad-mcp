@@ -122,8 +122,10 @@ function readGLB(){
 }
 readGLB();
 const ref=M.reference;
-const qval=m=>(ref&&st.source==='native'&&m.q!=null)?ref.stored_flow[m.axis]:m.q;
-const sourceName=()=>st.source==='native'?'Ventsim F5':'独立计算';
+const qval=m=>projected?.air?liveQ(projected.entries.get(m.id)):
+  (ref&&st.source==='native'&&m.q!=null)?ref.stored_flow[m.axis]:m.q;
+const sourceName=()=>projected?.air?(projected.source==='native'?(projected.entry?'会话存档':'Ventsim F5'):'独立试算'):
+  st.source==='native'?'Ventsim F5':'独立计算';
 st.source=ref?'native':'independent';
 const roads=items.filter(a=>a.profile),axis=items.filter(a=>a.axis),levels=M.mine.levels;
 const routeIndex=new Map(M.routes.map(a=>[a.id,a]));
@@ -150,6 +152,249 @@ function clearGroup(arr){
   arr.length=0;
 }
 let comparison=null;
+// A temporary projection belongs to this viewer only. It never modifies the GLB or a working file.
+let projected=null;
+const airCases=['base','shift','wide'],caseTitles=['原线','改线','加宽'];
+const officialCases=ref&&M.experiments?.shift&&M.experiments?.wide;
+const axisName=m=>m.id+'　'+m.name;
+function discardProjection(){
+  if(!projected)return;
+  clearGroup(flows);
+  for(const {object,original,geometry,outline} of projected.rebuilt){
+    object.geometry.dispose();
+    object.geometry=geometry;
+    object.userData=original;
+    scene.remove(outline);outline.geometry.dispose();outline.material.dispose();
+  }
+  projected=null;
+  for(const k of ['projection','affected','mapped','readings','comparisonMode'])delete anchor.dataset[k];
+}
+function trial(code){
+  const study=M.experiments[code],original=code==='base';
+  if(!officialCases||(!original&&!study))throw Error('缺少三工况核对记录。');
+  return axis.filter(m=>m.q!=null).map(m=>{
+    const shape=study?.geometry[m.axis];
+    const [saved,independent]=original?[ref.stored_flow[m.axis],m.q]:study.flow[m.axis];
+    return {id:m.axis,from:m.nodes[0],to:m.nodes[1],a:m.a,b:m.b,width:m.width,height:m.height,
+      k:m.k,...shape,saved,independent};
+  });
+}
+function sectionPrism(r){
+  const {a,b,u,v,width:w,height:h}=r;
+  const x=V(...u),y=V(...v),d=V(...b).sub(V(...a)).normalize();
+  if(Math.abs(x.length()-1)>1e-5||Math.abs(y.length()-1)>1e-5||Math.abs(x.dot(y))>1e-5||
+      Math.abs(d.dot(x))>1e-5||Math.abs(d.dot(y))>1e-5)throw Error('断面坐标轴不完整。');
+  const points=[],coords=[];
+  for(const p of [a,b])for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+    const corner=p.map((f,i)=>f+(s*w*u[i]+t*h*v[i])/2);
+    points.push(corner);coords.push(...xyz(corner).toArray());
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(coords,3));
+  const indices=[0,2,1,0,3,2,4,5,6,4,6,7];
+  for(let j=0;j<4;j++){
+    const k=(j+1)%4;
+    indices.push(j,k,k+4,j,k+4,j+4);
+  }
+  geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  const bounds=[Math.min,Math.max].map(fn=>[0,1,2].map(i=>fn(...points.map(p=>p[i]))));
+  return {geometry,bounds};
+}
+function projectionPlan(rows,air){
+  const domain=axis.filter(m=>!air||m.q!=null);
+  const entries=new Map(),nodes=new Map(),edited=[];
+  const point=p=>Array.isArray(p)&&p.length===3&&p.every(x=>Number.isFinite(x)&&Math.abs(x)<1e7);
+  const close=(a,b)=>a.every((x,i)=>Math.abs(x-b[i])<1e-7);
+  if(!Array.isArray(rows)||rows.length!==domain.length)throw Error('轴线数量与全矿不符。');
+  for(const r of rows){
+    const id=axisID(r.id),m=axis.find(s=>s.id===id);
+    if(!m||m.axis!==r.id||air&&m.q==null||entries.has(id)||r.from!==m.nodes[0]||r.to!==m.nodes[1]||
+      !point(r.a)||!point(r.b)||![r.width,r.height,r.k].every(x=>Number.isFinite(x)&&x>0)||
+      r.saved!=null&&!Number.isFinite(r.saved)||r.independent!=null&&!Number.isFinite(r.independent))throw Error('轴线、风量或端点方向无效。');
+    for(const [n,p] of [[r.from,r.a],[r.to,r.b]]){
+      if(nodes.has(n)&&!close(nodes.get(n),p))throw Error('同一节点的坐标不一致。');
+      nodes.set(n,p);
+    }
+    const length=Math.hypot(...r.a.map((x,i)=>x-r.b[i]));
+    if(length<.00001)throw Error('会话轴线过短。');
+    const changed=!close(r.a,m.a)||!close(r.b,m.b)||r.width!==m.width||r.height!==m.height;
+    if(changed){
+      if(!point(r.u)||!point(r.v))throw Error('缺少改后断面基准。');
+      edited.push(id);
+    }
+    entries.set(id,{...r,length,old:m,changed});
+  }
+  const values=Array.from(entries.values());
+  const saved=air&&values.every(r=>Number.isFinite(r.saved));
+  const independent=air&&values.every(r=>Number.isFinite(r.independent));
+  if(air&&(!saved&&!independent||!saved&&values.some(r=>r.saved!=null)))throw Error('缺少完整的同一组风量读数。');
+  return {entries,edited,saved,independent,air};
+}
+function projectCase(code,payload=null){
+  const plain=airCases.includes(code);
+  const air=plain||payload?.key==='yunxiu_air';
+  const switchFrom=projected?.code;
+  let plan;
+  try{plan=projectionPlan(plain?trial(code):payload.rows,air);}
+  catch(e){toast('未切换模型。'+e.message);return;}
+  const activeId=plan.entries.has(st.id)?st.id:plan.entries.has('V088')?'V088':plan.edited[0];
+  const source=plan.saved&&(payload||!plan.independent||(projected?.source??st.source)==='native')?'native':'independent';
+  const heat=!!(projected?.heat&&code!=='base'&&air),outline=projected?.outline??true;
+  const temp=[];
+  try{
+    for(const id of plan.edited){
+      const r=plan.entries.get(id),o=get(id);
+      const refGeom=projected?.rebuilt.find(g=>g.original.id===id)?.geometry||o.geometry;
+      const newPart=sectionPrism(r);
+      const edge=new T.LineSegments(new T.EdgesGeometry(refGeom),new T.LineBasicMaterial({
+        color:0xffbe72,transparent:true,opacity:.91,depthTest:false,depthWrite:false}));
+      edge.renderOrder=27;
+      temp.push({object:o,original:r.old,geometry:refGeom,outline:edge,newPart});
+    }
+  }catch(e){
+    for(const obj of temp){obj.newPart.geometry.dispose();obj.outline.geometry.dispose();obj.outline.material.dispose();}
+    toast('未切换模型。'+e.message);return;
+  }
+  if(task){task=null;scoreLabel();}
+  discardProjection();
+  const targetMode=air?'air':'ug';
+  if(st.mode!==targetMode||st.path)enter(targetMode);
+  clearGroup(flows);comparison=null;
+  projected={...plan,code,rebuilt:temp,source,heat,outline,entry:payload};
+  for(const item of temp){
+    const {object,original:m,outline:wire,newPart}=item,r=plan.entries.get(m.id);
+    object.geometry=newPart.geometry;
+    object.userData={...m,a:r.a,b:r.b,length:r.length,width:r.width,height:r.height,k:r.k,bounds:newPart.bounds};
+    scene.add(wire);
+  }
+  Object.assign(anchor.dataset,{projection:code,affected:plan.edited.length,mapped:plan.entries.size});
+  st.id=activeId;st.right=true;st.solo=st.ghost=false;st.clip=false;
+  if(small())st.left=false;
+  if(st.level&&meta(activeId)?.level!==st.level)st.level=0;
+  if(activeId)st.filter.add(meta(activeId).group);
+  updateAll();
+  if(!switchFrom&&(!activeId||plan.edited.includes(activeId)||code==='base'&&[84,85,88].includes(meta(activeId)?.axis)))studyFit();
+  else if(!switchFrom)frameSelected();
+  else if(st.frame)frameSelected();
+}
+function studyFit(){
+  if(!projected)return;
+  const defaults=projected.code==='base'?['V084','V085','V088']:[];
+  const ids=projected.edited.length?projected.edited:defaults.length?defaults:st.id?[st.id]:[];
+  st.clip=st.solo=st.ghost=false;st.level=0;
+  if(st.id&&!ids.includes(st.id)&&ids.length)st.id=ids[0];
+  for(const id of ids)st.filter.add(meta(id).group);
+  updateAll();fit(ids.flatMap(id=>[meta(id),projected.entries.get(id).old]),1.28);
+}
+function liveQ(r){
+  return projected.source==='native'?r.saved:r.independent;
+}
+function airDelta(r){
+  const old=projected.source==='native'?ref?.stored_flow?.[r.id]:r.old.q;
+  if(!Number.isFinite(old)||!Number.isFinite(liveQ(r)))return null;
+  return Math.abs(liveQ(r))-Math.abs(old);
+}
+function heatColour(r){
+  const d=airDelta(r);
+  return d==null||Math.abs(d)<1e-5?0x496877:d>0?0xff9970:0x29c6ff;
+}
+function studyName(){
+  if(!projected)return '';
+  const i=airCases.indexOf(projected.code);
+  return i>=0?caseTitles[i]:'会话第 '+projected.entry.no+' 版';
+}
+function caseControl(){
+  if(!officialCases||task)return '';
+  const items=airCases.map((id,i)=>'<button data-study="'+id+'" aria-pressed="'+(projected?.code===id)+'"'+
+    ' class="'+(projected?.code===id?'active':'')+'">'+caseTitles[i]+'</button>').join('');
+  return '<div class="block study-switch"><h3>三工况 · 同一套风网</h3><div class="opts">'+items+'</div>'+
+    '<p>原线 → T21 东移 4 m → V088 加宽至 5.60 m</p></div>';
+}
+function studySide(){
+  const p=projected,air=p.air,entry=p.entry;
+  const r=p.entries.get(st.id);
+  const title=studyName()+(air?' · 风网':' · 实体井巷')+(r?'　'+r.old.id:'');
+  const caption=air?'196 条实体风路，另有 3 条虚拟边界参与计算。':'238 条轴线。采场、井口、硐室和管线保留教学位置。';
+  const hasRead=air&&p.saved&&p.independent;
+  let h='<div class="cap"><strong class="eyebrow">'+title+'</strong><button data-study="close" aria-label="退出工况对照">'+ico('x')+'</button></div>';
+  if(!entry)h+=caseControl();
+  if(r){
+    h+='<h2>'+r.old.name+'</h2>'+hitControls();
+    const before=r.old;
+    const compare=(a,b)=>fixed(a,2)+(a!==b?' → '+fixed(b,2):'');
+    const oldLength=before.length;
+    h+=block('教学原线与本版几何',row('轴长 / m',compare(oldLength,r.length))+
+      row('宽度 / m',compare(before.width,r.width))+row('高度 / m',compare(before.height,r.height))+
+      row('断面积 / m²',fixed(r.width*r.height,2))+row('原轴方向',r.from+' → '+r.to));
+    if(air){
+      const q=liveQ(r),delta=airDelta(r);
+      h+=block(sourceName(),row('流向',q===0?'零风量':q<0?r.to+' → '+r.from:r.from+' → '+r.to)+
+        row('沿轴风量 / m³/s',fixed(q,7))+row('断面平均风速 / m/s',fixed(Math.abs(q)/(r.width*r.height),5))+
+        (delta!=null?row('较原线 |Q| 变化',(delta>0?'+':'')+fixed(delta,7)):'')+
+        (hasRead?row('存档减试算 / m³/s',(r.saved-r.independent).toExponential(3)):''));
+    }
+  }
+  h+='<div class="opts study-actions">'+(p.edited.length?optB('studyFit','联动区域'):'')+
+       optB('studyAll','全网')+(p.edited.length?optB('wire',p.outline?'隐藏原框':'显示原框'):'')+'</div>';
+  if(air&&p.code!=='base'&&ref){
+    h+=jump('data-op="heat"',p.heat?'还原井巷配色':'查看风量增减',p.heat?'退出':'对比');
+    if(p.heat)h+='<p>'+dot('#ff9970')+' 增大　'+dot('#29c6ff')+' 减小　'+dot('#496877')+
+      ' 接近不变</p><p>按本版与原线的风量绝对值比较，变化小于 0.00001 m³/s 归为接近不变。箭头只表示方向。</p>';
+  }
+  if(air&&hasRead)h+='<div class="opts study-actions"><button data-origin="native" class="'+(p.source==='native'?'active':'')+'">'+
+    (entry?'会话存档':'原生 F5')+'</button><button data-origin="independent" class="'+(p.source==='independent'?'active':'')+'">独立试算</button></div>';
+  if(entry){
+    h+=jump('data-study="overlay"','返回单段对照',entry.id)+jump('data-op="session"','返回当前会话','工作台');
+    h+='<p>会话为打开时的已保存版本。存档读数不能单独证明本次执行过 F5。</p>';
+  }else{
+    const peak=p.code==='base'?ref.max_abs_delta:M.experiments[p.code].proof.max_diff;
+    h+=block('中文 Ventsim · 199 条风路',row('存档与试算最大差',peak.toExponential(3)+' m³/s')+
+      '<p>载入 11 次，F5 和重开均为 4 次迭代。读数按原轴向带符号显示。</p>');
+  }
+  if(p.edited.length){
+    h+=block('改变几何的井巷 · '+p.edited.length+' 段',
+      p.edited.map(id=>goto(id,axisName(meta(id)),fixed(meta(id).length,2)+' m')).join('')+
+      (p.outline?'<p>'+dot('#ffbe72')+' 原线轮廓，实色为本版井巷。</p>':''));
+  }
+  if(air&&ref&&p.code!=='base'){
+    const biggest=Array.from(p.entries.values()).filter(z=>Math.abs(airDelta(z)??0)>=1e-5)
+      .sort((a,b)=>Math.abs(airDelta(b))-Math.abs(airDelta(a))).slice(0,5);
+    if(biggest.length)h+=block('风量变化较大的实体段 · Δ|Q| / m³/s',
+      biggest.map(z=>goto(z.old.id,z.old.id,(airDelta(z)>0?'+':'')+fixed(airDelta(z),6))).join(''));
+  }
+  if(r)h+=block('节点 · 东 / 北 / 高（m）',
+    row(r.from,r.a.map(v=>fixed(v,3)).join(' / '))+row(r.to,r.b.map(v=>fixed(v,3)).join(' / '))+
+    row('摩擦系数 / kg·m⁻³',fixed(r.k,5))+
+    Array.from(p.entries.values()).filter(z=>z.id!==r.id&&z.old.nodes.some(n=>r.old.nodes.includes(n)))
+      .map(z=>goto(z.old.id,axisName(z.old),fixed(z.length,1)+' m')).join(''));
+  return h+'<p>'+caption+' 虚构教学数据，仅作方案比对。</p>'+jump('data-study="close"','回到教学原图','结束对照');
+}
+function studyClick(d){
+  if(d.study==='session'){if(comparison?.rows)projectCase('session',comparison);return true;}
+  if(airCases.includes(d.study)){projectCase(d.study);return true;}
+  if(!projected)return false;
+  if(d.study==='close'){
+    const m=st.mode,id=st.id;
+    enter(m);if(id)select(id,true);return true;
+  }
+  if(d.study==='overlay'&&projected.entry){
+    const payload=projected.entry;
+    discardProjection();embedded.compare(payload);return true;
+  }
+  if(d.op==='wire'){projected.outline=!projected.outline;updateAll();return true;}
+  if(d.op==='heat'){projected.heat=!projected.heat;updateAll();return true;}
+  if(d.op==='studyFit'){studyFit();return true;}
+  if(d.op==='studyAll'){
+    st.level=0;st.clip=st.ghost=st.solo=false;st.filter=selectionDefaults(st.mode);updateAll();fit();return true;
+  }
+  if(d.origin){
+    if(d.origin==='native'?projected.saved:projected.independent){
+      projected.source=d.origin;clearGroup(flows);updateAll();
+    }
+    return true;
+  }
+  return false;
+}
 const overlay=[];
 function selectedReference(){
   return comparison&&comparison.id===st.id&&get(st.id)?.visible?comparison:null;
@@ -181,7 +426,9 @@ function guides(){
 }
 function prepareFlows(){
   if(flows.length)return;
-  for(const m of axis)if(m.q!=null&&Math.abs(qval(m))>1e-7){
+  for(const base of axis){
+    const m=meta(base.id);
+    if(m.q==null||Math.abs(qval(m))<=1e-7)continue;
     const rev=qval(m)<0,a=xyz(rev?m.b:m.a),b=xyz(rev?m.a:m.b);
     const arrow=new T.Mesh(new T.ConeGeometry(4.3,13,6),highlightMaterial(rev?0xffde77:0xdbfffc));
     arrow.quaternion.setFromUnitVectors(dirUp,b.clone().sub(a).normalize());
@@ -208,7 +455,11 @@ function refreshMeshes() {
     mat.color.set(0xffffff);mat.vertexColors=true;
     if(isAir){
       const col=qval(m)<0?0xffab45:({'fan':0xff6967,'return':0xff8070,'upper':0xe0a175,'raise':0x82cd83,'access':0x3bbda9,'cage':0x4bb8ff,'intake':0x26d3df,'ramp':0x47b6e0})[m.kind];
-      mat.color.set(col);mat.vertexColors=false;
+      mat.color.set(projected?.heat?heatColour(projected.entries.get(m.id)):col);mat.vertexColors=false;
+      if(projected?.heat)mat.emissive.set(0);
+    }
+    if(projected?.entries.get(m.id)?.changed&&!projected.heat){
+      mat.color.set(0x45d8d0);mat.vertexColors=false;
     }
     let a=k==='body'?.16:k==='stope'&&st.mode!=='geo'?.46:1;
     if(k==='terrain'||k==='green')a*=st.alpha;
@@ -229,11 +480,23 @@ function refreshMeshes() {
     f.material.clippingPlanes=clipB;
   }
   guides();
+  if(projected){
+    for(const {outline,object} of projected.rebuilt){
+      outline.visible=projected.outline&&object.visible;
+      outline.material.clippingPlanes=clipB;
+    }
+    anchor.dataset.readings=projected.air?projected.source:'geometry';
+    anchor.dataset.comparisonMode=projected.heat?'delta':'normal';
+  }
   workingAxis(clipB);
   for(const t of trail)t.material.clippingPlanes=st.path?.kind==='ug'?clipB:clipA;
   const n=meshes.filter(a=>a.visible).length;
   $('status').textContent=n+' / '+items.length+' 对象　'+(st.solo?'单独显示':st.level?'+'+st.level+' 中段':modes[st.mode][0]);
   $('displayNote').textContent=st.split?'井上下展开 · 虚线对应井口':st.mode==='air'?sourceName()+' · 箭头表示流向':'原比例 · 局部坐标';
+  if(projected){
+    $('displayNote').textContent=studyName()+(projected.air?' · '+sourceName():' · 实体')+(projected.heat?' · Δ|Q|':'');
+    $('status').textContent=studyName()+' · '+projected.edited.length+' 段几何变化';
+  }
 }
 function forward(){
   return V(Math.cos(st.el)*Math.sin(st.az),Math.sin(st.el),Math.cos(st.el)*Math.cos(st.az));
@@ -321,7 +584,7 @@ function sizes(){
   if(st.frame&&st.id)fit([meta(st.id)],1.4);else fit();
 }
 function compactCard(){
-  return !!(embedded?.edit&&small()&&st.height>=342&&st.right&&meta(st.id)?.axis);
+  return !!((embedded?.edit||projected)&&small()&&st.height>=342&&st.right&&meta(st.id)?.axis);
 }
 function panels(){
   $('view').toggleAttribute('data-compact',compactCard());
@@ -468,7 +731,7 @@ function layerTree(){
   else if(st.mode==='geo'||st.mode==='ug')key='<div class="legend">'+Object.entries(M.stope_states).map(([k,c])=>'<span>'+dot(c)+k+'</span>').join('')+'</div>';
   else if(air)key='<label class="check"><input type="checkbox" id="anim" '+(st.flow?'checked':'')+'>风向动态演示</label><p>浅色箭头顺轴，黄色箭头逆轴。箭头移动仅示方向。</p>';
   else key='<p>管线按系统着色，井筒和硐室以半透明轮廓对照。</p>';
-  if(air&&ref)key='<div class="cap"><b>风量来源</b></div><div class="opts" style="margin:4px 0 10px"><button style="padding:5px" data-origin="native" class="'+(st.source==='native'?'active':'')+'">原生 F5</button><button style="padding:5px" data-origin="independent" class="'+(st.source==='independent'?'active':'')+'">独立计算</button></div>'+key;
+  if(air&&ref&&!projected)key='<div class="cap"><b>风量来源</b></div><div class="opts" style="margin:4px 0 10px"><button style="padding:5px" data-origin="native" class="'+(st.source==='native'?'active':'')+'">原生 F5</button><button style="padding:5px" data-origin="independent" class="'+(st.source==='independent'?'active':'')+'">独立计算</button></div>'+key;
   $('keyline').innerHTML=key;
   if($('fader'))$('fader').oninput=e=>{
     st.alpha=e.target.value/100;$('alpha').textContent=e.target.value+'%';refreshMeshes();redraw();
@@ -510,6 +773,7 @@ function comparisonCard(m){
     (Number.isFinite(c.flow)?row(c.saved?'会话存档 / m³/s':'会话试算 / m³/s',fixed(c.flow,6)):'')+
     '<p>'+(c.moved?dot('#ffbb67')+' 原轴　'+dot('#5ce9fb')+' 会话轴。':'两端坐标与原图一致。')+
     '实体、风向箭头及下方参数均保留教学原值。</p>'+
+    (c.rows?jump('data-study="session"','查看本版全部井巷',c.key==='yunxiu_air'?'196 段':'238 段'):'')+
     jump('data-op="session"','返回当前会话','继续编辑'));
 }
 function overview(){
@@ -529,6 +793,7 @@ function overview(){
     h+=block('路线演示',M.routes.map(r=>playto(r.id,r.name)).join(''));
     h+=block('','<p>* 含采场等效通道，不能直接计作掘进工程量。路径仅用于展示几何连通性。</p>');
   }else if(mode==='air'){
+    h+=caseControl();
     h+=stats([[fixed(M.boundary,0),'固定风量','m³/s'],[M.mine.shared,'实体风路','条'],[M.mine.shared+3,'含虚拟边界','条'],[axis.filter(m=>m.q<0).length,'逆轴风路','条']]);
     h+=block(sourceName()+' · m³/s',row('副井进风',fixed(qval(meta('V052')),5))+row('斜坡道进风',fixed(qval(meta('V001')),5))+row('风井回风',fixed(qval(meta('V053')),5))+playto('air','沿进回风路径查看'));
     if(ref)h+=block('199 条风路对照',row('最大绝对差',ref.max_abs_delta.toExponential(2)+' m³/s')+'<p>载入 '+ref.automatic_iterations+' 次迭代，实按 F5 和重开均为 '+ref.recalc_iterations+' 次。按原始轴向对齐后比较。</p>');
@@ -550,6 +815,7 @@ function detail(m){
   let h='<div class="cap"><strong class="eyebrow">'+m.id+'　'+groups[m.group]+'</strong><button data-op="back" aria-label="返回概览">'+ico('x')+'</button></div><h2>'+m.name+'</h2>'+hitControls();
   if(m.axis){
     const cmp=comparisonCard(m);
+    if(!cmp&&st.mode==='air')h+=caseControl();
     h+=cmp||handoff(m);
     h+=block('轴段参数',row('轴长',num(m.length,2)+' m')+row('模型宽 × 高',m.width+' × '+m.height+' m')+row('装配体','S'+String(m.axis).padStart(4,'0'))+row('方向',m.nodes.join(' → ')));
     if(m.q!=null){
@@ -703,7 +969,7 @@ $('practice').onclick=()=>{
 };
 scoreLabel();
 function showSide(){
-  $('side').innerHTML=practiceBox()+(st.id?detail(meta(st.id)):overview());$('side').scrollTop=0;bindTask();
+  $('side').innerHTML=projected?studySide():practiceBox()+(st.id?detail(meta(st.id)):overview());$('side').scrollTop=0;bindTask();
   if($('profile'))$('profile').onclick=e=>{
     const b=$('profile').getBoundingClientRect();st.progress=clamp(((e.clientX-b.left)*202/b.width-8)/186,0,1);
     st.playing=false;playerIcon();locate();redraw();
@@ -796,6 +1062,7 @@ function unselect(){
 }
 function enter(mode){
   if(!(mode in modes))return;
+  discardProjection();
   st.mode=mode;st.level=0;st.clip=false;st.reverse=false;st.split=mode==='joint';st.spin=false;
   st.alpha=mode==='road'?.82:1;st.flow=!timeReduced;
   st.filter=selectionDefaults(mode);unselect();resetPath();
@@ -803,6 +1070,7 @@ function enter(mode){
   setAngle('iso');updateAll();fit();
 }
 function select(id,focus=false){
+  if(projected&&!projected.entries.has(id))enter(st.mode);
   const m=meta(id);if(!m)return;
   if(id!==comparison?.id)comparison=null;
   if(m.profile){track(id,false);return;}
@@ -892,6 +1160,7 @@ root.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
   if(d.op==='session'&&embedded){embedded.close();return;}
+  if(studyClick(d))return;
   if(d.workCase&&embedded?.edit){
     if($('library').open)$('library').close();
     const m=d.axis?meta(st.id):null;
@@ -1015,6 +1284,10 @@ gpu.setSize(st.width,st.height,false);
 enter(Object.hasOwn(modes,init.get('mode'))?init.get('mode'):'joint');
 if(levels.includes(+init.get('level')))setLevel(+init.get('level'));
 if(idx.has(init.get('id')))select(init.get('id'),true);
+if(officialCases&&airCases.includes(init.get('study'))){
+  projectCase(init.get('study'));
+  if(projected&&init.get('heat')==='1'&&projected.code!=='base')studyClick({op:'heat'});
+}
 if(routeIndex.has(init.get('route')))track(init.get('route'),false);
 if(init.get('quiz')==='list')quizMenu();
 else if(/^0?([1-9]|1[0-2])$/.test(init.get('quiz')||''))beginTask(exams[Number(init.get('quiz'))-1]);
@@ -1029,6 +1302,7 @@ if(embedded){
   embedded.wake=()=>{sizes();redraw();};
   embedded.locate=id=>{if(idx.has(id)){leaveQuestion();select(id,true);}};
   embedded.compare=c=>{
+    if(projected)enter(st.mode);
     if(!c){
       if(comparison){comparison=null;updateAll();}
       return;

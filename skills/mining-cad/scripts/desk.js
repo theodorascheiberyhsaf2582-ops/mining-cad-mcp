@@ -134,9 +134,10 @@ const examples=window.MineExamples({$,btn,esc,field,note,txt,option,pathRow,moda
 if(!snapshot&&(native||child||side))window.MiningCaseEdit=examples.start;
 const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
   state:()=>({session,kind,latest,model,selected,native}),history,coords,coordChanges,captureChanges,draftGuard,
-  opened:async data=>{
+  opened:async (data,id)=>{
     home.sessions=[data,...home.sessions.filter(s=>s.session!==data.session)];
     showState(data);
+    if(id!=null){selectSegment(id);view.focus();}
     try{home=await call('home');bar();}catch{statusNote();}
   }});
 const classroom=window.MineClassroom({$,btn,esc,field,note,txt,option,pathRow,modal,call,run,native,tag});
@@ -328,7 +329,9 @@ function mineDetails(){
     block('','<div class="row"><div class="big cut" title="'+esc(s.route)+'">'+esc(s.route)+'</div>'+ic('focus','aim','定位到这段井巷','framed')+'</div>'+
     '<p class="muted">'+esc(s.start_node)+' → '+esc(s.end_node)+'　'+esc(s.airway_name)+'</p>'+
       '<div class="pills">'+tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':'')+tag(s.equivalent?'等效通风断面':rect?'矩形断面':s.profile||'报告断面')+'</div>'+
-      (!snapshot?examples.reverse(session,s):''))+
+      (!snapshot?examples.reverse(session,s):'')+
+      (canEdit&&home?.sessions?.some(t=>plans.canShare(session,t))?
+        '<div class="gap"></div>'+btn('share','共用几何','sync','framed full','核对其他会话的节点与断面') :''))+
     block('几何与风阻'+(canEdit&&rect?btn('coords','节点坐标','pen','link'):''),
       '<div class="pair">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
       num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div>'+
@@ -546,10 +549,14 @@ async function saveNew(){
 }
 function history(){
   const records=session.history.slice().reverse().map(x=>{
+    const joint=x.forked_from?.shared_geometry;
+    const handoff=joint?note('共用几何 · '+joint.source.session+' 第 '+joint.source.no+' 版 → '+
+      x.forked_from.session+' 第 '+x.forked_from.no+' 版。共用 '+joint.shared_axes+' 段，联动 '+joint.geometry_ids.length+
+      ' 段。核对摘要 '+short(joint.preview_sha256)):'';
     const changes=Object.values(x.fields||{}).map(a=>'<p>'+esc(a.label)+'　'+esc(val(a.before))+' → '+esc(val(a.after))+'</p>').join('');
     return '<div class="record"><div class="row"><b>第 '+x.no+' 版　'+esc(names[x.source]||x.source)+'</b>'+
       (x.no===session.no?tag('当前','ok'):btn('restore','取回此版','history','framed','发布为新版本','data-no="'+x.no+'"'))+'</div>'+
-      '<p>'+esc(x.reason)+'</p>'+changes+'<small>'+esc(x.at.slice(0,19).replace('T',' '))+'　·　'+number(x.total_m,2)+' m　·　'+
+      '<p>'+esc(x.reason)+'</p>'+handoff+changes+'<small>'+esc(x.at.slice(0,19).replace('T',' '))+'　·　'+number(x.total_m,2)+' m　·　'+
       short(x.sha256)+'</small><div class="plan-tools">'+
       (x.no===session.no?'':btn('compareHistory','与当前版对比','','link','与当前版对比','data-no="'+x.no+'"'))+
       btn('forkVersion','按此版另建方案','','link','按此版另建方案','data-no="'+x.no+'"')+'</div></div>';
@@ -695,7 +702,8 @@ function more(){
    option('workspace','folder','打开工作区','使用本机资源管理器'):'';
   const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
-  const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出'):'';
+  const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
+    option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件'):'';
   modal('工作区与工具',planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
     option('selfCheck','check','非道路自检','用内置教学数据检查练习、3DP、实体映射与风网')+
     option('help','help','联用说明','支持的文件、方向与限制')+
@@ -901,7 +909,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.2'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.3'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

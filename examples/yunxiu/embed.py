@@ -52,7 +52,7 @@ def pack(glb):
 
 
 def write(out,target):
-    info=bundle.stats(out)
+    info=bundle.stats(out,target.resolve().parents[3] if target.parent.name=="yunxiu" else None)
     data=pack((out/'设计文件/云岫铜矿.glb').read_bytes())
     data["info"]=info
     text=bundle.encode(data)

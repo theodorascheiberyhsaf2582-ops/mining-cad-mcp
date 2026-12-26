@@ -13,7 +13,7 @@ def digest(p):
 
 def check(root):
     record=json.loads((root/"文件清单.json").read_bytes())
-    if record.get("case")!="yunxiu" or record.get("version") not in ("2.9.1","2.9.2") or not record["files"]:
+    if record.get("case")!="yunxiu" or record.get("version") not in ("2.9.1","2.9.2","2.9.3") or not record["files"]:
         raise ValueError("清单版本不匹配")
     missing=[]
     changed=[]
@@ -32,11 +32,17 @@ def check(root):
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         import verify
         m=verify.run(root,root/"工作台/skills","local")
-        if record["version"]=="2.9.2":
+        if record["version"] in ("2.9.2","2.9.3"):
             from check_joined import validate
             joined=validate(root)
             print("H 版回件",joined["h_projects"],"份 / 改线历史",joined["versions"],"版 / VSM 配对",joined["native_pairs"],"组")
             print("几何变化涉及",joined["moved"],"。改线后风量最大绝对差 %.9f m³/s。" % joined["max_error_m3s"])
+        if record["version"]=="2.9.3":
+            from check_joined import validate_shared
+            shared=validate_shared(root)
+            print("共模工作区",shared["sessions"],"个会话，共",shared["versions"],"版，含",shared["native_pairs"],"组原生文件。")
+            print("共用",shared["shared_axes"],"段和",shared["shared_nodes"],"个节点。加宽后",shared["changed_flow"],"条风路读数变化。")
+            print("加宽后风量最大绝对差 %.9f m³/s。" % shared["max_error_m3s"])
         print("井巷",m["network"]["axes"],"段 / 风路",m["ventilation"]["count"],"条 / 道路",m["roads"]["connected"],"条")
         print("井口、采场、供电、排水、压风通信和充填分支接点已核对。")
         print("初始值、另存件和工作台历史已核对。文件复核不会再次调用厂商软件进行原生解算。")

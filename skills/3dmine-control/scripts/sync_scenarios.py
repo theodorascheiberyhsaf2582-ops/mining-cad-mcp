@@ -222,31 +222,38 @@ def fork(work,session,revision,new_session,*,from_no=None,changes=None,reason=""
         else:
             need(preview_sha256 is None,"带预览摘要时请同时提交修改项。")
             spec=doc["spec"]
-        files=S.tree(seed)
-        need(M.digest(files)==S._record(seed.parent)['seed'],"原始快照已变化。")
-        old=M.fields(doc["spec"])
-        delta={k:dict(label=M.describe(k),before=old[k],after=v) for k,v in M.diff(doc["spec"],spec).items()}
-        def prepare(dest):
-            for rel,pin in files.items():
-                # VSM identifiers must be unique to this scenario, even on the first publication.
-                if rel in ("basis.json","initial.vsm"):continue
-                src=S.file(seed/rel,256*1024**2)
-                copy=S.local(dest/rel)
-                need(copy.is_relative_to(dest),"来源文件位置异常。")
-                copy.parent.mkdir(parents=True,exist_ok=True)
-                with src.open("rb") as r,copy.open("xb") as w:shutil.copyfileobj(r,w)
-                need(L.sha(copy)==pin,"复制时来源已发生变化。")
-            origin={k:tag[k] for k in ("session","no","revision")}
-            note=reason.strip() or f"以 {session} 第 {tag['no']} 版为基础另建方案"
-            return dict(base,forked_from=origin),spec,"fork",note,delta
-        def check(fresh):
-            stable()
-            need(S.tree(seed)==files,"来源快照已变化。")
-            need(fresh["generation"]!=doc["generation"] and fresh["flow_source"]!="saved"
-                 and all(a["saved_m3s"] is None for a in fresh["segments"]),"新方案的工作副本未隔离。")
-            old_ids={r["guid"] for r in doc["segments"] if r.get("guid")}
-            need(not old_ids.intersection(r["guid"] for r in fresh["segments"]),"新方案仍使用原风路标识。")
-            need(all(not x or fresh["components"][k] for k,x in doc["components"].items()),
-                 "新方案缺少原版已启用的组件，请恢复环境后重试。")
-            need(fresh["spec"]==spec,"新方案重建后的输入与选定版本不一致。")
-        return S.new_session(work,new_session,prepare,check)
+        return _branch(work,new_session,seed,base,tag,doc,spec,reason,stable)
+
+
+def _branch(work,new_session,seed,base,tag,doc,spec,reason,stable,*,shared_geometry=None):
+    """Both ordinary forks and cross-session geometry transfers rebuild from the receiving base."""
+    session=tag["session"]
+    files=S.tree(seed)
+    need(M.digest(files)==S._record(seed.parent)['seed'],"原始快照已变化。")
+    old=M.fields(doc["spec"])
+    delta={k:dict(label=M.describe(k),before=old[k],after=v) for k,v in M.diff(doc["spec"],spec).items()}
+    def prepare(dest):
+        for rel,pin in files.items():
+            # VSM identifiers must be unique to this scenario, even on the first publication.
+            if rel in ("basis.json","initial.vsm"):continue
+            src=S.file(seed/rel,256*1024**2)
+            copy=S.local(dest/rel)
+            need(copy.is_relative_to(dest),"来源文件位置异常。")
+            copy.parent.mkdir(parents=True,exist_ok=True)
+            with src.open("rb") as r,copy.open("xb") as w:shutil.copyfileobj(r,w)
+            need(L.sha(copy)==pin,"复制时来源已发生变化。")
+        origin={k:tag[k] for k in ("session","no","revision")}
+        if shared_geometry is not None:origin["shared_geometry"]=shared_geometry
+        note=reason.strip() or f"以 {session} 第 {tag['no']} 版为基础另建方案"
+        return dict(base,forked_from=origin),spec,"fork",note,delta
+    def check(fresh):
+        stable()
+        need(S.tree(seed)==files,"来源快照已变化。")
+        need(fresh["generation"]!=doc["generation"] and fresh["flow_source"]!="saved"
+             and all(a["saved_m3s"] is None for a in fresh["segments"]),"新方案的工作副本未隔离。")
+        old_ids={r["guid"] for r in doc["segments"] if r.get("guid")}
+        need(not old_ids.intersection(r["guid"] for r in fresh["segments"]),"新方案仍使用原风路标识。")
+        need(all(not x or fresh["components"][k] for k,x in doc["components"].items()),
+             "新方案缺少原版已启用的组件，请恢复环境后重试。")
+        need(fresh["spec"]==spec,"新方案重建后的输入与选定版本不一致。")
+    return S.new_session(work,new_session,prepare,check)

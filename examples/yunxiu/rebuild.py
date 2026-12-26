@@ -11,6 +11,7 @@ from assemble import connect,sessions
 import network
 import roads
 import build_scene
+import air_study
 import bundle
 import verify
 
@@ -46,6 +47,7 @@ def build(out,skills,working_copies=False,dwg=False):
     for label in ["总图","井下","地表","地质采场","工业广场","道路",*["中段"+str(z) for z in meta["mine"]["levels"]]]:
         build_scene.emit_cad(scene,d,label,dwg)
     network.dump(out/"工况/air/实算参考.json",verify.read(BASE/"f5_reference.json"))
+    air_study.generate(out/"三工况",skills)
     bundle.build(out,skills)
     result=verify.run(out,skills,"generated" if working_copies else "geometry")
     if not working_copies:
