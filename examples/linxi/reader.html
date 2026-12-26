@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'">
+<title>林溪矿区 · 井巷与矿块核对</title>
+<style>{{theme}}</style>
+</head>
+<body>
+<header><div class="wrap top">
+<div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 13 20 5l16 8-16 8Zm0 7 16 8 16-8M4 27l16 8 16-8M4 13v14m32-14v14M20 21v14"/><path d="m11 10 16 8" stroke="#f1b360"/></svg><strong>矿山模型工作台</strong><span>林溪矿区</span></div>
+<nav><a href="资料/林溪地质报告含设计条件.docx" download>原始报告 ↓</a><a href="资料/表4-矿岩块段.csv" download>块段表 ↓</a><button id="help">使用说明</button></nav>
+</div></header>
+<main class="wrap">
+<div class="intro">
+<div><div class="kicker"><i></i> 地下铁矿　/　虚构教学数据</div>
+<h1>井巷与矿块核对</h1><p>点选三维图或表 4 的块号，核对品位、密度与原地量。</p></div>
+<div class="summary"><div><small>原块定位</small><b id="matched">—</b></div><div><small>矿石原地量</small><b id="ore">—</b></div><div><small>井巷轴长</small><b id="length">—</b></div></div>
+</div>
+<div class="board">
+<section class="viewer" aria-label="三维模型">
+<div class="toolbar"><div id="modes" class="segments"><button data-mode="all" class="active">叠合</button><button data-mode="block">原块</button><button data-mode="route">井巷</button><button data-mode="stope">采场</button></div>
+<div class="angles"><button data-report-angle="iso">轴测</button><button data-report-angle="top">俯视</button><button data-report-angle="side">正视</button><button id="fit">全图</button></div></div>
+<div id="stage" tabindex="0"><div id="view"></div><div id="reportScale"></div>
+<div id="legend"></div><small id="tip">拖动旋转　右键平移　滚轮缩放</small><div id="fallback" hidden>请在支持 JavaScript 的本地浏览器打开完整页面。</div></div>
+<div class="bar"><label for="pick">定位</label><select id="pick"></select><button id="focus">放大选中项</button><button id="isolate">单独显示</button></div>
+</section>
+<aside>
+<div class="tabs"><button data-tab="card" class="active">图元属性</button><button data-tab="mass">矿量复算</button><button data-tab="quiz">读图练习 <span id="score">0 / 5</span></button></div>
+<div class="sheet" id="card" aria-live="polite"></div>
+<div class="sheet" id="mass" hidden><div class="kicker">按原报告物料分类</div><h2>分层核对</h2><p>选定高程范围，列出原表中标为矿石的块段。废石单列。</p><div id="zfilter"></div><div id="massBody"></div></div>
+<div class="sheet" id="quiz" hidden><div id="quizBody"></div></div>
+</aside>
+</div>
+<section class="source" id="source">
+<div class="source-head"><div><div class="kicker">地质报告　/　表 4</div><h2>矿岩块段</h2></div><div class="find"><input type="search" id="search" placeholder="输入块号，如 K313" aria-label="按块号筛选" maxlength="12"><select id="material" aria-label="物料"><option value="">全部物料</option><option>矿石</option><option>废石</option></select><button id="reset">重置</button></div></div>
+<div class="table"><table><thead><tr><th>原表行</th><th>块号</th><th>物料</th><th>块心东 m</th><th>块心北 m</th><th>块心高 m</th><th>长 × 宽 × 厚 m</th><th>品位 %</th><th>密度 t/m³</th><th>原地量 t</th><th>类别</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="under"><small id="counts"></small><small>点行定位。原表行号含表头，原地量按尺寸与密度复算。</small></div>
+</section>
+<footer><p>林溪教学组　·　平面 T01，东、北顺序　·　高程 H01　·　单位 m</p><p>井巷 7 对相交体积未扣重。初始风路没有独立环路，未执行 F5。</p></footer>
+</main>
+<dialog id="guide"><div class="tabs"><strong>如何核对</strong><button id="close">关闭 ×</button></div>
+<ol><li>先在“叠合”中转动模型。要选被挡住的块，用下方定位框或原表行，再点“单独显示”。“全图”恢复当前专题。</li>
+<li>“图元属性”内可以查品位和密度的原表位置。下方点行返回模型。要看 Word 全文，点顶部“原始报告”。</li>
+<li>“矿量复算”按原分类和标高统计。汇总只计矿石，切换原块筛选不会改动报告或工程。</li>
+<li>“读图练习”每题手动核对。成绩只保留在当前页面，独立于正式题库。工作台“报告建模”可生成同一套资料，练习补件、断面和三端联用。</li></ol>
+<p>本页离线运行，基于核对过的 3DMine 场景源文件。资料目录内有三份 Word、三份条件 JSON 与表 4 CSV。</p><p>教学设计数据 SHA-256</p><code id="pin"></code></dialog>
+<script type="application/json" id="payload">{{payload}}</script>
+<script>{{three}}</script>
+<script>{{view}}</script>
+<script>{{scene}}</script>
+<script>{{reader}}</script>
+</body></html>

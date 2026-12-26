@@ -293,7 +293,7 @@ def verify(work,batch,*,expected_sha256=None,kind=None):
                 note="批次目录和文件与清单相符。有关联报告时已复查其基线。请另行确认资料来源、专业结论及软件内回读。")
 
 def build(work,project,batch,targets,*,scene="overview",route=None,segment=1,all_segments=False,
-          vent_settings=None,dwg=False,start_station_m=0.,expected_sha256=None,native_sha256=None,run_id=None,shared=False,suite_info=None):
+          vent_settings=None,dwg=False,start_station_m=0.,expected_sha256=None,native_sha256=None,run_id=None,shared=False,suite_info=None,vent_sha256=None):
     work=folder(work)
     need(isinstance(targets,list) and 1<=len(targets)<=len(TARGET_NAMES) and all(type(x)==str and x in TARGET_NAMES for x in targets)
          and len(set(targets))==len(targets),"请列出不重复的目标软件。")
@@ -319,9 +319,12 @@ def build(work,project,batch,targets,*,scene="overview",route=None,segment=1,all
         need((all_segments and 0<len(pairs)<=250) or (not all_segments and (route,segment) in pairs),
              "请使用 link_status 返回的路线和段号。全段一次最多 250 段。")
     settings=None;origin_hash=None
+    need(vent_sha256 is None or (vent_settings and isinstance(vent_sha256,str) and re.fullmatch(HASH,vent_sha256)),
+         "风路条件与预检摘要需配套提供。")
     if vent_settings:
         vf=api().document(work,vent_settings,(".json",))
         origin_hash=sha(vf)
+        need(vent_sha256 is None or match(origin_hash,vent_sha256),"风路条件自预检后发生变化，请重新核对。")
         settings=data(vf,512*1024)
         need(sha(vf)==origin_hash,"风路条件已变化。")
     def create(out):

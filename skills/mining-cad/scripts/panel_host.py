@@ -22,7 +22,7 @@ import desk_api as A
 
 ACTIONS=frozenset(("home","preview","open_road","road_chunk","state","audit","watch","new",
                    "apply","build_road","export","plan","compare","comparison_export","fork","lesson","self_check",
-                   "share_preview","share_fork"))
+                   "share_preview","share_fork","study"))
 TIMEOUT=240
 
 def page():

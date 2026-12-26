@@ -52,6 +52,10 @@ $py = Join-Path $skillRoot 'runtime\python.exe'
 5. 用[矿量收支核对](references/design-reconcile.md)从原块、分年计划和可追溯资源量单独复算差额。用 `scripts/design_forms.py centroids --case 方案01 --grade GRADE --out 原块01` 生成同尺寸、对齐的原始块质心。真实 H 版用「块体 → 文件 → 导入质心点文件」，核对起始行、类型、单位及编号。分开留存 BLK、主图点线和面、回导质心与 DXF。按[H 版质心核对](references/h-grid.md)逐格验收。需要实机时还要按第三节操作。
 6. 核查包状态 blocked 只能用于排错，extracted 表示已取证，study 表示已完成所选方案计算。方案、资源量、工程安全和经济结论须按阶段分别复核。批准、签章、施工和专项评价依[适用依据](references/resources.md)另行完成。
 
+### 桌面和 MCP 连续建模
+
+从一份报告连到 3DMine、SolidCraft 与 Ventsim 时读[报告联用步骤](../mining-cad/references/report-chain.md)。先 design_chain_preview，核对文件与用途，再带对应 input_sha256 调 design_chain_build。用 previous 增补旧轮次，用 existing 沿用已验证的原生工程另建批次。缺断面时用 design_sections_preview 查原始路线、核对逐条条件，再用 design_sections_save 单独生成附件。按返回的 next 补全新名称后再次预检。查看原生场景源文件用 open_mining_desk 传 project。逐项报告不足、实际阶段、版次、未扣重的交叠和原厂复核状态。
+
 ### 用户直接给一份文件时
 
 尚未建项目时，CLI 全流程用 `scripts/project_workbench.py design 地质报告.docx --out 本轮`，需要进入实机时加 `--open-in-3dmine`。按实际依据追加 --basis、--tables 等。仅做报告包时用 build。只有原件明确包含设计依据和条件时才用 --combined。该入口复用[报告处理与三种样例](references/from-report.md)，增加输入预检、复核任务和移交基线。阅读 index.html、复核任务.csv、状态.json。移交后以 `scripts/project_workbench.py check 本轮` 只读复查。校验通过与方案完成是两个独立状态。

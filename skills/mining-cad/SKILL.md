@@ -5,6 +5,12 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 # 矿山设计统一入口
 
+## 报告建模与补件
+
+要从报告生成 H 版、填断面或直接建立三软件工作副本，先读[报告联用步骤](references/report-chain.md)和[报告复核](../3dmine-control/SKILL.md#一接到地质报告或设计任务)。先用 design_chain_preview 核对资料、依据与目标，再用相同参数及 input_sha256 调 design_chain_build。需要批次和会话就从预检开始明确 batch 和 session。仅查看已有报告时用 open_mining_desk 传 project。只读请求不创建练习资料。
+
+已有地下中心线时用 design_sections_preview 查询路线与基线，按有出处的逐项输入再预览。保存时加 preview_sha256 用 design_sections_save，拿返回的 next 和新目标再预检。缺依据停在已完成阶段，报告 reached、complete、urgent、路径、各份摘要和未完成项。既有井巷仅改摩擦条件需另建批次。不能把 VSM 初始文件当成原厂解算。
+
 ## 在对话中打开工作台
 
 用户要看云岫铜矿、完整地下系统、工业广场和道路的联合示范时，用 `open_mining_desk` 传 `{"example":"yunxiu"}`。可加 `airway_id:88` 定位 V088。只读原图含 5 个中段、25 个采场和 199 条风路的基准实算对照。只看原图时不建会话。
@@ -15,7 +21,7 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 用户要做云岫现场定位、读图或反向风路练习时，先打开此案例，再点右上角的「场景练习」或金色准星选题。点选实物或用放大镜搜索，按题意填写读数，再点「核对」。12 道定位练习在当前页面计分，刷新即清空，与教程 128 题的记录分开。用户要长期跟踪作业时继续走验题入口。
 
-用户说“打开矿山模型工作台”、要像模型工作台一样在 GPT 里看模型、查风路、看道路三维或继续保存联动时，首选直接调 `open_mining_desk`（统一服务或 mine3d）。默认不传参。已知对象时只传 `session` 或 `road` 其中一个。未知名称先用 `sync_status` 查目录。打开只显示窗口，不替用户启用监听、提交参数或启动原生程序。`mining_desk_request` 仅供界面调用。
+用户说“打开矿山模型工作台”、要像模型工作台一样在 GPT 里看模型、查风路、看道路三维或继续保存联动时，首选直接调 `open_mining_desk`（统一服务或 mine3d）。默认不传参。已知对象时选择 `project`、`session`、`road` 或 `example` 其中一个。未知名称先用 `sync_status` 查目录。打开只显示窗口，不替用户启用监听、提交参数或启动原生程序。`mining_desk_request` 仅供界面调用。
 
 当前会话未加载面板工具时，支持本机浏览器侧栏的 Codex 可按[操作指南](references/workbench.md)开启一次性本机侧栏。不可用时再给已安装的桌面版或离线预览入口，并说明当前宿主实际情况。不要调用其他工作台的连接来显示矿山项目。关闭旧进程、改登记或公开服务均不属于打开工作台。
 
@@ -30,7 +36,7 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 | 用户要做的事 | 先读 | 主要操作 |
 | --- | --- | --- |
-| 地质报告、矿块、方案与原生工程 | [3DMine](../3dmine-control/SKILL.md) | report_preflight、design_run、design_resume、native_prepare、native_inspect |
+| 地质报告、矿块、方案与原生工程 | [3DMine](../3dmine-control/SKILL.md) | design_chain_preview、design_chain_build、design_sections_preview、design_sections_save、native_inspect |
 | 一套井巷给三个软件，或改完总装回传长度 | [联用与改长](../3dmine-control/references/shared-model.md) | link_shared、link_segments、link_solid_check、link_solid_build |
 | 通风建模、定风量试算、核对 F5 | [Ventsim](../ventsim-control/SKILL.md) | vent_status、vent_from_mine、vent_solve、vent_f5_prepare、vent_f5_check |
 | 参数化实体与 STEP | [SolidCraft](../solidcraft-control/SKILL.md) | link_build 或 link_shared。交互编辑使用已有官方 MCP。 |
@@ -48,6 +54,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 70 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 74 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

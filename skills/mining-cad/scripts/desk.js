@@ -87,8 +87,14 @@ function context(ctx){
   $('expand').hidden=!canExpand;
 }
 let caseRequested=!!document.body.dataset.yunxiu||(!snapshot&&!child&&location.hash==='#yunxiu');
-let initialAxis=null;
+let initialAxis=null,reportRequested=null;
 function applyTarget(t){
+  if(t?.project&&!snapshot){
+    if(!appReady){reportRequested=t;return;}
+    if(busy){target=t;return;}
+    if($('dialog').open||$('yxCase')?.open||draft)return;
+    run('复查报告成果',()=>studies.showProject(t));return;
+  }
   if(t?.example==='yunxiu'){
     const axis=Number.isInteger(t.airway_id)&&t.airway_id>=1&&t.airway_id<=238?t.airway_id:null;
     if(!appReady){caseRequested=true;initialAxis=axis;return;}
@@ -141,6 +147,8 @@ const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,clos
     try{home=await call('home');bar();}catch{statusNote();}
   }});
 const classroom=window.MineClassroom({$,btn,esc,field,note,txt,option,pathRow,modal,call,run,native,tag});
+const studies=window.MineStudies({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,
+  home:()=>home,guard:draftGuard,fail,open:async name=>{await loadHome({session:name});close();view.fit();}});
 const view=new View($('render'),id=>{
   if(busy||$('dialog').open)return;
   if(kind==='mine')selectSegment(id);else setStation(id);
@@ -174,7 +182,7 @@ async function run(label,fn){
   finally{waiting(false);}
 }
 function modal(title,content,actions=''){
-  plans.release();
+  plans.release();studies.release();
   $('dialog').classList.remove('study-wide');
   $('dialogTitle').textContent=title;$('dcontent').innerHTML=content;$('dactions').innerHTML=actions;
   $('derror').hidden=true;
@@ -694,7 +702,7 @@ async function saveView(){
 function more(){
   const option=(code,ic,label,desc)=>btn(code,'<span>'+label+'<small>'+desc+'</small></span>',ic,'tool',label);
   const actions=native?
-   option('legacy-project','doc','地质报告','资料预检、建模与设计成果')+
+   option('legacy-project','doc','独立报告工具','单独打开传统报告窗口')+
    option('legacy-suite','layers','联合建模','已有报告项目的多软件路线')+
    option('legacy-practice','book','独立练习窗口','打开完整练习工具，可导出进度和查阅作答历史')+
    option('switch','sync','切换工作区','仅更改本窗口，选择包含各项目的上级目录')+
@@ -704,7 +712,7 @@ function more(){
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
   const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
     option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件'):'';
-  modal('工作区与工具',planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
+  modal('工作区与工具',option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用会话')+planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
     option('selfCheck','check','非道路自检','用内置教学数据检查练习、3DP、实体映射与风网')+
     option('help','help','联用说明','支持的文件、方向与限制')+
     (side?option('stopPanel','x','关闭临时面板','停止本机侧栏与本窗口的监听，保留项目和历史'):'')+'<h3>本机工作区</h3>'+pathRow(home.workspace)+
@@ -770,7 +778,7 @@ function act(el){
     track=!track;$('track').classList.toggle('active',track);if(track)view.focus();return;
   }
   if(snapshot)return;
-  if(plans.handle(el,action)||classroom.handle(el,action))return;
+  if(studies.handle(el,action)||plans.handle(el,action)||classroom.handle(el,action))return;
   if(action==='cancelEdit'){draft=false;if(latest)return run('读取最新版本',refresh);mineDetails();return;}
   if(action==='commit')return run('重新建模并逐项检查',()=>commit('edit',{changes:captureChanges(),reason:$('reason').value.trim()}));
   if(action==='refresh'||action==='discard'){
@@ -885,7 +893,7 @@ on(document,'change',e=>{
     });
   }
 });
-on($('dialog'),'close',()=>{if(!$('dialog').open)plans.release();});
+on($('dialog'),'close',()=>{if(!$('dialog').open){plans.release();studies.release();}});
 on($('dialog'),'cancel',e=>{if(busy)e.preventDefault();});
 on(document,'keydown',e=>{
   if(busy||$('dialog').open||$('yxCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -909,7 +917,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.3'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.4'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){
@@ -920,9 +928,19 @@ async function boot(){
       }else showState({model:snapshot.model});
       document.title=snapshot.name+' · 矿山模型工作台';
     }else await loadHome(target);
+    if(!snapshot&&reportRequested){
+      $('task').textContent='复核指定报告的基线和原生件';
+      const t=reportRequested;reportRequested=null;
+      try{await studies.showProject(t);}catch(err){fail(err);}
+      if(reportRequested?.project===t.project)reportRequested=null;
+    }
+    if(native&&!snapshot&&document.body.dataset.reports&&!$('dialog').open){
+      try{await studies.showHome();}catch(err){fail(err);}
+    }
     appReady=true;document.documentElement.dataset.ready='true';
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
     if(!snapshot)setInterval(poll,child?3200:1650);
+    if(!snapshot&&reportRequested){const t=reportRequested;reportRequested=null;queueMicrotask(()=>applyTarget(t));}
     if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase(null,initialAxis).catch(fail);}
   }catch(err){
     $('empty').hidden=false;

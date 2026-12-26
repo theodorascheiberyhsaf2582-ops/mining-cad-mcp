@@ -1,7 +1,7 @@
 {
   "name": "3dmine-control",
-  "version": "2.9.3",
-  "description": "矿山模型工作台、五个专项技能、70 个本机 MCP 接口和 128 道练习。",
+  "version": "2.9.4",
+  "description": "矿山模型工作台、五个专项技能、74 个本机 MCP 接口和 128 道练习。",
   "skills": "./skills/",
   "interface": {
     "displayName": "矿山模型工作台 · Mining CAD",

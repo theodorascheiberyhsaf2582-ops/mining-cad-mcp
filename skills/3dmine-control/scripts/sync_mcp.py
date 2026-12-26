@@ -32,10 +32,13 @@ def configure(server,a,groups):
     reason=a.string("变更说明或设计依据。实际项目编辑必填。",256)
     simple=dict(type="number")
     if "mine3d" in groups:
+        import report_chain, section_inputs
+        tools.update(report_chain.schemas(a))
+        tools.update(section_inputs.schemas(a))
         uri=server.ui_uri=app().resource()[0]
         axis=dict(type="integer",minimum=1,description="按风路 ID 定位一段井巷，V088 对应 88。")
-        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图。可与 example 或 session 一起传 airway_id 定位。打开不创建会话。",
-                           dict(session=name,road=name,airway_id=axis,example=a.string("只读案例，不能与 session 或 road 同传。",16,enum=["yunxiu"])))
+        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。打开不创建会话。",
+                           dict(session=name,road=name,project=name,airway_id=axis,example=a.string("只读案例，不能与 session 或 road 同传。",16,enum=["yunxiu"])))
         tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
             "openai/ui":{"entrypoints":[{"type":"global"},{"type":"thread"}]},"openai/outputTemplate":uri})
         tools[UI]=a.tool("工作台交互","仅用于工作台内部交互。",
@@ -126,6 +129,13 @@ def _selected(data,number):
 
 def invoke(server,a,action,/,**kw):
     try:
+        if action in ("design_sections_preview","design_sections_save"):
+            import section_inputs
+            return section_inputs.process(server.work, kw, save=action==section_inputs.SAVE)
+        if action in ("design_chain_preview","design_chain_build"):
+            import report_chain
+            return (report_chain.preview(server.work,**kw) if action==report_chain.PREVIEW
+                    else report_chain.build(server.work,kw))
         if action=="hint_surface_build":return R.from_work(server.work,**kw)
         if action=="hint_surface_check":
             if "name" not in kw:
@@ -135,8 +145,11 @@ def invoke(server,a,action,/,**kw):
         engine=details(server)
         if action==OPEN:
             number=kw.pop("airway_id",None)
-            a.need(len(kw)<=1,"会话、道路和内置案例只能指定一项。")
+            a.need(len(kw)<=1,"会话、报告项目、道路和内置案例只能指定一项。")
             a.need(number is None or "session" in kw or "example" in kw,"要定位井巷，请指定会话或内置案例。")
+            if "project" in kw:
+                _,status=L._source(server.work,kw["project"])
+                return dict(ok=True,title=TITLE,project=kw["project"],baseline_sha256=status["baseline_sha256"])
             if "example" in kw:
                 a.need(kw["example"]=="yunxiu","不支持此案例。")
                 a.need(number is None or number<=238,"云岫场景只含 V001 至 V238 实体轴线。")

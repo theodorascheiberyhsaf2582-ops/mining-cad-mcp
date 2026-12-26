@@ -54,7 +54,7 @@ def plan(work,project):
     return route(L.status(work,project))
 
 
-def build(work,project,batch,expected_sha256,native_sha256,*,dwg=False,vent_settings=None,start_station_m=None):
+def build(work,project,batch,expected_sha256,native_sha256,*,dwg=False,vent_settings=None,start_station_m=None,vent_sha256=None):
     need(all(isinstance(x,str) and re.fullmatch(L.HASH,x) for x in (expected_sha256,native_sha256)),
          "请先用 suite_plan 取得本项目报告和原生文件的两项摘要。")
     info=plan(work,project)
@@ -66,7 +66,7 @@ def build(work,project,batch,expected_sha256,native_sha256,*,dwg=False,vent_sett
          "风阻依据仅用于有井巷专题的项目。")
     receipt=L.build(work,project,batch,targets,scene=info["scene"],expected_sha256=expected_sha256,
          native_sha256=native_sha256,all_segments=info["shared"],shared=info["shared"],dwg=dwg,
-         vent_settings=vent_settings,start_station_m=0. if start_station_m is None else start_station_m,
+         vent_settings=vent_settings,vent_sha256=vent_sha256,start_station_m=0. if start_station_m is None else start_station_m,
          suite_info={"scope":info["applications"],"missing":info["missing"],"scene":info["scene"],
                      "relative_station":"hintcad" in targets and start_station_m is None})
     verified=L.verify(work,batch,expected_sha256=receipt["sha256"])

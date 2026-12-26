@@ -140,6 +140,10 @@ class View{
   }
   input(){
     const c=this.canvas;
+    const relative=e=>{
+      const r=c.getBoundingClientRect();
+      return [(e.clientX-r.left)*this.w/(r.width||1),(e.clientY-r.top)*this.h/(r.height||1)];
+    };
     c.addEventListener('contextmenu',e=>e.preventDefault());
     c.addEventListener('pointerdown',e=>{
       if(!this.model)return;
@@ -163,14 +167,14 @@ class View{
       this.drag.set(e.pointerId,now);
     });
     c.addEventListener('pointerup',e=>{
-      if(this.drag.size===1&&this.distance<5&&!this.panButton)this.pick(e.offsetX,e.offsetY);
+      if(this.drag.size===1&&this.distance<5&&!this.panButton)this.pick(...relative(e));
       this.drag.delete(e.pointerId);
     });
     for(const event of ['pointercancel','lostpointercapture'])c.addEventListener(event,e=>this.drag.delete(e.pointerId));
     c.addEventListener('dblclick',()=>this.focus());
     c.addEventListener('wheel',e=>{
       if(!this.model)return;
-      e.preventDefault();this.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-260,260)*.0018),e.offsetX,e.offsetY);
+      e.preventDefault();this.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-260,260)*.0018),...relative(e));
     },{passive:false});
   }
   clear(){
@@ -346,11 +350,14 @@ class View{
     c.lookAt(...this.centre);c.near=.01;c.far=dist*3;c.left=-a;c.right=a;c.top=b;c.bottom=-b;
     c.updateProjectionMatrix();c.updateMatrixWorld();
     if(this.gpu&&!this.lost)this.gpu.render(this.scene,c);else this.fallback(g);
-    if(this.kind==='mine')this.drawMine(g);else this.drawRoad(g);
+    const report=this.kind==='report';
+    if(report)this.annotate(g);else if(this.kind==='mine')this.drawMine(g);else this.drawRoad(g);
     this.compass(g);
-    const scale=document.getElementById('scale'),v=nice((this.w>400?91:55)/this.s);
+    const scale=document.getElementById(report?'reportScale':'scale'),v=nice((this.w>400?91:55)/this.s);
+    if(!scale)return;
     scale.style.width=(v*this.s)+'px';scale.textContent=v>=1000?number(v/1000,1)+' km':v>=1?Math.round(v)+' m':number(v,3)+' m';
-    document.querySelectorAll('.vbuttons button').forEach(el=>el.classList.toggle('active',el.dataset.do===this.mode));
+    if(report)document.querySelectorAll('[data-report-angle]').forEach(el=>el.classList.toggle('active',el.dataset.reportAngle===this.mode));
+    else document.querySelectorAll('.vbuttons button').forEach(el=>el.classList.toggle('active',el.dataset.do===this.mode));
     this.el.dataset.engine=this.gpu&&!this.lost?'webgl2':'canvas';
     this.el.dataset.painted=this.kind;
   }
