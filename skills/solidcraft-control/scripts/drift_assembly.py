@@ -99,26 +99,39 @@ def _check_vertices(step, data, manifest):
     return dict(verified_vertices=count,max_vertex_error_mm=maximum)
 
 
-def build(data,pairs,out,*,cli=None):
+def build(data,pairs,out,*,cli=None,live=False,generation=None):
     out=Path(out)
     script,index=plan(data,pairs)
+    if generation is not None:
+        import re
+        ds._check(live and re.fullmatch("[A-F0-9]{16}",generation),"总装几何代号无效。")
+        feature=script["commands"][6]["params"]
+        ds._check(feature["name"]=="Prism_S0001","无法确认首段拉伸特征。")
+        feature["name"]+="_MC_"+generation
+        index["generation"]=generation
     out.mkdir(exist_ok=False,parents=True)
     cli,reason=ds._engine(cli)
     raw=ds._json(script)
     ds._new(out/"assembly-commands.json",raw)
     result=dict(verified=False,requested=len(pairs),reason=reason,verified_count=0,**index)
     if cli is not None:
-        ds._run(cli,out,"--version")
+        if not live:ds._run(cli,out,"--version")
         opts=("--validation","each_step","--fail-on-import-warnings")
         args=("run","-",*opts,"--param-check","strict")
-        _check_bodies(ds._run(cli,out,*args,script=raw),index)
+        if not live:_check_bodies(ds._run(cli,out,*args,script=raw),index)
         sc,step=out/"mine.sc",out/"mine.step"
         measured=ds._run(cli,out,*args,"--save",sc.name,"--out",step.name,script=raw)
         _check_bodies(measured,index)
         before=ds._sha(sc),ds._sha(step)
-        for f in (sc,step):
+        def reopen(f):
             report=ds._run(cli,out,"eval",f.name,*opts)
             _check_bodies(report,index,native=f==sc)
+        if live:
+            # Both independent loads must pass before these new files can be published.
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(2) as pool:list(pool.map(reopen,(sc,step)))
+        else:
+            for path in (sc,step):reopen(path)
         result.update(_check_vertices(step,data,index))
         ds._check(before==(ds._sha(sc),ds._sha(step)),"重开期间总装发生改变。")
         result.update(verified=True,verified_count=len(pairs),sc_sha256=before[0],step_sha256=before[1])

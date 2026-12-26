@@ -3,7 +3,9 @@ name: solidcraft-control
 description: "使用 SolidCraft 原有 MCP 或本机 CLI，将 3DMine 地下井巷轴线与断面建成单段参数实体与多体总装，查询对应风路、核对总装副本并回传自由末端长度，导出 SC、STEP、DXF 与定位矩阵，核对封闭性、截面积、长度、体积和单位。"
 ---
 
-# SolidCraft 井巷实体 · 2.7
+# SolidCraft 井巷实体 · 2.8
+
+在 `open_mining_desk` 面板通过 `sync_status` 核对当前的 `mine.sc` 工作副本。只允许符合条件的直线自由端 `Length_Snnnn` 参数回传，SolidCraft 使用毫米，工作台使用米。核对新版实体、端面顶点和 STEP。见[保存监听与冲突](../mining-cad/references/workbench.md)。
 
 全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 

@@ -68,7 +68,7 @@ class Pipe:
                                            capabilities={}, protocolVersion=asked))
         self.version = info["protocolVersion"]
         assert self.version == (expected or asked), info
-        assert set(info["capabilities"]) == {"tools"}
+        assert set(info["capabilities"]) == {"tools","resources"}
         self.rpc("tools/list", error=-32002)
         self.send(dict(jsonrpc="2.0", method="notifications/initialized"))
         assert self.rpc("ping") == {}
@@ -132,9 +132,10 @@ class StdioTests(unittest.TestCase):
         c.send(dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=1)))
         c.send(dict(jsonrpc="2.0", method="tools/call", params=dict(name="practice_start", arguments=dict(code="V01"))))
         tools = c.rpc("tools/list")["tools"]
-        self.assertEqual(len(tools), 30)
+        self.assertEqual(len(tools), 38)
         writes = {"practice_start", "practice_submit", "practice_d01", "project_build",
-                  "design_run", "design_resume", "native_prepare", "native_open", "native_view", "native_reopen", "link_build", "link_shared", "link_solid_build", "suite_build"}
+                  "design_run", "design_resume", "native_prepare", "native_open", "native_view", "native_reopen", "link_build", "link_shared", "link_solid_build", "suite_build",
+                  "mining_desk_request","sync_create","sync_apply","sync_edit","sync_restore","sync_watch"}
         for row in tools:
             self.assertFalse(row["inputSchema"]["additionalProperties"])
             self.assertEqual(row["annotations"]["readOnlyHint"], row["name"] not in writes)

@@ -1,0 +1,210 @@
+"""One local workbench shared by the MCP App and the Windows WebView2 host."""
+from __future__ import annotations
+
+import base64
+import functools
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+HERE=Path(__file__).resolve().parent
+SCRIPTS=HERE.parents[1]/"3dmine-control"/"scripts"
+for path in (HERE,SCRIPTS):
+    if str(path) not in sys.path:sys.path.insert(0,str(path))
+import mine_link as L
+from mine_link import need
+import sync_model as M
+import sync_store as S
+import sync_roads as R
+
+VERSION="2.8.0"
+DEFAULT=Path.home()/"Documents"/"3DMine项目"
+
+def encode(value):
+    return json.dumps(value,ensure_ascii=False,separators=(",",":"),allow_nan=False)
+
+def decode(raw):
+    api=L.api()
+    return json.loads(raw,object_pairs_hook=api.unique,parse_constant=api.invalid_constant)
+
+def public_error(exc):
+    if isinstance(exc,PermissionError):return "文件正在被占用或没有写入权限。请检查工作副本及交接记录。"
+    if isinstance(exc,OSError):return "本机文件不可用，请检查占用、路径长度和磁盘空间。"
+    if isinstance(exc,ValueError) and not isinstance(exc,(UnicodeError,json.JSONDecodeError)):
+        return str(exc)[:410] or "输入不符合要求。"
+    return "未完成。请检查资料是否齐全、版本和文件格式是否正确。"
+
+def html(*,snapshot=None):
+    # Always inline the exact local dependencies. A saved standalone view does not use IPC.
+    page=(HERE/"desk.html").read_text("utf8")
+    def script(s):
+        return s.replace("</script","<\\/script").replace("<!--","<\\!--")
+    for name in ["desk.css","vendor/three.min.js","desk_view.js","desk.js"]:
+        src=(HERE/name).read_text("utf8")
+        page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
+    payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    return page.replace("{{SNAPSHOT}}",payload)
+
+@functools.lru_cache(maxsize=1)
+def resource():
+    page=html()
+    uri="ui://mining-cad/workbench-"+VERSION+"-"+hashlib.sha256(page.encode()).hexdigest()[:12]+".html"
+    return uri,page
+
+def offline_road(work,name,sha):
+    road=R.Road()
+    card=road.open(work,name,sha)
+    return html(snapshot=dict(road=base64.b64encode(road.data).decode("ascii"),name=name,key=card['key']))
+
+def offline_mine(work,session):
+    result=S.status(work,session,verify=True)
+    return html(snapshot=dict(name=session,model=result['model'],no=result['no']))
+
+class Desk:
+    def __init__(self,work=DEFAULT,*,desktop=False):
+        self.work=L.folder(work)
+        self.desktop=desktop
+        self.watch=S.Watcher(self.work,lease=None if desktop else 120)
+        self.road=R.Road()
+
+    def close(self):
+        self.watch.close()
+
+    def home(self):
+        return dict(ok=True,version=VERSION,desktop=self.desktop,workspace=str(self.work),
+                    sessions=S.catalog(self.work),roads=R.catalog(self.work),batches=R.entries(self.work),
+                    monitored=self.watch.selected[0] if self.watch.selected else None)
+
+    def attach(self,result):
+        session=result["session"]
+        info=self.watch.info(session)
+        info['elsewhere']=not info['enabled'] and S.watch_elsewhere(self.work,session)
+        result['monitor']=info
+        return result
+
+    def monitor(self,session,enabled):
+        need(type(enabled) is bool,"请选择监听开关。")
+        if enabled:
+            self.watch.start(session)
+        elif self.watch.selected:
+            need(self.watch.selected[0]==session,"请在正在监听的会话内关闭监听。")
+            self.watch.pause()
+        return self.attach(dict(ok=True,session=session))
+
+    def switch(self,selected):
+        need(self.desktop,"只可在独立软件内切换项目根目录。")
+        need(not self.watch.selected,"请先暂停当前窗口的保存监听。")
+        dest=L.folder(Path(selected))
+        need(not any(k.casefold() in L.project_inputs.RESERVED for k in dest.parts),
+             "请选包含联合建模、道路三维或实时联用的上一层工作区。")
+        need(dest.is_dir() or dest==DEFAULT,"请选择已有工作区。")
+        # Check the new root first. A rejected switch must not disturb the current view.
+        S.catalog(dest);R.catalog(dest);R.entries(dest)
+        self.watch.close()
+        self.work=dest
+        self.watch=S.Watcher(dest)
+        self.road=R.Road()
+        return self.home()
+
+    def export(self,args):
+        from datetime import datetime
+        import uuid
+        if args.get('kind')=="road":
+            page=offline_road(self.work,args["name"],args["sha256"])
+            label="道路"
+        else:
+            name=args["session"]
+            data=S.status(self.work,name,verify=True)
+            need(data['state']=='clean' and args.get("revision")==data['revision'],
+                 "当前副本有变化，请先核对后再导出。")
+            page=html(snapshot=dict(name=name,model=data["model"],no=data["no"]))
+            label="井巷-第"+str(data["no"])+"版"
+        folder=S.local(self.work/"工作台导出")
+        folder.mkdir(exist_ok=True,parents=True)
+        stamp=datetime.now().strftime("%Y%m%d-%H%M%S")
+        path=S.local(folder/(label+"-"+stamp+"-"+uuid.uuid4().hex[:6]+".html"))
+        with path.open("xb") as out:out.write(page.encode("utf8"))
+        digest=hashlib.sha256(page.encode("utf8")).hexdigest()
+        need(L.sha(S.file(path,128*1024**2))==digest,"离线网页写入后摘要不匹配。")
+        return dict(ok=True,file=str(path),sha256=digest)
+
+    def request(self,action,args):
+        need(type(args) is dict and type(action) is str,"工作台请求无效。")
+        if action=="home":return self.home()
+        if action=="preview":return dict(model=M.preview())
+        if action=="open_road":return self.road.open(self.work,args["name"],args["sha256"])
+        if action=="road_chunk":return self.road.chunk(args["key"],args["offset"],args["size"])
+        if action=="build_road":
+            return R.from_work(self.work,args["name"],args["project"])
+        if action=="export":return self.export(args)
+        if action=="workspace":
+            need(self.desktop,"对话工作区由 MCP 登记决定。")
+            need(not self.watch.selected,"请先暂停当前窗口的保存监听。")
+            if args.get("default") is True:return self.switch(DEFAULT)
+            import tkinter as tk
+            from tkinter import filedialog
+            window=tk.Tk()
+            try:
+                window.withdraw()
+                selected=filedialog.askdirectory(parent=window,mustexist=True,title="选择包含各项目和「联合建模」的上级工作区")
+            finally:window.destroy()
+            return self.switch(selected) if selected else dict(cancelled=True)
+        if action=="choose_road":
+            need(self.desktop,"请在桌面版选择纬地文件，或填入工作区内相对路径。")
+            S.directory(self.work,R.ROOT,args['name'])
+            import tkinter as tk
+            from tkinter import filedialog
+            window=tk.Tk()
+            try:
+                window.withdraw()
+                selected=filedialog.askopenfilename(parent=window,title="同目录读取配套文件，原项目不写入",
+                    filetypes=[("纬地项目或路线","*.Prj *.PM *.3DR")])
+            finally:window.destroy()
+            if not selected:return dict(cancelled=True)
+            return R.build(self.work,args['name'],Path(selected))
+        if action=="reveal":
+            need(self.desktop,"仅桌面窗口可打开目录。")
+            target=args["target"]
+            if target=="road":
+                p=Path(R.verify(self.work,args['name'],args['sha256'])['folder'])
+            elif target in ('working','folder'):
+                p=Path(S.status(self.work,args["session"],verify=True,include=False)[target])
+            elif target=="export":p=S.local(self.work/"工作台导出")
+            elif target=="workspace":
+                p=L.folder(self.work)
+                p.mkdir(exist_ok=True,parents=True)
+            else:raise L.LinkError("仅支持工作区、当前会话、当前版本和道路目录。")
+            need(S.local(p).is_relative_to(self.work) and p.is_dir(),"该项目路径不可用。")
+            os.startfile(p,"explore")
+            return dict(ok=True)
+        if action=="legacy":
+            need(self.desktop and args.get("tool") in ("link","project","practice","suite"),"请使用桌面版中的本地工具。")
+            code=args["tool"]
+            if code=="suite":code="link"
+            program=SCRIPTS/(code+"_ui.py")
+            py=Path(sys.executable)
+            subprocess.Popen([str(py),"-I","-B","-X","utf8",str(S.file(HERE/"desk_host.py")),"--launch",args['tool']],
+                cwd=program.parent,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            return dict(ok=True)
+        name=L.single(args["session"]).name
+        if action=="state":
+            data=S.status(self.work,name,include=args.get('include',True) is True,
+                          inspect=args.get('inspect',True) is True,verify=args.get('verify',False) is True)
+            return self.attach(data)
+        if action=="audit":return S.audit(self.work,name)
+        if action=="watch":return self.monitor(name,args['enabled'])
+        if action=="new":
+            data=S.create(self.work,name,demo=args.get("demo",False),batch=args.get("batch"),
+                          expected_sha256=args.get("expected_sha256"))
+            return self.attach(data)
+        if action=="apply":
+            mode=args["mode"]
+            need(mode in ("edit","sync","restore","resolve","reset","recover"),"请选择明确的版本操作。")
+            data=S.apply(self.work,name,args['revision'],mode=mode,
+                **{k:args[k] for k in ("ticket","changes","choice","revision_no","reason") if k in args})
+            return self.attach(data)
+        raise L.LinkError("未知请求。请重新打开工作台。")

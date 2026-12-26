@@ -3,7 +3,9 @@ name: ventsim-control
 description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟文件，读取和导出 VSM 风路、建立模型、将 3DMine 井巷映射至风网、F5 风流模拟实测、另存重开、核对回件、独立闭环试算及调用已配置的厂商静态情景。支持按风路号反查同一井巷的 3DMine 图层和 SolidCraft 实体。仅用于模拟和复核。"
 ---
 
-# Ventsim DESIGN 后台建模与分析 · 2.7
+# Ventsim DESIGN 后台建模与分析 · 2.8
+
+跨软件保存联动和增阻对照走[工作台](../mining-cad/references/workbench.md)。`open_mining_desk`、`sync_status` 在统一服务或 mine3d。工作副本 `network.vsm` 须保持同一风路标识和拓扑。区分存档读数、独立试算和本次原厂 F5。变更模型参数后旧读数失效。
 
 全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 
@@ -73,5 +75,3 @@ python scripts/ventsim.py static BASE.vsm --exe PATH/TO/VVentsim.exe --input sce
 本机测试版本 6.0.1.8。原厂 DemoMine.vsm 的 SOURCE SHA-256 为 e5ab534843deaeacdd9a94f503f1e13b1214e4acce23d50da73749712230b322。示例工作副本导出了 250 条风路，ID 1 为 M39 Shaft，保存的 Quantity 为 258.192199707031。该示例的 STATICSCRIPT 和 STATICSCRIPTDATA 均为空；在本机调用厂商静态参数返回 0 但未产出文件，该次后台静态情景未取得结果。另有前台 F5 实测，见上文。教学模型创建、读回和三维中心线生成可独立执行。
 
 本技能用于本机文件和 Ventsim DESIGN 模拟；不向 Ventsim CONTROL、传感器或实际通风设备发送命令。
-
-

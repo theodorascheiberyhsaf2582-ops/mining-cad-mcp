@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>矿山模型工作台</title>
+<style>{{desk.css}}</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect x="0" y="0" width="36" height="36" rx="10" fill="#154f4e"/>
+      <path d="M5 20 13 9 20 19 24 13 31 23H7" stroke="#eef6ee" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M9 27H28M13 30h11" stroke="#a4deaa" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="24" cy="8" r="2" fill="#b4e591"/>
+    </svg>
+    <span>矿山模型工作台</span><sub>2.8</sub>
+  </div>
+  <nav id="tabs" aria-label="切换模型">
+    <button data-do="mine" id="mineTab"><i data-i="cube"></i>井巷联动</button>
+    <button data-do="road" id="roadTab"><i data-i="road"></i>道路三维</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="channel" id="channel"></div>
+  <button class="icon" data-do="expand" id="expand" title="全屏" hidden><i data-i="max"></i></button>
+  <button class="icon" data-do="theme" title="切换明暗主题"><i data-i="sun"></i></button>
+  <button class="icon" data-do="help" title="使用说明"><i data-i="help"></i></button>
+  <button class="icon" data-do="more" title="更多工具" id="more"><i data-i="more"></i></button>
+</header>
+<div class="tools" id="bar">
+  <div class="chooser" id="picker">
+    <i data-i="folder"></i><select id="project" aria-label="当前项目"></select><i data-i="down"></i>
+  </div>
+  <button class="icon framed" id="add" data-do="new" title="新建会话"><i data-i="plus"></i></button>
+  <div id="subtitle"></div><div class="spacer"></div>
+  <div id="stateButtons"></div>
+</div>
+<div id="notice" hidden></div>
+<main>
+<aside class="list" id="tree"></aside>
+<section id="center">
+  <div id="viewport" tabindex="0" role="region" aria-label="交互三维模型">
+    <div id="render"></div>
+    <div id="viewTop">
+      <div id="viewTitle"></div>
+      <div class="vbuttons">
+        <button data-do="iso" title="等轴测视图  1" id="iso">轴测</button>
+        <button data-do="top" title="俯视图  2">俯视</button>
+        <button data-do="side" title="正视图  3">正视</button>
+      </div>
+    </div>
+    <div class="vside">
+      <button data-do="fit" title="全图  F"><i data-i="fit"></i></button>
+      <button data-do="focus" title="定位选中对象  双击"><i data-i="aim"></i></button>
+      <button data-do="plus" title="放大"><i data-i="plus"></i></button>
+      <button data-do="minus" title="缩小"><i data-i="minus"></i></button>
+      <button data-do="screen" title="收起或展开侧栏"><i data-i="max"></i></button>
+    </div>
+    <div id="vBottom"><div id="legend"></div><span id="scale"></span></div>
+    <div id="empty" hidden></div>
+    <div id="overlay" hidden><div class="spin"></div><span id="task"></span></div>
+  </div>
+  <section id="profile" hidden>
+    <div class="sectbar">
+      <button class="icon" data-do="prev" title="上一桩"><i data-i="left"></i></button>
+      <input id="chainage" aria-label="输入桩号，按回车定位" title="输入桩号或米数，按回车定位">
+      <button class="icon" data-do="next" title="下一桩"><i data-i="right"></i></button>
+      <input type="range" id="slider" min="0" max="1" step="1" aria-label="选择横断面">
+      <button id="track" data-do="track" title="始终跟随当前桩"><i data-i="aim"></i><span>跟随</span></button>
+      <button class="icon" data-do="chart" title="展开或收起横断面"><i data-i="chart"></i></button>
+    </div>
+    <canvas id="section" aria-label="设计线与原地面横断面"></canvas>
+  </section>
+</section>
+<div id="slim" role="group" aria-label="查看模型信息">
+ <button id="slimList" data-do="slim" data-pane="list" aria-controls="tree">列表</button>
+ <button id="slimDetail" data-do="slim" data-pane="detail" aria-controls="detail">属性</button>
+ <button id="slimData" data-do="slim" data-pane="data" aria-controls="detail">风量</button>
+</div>
+<aside class="detail" id="detail"></aside>
+</main>
+<footer>
+ <div id="footerText"></div><div class="spacer"></div>
+ <div id="footerHint">拖动旋转 · 右键平移 · 滚轮缩放 · 双击定位</div>
+</footer>
+</div>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dhead"><h2 id="dialogTitle"></h2>
+<button class="icon" data-do="close" title="关闭"><i data-i="x"></i></button></div>
+<div id="dcontent"></div><div id="derror" hidden></div><div id="dactions"></div></dialog>
+<div role="status" aria-live="polite" hidden id="toast"></div>
+<script type="application/json" id="snapshot">{{SNAPSHOT}}</script>
+<script>{{vendor/three.min.js}}</script>
+<script>{{desk_view.js}}</script>
+<script>{{desk.js}}</script>
+</body></html>

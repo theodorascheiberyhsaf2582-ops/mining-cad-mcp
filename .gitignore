@@ -1,5 +1,10 @@
 # Local-only materials
 skills/3dmine-control/runtime/
+/矿山模型工作台.exe
+/Microsoft.Web.WebView2.*.dll
+/WebView2Loader.dll
+/WebView2-LICENSE.txt
+/工作台示例.html
 __pycache__/
 *.py[cod]
 *.log

@@ -1,6 +1,8 @@
 # 用 mining-cad 连接 Codex
 
-新机默认通过一个标准输入输出接口调用 52 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
+2.8 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。62 个登记接口包含 1 个仅供面板使用的请求。
+
+新机默认通过一个标准输入输出接口调用 62 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
 
 MCP 是本地调用入口。练习窗口、对话与本机工具调用同一套校验脚本。选择能满足任务的入口即可。同一提交只记一次，写入后先查现有记录，再决定是否需要重试。
 
@@ -22,12 +24,16 @@ $s = Join-Path $home23 'skills\3dmine-control'
 
 若资源管理器中找不到 Codex CLI，可在能运行 codex 的终端执行上面两条命令。其他支持本机 stdio 的客户端也可直接指定上述解释器，参数依次为 -I、-B、-X、utf8 和 scripts\mine_mcp.py 的绝对路径。无须监听端口、网络转发或密钥。
 
-## 兼容服务 mine3d 的 30 个工具
+## 兼容服务 mine3d 的 38 个工具
 
-其他两个服务共享项目目录和解释器。ventsim 的 14 个工具、hintcad 的 8 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
+其他两个服务共享项目目录和解释器。ventsim 的 14 个工具、hintcad 的 10 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
 
 | 调用 | 适用范围 |
 |---|---|
+| open_mining_desk | 按项目名或默认目录打开本机 MCP Apps 面板。 |
+| mining_desk_request | 仅限应用内部使用。 |
+| sync_status、sync_create、sync_watch | 查目录、查差异、新建会话和启停监听。 |
+| sync_edit、sync_apply、sync_restore | 提交参数、核对回件或取回历史几何，均检查版本。 |
 | mine_menu | 在已安装的 H 版菜单中按关键词查命令。只读，不执行菜单。 |
 | practice_search | 按关键词、编号或类别检索。file_only 为真时仅列支持交文件的题。 |
 | practice_start | 指定 code 开始或继续。返回 round_id、材料和提交目录。明确要求重做才设 redo。 |

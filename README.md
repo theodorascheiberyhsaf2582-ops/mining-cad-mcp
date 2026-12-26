@@ -1,28 +1,36 @@
 # Mining CAD MCP　·　矿山设计与建模
 
-Windows x64 · 2.7.0 · 128 道练习 · 1 个统一入口 · 5 个专项技能 · 52 个 MCP 工具
+Windows x64 · 2.8.0 · 128 道练习 · 1 个统一入口 · 5 个专项技能 · 61 个模型可用工具和 1 个界面接口
 
 用报告、附表和有依据的设计条件生成可复核的露天或地下方案。Codex 可通过本地 `mine3d` 服务准备 3DMine Plus H 版工程、选择视图与图层、切剖面、筛选块体、启动工作副本并核对另存件。数据不全时先出缺项和补表。
+
+## 矿山模型工作台
+
+在 Codex 里输入 **打开矿山模型工作台**，或完整解压后双击 **矿山模型工作台.exe**。两个入口共用本机项目。打开本身不会启动保存监听。可先看 [使用指南](skills/mining-cad/references/workbench.md)，也可在发行包里打开 **工作台示例.html** 尝试旋转、定位和查看属性。
+
+- 井巷联动按会话管理工作副本。支持 3DMine 约定轴线、Ventsim 的对应风路和 SolidCraft 的可调自由端。保存稳定后核对字段并生成新版，发生冲突时保留各端。其他软件中已打开的文件需要重新载入。
+- 道路三维从同名 PM 和 3DR 配套资料重建，按桩查看横断面和未接地设计端。可导出 GLB、OBJ、DXF、3DMine 文件与离线互动网页。保留原始端点，模型为开放设计曲面。
+- 默认 stdio MCP 和桌面应用均不需要 HTTP 服务。仅在主动使用备选本机侧栏时临时监听 127.0.0.1 随机端口。不会开放局域网或公网，也不注册自启动。
 
 ## 下载与使用
 
 | 下载 | 用途 |
 | --- | --- |
-| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.7.0/mining-cad-mcp-2.7.0-Win64-Portable.zip) | 完整解压即可打开练习窗口、报告工作台、联合建模和本地自检。 |
-| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.7.0/mining-cad-mcp-2.7.0-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
+| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.8.0/mining-cad-mcp-2.8.0-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
+| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.8.0/mining-cad-mcp-2.8.0-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
 | [SHA-256 文件摘要](SHA256SUMS.txt) | 核对下载文件。 |
 
-1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.7.0 版、便携解释器、字体和题库。
-2. 双击 **矿山设计.cmd**，也可用原有的 **打开练习.cmd**、**我的地质报告.cmd** 或 **联合建模.cmd**。需要在 Codex 中调用时再运行 **安装到Codex.cmd**，已有版本会先备份。
-3. 本机能运行 Codex CLI 时，先运行 **检查MCP.cmd**，再运行 **连接Codex-MCP.cmd**。新开会话输入「用 $mining-cad 查本机 H 版是否匹配，再查 P12，不要启动程序」。连接只走本机标准输入输出。已有不同配置或已停用的同名连接会保留。每个服务可单独移除，例如 `codex mcp remove hintcad`。退回旧版前先移除其不支持的连接。
+1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.8.0 版、便携解释器、字体和题库。
+2. 双击 **矿山模型工作台.exe**。从地质报告开始可用 **矿山设计.cmd**，也可用原有的 **打开练习.cmd**、**我的地质报告.cmd** 或 **联合建模.cmd**。需要在 Codex 中调用时再运行 **安装到Codex.cmd**，已有版本会先备份。
+3. 本机能运行 Codex CLI 时，先运行 **检查MCP.cmd**，再运行 **连接Codex-MCP.cmd**。新开会话输入「用 $mining-cad 打开矿山模型工作台」。连接只走本机标准输入输出。已有不同配置或已停用的同名连接会保留。每个服务可单独移除，例如 `codex mcp remove hintcad`。退回旧版前先移除其不支持的连接。
 
-完整安装包已带 Python 3.14.10、Tk 和文档依赖。Codex、3DMine、Ventsim、纬地、AutoCAD、SolidCraft 及相应许可与厂商示例需另备。无需 MCP 也能使用窗口。
+两种下载包均已带 Python 3.14.10、Tk 和文档依赖。Codex、3DMine、Ventsim、纬地、AutoCAD、SolidCraft 及相应许可与厂商示例需另备。独立窗口需 .NET Framework 4.8 与 [Microsoft WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。桌面版可脱离 Codex 使用，WebView2 及专业软件均未打包。
 
 ## 一个工作台，按项目选专题
 
 通过 [mining-cad 统一技能](skills/mining-cad/SKILL.md) 选择资料、建模与交付流程。桌面用「矿山设计.cmd」，点「报告建模」可以从资料开始，点「选择报告项目」读取已核过的一轮。用「按方案生成全套」处理本项目适用专题，或选择部分目标和个别段号。想先看操作可点「联用练习」。[离线操作手册](三软件联用.html) 随两个发行包提供。
 
-新机用一个 mining-cad 标准输入输出 MCP，共 52 个工具。若已登记旧版的三项服务，安装程序保留原连接。两种配置使用同样的实现和校验。先调 suite_plan 读取项目、专题、两项摘要和缺口，再按需要调用 suite_build。默认出 DXF。需明确 DWG 时再调用 AutoCAD 2026，纬地只走 2014 宿主。服务仅产生文件和复核记录，不会替用户触发 F5 或 JD 导入。
+新机用一个 mining-cad 标准输入输出 MCP，共登记 62 个接口，含 1 个界面专用请求。若已登记旧版的三项服务，安装程序保留原连接。两种配置使用同样的实现和校验。先调 suite_plan 读取项目、专题、两项摘要和缺口，再按需要调用 suite_build。默认出 DXF。需明确 DWG 时再调用 AutoCAD 2026，纬地只走 2014 宿主。服务仅产生文件和复核记录，不会替用户触发 F5 或 JD 导入。
 
 ## 从地质报告开始
 
@@ -72,10 +80,10 @@ Windows x64 · 2.7.0 · 128 道练习 · 1 个统一入口 · 5 个专项技能 
 
 ## 开发与复测
 
-仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.7.0) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
+仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.8.0) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
 
 ```powershell
-python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.7.0-Win64-Portable.zip'
+python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.8.0-Win64-Portable.zip'
 $skill = '.\skills\3dmine-control'
 $py = "$skill\runtime\python.exe"
 & $py -I -B -X utf8 .\manage.py check
@@ -86,6 +94,10 @@ $py = "$skill\runtime\python.exe"
 `checksums.json` 记录便携发行文件。修改源码后原清单会提示差异，测试可直接运行对应脚本。第三方组件的许可、字体来源和版本清单随运行库保留。不要把个人报告、练习记录、配置与工作稿提交到仓库。
 
 ## 本机验证范围
+
+2.8 在独立测试工作区运行 Windows WebView2 软件、Codex app-server、MCP 客户端及嵌入测试窗口。覆盖 12 条风路建模、改长、恢复、历史核查和道路逐桩定位。对 3DP、3DS、VSM 的程序化保存件与 SolidCraft 0.72.0 命令行产生的 SC 回件分别做了联动与重读。验证了冲突暂停、过期副本拒绝和写入失败回退。原生应用中的未保存操作、任意格式的模型往返、自动刷新厂商窗口均不在验证范围内。
+
+2.8 读取历史增阻 VSM，与独立试算对照 7 条风路。没有新增原厂 F5 实测。道路仅核对支持的线路与设计断面组合，未进行纬地授权导入或专业签审。
 
 2.7 教学报告联用 10 段、125 m。核对原生工程的轴线、断面与网格，读取初始 VSM，使用 SolidCraft 0.72.0 命令行生成并重读可编辑总装、STEP 和 250 个端面顶点。D1 的 20 m 改为 22 m 后另建 127 m 复核稿。该示例没有闭合回风环路。另用两组七风路教学闭环核对风量，不能混作同一个项目。
 

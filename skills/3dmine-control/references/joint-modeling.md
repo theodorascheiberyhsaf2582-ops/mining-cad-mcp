@@ -1,5 +1,7 @@
 # 一轮设计交给多个软件
 
+2.8 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。62 个登记接口包含 1 个仅供面板使用的请求。
+
 想让同一套井巷在 3DMine、Ventsim 与 SolidCraft 间联用，或从 SolidCraft 的另存副本回传长度，请读[三软件联用与练习](shared-model.md)。只要选定部分成果时继续用本页。
 
 先看项目是否已经完成方案计算与矿量收支核对。地下需要井巷专题，露天路线需要道路专题，CAD 和 GIS 需要本轮已核过的原生场景。根据资料决定实际交付。只收到地质报告时先提取和核查，列出缺失的边界、设计条件、专题和依据。不得用下列教学文件或参数替代项目原件。
@@ -45,7 +47,7 @@ link_verify {"batch":"地下01"}
 默认用单个 mining-cad 服务。使用分立模式时，三个服务共用当前用户 Documents 下的 3DMine项目。由本机管道连接，不开网络端口。切换根目录时让三个进程的 --workspace 指向同一专用目录。不要把源码、技能、个人主目录或已交付的项目本身当作根目录。
 
 - ventsim 的 14 个工具。查程序用 vent_status，读示例用 vent_example，读取指定文件用 vent_inspect，导出存值用 vent_report。按 spec 建初始模型用 vent_build，明确边界后试算用 vent_solve，核对同号风路用 vent_check。教学闭环用 vent_demo。读井巷用 vent_from_mine，回件映射用 vent_reconcile，核对批次用 vent_verify。只有原模型配置静态脚本并有可信工况与两份摘要时才用 vent_static。实测先用 vent_f5_prepare，另存用 vent_f5_check，见[F5 复测](../../ventsim-control/references/f5.md)。
-- hintcad 的 8 个工具。安装用 hint_status，原厂示例用 hint_example，指定文本用 hint_inspect，露天路线转桩用 hint_from_mine，复核批次用 hint_verify，独立回件对照用 hint_compare。用 hint_native_prepare 建副本，hint_native_check 对照原厂另存 JD。读取 PRJ 引用时不跟随其路径。
+- hintcad 的 10 个工具。模型生成和逐文件复核用 hint_surface_build、hint_surface_check。安装用 hint_status，原厂示例用 hint_example，指定文本用 hint_inspect，露天路线转桩用 hint_from_mine，复核批次用 hint_verify，独立回件对照用 hint_compare。用 hint_native_prepare 建副本，hint_native_check 对照原厂另存 JD。读取 PRJ 引用时不跟随其路径。
 
 ~~~text
 vent_example {"airway":1}

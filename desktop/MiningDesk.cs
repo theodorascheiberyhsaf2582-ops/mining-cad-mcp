@@ -1,0 +1,278 @@
+// Local .NET Framework host. The WebView receives only bundled HTML on about:blank.
+using System;
+using System.IO;
+using System.Drawing;
+using System.Diagnostics;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using System.Reflection;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+[assembly: AssemblyTitle("矿山模型工作台")]
+[assembly: AssemblyProduct("Mining CAD")]
+[assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
+[assembly: AssemblyVersion("2.8.0.0")]
+[assembly: AssemblyFileVersion("2.8.0.0")]
+
+internal sealed class MiningDesk : Form {
+    private const string Title="矿山模型工作台";
+    private readonly string root=AppDomain.CurrentDomain.BaseDirectory;
+    private readonly string work, diagnosis;
+    private readonly WebView2 view=new WebView2();
+    private readonly UTF8Encoding utf8=new UTF8Encoding(false,true);
+    private readonly SemaphoreSlim outgoing=new SemaphoreSlim(1,1);
+    private Label loading;
+    private Process worker;
+    private Stream input;
+    private bool closing, canClose, failed, ready;
+    private int sent, returned;
+    private string origin="";
+    private readonly bool roadTest;
+    private NotifyIcon tray;
+    private bool Testing {get {return diagnosis!=null;}}
+    protected override bool ShowWithoutActivation {get {return Testing;}}
+    protected override CreateParams CreateParams {
+        get {
+            var p=base.CreateParams;
+            if(Testing)p.ExStyle|=0x08000000|0x80;
+            return p;
+        }
+    }
+
+    private MiningDesk(string workspace,string report,bool roads){
+        work=workspace;diagnosis=report;roadTest=roads;
+        AutoScaleMode=AutoScaleMode.Dpi;
+        Text=Title;
+        BackColor=Color.FromArgb(245,245,242);
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        MinimumSize=new Size(430,560);
+        float scale;
+        using(var graphics=CreateGraphics()){scale=Math.Min(1.8f,graphics.DpiX/96f);}
+        ClientSize=new Size((int)(1392*scale),(int)(864*scale));
+        StartPosition=FormStartPosition.CenterScreen;
+        if(Testing){
+            ShowInTaskbar=false;
+            StartPosition=FormStartPosition.Manual;
+            Location=new Point(-28000,-28000);
+            Opacity=0;
+        }else {
+            var bounds=Screen.PrimaryScreen.WorkingArea;
+            Size=new Size(Math.Min(Math.Max(480,bounds.Width-48),Width),Math.Min(Math.Max(560,bounds.Height-32),Height));
+            tray=new NotifyIcon();
+            tray.Icon=Icon;tray.Text=Title+" · 双击打开";
+            tray.DoubleClick+=(s,e)=>RestoreDesk();
+            var menu=new ContextMenuStrip();
+            menu.Items.Add("显示工作台",null,(s,e)=>RestoreDesk());
+            menu.Items.Add("退出并停止监听",null,(s,e)=>Close());
+            tray.ContextMenuStrip=menu;
+            Resize+=delegate{
+                if(ready && !closing && WindowState==FormWindowState.Minimized){
+                    tray.Visible=true;
+                    Hide();
+                }
+            };
+        }
+        view.Dock=DockStyle.Fill;
+        Controls.Add(view);
+        loading=new Label{Text="正在准备矿山模型工作台…",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,
+            Font=new Font("Microsoft YaHei UI",12),ForeColor=Color.FromArgb(24,79,74)};
+        Controls.Add(loading);loading.BringToFront();
+        Shown+=async delegate{
+            try{await StartDesk();}
+            catch(Exception ex){Failure(ex);}
+        };
+        FormClosing+=StopDesk;
+    }
+    private void RestoreDesk(){
+        if(closing)return;
+        Show();WindowState=FormWindowState.Normal;Activate();
+        if(tray!=null)tray.Visible=false;
+    }
+    private async Task StartDesk(){
+        string python=Path.Combine(root,@"skills\3dmine-control\runtime\python.exe");
+        string script=Path.Combine(root,@"skills\mining-cad\scripts\desk_host.py");
+        if(!File.Exists(python)||!File.Exists(script))throw new FileNotFoundException("请完整解压软件包，保留 skills 目录与内置 Python。");
+        string args="-I -B -X utf8 \""+script+"\"";
+        if(work!=null)args+=" --workspace \""+work+"\"";
+        var info=new ProcessStartInfo(python,args){WorkingDirectory=root,UseShellExecute=false,
+            RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+            CreateNoWindow=true,StandardOutputEncoding=utf8,StandardErrorEncoding=utf8};
+        // Never forward process diagnostics, environment values or full project paths to the page.
+        worker=new Process{StartInfo=info};
+        worker.ErrorDataReceived+=delegate{};
+        worker.Start();worker.BeginErrorReadLine();
+        input=worker.StandardInput.BaseStream;
+        var pageTask=worker.StandardOutput.ReadLineAsync();
+        string profile=Testing?Path.Combine(diagnosis,"WebView"):Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiningCAD","WebView2");
+        var options=new CoreWebView2EnvironmentOptions(
+            "--disable-background-networking --disable-component-update --disable-sync --disable-features=Translate,MediaRouter"+(Testing?",CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling":""));
+        CoreWebView2Environment env;
+        try{
+            env=await CoreWebView2Environment.CreateAsync(null,profile,options);
+        }catch(WebView2RuntimeNotFoundException){
+            throw new ApplicationException("缺少 Microsoft Edge WebView2 运行时。安装该组件后重试，也可使用包内的离线样例或其他入口。");
+        }
+        if(closing)return;
+        await view.EnsureCoreWebView2Async(env);
+        if(closing)return;
+        var core=view.CoreWebView2;
+        using(var graphics=CreateGraphics()){
+            var width=ClientSize.Width*96.0/graphics.DpiX;
+            if(width>=840 && width<1170)view.ZoomFactor=Math.Max(.8,width/1170);
+        }
+        core.Settings.AreDevToolsEnabled=false;
+        core.Settings.AreDefaultContextMenusEnabled=false;
+        core.Settings.AreDefaultScriptDialogsEnabled=false;
+        core.Settings.IsStatusBarEnabled=false;
+        core.Settings.AreHostObjectsAllowed=false;
+        core.Settings.IsWebMessageEnabled=true;
+        core.Settings.IsZoomControlEnabled=false;
+        core.Settings.IsBuiltInErrorPageEnabled=false;
+        bool initialPage=true;
+        string scheme="";
+        core.NavigationStarting+=(s,e)=>{
+            scheme=e.Uri.Substring(0,Math.Min(e.Uri.Length,14));
+            if(!initialPage || (e.Uri!="about:blank" && !e.Uri.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase)))e.Cancel=true;
+            initialPage=false;
+        };
+        core.NewWindowRequested+=(s,e)=>e.Handled=true;
+        core.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
+        core.DownloadStarting+=(s,e)=>e.Cancel=true;
+        core.ProcessFailed+=(s,e)=>{
+            if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited ||
+               e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited)
+                Failure(new ApplicationException("三维视图进程已退出。重新打开软件后，请核对最后一笔交接。"));
+        };
+        core.WebMessageReceived+=Receive;
+        var line=await pageTask;
+        if(closing)return;
+        if(line==null||!line.StartsWith("HTML ",StringComparison.Ordinal))
+            throw new ApplicationException("本机工作区或内置运行库无法读取。请检查工作区路径和软件完整性。");
+        string html=utf8.GetString(Convert.FromBase64String(line.Substring(5)));
+        core.NavigationCompleted+=async (s,e)=>{
+            try{
+                if(closing||ready)return;
+                if(!e.IsSuccess)throw new ApplicationException("工作台页面加载失败。"+e.WebErrorStatus+" / "+scheme);
+                loading.Visible=false;ready=true;
+                if(Testing)await Inspect(core);
+            }catch(Exception ex){Failure(ex);}
+        };
+        core.NavigateToString(html);
+        while(!closing){
+            string response=await worker.StandardOutput.ReadLineAsync();
+            if(closing)break;
+            if(response==null)throw new ApplicationException("工作台进程已退出，请重新启动并检查工作副本。");
+            if(core.Source=="about:blank"){returned++;core.PostWebMessageAsJson(response);}
+        }
+    }
+    private async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
+        origin=e.Source.Substring(0,Math.Min(e.Source.Length,17));
+        if(closing||e.Source!="about:blank")return;
+        try{
+            string msg=e.WebMessageAsJson;
+            if(msg.Length>262144||msg.IndexOf('\n')>=0||msg.IndexOf('\r')>=0)return;
+            byte[] raw=utf8.GetBytes(msg+"\n");
+            await outgoing.WaitAsync();
+            try{
+                if(!closing){
+                    await input.WriteAsync(raw,0,raw.Length);
+                    await input.FlushAsync();
+                    sent++;
+                }
+            }
+            finally{outgoing.Release();}
+        }catch(Exception ex){Failure(ex);}
+    }
+    private async Task Inspect(CoreWebView2 core){
+        string js=@"(()=>({ready:document.documentElement.dataset.ready||'',engine:document.getElementById('render').dataset.engine,
+                painted:document.getElementById('render').dataset.painted,
+                call:document.getElementById('task').textContent, frame:document.visibilityState,
+                script:!!window.MineView, bridge:!!window.chrome?.webview, width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth+1,
+                viewport:document.getElementById('render').clientWidth, error:document.getElementById('empty').innerText.slice(0,150),
+                rows:document.querySelectorAll('.treeItem').length, layers:document.querySelectorAll('#tree .check').length,
+                editable:document.getElementById('length_m')?.readOnly===false,
+                dialogs:document.querySelectorAll('dialog[open]').length, cards:document.querySelectorAll('.detail .block').length}))()";
+        bool switched=false;
+        string result="";
+        for(int i=0;i<400&&!closing;i++){
+            await Task.Delay(150);
+            result=await core.ExecuteScriptAsync(js);
+            if(result.Contains("\"ready\":\"error\"") || (i>65 && sent<2 && returned==0))break;
+            if(!result.Contains("\"ready\":\"true\"")||!result.Contains("\"painted\""))continue;
+            if(roadTest&&!switched){
+                switched=true;
+                await core.ExecuteScriptAsync("document.getElementById('roadTab').click()");
+                continue;
+            }
+            if(roadTest&&!result.Contains("\"painted\":\"road\""))continue;
+            if(!result.Contains("\"overflow\":false"))break;
+            await Task.Delay(400);
+            using(var f=new FileStream(Path.Combine(diagnosis,"preview.png"),FileMode.CreateNew)){
+                await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,f);
+            }
+            File.WriteAllText(Path.Combine(diagnosis,"result.json"),result,utf8);
+            Close();return;
+        }
+        throw new ApplicationException("未通过隐藏窗口自检。"+result+" / "+sent+","+returned+","+origin+","+core.Source.Substring(0,Math.Min(20,core.Source.Length)));
+    }
+    private void Failure(Exception ex){
+        if(failed||closing)return;
+        failed=true;Environment.ExitCode=1;
+        if(Testing){
+            File.WriteAllText(Path.Combine(diagnosis,"failure.txt"),ex.ToString(),utf8);
+        }else MessageBox.Show(this,ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+        Close();
+    }
+    private async void StopDesk(object sender,FormClosingEventArgs e){
+        if(canClose)return;
+        e.Cancel=true;
+        if(closing)return;
+        closing=true;
+        if(tray!=null){tray.Visible=false;tray.Dispose();}
+        loading.Text="正在结束监听并等待当前交接完成…";
+        loading.Visible=true;loading.BringToFront();
+        view.Dispose();
+        await Task.Yield();
+        try{
+            if(worker!=null){
+                await outgoing.WaitAsync();
+                try{if(input!=null)input.Close();}
+                finally{outgoing.Release();}
+                // EOF makes the worker finish any transaction before releasing the watcher lock.
+                await Task.Run(()=>worker.WaitForExit());
+                worker.Dispose();
+            }
+        }catch(InvalidOperationException){}catch(IOException){}
+        finally{canClose=true;Close();}
+    }
+    [STAThread]
+    private static int Main(string[] args){
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        string work=null,report=null;
+        bool road=false;
+        try{
+            for(int i=0;i<args.Length;i++){
+                if(args[i]=="--workspace"&&i+1<args.Length)work=Path.GetFullPath(args[++i]).TrimEnd('\\');
+                else if(args[i]=="--self-test"&&i+1<args.Length)report=Path.GetFullPath(args[++i]);
+                else if(args[i]=="--road-test")road=true;
+                else return 2;
+            }
+            if(report!=null){
+                if(report.StartsWith(@"\\")||Directory.Exists(report)||File.Exists(report))return 2;
+                Directory.CreateDirectory(report);
+                if(work==null)work=Path.Combine(report,"test-work");
+            }
+            if(work!=null&&(work.Length<3||work.Contains("\"")||work.StartsWith(@"\\")))return 2;
+            Application.Run(new MiningDesk(work,report,road));
+            return Environment.ExitCode;
+        }catch(Exception ex){
+            if(report==null)MessageBox.Show(ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+            else if(Directory.Exists(report))File.WriteAllText(Path.Combine(report,"failure.txt"),ex.ToString());
+            return 1;
+        }
+    }
+}

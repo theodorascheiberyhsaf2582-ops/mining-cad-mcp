@@ -137,7 +137,7 @@ def validate(spec, *, solve=False):
     require(visited==set(xyz),"要求风路连通。独立试算还要求去掉指定风量支路后各节点依然连通。")
     return dict(nodes=len(xyz),airways=len(ways),cycles=len(ways)-len(xyz)+1,fixed_branches=fixed)
 
-def read(path):
+def read(path,*,complete=False):
     """Only decode the named file. No model-supplied paths, expressions or embedded actions."""
     st=path.lstat()
     require(stat.S_ISREG(st.st_mode) and not getattr(st,"st_file_attributes",0)&0x400
@@ -149,6 +149,8 @@ def read(path):
     stream=gzip.GzipFile(fileobj=io.BytesIO(raw)) if packed else io.BytesIO(raw)
     fields=None; indexes=None;rows=[]; ids=set();main=False;closed=False;size=0;script=False
     env_next=None
+    terminators=[]
+    final=False
     with stream:
         for seq in range(300000):
             part=stream.readline(2*MIB+1)
@@ -157,6 +159,15 @@ def read(path):
             require(len(part)<=2*MIB and size<=128*MIB,"VSM 解压内容超过上限。")
             line=part.rstrip(b"\r\n").decode("utf-8-sig")
             require("\x00" not in line,"VSM 内容包含空字符。")
+            if complete:
+                require(not final or not line.strip(),"VSM 文件结束后仍有数据。")
+                if line=="ENDFILE":
+                    require(closed and not main and not script,"VSM 结束标志异常。")
+                    final=True
+                    continue
+                if line.startswith("END\t"):
+                    require(0<len(line)<=192 and len(terminators)<4096,"VSM 表标记超限。")
+                    terminators.append(line)
             if line=="HEATPHYSICALS":
                 require(env_next is None, "环境设置重复。")
                 env_next=seq+2
@@ -180,12 +191,16 @@ def read(path):
                 fields=line.split("\t")
                 require(len(fields)<=2048 and all(fields.count(f)==1 for f in ventsim.REQUIRED),
                         "MAIN 缺少唯一编号、名称、长度或风量。")
-                indexes={f:fields.index(f) for f in (*ventsim.COLUMNS,*EXTRA) if f in fields}
+                extra=("Resistance Type","Pressure Fan","Fan Power","Resistance Total") if complete else ()
+                indexes={f:fields.index(f) for f in (*ventsim.COLUMNS,*EXTRA,*extra) if f in fields}
+                if complete:
+                    require(all(f in indexes for f in extra) and fields[-1]=="","VSM 主表字段与联用格式不符。")
                 require(all(fields.count(f)==1 for f in indexes),"风路字段重复。")
                 main=True;continue
             if not main:continue
             if line=="END\tMAIN":main=False;closed=True;continue
             row=line.split("\t")
+            if complete:require(len(row)==len(fields)-1,"VSM 风路记录列数不完整。")
             require(len(row)>max(indexes.values()) and len(rows)<60000,"风路数据截断或超限。")
             values={k:row[j] for k,j in indexes.items()}
             uid=values["Unique No"]
@@ -197,6 +212,10 @@ def read(path):
             ids.add(int(uid));rows.append(values)
         else:raise VError("VSM 文件行数超过上限。")
     require(closed and rows and not main,"未找到完整的非空 MAIN 风路表。")
+    if complete:
+        require(final and info["format"]=="4.0" and "END\tMAIN" in terminators,
+                "需要已写完的 VSM 4.0 文件，缺少结束标志或版本不兼容。")
+        info["table_sha256"]=hashlib.sha256("\n".join(terminators).encode("utf8")).hexdigest()
     info.update(fields=list(indexes),airways=len(rows))
     return info,rows
 

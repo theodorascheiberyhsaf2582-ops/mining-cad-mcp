@@ -1,9 +1,17 @@
 ---
 name: mining-cad
-description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说整套建模、三软件共用、联动设计或按项目出一套成果时优先使用。"
+description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、保存同步、纬地转三维、整套建模、三软件共用、联动设计或按项目出一套成果时优先使用。"
 ---
 
 # 矿山设计统一入口
+
+## 在对话中打开工作台
+
+用户说“打开矿山模型工作台”、要像模型工作台一样在 GPT 里看模型、查风路、看道路三维或继续保存联动时，首选直接调 `open_mining_desk`（统一服务或 mine3d）。默认不传参。已知对象时只传 `session` 或 `road` 其中一个。未知名称先用 `sync_status` 查目录。打开只显示窗口，不替用户启用监听、提交参数或启动原生程序。`mining_desk_request` 仅供界面调用。
+
+当前会话未加载面板工具时，支持本机浏览器侧栏的 Codex 可按[操作指南](references/workbench.md)开启一次性本机侧栏。不可用时再给已安装的桌面版或离线预览入口，并说明当前宿主实际情况。不要调用其他工作台的连接来显示矿山项目。关闭旧进程、改登记或公开服务均不属于打开工作台。
+
+要做实操，请先读[工作台操作指南](references/workbench.md)。文件保存、独立试算、存档风量、原厂重算和签审是不同证据。只支持受限的保存后回传。保留原报告、联合批次和工作副本的分界，禁止用教学矿补实矿条件。
 
 按任务选择下列专项指南。只读需要的部分。可以在同一对话中完成多项工作，沿用同一份报告、工作区、坐标基准和批次摘要。
 
@@ -27,6 +35,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，包含 52 个不同工具。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 62 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
-MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要桌面工作台时使用包根目录「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。
+MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

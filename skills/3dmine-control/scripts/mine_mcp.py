@@ -514,7 +514,10 @@ class Server:
             need(self.linked.isdisjoint(linked),"MCP 目录存在工具重名。")
             self.linked.update(linked)
             guides.append(guide)
+        import sync_mcp
+        self.linked.update(sync_mcp.configure(self,module,groups))
         self.instructions=" ".join(guides)
+        if self.ui_uri:self.instructions+=" 可用 open_mining_desk 在对话中打开矿山模型工作台。同步限保存后的工作副本，先查差异。"
         need(self.catalog.keys()==self.handlers.keys(),"本地 MCP 的工具清单与处理程序不符。")
 
     def call(self, name, args):
@@ -523,6 +526,8 @@ class Server:
             fn, roots = self.handlers[name]
             with guarded_records():
                 data = fn(*roots, **arguments(name, args, self.catalog))
+            if name=="mining_desk_request":
+                return dict(content=[dict(type="text",text="工作台已更新。")],_meta={"desk":data},isError=False)
             result = dict(content=[dict(type="text", text=dump(data))], isError=False)
             if self.version != "2025-03-26":
                 result["structuredContent"] = data
@@ -574,11 +579,18 @@ class Server:
                     and isinstance(client, dict) and all(isinstance(client.get(k), str) for k in ("name", "version"))):
                 return error(uid, -32602, "请提供 protocolVersion、clientInfo 和 capabilities。")
             self.version = asked if asked in VERSIONS else VERSIONS[0]
-            result = dict(protocolVersion=self.version, capabilities=dict(tools=dict(listChanged=False)),
-                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.7.0"),
+            caps=dict(tools=dict(listChanged=False))
+            if self.ui_uri:caps["resources"]=dict(listChanged=False,subscribe=False)
+            result = dict(protocolVersion=self.version, capabilities=caps,
+                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.8.0"),
                           instructions=f"项目工作区 {self.work}。只使用相对路径和明确指定的资料。"+self.instructions)
         elif not self.ready:
             return error(uid, -32002, "请先完成 initialize 和 notifications/initialized。")
+        elif self.ui_uri and method in ("resources/list","resources/templates/list","resources/read"):
+            if params.get("cursor") is not None:return error(uid,-32602,"无此分页游标。")
+            import sync_mcp
+            result=sync_mcp.resources(self,method,params)
+            if result is None:return error(uid,-32002,"指定工作台资源不可用。")
         elif method == "tools/list":
             if params.get("cursor") is not None:
                 return error(uid, -32602, "无此分页游标。")
@@ -633,7 +645,7 @@ def run(server, reader, writer):
 
 
 def main(service="mine3d"):
-    parser = argparse.ArgumentParser(description=f"{service} 2.7 本地 MCP 服务，仅通过标准输入输出通信。")
+    parser = argparse.ArgumentParser(description=f"{service} 2.8 本地 MCP 服务，仅通过标准输入输出通信。")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "Documents" / "3DMine项目",
                         help="项目专用本机绝对路径，默认为 Documents/3DMine项目")
     parser.add_argument("--practice-root", type=Path, default=practice.DEF_HOME,
@@ -650,6 +662,8 @@ def main(service="mine3d"):
             run(server, sys.stdin.buffer, writer)
     except (BrokenPipeError, KeyboardInterrupt):
         return
+    finally:
+        if server.desk is not None:server.desk.close()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,128 @@
+"""MCP Apps resource and typed operations for versioned native-file exchange."""
+from __future__ import annotations
+from pathlib import Path
+import sys
+import mine_link as L
+import sync_roads as R
+import sync_store as S
+
+MIME="text/html;profile=mcp-app"
+TITLE="矿山模型工作台"
+OPEN="open_mining_desk"
+UI="mining_desk_request"
+BASE=L.BASE/"mining-cad"/"scripts"
+
+def app():
+    if str(BASE) not in sys.path:sys.path.insert(0,str(BASE))
+    import desk_api
+    L.need(Path(desk_api.__file__).resolve()==BASE/"desk_api.py","请安装同一版本的矿山模型工作台。")
+    return desk_api
+
+def details(server):
+    if server.desk is None:server.desk=app().Desk(server.work)
+    return server.desk
+
+def configure(server,a,groups):
+    server.desk=None
+    server.ui_uri=None
+    tools={}
+    name=a.NAME
+    sha=a.string("上一步核对的完整 SHA-256。",64,pattern=r"^[a-fA-F0-9]{64}$")
+    pair=dict(session=name,revision=sha)
+    reason=a.string("变更说明或设计依据。实际项目编辑必填。",256)
+    simple=dict(type="number")
+    if "mine3d" in groups:
+        uri=server.ui_uri=app().resource()[0]
+        tools[OPEN]=a.tool(TITLE,"在当前对话打开三维井巷、同步队列、版本历史和纬地道路断面。只显示工作台，无需启动桌面版。",
+                           dict(session=name,road=name))
+        tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
+            "openai/ui":{"entrypoints":[{"type":"global"},{"type":"thread"}]},"openai/outputTemplate":uri})
+        tools[UI]=a.tool("工作台交互","仅用于工作台内部交互。",
+                        dict(action=a.string("界面操作。",24),body=a.string("单行 JSON 对象。",65536)),["action"],writes=True)
+        tools[UI]["_meta"]={"ui":{"visibility":["app"]}}
+        tools["sync_status"]=a.tool("检查副本与版本","无会话时列出项目和可用批次。指定会话时检查软件副本，返回 revision、ticket、差异和冲突。仅本机文件级同步。",
+            dict(session=name,include=a.flag("包含模型和历史明细。"),verify=a.flag("同时核查来源与版本文件。"),
+                 audit=a.flag("逐版核查全部历史。"),revision_no=dict(type="integer",minimum=1,description="只读某个历史版本。")))
+        tools["sync_create"]=a.tool("建立联用会话","使用 demo=true 建教学会话，或提供联用批次名及独立核对的清单摘要。只新建工作副本。",
+            dict(session=name,demo=a.flag("使用内置虚拟风网。"),batch=name,expected_sha256=sha),["session"],writes=True)
+        tools["sync_watch"]=a.tool("启停保存监听","经用户明确选择后启停此 MCP 进程的保存监听。只处理本会话的约定副本。无心跳 120 秒后暂停，常驻请用桌面版。",
+            dict(session=name,enabled=a.flag("true 开启，false 暂停。")),["session","enabled"],writes=True)
+        tools["sync_edit"]=a.tool("修改联用模型","按风路号编辑一个字段，发布新版本。长度只限可调自由端。坐标按东、北、高，单位 m。旧存档风量失效。",
+            dict(pair,airway_id=dict(type="integer",minimum=1),field=a.string("编辑字段。",16,
+                 enum=["length_m","width_m","height_m","k_kg_m3","start_m","end_m"]),
+                 value=dict(description="数值或节点三维坐标。",anyOf=[simple,dict(type="array",items=simple,minItems=3,maxItems=3)]),
+                 reason=reason),["session","revision","airway_id","field","value"],writes=True)
+        tools["sync_apply"]=a.tool("确认副本交接","sync 合并不冲突的改动。resolve 需要明确选择冲突来源。reset 归档改动并恢复副本。recover 处理上次中断。",
+            dict(pair,mode=a.string("操作。",12,enum=["sync","resolve","reset","recover"]),ticket=sha,
+                 choice=a.string("冲突采用哪一端。",12,enum=["3dmine","strings","ventsim","solidcraft"]),reason=reason),
+                 ["session","revision","mode"],writes=True)
+        tools["sync_restore"]=a.tool("取回历史版本","按版本号取回几何与参数并新建版本，保留历史。当前副本有待处理改动时停止。",
+            dict(pair,revision_no=dict(type="integer",minimum=1),reason=reason),["session","revision","revision_no"],writes=True)
+    if "hintcad" in groups:
+        tools["hint_surface_build"]=a.tool("纬地项目转三维","核对同名 PM、3DR 等配套数据，生成开放道路曲面、3DMine、GLB、OBJ 和 DXF，不启动纬地。",
+            dict(name=name,project=a.string("项目工作区内的 Prj、PM 或 3DR 相对路径。")),["name","project"],writes=True)
+        tools["hint_surface_check"]=a.tool("核对道路模型","无名称时列出本机三维道路。指定名称时逐文件复核，包括地面未接合端。",dict(name=name,expected_sha256=sha))
+    for key,spec in tools.items():
+        a.need(key not in server.catalog,"工具名称重复。")
+        server.catalog[key]=spec
+        server.handlers[key]=(invoke,(server,a,key))
+    return set(tools)
+
+def invoke(server,a,action,/,**kw):
+    try:
+        if action=="hint_surface_build":return R.from_work(server.work,**kw)
+        if action=="hint_surface_check":
+            if "name" not in kw:
+                a.need(not kw,"请指定要核对的道路名。")
+                return dict(roads=R.catalog(server.work))
+            return R.verify(server.work,**kw)
+        engine=details(server)
+        if action==OPEN:
+            a.need(len(kw)<=1,"请只指定一个会话或一条道路。")
+            if kw:
+                name=kw.get("session",kw.get("road"))
+                if "session" in kw:available=[x['session'] for x in S.catalog(server.work)]
+                else:available=[x['name'] for x in R.catalog(server.work)]
+                a.need(name in available,"指定项目不可用。请先用 sync_status 查看目录。")
+            return dict(ok=True,title=TITLE,**kw)
+        if action==UI:
+            return engine.request(kw["action"],app().decode(kw.get("body","{}")))
+        if action=="sync_status":
+            if "session" not in kw:
+                a.need(not kw,"请指定会话后再检查。")
+                return engine.home()
+            if kw.get("audit"):
+                a.need("revision_no" not in kw,"全历史核对不接受单个版本号。")
+                return engine.request("audit",kw)
+            if "revision_no" in kw:
+                return S.status(server.work,kw["session"],revision_no=kw["revision_no"],verify=True)
+            kw.setdefault("include",False)
+            return engine.request("state",kw)
+        if action=="sync_create":return engine.request("new",kw)
+        if action=="sync_watch":return engine.request("watch",kw)
+        if action=="sync_edit":
+            kw.update(mode="edit",changes=[{k:kw.pop(k) for k in ("airway_id","field","value")}])
+        if action=="sync_restore":kw["mode"]="restore"
+        if action=="sync_apply":
+            a.need(("choice" in kw)==(kw["mode"]=="resolve"),"只有解决冲突时需要指定来源。")
+            a.need(("ticket" in kw)==(kw["mode"]!="recover"),"请先核对工作副本和 ticket，中断恢复不需要票据。")
+        data=engine.request("apply",kw)
+        data.pop("model",None)
+        data['history']=data['history'][-1:]
+        return data
+    except a.Problem:raise
+    except (Exception,SystemExit) as exc:
+        if action.startswith("hint_surface"):
+            message=str(exc)[:350] if isinstance(exc,(ValueError,L.LinkError)) else "道路转换未完成，请检查项目配套文件和目标名称。"
+        else:message=app().public_error(exc)
+        raise a.Problem(message) from exc
+
+def resources(server,method,params):
+    card=dict(uri=server.ui_uri,name=TITLE,mimeType=MIME,description="本地工作区的井巷联动与道路三维视图。")
+    if method=="resources/list":return dict(resources=[card])
+    if method=="resources/templates/list":return dict(resourceTemplates=[])
+    if method=="resources/read" and params.get("uri")==server.ui_uri:
+        return dict(contents=[dict(uri=server.ui_uri,mimeType=MIME,text=app().resource()[1],
+            _meta={"ui":{"prefersBorder":False,"csp":{"connectDomains":[],"resourceDomains":[],"frameDomains":[]}},
+                   "openai/widgetDescription":"选择矿山联用会话或道路项目，在当前面板内处理。"})])
+    return None

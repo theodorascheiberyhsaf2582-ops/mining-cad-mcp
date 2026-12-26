@@ -19,12 +19,13 @@ EXPECTED = {"suite_plan", "suite_build", "practice_search", "practice_start", "p
             "report_preflight", "project_build", "project_check", "design_run",
             "native_status", "native_prepare", "native_open", "native_check", "native_compare",
             "native_inspect", "native_view", "mine_menu", "practice_d01", "design_resume", "native_reopen",
-            "design_status", "link_environment", "link_status", "link_build", "link_shared", "link_segments", "link_solid_check", "link_solid_build", "link_verify"}
+            "design_status", "link_environment", "link_status", "link_build", "link_shared", "link_segments", "link_solid_check", "link_solid_build", "link_verify",
+            "open_mining_desk","mining_desk_request","sync_status","sync_create","sync_apply","sync_edit","sync_restore","sync_watch"}
 CATALOG={SERVER:EXPECTED,
     "ventsim":{"vent_status","vent_example","vent_inspect","vent_report","vent_build","vent_solve","vent_check",
                "vent_from_mine","vent_verify","vent_reconcile","vent_demo","vent_static","vent_f5_prepare","vent_f5_check"},
     "hintcad":{"hint_status","hint_example","hint_inspect","hint_from_mine","hint_compare","hint_verify",
-               "hint_native_prepare","hint_native_check"}}
+               "hint_native_prepare","hint_native_check","hint_surface_build","hint_surface_check"}}
 
 
 COMBINED="mining-cad"
@@ -57,7 +58,7 @@ def probe(root=ROOT,server=SERVER):
         "name":"vent_status" if server=="ventsim" else "hint_status","arguments":{}}
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.7.0"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.8.0"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
         {"id": 3, "method": "tools/call", "params": call},
@@ -79,7 +80,7 @@ def probe(root=ROOT,server=SERVER):
     needle={COMBINED:"P12","mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
     require(PROFILES[server]==tools and len(tools)==len(answers[2]["tools"]) and not answers[3].get("isError",False)
             and needle in json.dumps(answers[3]["content"],ensure_ascii=False)
-            and answers[1]["serverInfo"]["version"]=="2.7.0",server+" 接口检查未通过。")
+            and answers[1]["serverInfo"]["version"]=="2.8.0",server+" 接口检查未通过。")
     return server+" MCP 本机连接通过，协议 "+answers[1]["protocolVersion"]+f"，{len(tools)} 个工具，已查询 {needle}。"
 
 
