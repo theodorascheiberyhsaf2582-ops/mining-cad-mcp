@@ -1,0 +1,2 @@
+4cf588d58644279747a0f424f5456d2b31ca945ee5eb6f81247dd1a586ce4a6b  3DMine-2.3.0-Win64-Portable.zip
+80ce98498f6d543ed4e7fa2f3caa18aee9197151abf035fffc82d5a42e93d38f  3DMine-2.3.0-Win64-Complete.zip

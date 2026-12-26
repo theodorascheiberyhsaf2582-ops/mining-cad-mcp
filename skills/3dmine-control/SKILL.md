@@ -1,0 +1,85 @@
+---
+name: 3dmine-control
+description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘探附表、设计条件完成露天或地下矿山方案建模、比选、工程量、图册、生产计划和复核。适用于矿山初步设计辅助、钻孔建库与估值、地形 DTM、剖面圈连、块体、境界、道路、井巷、排产、DXF/BLK 交换、阿德采矿和 47 讲视频跟做、实机核验与排错。也用于用户提及的 3DMine 插件练习、选题、做题、批改导出件、复习错题和与本机练习助手同步进度，也支持 mine3d 本地 MCP、分轮建项目和移交复查。"
+---
+
+# 3DMine 操作与矿山方案设计 · 2.3
+
+先识别目标成果、阶段、可用资料和当前软件窗口。教学给出输入、菜单、操作、一个可复核结果和排错。用户要求实做时实际生成、打开、执行或核验到所要求的阶段。任务是从地质报告做设计时，优先执行下面的设计流程。只读取当前分支有关的参考。
+
+## 选择入口
+
+- 已连接本机 mine3d 时，先查本次可用工具。按[本地 MCP](references/mcp-local.md)查题、查菜单、交件、预检或复查。读写只用点名的资料和轮次。工具响应中断时先查本轮状态，避免重复提交或重建。工具未暴露、项目不在专用根目录或需要更多专题时，用下面的本地脚本。
+- 给出一份地质报告时，优先按[我的地质报告](references/project-workbench.md)用 preview 查资料，再用 build 建新一轮。用户想自己选文件时运行 scripts/project_workbench.py gui。资料不足时先交核查、补表和问题清单，不填入示例参数。
+- 有移交基线时先用 check 复查。用 compare 对照同一项目两轮资料与任务变化。把移交复查、矿量复算、原生软件证据和专业判断分别报告。
+
+## 便携运行环境
+
+Windows x64 发行包和由其安装的技能内置 Python、Tk、报告与图册依赖。仅下载 GitHub 源码时，请用同版本 Release 的便携包补齐 runtime 后运行。即使机器已安装其他 Python，也用本技能所在目录的 runtime\python.exe 调用脚本。以下各参考中的 python、py、C:\Python314 或旧 Python 路径均按这个解释器替换。无需另装依赖。启动练习窗口用同目录 runtime\pythonw.exe 调用 scripts\practice.py gui P12。支持离线选题与生成青岚教学方案。
+
+在 PowerShell 里把 $skillRoot 设为本文件所在文件夹的绝对路径，并使用以下方式。若技能来自已安装插件，请以实际加载的 SKILL.md 位置为准。
+
+~~~powershell
+$py = Join-Path $skillRoot 'runtime\python.exe'
+& $py -I -B -X utf8 (Join-Path $skillRoot 'scripts\practice.py') verify
+~~~
+
+## 一、接到地质报告或设计任务
+
+先读[地质报告到方案](references/design-workflow.md)。不要把教学几何或视频参数混入项目。工作在独立副本，保留原件、版本和坐标控制。脚本相对于技能目录，使用内置的 Python 3.14.10。基础核查和计算使用标准库。PDF 抽取、Word 和 A3 图册分别检查 pypdf、python-docx、reportlab 和中文字库。同一任务需要多个格式时使用可导入这些依赖的本地解释器。
+
+**项目入口**　读[一键生成与重建核验](references/design-project.md)。已有项目文件时优先用 `python -B -X utf8 scripts/design_project.py build 项目.json --out 设计01`，再以相同路径将 build 改为 verify。只有一份原件就从含 geo 的最小项目开始。单份同时含已核实的设计条件及附件时用 combined。按总览状态区分资料不足、部分完成和方案完成。下面列出各阶段的单独用法。
+
+1. 先按项目范围登记主报告、附图附表、许可及设计依据。用 `scripts/design.py audit --geo 地质报告.docx --out 核查01` 初查，按实际资料追加 --geo、--basis、--combined、--support。先核对[原文定位](references/report-source.md)和[界址、孔口及资源量勘验](references/geo-candidates.md)，检查单位、轴序、基准、版本、模型范围和总分量。读取问题清单，不能把任何一个历史数字当成现行设计条件。
+2. 有界址或孔口候选时，先核实原表轴序和比例，按[界址与孔口预览](references/boundary-preview.md)保留假设与越界清单。用 `scripts/design_forms.py blank --case 核查01 --mode 露天 --out 补表01` 或地下方式生成针对缺项的空表。已有说明可由助手按原文录入有出处的映射。必要时执行[钻孔到块表](references/drill-model.md)、[石材复算](references/stone-balance.md)或[待选坑底与采场轮廓比选](references/design-options.md)。只为确实无法从资料消解的决定请求补充。缺少参数时完成能核实的章节、图件或清单，明确暂缓计算的部分。
+3. 条件齐全后在相同资料上运行 `scripts/design.py build --geo 地质报告.docx --basis 设计条件.docx --out 方案01 --word --sheets --exchange --phases`。单份已含全部条件的报告可改用 --combined。另可指定 --mapping 和 --drill。读 index.html、字段出处、阻断项和专题缺口。复查[几何](references/design-geometry.md)、[切块交量](references/design-cutblocks.md)、[产量、能力和费用](references/design-calc.md)、[分期与年末图](references/design-phases.md)及[原块与裁切块](references/design-exchange.md)。
+4. 依条件补做[道路、纵横断与扣重](references/design-road.md)、[井巷断面实体与连通](references/design-drifts.md)、[给排水、供电、物料和风路](references/design-systems.md)。这些输出另存到包外，不改动核验包。执行 `scripts/design.py verify 方案01`，对照原件、原地量与采出量、模型内外边界、未估及年度能力，复查二维图、三维模型、工程量、引用位置和版次。
+5. 用[矿量收支核对](references/design-reconcile.md)从原块、分年计划和可追溯资源量单独复算差额。用 `scripts/design_forms.py centroids --case 方案01 --grade GRADE --out 原块01` 生成同尺寸、对齐的原始块质心。真实 H 版用「块体 → 文件 → 导入质心点文件」，核对起始行、类型、单位及编号。分开留存 BLK、主图点线和面、回导质心与 DXF。按[H 版质心核对](references/h-grid.md)逐格验收。需要实机时还要按第三节操作。
+6. 核查包状态 blocked 只能用于排错，extracted 表示已取证，study 表示已完成所选方案计算。方案、资源量、工程安全和经济结论须按阶段分别复核。批准、签章、施工和专项评价依[适用依据](references/resources.md)另行完成。
+
+### 用户直接给一份文件时
+
+尚未建项目时，执行 `scripts/project_workbench.py build 地质报告.docx --out 本轮`，按已核实的来源追加 --basis、--tables 等。只有原件明确包含设计依据和条件时才用 --combined。该入口复用[报告处理与三种样例](references/from-report.md)，增加输入预检、复核任务和移交基线。阅读 index.html、复核任务.csv、状态.json。用户要求设计时实际生成可核实的成果，明确条件缺口。移交后以 `scripts/project_workbench.py check 本轮` 只读复查。校验通过与方案完成是两个独立状态。
+
+### 按报告内容选路径
+
+| 手头资料 | 处理步骤 |
+|---|---|
+| 已有矿量、拐点或块段明细，列名和模板不同 | 按[非标准表格映射](references/report-bind.md)核原单元格与单位，保留审批版本和所在行列，回填 mapping.json。 |
+| 报告含定位、测斜、化验和孔内解释四表 | 按[报告附表转钻孔输入](references/drill-report.md)核列、域与缺测，先执行 `python -B -X utf8 scripts/drill_report.py build 资料/映射.json --out 提取`。将项目文件的 drill 指向 提取/建模.json。附表有更动时单独 verify，核数后再重建方案。 |
+| 报告含可配对剖面 | 用[剖面实体与块表](references/section-model.md)检查平行直立剖面、同向对应边、解释依据和区间覆盖。对不适配的圈或跨界格保留缺口。 |
+| 项目状态为 study | 按[总说明](references/design-volume.md)执行 `python -B -X utf8 scripts/design_volume.py build 项目.json --package 设计01 --out 设计总说明.docx`，用 verify 复核。已有独立计价依据时，另查[建设估算与分年现金流](references/design-cost.md)。 |
+
+交付时先给总说明、图册和成果首页，再附工程量表、逐格模型、条件来源、复算和不足。分别写明由报告取得、由设计任务指定、由计算得到、尚待确认的内容。标出设备缺口、试算工况和重复工程量风险。若源件只支持部分工作，交其可用结果和具体缺项，保留不可计算的量。
+
+## 二、按视频查操作与重建练习
+
+### 选题、做题、核对
+
+用户说“插件练习”“开始 P12”“对结果”时，用[练习助手](references/practice.md)。直接运行本技能 scripts/practice.py。未选题先 list 关键词，给出 2–4 题可选。指定课号即 start 课号，发本轮工作目录、材料、做法和待交项目，先隐藏答案。用户交读数用 check 课号 --answers 数值…，交文件用 --file 路径。D01 是从青岚报告生成方案的综合练习，用户要求试算时先 start D01 再 model D01。按逐项反馈纠错，明确读数和文件各自结果。用户要求看解法时提交后用 review 课号 --reveal。status --wrong 查错题，start 课号 --redo 才新开一轮。用户要窗口时 gui 课号。助手与对话共用本机默认进度。128 题共 281 项读数，90 题支持文件核对。文件评分只适用于本套教学资料。出现待复核时检查原文件位置与指纹，重新提交对应结果。使用 `export --out 进度.csv` 导出，按需加 --wrong。
+
+
+- [主册 27 课对应 80 条视频](references/courses.md)，课号 V01–V80。[补充 47 讲](references/supplement.md)，课号 P01–P47。用 `scripts/run_lessons.py list 关键词` 定位，`scripts/run_lessons.py show P21` 查操作和验算。`scripts/find_menu.py 创建 剖面 切割 --limit 8` 从 H 版标准菜单定位。实际界面不同可指定 --menu。另查[其他教程及规范](references/resources.md)。
+- `scripts/run_lessons.py build 练习01` 生成离线目录、127 项讲解、119 组可复算练习、137 份可旋转预览及 DXF 和五组基础材料。在练习目录打开 index.html。用 `scripts/run_lessons.py verify 练习01` 核验生成件。组合练习可能跨多个课号。课程中的爆破及中深孔三节只覆盖已有图件和档案检查，P47 演示风路收支。不能把这些练习当成原功能已经实现的证明。
+- 配套书与实机示例在另行提供的合订教程包内。THREEDMINE_TUTORIAL 可指定解压后的教程目录，THREEDMINE_HOME 可指定 H 版程序根目录。没有整本教程时，技能自带练习与回读材料可独立使用。
+
+| 主题 | 说明与配套练习 |
+|---|---|
+| 地形、标高、等值线、DTM | [主册 01–06](references/terrain.md) · [标志线与地形练习](references/lab-terrain.md) · [网面及有界方量](references/tin-review.md) |
+| 露天境界、道路、排土及截水沟 | [主册 07–12](references/pit-road.md) · [几何与工程量算例](references/lab-pit.md) |
+| 出图、剖面、矿体 | [主册 13–16](references/sections.md) · [实切与填色](references/cut-review.md) |
+| 钻孔与矿段 | [主册 17–19](references/drilling.md) · [原始四表检查](references/drill-check.md) · [H 版四表与估值回读](references/h-samples.md) |
+| 块体、矿岩量、估值 | [主册 20–22](references/blocks.md) · [分域、组合样、克里格和距离反比](references/lab-geo.md) · [H 报告复算](references/h-report.md) · [两面约束练习](scripts/lesson_bounds.py) |
+| 台阶、年末图、短期计划、井巷 | [主册 23–24](references/planning.md) · [主册 25–27](references/underground-qa.md) · [计划与井巷练习](references/lab-plan.md) |
+| 补充实训 | [基础至实体等](references/lab-extra.md) · [贴图、表面、椭球等深入练习](references/lab-detail.md) · [采矿、测量与进度](references/lab-mining.md) |
+
+### 从课程到实机
+
+P07 按[教学钻孔库四表回读](references/h-database.md)检查文本建库及导出差异，P47 有[风网收支与回路练习](references/vent-lab.md)。导出 DXF 后原始图层与网格分别核对，闭线标志变化时只在有原始清单的副本上做[点线恢复](references/restore-lines.md)。
+
+## 三、实机与证据
+
+- 操作桌面前遵守当前 computer-use 技能及工具规则，读[桌面经验](references/desktop.md)与[本机实测范围](references/native-status.md)。先看活动文档、未保存状态、主层、选择集和对话框。避免覆盖原件。需要用户接管时先停止输入，释放按键，等待明确回复再核对界面。
+- 生成点线与三角面见[DXF 几何](references/geometry.md)和[样例](assets/example-geometry.json)。[离线预览](references/view-dxf.md)用于检查几何。[拼图与回导](references/bundle-dxf.md)区分闭合位、末点重复、网面分组、坐标精度和文字。H 版中菜单存在、脚本算对、导入、运行命令、原生保存重开和外部复核分别记录。不得笼统标为全部实机通过。
+- 本机曾在实体体积调用 Excel 服务器时报错后退出。先保存副本，核对依赖，可以从验证过的闭壳独立算量并说明证据。画布停留在旧图时以新文件、对象查询和命令反馈交叉确认，不能凭残影断言画面效果。
+- 普通工作不加载实验插件、不修改软件安装文件、启动项或安全配置。涉及旧接口才读[原生接入边界](references/native-api.md)和[程序版本参考](references/local-profile.json)。用 `scripts/check_environment.py` 只读检查当前安装和旧记录。

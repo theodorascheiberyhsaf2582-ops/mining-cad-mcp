@@ -1,0 +1,108 @@
+"""Probe a local stdio server and opt in to Codex registration without editing TOML by hand."""
+from __future__ import annotations
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from report_source import _local
+from design_project import require
+
+SERVER = "mine3d"
+ROOT = Path(__file__).resolve().parents[1]
+FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+EXPECTED = {"practice_search", "practice_start", "practice_submit", "practice_progress",
+            "report_preflight", "project_build", "project_check"}
+
+
+def command(root):
+    root = _local(root)
+    python = _local(root / "runtime/python.exe")
+    script = _local(root / "scripts/mine_mcp.py")
+    require(python.is_file() and script.is_file(), "请先安装含 Python 的完整技能。")
+    return [str(python), "-I", "-B", "-X", "utf8", str(script)]
+
+
+def probe(root=ROOT):
+    cmd = command(root)
+    req = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+         "clientInfo": {"name": "mine3d-check", "version": "2.3.0"}}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list", "params": {}},
+        {"id": 3, "method": "tools/call", "params": {"name": "practice_search", "arguments": {"query": "P12"}}},
+        {"id": 4, "method": "ping"},
+    ]
+    payload = "".join(json.dumps({"jsonrpc": "2.0", **r}, ensure_ascii=False) + "\n" for r in req)
+    with tempfile.TemporaryDirectory(prefix="mine3d-probe-") as work:
+        path = Path(work)
+        argv = cmd + ["--workspace", str(path / "项目"), "--practice-root", str(path / "练习")]
+        p = subprocess.run(argv, input=payload.encode("utf-8"), capture_output=True, creationflags=FLAGS,
+                           timeout=45, cwd=path)
+        require(p.returncode == 0, "MCP 进程未正常退出。" + p.stderr.decode("utf8", "replace")[-380:])
+    replies = [json.loads(raw) for raw in p.stdout.decode("utf8").splitlines() if raw.strip()]
+    require(len(replies) == 4 and all(x.get("jsonrpc") == "2.0" and "result" in x for x in replies),
+            "MCP 回复缺失或格式不正确，请重新核对完整安装包。")
+    answers = {r["id"]: r["result"] for r in replies}
+    require(set(answers) == {1, 2, 3, 4} and answers[4] == {}, "MCP 请求编号不完整。")
+    tools = {t["name"] for t in answers[2]["tools"]}
+    require(EXPECTED <= tools and not answers[3].get("isError", False)
+            and "P12" in json.dumps(answers[3]["content"], ensure_ascii=False), "练习接口检查未通过。")
+    return "MCP 本机连接通过，协议 " + answers[1]["protocolVersion"] + f"，{len(tools)} 个工具，已查到 P12。"
+
+
+def cli_command(*args):
+    exe = shutil.which("codex.exe") or shutil.which("codex")
+    require(exe and Path(exe).suffix.lower() == ".exe", "未找到官方 Codex CLI。可使用本包的本地窗口，MCP 见接入说明。")
+    path = Path(exe).absolute()
+    require(not path.is_relative_to(Path.cwd()) and not path.is_relative_to(ROOT),
+            "请从可信的 Codex 安装目录启动客户端。")
+    return subprocess.run([str(path), "mcp", *args], cwd=path.parent, capture_output=True,
+                          text=True, encoding="utf8", errors="replace", timeout=60, creationflags=FLAGS)
+
+
+def status(root=ROOT):
+    p = cli_command("get", SERVER, "--json")
+    if p.returncode:
+        require("No MCP server named" in p.stderr and SERVER in p.stderr, "无法查询 Codex 的 mine3d 配置，已保留原设置。")
+        return "absent"
+    server = json.loads(p.stdout)
+    tr = server.get("transport", {})
+    target = command(root)
+    if tr.get("type") != "stdio" or not tr.get("command"):
+        return "conflict"
+    equal = (os.path.normcase(tr["command"]) == os.path.normcase(target[0])
+             and tr.get("args") == target[1:])
+    if not equal:
+        return "conflict"
+    return "active" if server.get("enabled") is True else "disabled"
+
+
+def register(root=ROOT):
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    dest = _local(home / "skills" / "3dmine-control")
+    require(_local(root) == dest, "请先将技能安装到 Codex，避免连接解压后的临时路径。")
+    msg = probe(root)
+    state = status(root)
+    if state == "active":
+        return msg + "\n已有相同连接，无需重复登记。"
+    require(state == "absent", "已有其他或已停用的 mine3d 配置，已保留。请在 Codex 中先核对现有连接。")
+    p = cli_command("add", SERVER, "--", *command(root))
+    require(p.returncode == 0 and status(root) == "active",
+            "登记未通过，请用 codex mcp get mine3d 查看当前设置。")
+    return msg + "\n已登记 mine3d。新开对话即可试用。仅移除连接可运行 codex mcp remove mine3d。"
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description="检查本机 stdio MCP 或登记已安装的 mine3d 服务")
+    p.add_argument("op", choices=("check", "register", "status"), nargs="?", default="check")
+    args = p.parse_args()
+    try:
+        print({"check": probe, "register": register, "status": status}[args.op]())
+    except Exception as exc:
+        print("未完成。" + str(exc), file=sys.stderr)
+        sys.exit(1)

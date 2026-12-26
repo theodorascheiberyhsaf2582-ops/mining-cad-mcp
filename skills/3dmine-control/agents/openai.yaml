@@ -1,0 +1,4 @@
+interface:
+  display_name: "3DMine 矿山方案与练习 · 2.3"
+  short_description: "从地质报告核对矿山方案、图册及排产，分轮复查项目，练习和核对 3DMine 导出件"
+  default_prompt: "请用 $3dmine-control 预检我的地质报告和设计条件，在新目录生成可复核的矿山方案或缺项清单，并说明如何在 3DMine 中验证。"

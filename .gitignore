@@ -1,0 +1,19 @@
+# Local-only materials
+skills/3dmine-control/runtime/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+.venv/
+.env*
+!*.example
+*.lnk
+~$*
+dist/
+work/
+3DMine项目/
+3DMine练习/
+个人项目/
+移交基线.json
+本轮资料.json
+状态.json

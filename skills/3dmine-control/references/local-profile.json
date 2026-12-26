@@ -1,0 +1,7 @@
+{
+  "schema": "3dmine-portable-profile/1",
+  "python_executable": "@runtime/python.exe",
+  "home_variable": "THREEDMINE_HOME",
+  "application_sha256": "a5f1999326f1eb46f2af42d4bc51c6f05a4527506e2d5f3c48adf36084d24cc2",
+  "note": "仅核对随包解释器及登记的 H 版程序。未附个人工作区或实验桥接记录。"
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "3dmine-geometry/1",
+  "objects": [
+    {"type":"point","layer":"API_POINT","vertices":[[-10,0,0]]},
+    {"type":"polyline","layer":"API_LINE","vertices":[[0,0,0],[20,0,0],[20,10,5]]},
+    {"type":"triangle","layer":"API_MESH","vertices":[[40,0,0],[40,10,0],[50,0,0]]},
+    {"type":"triangle","layer":"API_MESH","vertices":[[40,0,0],[50,0,0],[40,0,10]]},
+    {"type":"triangle","layer":"API_MESH","vertices":[[40,0,0],[40,0,10],[40,10,0]]},
+    {"type":"triangle","layer":"API_MESH","vertices":[[50,0,0],[40,10,0],[40,0,10]]}
+  ]
+}
