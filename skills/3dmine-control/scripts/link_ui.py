@@ -1,0 +1,538 @@
+"""Local, non-destructive joint modeling window for a verified report project."""
+from __future__ import annotations
+
+from datetime import datetime
+import gc
+import math
+import os
+from pathlib import Path
+import queue
+import re
+import sys
+import tkinter as tk
+from tkinter import filedialog, ttk
+from tkinter.scrolledtext import ScrolledText
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from project_ui import BG, CARD, FONT, INK, Workbench
+from report_source import _local
+
+
+TARGETS = {
+    "cad": "AutoCAD 2026 · DXF",
+    "gis": "GIS · QGIS / CloudCompare",
+    "ventsim": "Ventsim DESIGN 6 · 井巷风路",
+    "solidcraft": "SolidCraft · 井巷实体",
+    "hintcad": "纬地 · CAD 2014 交换",
+}
+STAGES = {"native_ready": "已核对原生文件", "native_pending": "待补原生工程", "needs_inputs": "待补设计资料"}
+SCENES = {"overview": "联合概览", "design": "设计全图", "model": "原块模型", "drifts": "井巷实体",
+          "drilling": "钻孔与块心", "blocks": "原块外形", "cut": "境界裁切块", "road": "道路与境界",
+          "block_surface": "原块外表面"}
+STATES = {"dwg_verified": "DWG 重开核对通过", "dxf_verified": "DXF 读回通过",
+          "dwg_unverified": "DWG 未核实，保留 DXF", "file_verified": "交换文件已核对",
+          "verified": "实体读回通过", "unverified": "实体未验证", "needs_review": "需要复核",
+          "needs_conditions": "待补条件", "initial_ready": "初始模型", "template_missing": "缺少原厂模板",
+          "independent_verified": "独立试算已回读", "independent_only": "仅独立试算"}
+INTRO = """选择「我的地质报告」生成的项目文件夹。窗口会核对工程基线，列出能生成的成果。
+
+灰色选项暂不可用。补齐资料、完成方案或补建原生工程后，重新读取项目。
+
+每次写入新的批次目录，保留原件。已有批次可直接选择复核。有另存的批次摘要时，请先填入下方 SHA-256。"""
+LIMIT = "交换文件仍需在目标软件中导入并复核。生成文件不表示已完成原厂解算或工程审查。"
+
+
+def _require(ok, note):
+    if not ok:
+        raise ValueError(note)
+
+
+def _call(method, *args, **kwargs):
+    # Imported only on the worker, so the controls also work in a partial installation.
+    import mine_link
+    return getattr(mine_link, method)(*args, **kwargs)
+
+
+def _folder(path):
+    path = Path(path)
+    _require(path.is_absolute() and path.name, "请选择本机项目或批次文件夹的完整路径。")
+    path = _local(path)
+    _require(path.is_dir(), "未找到所选文件夹，请核对位置。")
+    return path
+
+
+def _scene_title(key):
+    period = re.fullmatch(r"(base|cap)_([0-9]{3,5})", key)
+    if period:
+        label = "基准" if period[1] == "base" else "能力约束"
+        return f"{label} · 第 {int(period[2])} 期"
+    return SCENES.get(key, key)
+
+
+def _batch_name(name):
+    _require(len(name) <= 80, "请使用不超过 80 个字符的批次名。")
+    _require(name and name == name.strip() and name not in (".", "..")
+             and not re.search(r'[/\\:<>|?*"\x00-\x1f]', name), "批次名只填单个目录名，不能含路径或首尾空格。")
+    return name
+
+
+def _fresh():
+    return datetime.now().strftime("建模-%Y%m%d-%H%M%S-%f")[:-3]
+
+
+def _settings(work, text):
+    if not text.strip():
+        return None
+    path = Path(text.strip())
+    _require(not path.drive or path.is_absolute(), "请选择参数文件的完整路径。")
+    path = _local(path if path.is_absolute() else work / path)
+    _require(path.is_relative_to(work), "风路参数文件需放在项目上级工作目录内。")
+    _require(path.suffix.lower() == ".json" and path.is_file(), "请选择现有的风路参数 JSON 文件。")
+    return path.relative_to(work).as_posix()
+
+
+def _station(text):
+    text = text.strip()
+    _require(re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text),
+             "起始桩号按米填写，例如 K1+250 填 1250。")
+    value = float(text)
+    _require(math.isfinite(value) and 0 <= value <= 1e9 and abs(value-round(value, 3)) < 1e-10,
+             "起始桩号范围为 0 至 10 亿米，最多三位小数。")
+    return value
+
+
+def _digest(text):
+    value = (text or "").strip().lower()
+    _require(not value or re.fullmatch("[0-9a-f]{64}", value), "SHA-256 应为 64 位十六进制字符。")
+    return value or None
+
+
+def _receipt(info, work, batch, pin=None):
+    _require(info.get("ok"), info.get("note") or "批次核对未通过，请查看错误提示。")
+    _require(info.get("batch") == batch, "返回的批次名发生变化，请重新核对。")
+    folder = _folder(work / "联合建模" / _batch_name(batch))
+    index = _local(folder / "index.html")
+    _require(Path(info["folder"]) == folder and Path(info["index"]) == index and index.is_file(),
+             "批次输出位置异常，不能打开，请复核目录。")
+    digest = _digest(info.get("sha256"))
+    _require(digest and (not pin or digest == pin), "批次摘要缺失或与留存值不符。")
+    return folder, digest
+
+
+def _summary(info):
+    lines = [f"批次　{info['batch']}" + ("　·　教学数据" if info.get("teaching") else "")]
+    if info.get("status") == "review":
+        lines.append("有待复核项，请先查看下方提示。")
+    for key, result in info.get("results", {}).items():
+        label = TARGETS.get(key, key)
+        detail = STATES.get(result.get("status")) or result.get("note") or "详见批次首页"
+        lines.append(label + "　" + str(detail))
+        values = result.get("summary") or result.get("metrics") or result
+        if isinstance(values, dict):
+            fields = (("layers", "图层"), ("cloud_points", "点云数"), ("stations", "桩号数"),
+                      ("nodes", "节点"), ("airways", "风路"), ("verified_count", "已核验段数"),
+                      ("requested", "请求段数"), ("volume_m3", "棱柱量 m³"))
+            stats = [f"{title} {values[k]:.9g}" for k, title in fields if type(values.get(k)) in (int, float)]
+            if stats:
+                lines.append("　" + "　".join(stats))
+    if info.get("warnings"):
+        lines += ["", "需复核", *["• " + str(w) for w in info["warnings"]]]
+    lines += ["", info.get("note") or LIMIT, "", str(info["folder"]), "批次 SHA-256（请另存）", info["sha256"]]
+    return "\n".join(lines)
+
+
+class LinkWindow(Workbench):
+    """Use the report workbench's scrolling, controls and Tk-safe worker queue."""
+
+    def __init__(self, root, project=None):
+        self.root = root
+        self.pending = None
+        self.messages = queue.Queue()
+        self.buttons, self.controls = [], []
+        self.current = self.receipt = None
+        self.info = {}
+        self.scene_keys, self.routes = [], {}
+        self.status = tk.StringVar(root, "请选择报告项目，或复核已有批次")
+        self.path = tk.StringVar(root, "尚未选取报告项目")
+        self.stage = tk.StringVar(root, "等待选取")
+        self.batch = tk.StringVar(root, _fresh())
+        self.checked = {key: tk.BooleanVar(root) for key in TARGETS}
+        self.dwg = tk.BooleanVar(root)
+        self.all_segments = tk.BooleanVar(root)
+        self.vent_settings = tk.StringVar(root)
+        self.start_station = tk.StringVar(root, "0")
+        self.old_digest = tk.StringVar(root)
+        root.title("3DMine　/　联合建模")
+        root.configure(bg=BG)
+        width = min(1120, max(480, root.winfo_screenwidth()-50))
+        height = min(760, max(360, root.winfo_screenheight()-105))
+        root.geometry(f"{width}x{height}")
+        root.minsize(min(width, 600), min(height, 400))
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(1, weight=1)
+        self.style()
+
+        head = tk.Frame(root, bg=INK, padx=14, pady=9)
+        head.grid(row=0, column=0, sticky="ew")
+        tk.Label(head, text="3DMine   /   联合建模", bg=INK, fg=CARD,
+                 font=(FONT, 14, "bold")).pack(side="left")
+        tk.Label(head, textvariable=self.stage, bg=INK, fg="#bce8df",
+                 font=(FONT, 10)).pack(side="right")
+        body = self.scrollable_body()
+        body.columnconfigure(0, weight=11, uniform="columns")
+        body.columnconfigure(1, weight=10, uniform="columns")
+        body.rowconfigure(1, weight=1)
+        top = tk.Frame(body, bg=CARD, padx=12, pady=10)
+        top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        self.choose = self.btn(top, "选择报告项目", self.pick_project, True)
+        self.choose.pack(side="left")
+        self.refresh = self.btn(top, "重新读取", lambda: self.load(self.current))
+        self.refresh.pack(side="right")
+        ttk.Entry(top, textvariable=self.path, font=(FONT, 10), state="readonly", width=15).pack(
+            side="left", fill="x", expand=True, padx=10)
+
+        left = tk.Frame(body, bg=CARD, padx=14, pady=10)
+        left.grid(row=1, column=0, sticky="nsew", padx=(0, 4))
+        left.columnconfigure(0, weight=1)
+        self._targets(left)
+        right = tk.Frame(body, bg=CARD, padx=14, pady=10)
+        right.grid(row=1, column=1, sticky="nsew", padx=(4, 0))
+        right.columnconfigure(0, weight=1)
+        self._results(right)
+
+        foot = tk.Frame(root, bg=INK, padx=13, pady=7)
+        foot.grid(row=2, column=0, sticky="ew")
+        self.progress = ttk.Progressbar(foot, mode="indeterminate", length=108)
+        self.progress.pack(side="right")
+        tk.Label(foot, textvariable=self.status, bg=INK, fg="#d3eeea",
+                 font=(FONT, 9), width=2, anchor="w").pack(side="left", fill="x", expand=True)
+        self.write(INTRO)
+        self.set_busy(False)
+        if project:
+            self.guard(lambda: self.load(project))
+
+    def _targets(self, parent):
+        self.title(parent, "01   选择成果", 0)
+        self.toggles = {}
+
+        def check(key, row):
+            strip = self.strip(parent, row, pady=(5, 1))
+            toggle = self.checkbox(strip, TARGETS[key], self.checked[key])
+            toggle.configure(command=self.sync, font=(FONT, 10, "bold"))
+            strip.columnconfigure(0, weight=1)
+            toggle.grid(row=0, column=0, sticky="w")
+            self.toggles[key] = toggle
+            return strip
+
+        def line(row):
+            ttk.Separator(parent).grid(row=row, sticky="ew", pady=(10, 4))
+
+        self.dwg_box = self.checkbox(check("cad", 1), "调用 2026 另转 DWG", self.dwg)
+        self.dwg_box.grid(row=0, column=1, sticky="e")
+        check("gis", 2)
+        row = self.strip(parent, 3)
+        self.plain(row, "CAD / GIS 场景").pack(side="left")
+        self.scene = self._combo(row, 16)
+        line(4)
+
+        check("ventsim", 5)
+        row = self.strip(parent, 6)
+        self.vent_input = self.entry(row, self.vent_settings)
+        self.vent_input.pack(side="left", fill="x", expand=True)
+        self.pick_vent = self.btn(row, "选参数", self.select_settings)
+        self.pick_vent.pack(side="left", padx=5)
+        self.clear_vent = self.btn(row, "清空", lambda: self.vent_settings.set(""))
+        self.clear_vent.pack(side="left")
+        self.label(parent, "留空只出几何和缺项。参数需有来源、摩擦系数和断面策略。", 7)
+        line(8)
+
+        self.all_box = self.checkbox(check("solidcraft", 9), "逐段生成全部", self.all_segments)
+        self.all_box.configure(command=self.sync)
+        self.all_box.grid(row=0, column=1, sticky="e")
+        row = self.strip(parent, 10)
+        self.plain(row, "路线").pack(side="left")
+        self.route = self._combo(row, 12)
+        self.route.bind("<<ComboboxSelected>>", self.route_changed)
+        self.plain(row, "段号").pack(side="left")
+        self.segment = self._combo(row, 5)
+        self.label(parent, "每段单独建模，局部毫米坐标。斜接头和交汇扣重另核。", 11)
+        line(12)
+
+        row = check("hintcad", 13)
+        self.station_input = self.entry(row, self.start_station, width=9)
+        self.station_input.grid(row=0, column=2, sticky="e")
+        self.plain(row, "起始桩号（m）").grid(row=0, column=1, sticky="e", padx=(8, 0))
+        self.label(parent, "纬地使用 2014 交换资料。上方 DWG 转换只调用 2026。", 14)
+
+    @staticmethod
+    def _combo(parent, width):
+        box = ttk.Combobox(parent, width=width, state="readonly", font=(FONT, 10))
+        box.pack(side="left", fill="x", expand=True, padx=(7, 9))
+        return box
+
+    def _results(self, parent):
+        self.title(parent, "02   新建批次", 0)
+        row = self.strip(parent, 1)
+        self.plain(row, "批次名").pack(side="left")
+        self.entry(row, self.batch).pack(side="left", fill="x", expand=True, padx=7)
+        self.btn(row, "换新名称", lambda: self.batch.set(_fresh())).pack(side="right")
+        self.label(parent, "写入项目上级目录下的「联合建模」，已有批次不覆盖。", 2)
+        self.generate = self.btn(parent, "生成所选成果", self.build, True)
+        self.generate.grid(row=3, sticky="ew", pady=(6, 7))
+        self.title(parent, "03   结果与复核", 4)
+        parent.rowconfigure(5, weight=1)
+        self.output = ScrolledText(parent, width=24, height=7, wrap="char", bg="#f3f7f6", fg=INK,
+                                   font=(FONT, 10), relief="flat", padx=10, pady=9, spacing3=4)
+        self.output.grid(row=5, sticky="nsew", pady=(4, 6))
+        row = self.strip(parent, 6)
+        self.page = self.btn(row, "打开首页", lambda: self.open_result(True))
+        self.folder = self.btn(row, "批次目录", self.open_result)
+        self.recheck = self.btn(row, "复核本批", self.verify_current)
+        for widget in (self.page, self.folder, self.recheck):
+            widget.pack(side="left", expand=True, fill="x", padx=2)
+        row = self.strip(parent, 7)
+        self.plain(row, "旧批次 SHA-256（选填）").pack(side="left")
+        self.entry(row, self.old_digest).pack(side="left", expand=True, fill="x", padx=5)
+        self.old = self.btn(row, "选旧批复核", self.pick_existing)
+        self.old.pack(side="right")
+
+    def set_busy(self, busy):
+        for widget in self.buttons + self.controls:
+            widget.configure(state="disabled" if busy else "normal")
+        if busy:
+            self.progress.start(25)
+            for widget in self.scene, self.route, self.segment:
+                widget.configure(state="disabled")
+        else:
+            self.progress.stop()
+            self.sync()
+
+    def run(self, label, fn, done):
+        # Finalize cycles from previously destroyed windows on Tk's thread.
+        # A large worker import or geometry run can otherwise collect their
+        # Tcl variables on that worker, where Tcl calls are not safe.
+        gc.collect()
+        super().run(label, fn, done)
+
+    def sync(self):
+        if self.pending is not None:
+            return
+        available = set(self.info.get("targets", ())) if self.info.get("ok") else set()
+        if not self.routes:
+            available.discard("solidcraft")
+        active = set()
+
+        def enable(widget, condition, kind="normal"):
+            widget.configure(state=kind if condition else "disabled")
+
+        for key, widget in self.toggles.items():
+            enable(widget, key in available)
+            # Keep the full project label visible beside its optional controls when
+            # the theme recomputes the width of disabled buttons at a new DPI.
+            widget.master.columnconfigure(0, minsize=widget.winfo_reqwidth())
+            if key not in available:
+                self.checked[key].set(False)
+            if self.checked[key].get():
+                active.add(key)
+        if "cad" not in active:
+            self.dwg.set(False)
+        if "solidcraft" not in active:
+            self.all_segments.set(False)
+        enable(self.dwg_box, "cad" in active)
+        enable(self.scene, active & {"cad", "gis"} and self.scene_keys, "readonly")
+        for widget in self.vent_input, self.pick_vent, self.clear_vent:
+            enable(widget, "ventsim" in active)
+        enable(self.all_box, "solidcraft" in active and len(self.info.get("segments", [])) <= 250)
+        for widget in self.route, self.segment:
+            enable(widget, "solidcraft" in active and not self.all_segments.get(), "readonly")
+        enable(self.station_input, "hintcad" in active)
+        enable(self.refresh, self.current is not None)
+        enable(self.generate, self.current and active)
+        for widget in self.page, self.folder, self.recheck:
+            enable(widget, self.receipt is not None)
+
+    def error(self, exc):
+        if self.stage.get() == "读取项目中":
+            self.stage.set("项目读取未通过")
+        self.status.set("请核对提示后重试")
+        self.write("操作未完成\n\n" + (str(exc) or type(exc).__name__) +
+                   "\n\n如有部分输出，请保留该目录并换新批次名。项目有变动时请重新读取。")
+
+    def pick_project(self):
+        path = filedialog.askdirectory(parent=self.root, mustexist=True, title="选择已生成的报告项目",
+                                       initialdir=str(self.current.parent) if self.current else None)
+        if path:
+            self.load(path)
+
+    def load(self, path):
+        folder = _folder(path)
+        self.current = folder
+        self.info, self.receipt, self.routes, self.scene_keys = {}, None, {}, []
+        self.path.set(str(folder))
+        self.stage.set("读取项目中")
+        self.batch.set(_fresh())
+        self.start_station.set("0")
+        self.vent_settings.set("")
+        self.old_digest.set("")
+        self.dwg.set(False)
+        self.all_segments.set(False)
+        for var in self.checked.values():
+            var.set(False)
+        for box in self.scene, self.route, self.segment:
+            box.configure(values=())
+            box.set("")
+        self.run("正在核对项目和可用成果", lambda: _call("status", folder.parent, folder.name), self.loaded)
+
+    def loaded(self, data):
+        _require(data.get("project") == self.current.name, "项目与当前目录不符，请重新读取。")
+        label = STAGES.get(data.get("stage"), "状态待核")
+        self.stage.set(label)
+        routes = {}
+        for record in data.get("segments", []):
+            key, number = record["route"], record["segment"]
+            _require(isinstance(key, str) and key and type(number) is int and number > 0, "井巷段记录无效。")
+            routes.setdefault(key, []).append(number)
+        self.routes = routes
+        self.route.configure(values=list(routes))
+        if routes:
+            self.route.current(0)
+            self.route_changed()
+        self.scene_keys = list(data.get("scenes", []))
+        self.scene.configure(values=[_scene_title(k) for k in self.scene_keys])
+        if self.scene_keys:
+            self.scene.current(self.scene_keys.index("overview") if "overview" in self.scene_keys else 0)
+        self.info = data
+        targets = [key for key in TARGETS if key in data.get("targets", ()) and data.get("ok")]
+        if not self.routes and "solidcraft" in targets:
+            targets.remove("solidcraft")
+        for key in ("cad", "gis"):
+            self.checked[key].set(key in targets)
+        self.status.set(f"{self.current.name}　·　{label}　·　{len(targets)} 项可用")
+        lines = [label + ("　·　教学数据" if data.get("teaching") else "")]
+        if data.get("crs") and data.get("z_datum"):
+            lines.append(data["crs"] + "　·　" + data["z_datum"])
+        lines.append(str(data.get("note") or "").replace("native_prepare", "报告工作台的「补建原生」"))
+        if self.routes:
+            lines.append(f"井巷　{len(self.routes)} 条路线，{sum(map(len, self.routes.values()))} 段")
+            if len(data["segments"]) > 250:
+                lines.append("联合批次逐段生成最多 250 段，本轮请单选具体段号。")
+        if not targets:
+            lines.append("暂无可输出的成果。请核对本轮资料和原生工程状态。")
+        for key, title in (("baseline_sha256", "项目基线"), ("native_sha256", "原生工程")):
+            if data.get(key):
+                lines += ["", title + " SHA-256", data[key]]
+        self.write("\n".join(lines))
+
+    def route_changed(self, event=None):
+        numbers = self.routes.get(self.route.get(), [])
+        self.segment.configure(values=[str(n) for n in numbers])
+        if numbers:
+            self.segment.current(0)
+        else:
+            self.segment.set("")
+
+    def select_settings(self):
+        work = self.current.parent
+        path = filedialog.askopenfilename(parent=self.root, title="选择有依据的风路参数 settings.json",
+                                          initialdir=str(work), filetypes=[("风路参数", "*.json")])
+        if path:
+            self.vent_settings.set(_settings(work, path))
+
+    def build(self):
+        _require(self.current and self.info.get("ok"), "请先读取可用的项目。")
+        project = self.current
+        work = project.parent
+        batch = _batch_name(self.batch.get())
+        destination = _local(work / "联合建模" / batch)
+        _require(project != destination.parent and not destination.exists(), "输出目录已存在，请更换批次名或项目。")
+        targets = [k for k, var in self.checked.items() if var.get()]
+        _require(targets and set(targets) <= set(self.info.get("targets", [])), "请选择当前项目可生成的成果。")
+        scene = "overview"
+        if "cad" in targets or "gis" in targets:
+            i = self.scene.current()
+            _require(0 <= i < len(self.scene_keys), "请选择 CAD / GIS 场景。")
+            scene = self.scene_keys[i]
+        route, segment, all_segments = None, 1, False
+        if "solidcraft" in targets:
+            all_segments = self.all_segments.get()
+            _require(self.routes, "当前项目没有可供建模的井巷段。")
+            if not all_segments:
+                route = self.route.get()
+                _require(route in self.routes and self.segment.get() in {str(n) for n in self.routes[route]},
+                         "请重新选择已核对的井巷路线和段号。")
+                segment = int(self.segment.get())
+        # Resolve every widget before starting the worker. Never pass a Tcl object to a thread.
+        opts = dict(
+            scene=scene, route=route, segment=segment, all_segments=all_segments,
+            dwg="cad" in targets and self.dwg.get(),
+            start_station_m=_station(self.start_station.get()) if "hintcad" in targets else 0.0,
+            vent_settings=_settings(work, self.vent_settings.get()) if "ventsim" in targets else None,
+            expected_sha256=_digest(self.info.get("baseline_sha256")),
+            native_sha256=_digest(self.info.get("native_sha256")),
+        )
+        self.receipt = None
+        self.dwg.set(False)
+        self.all_segments.set(False)
+
+        def done(data):
+            self.receipt = _receipt(data, work, batch)
+            label = "含待复核项" if data.get("status") == "review" else "已生成"
+            self.status.set(f"{batch}　·　{label}")
+            self.write(_summary(data))
+            self.batch.set(_fresh())
+
+        self.run(f"生成 {batch}，共 {len(targets)} 项",
+                 lambda: _call("build", work, project.name, batch, targets, **opts), done)
+
+    def verify_current(self):
+        _require(self.receipt, "请先生成或选取批次。")
+        self._verify(*self.receipt)
+
+    def pick_existing(self):
+        pin = _digest(self.old_digest.get())
+        initial = self.current.parent / "联合建模" if self.current else None
+        if initial and not initial.is_dir():
+            initial = self.current.parent
+        name = filedialog.askdirectory(parent=self.root, title="选择「联合建模」下的批次文件夹",
+                                       initialdir=str(initial) if initial else None, mustexist=True)
+        if name:
+            self._verify(_folder(name), pin)
+
+    def _verify(self, folder, pin):
+        _require(folder.parent.name == "联合建模", "请选择「联合建模」下的单个批次目录。")
+        work, batch = folder.parent.parent, _batch_name(folder.name)
+        self.receipt = None
+
+        def done(data):
+            self.receipt = _receipt(data, work, batch, pin)
+            self.old_digest.set("")
+            self.status.set(f"{batch}　·　已复核批次文件")
+            evidence = "已核对留存摘要。" if pin else "未提供外部摘要，仅核对批次内部记录。"
+            self.write(evidence + "\n\n" + _summary(data))
+
+        self.run(f"复核批次 {batch}", lambda: _call("verify", work, batch, expected_sha256=pin), done)
+
+    def open_result(self, page=False):
+        _require(self.receipt, "请先生成或复核批次。")
+        folder, _ = self.receipt
+        target = _local(folder / "index.html" if page else folder)
+        _require(target.is_file() if page else target.is_dir(), "文件位置已变动，请重新复核。")
+        os.startfile(str(target))
+
+
+def main(project=None, *, parent=None):
+    root = tk.Toplevel(parent) if parent is not None else tk.Tk()
+    app = LinkWindow(root, project)
+    if parent is None:
+        root.mainloop()
+    return app
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="打开 3DMine 联合建模窗口")
+    parser.add_argument("project", nargs="?", type=Path, help="本机已有报告项目文件夹的绝对路径")
+    main(parser.parse_args().project)

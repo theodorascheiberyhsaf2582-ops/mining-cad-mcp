@@ -24,6 +24,9 @@ import report_source as source
 import native_tools
 from types import SimpleNamespace
 
+if __name__ == "__main__":
+    sys.modules.setdefault("mine_mcp",sys.modules[__name__])
+
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 MAX_LINE = 1024 * 1024
 NOTICE = "仅在本机比对数据，未操作或验证 3DMine 实机，不能据此认定已完成原生操作或专业签审。"
@@ -147,8 +150,8 @@ def validate(key, v, spec):
         need(v in spec["enum"], fail)
 
 
-def arguments(name, args):
-    schema = TOOLS[name]["inputSchema"]
+def arguments(name, args, catalog=None):
+    schema = (TOOLS if catalog is None else catalog)[name]["inputSchema"]
     fields = schema["properties"]
     need(not args.keys() - fields.keys(), "含有未声明的参数，无法执行。")
     for key in schema.get("required", []):
@@ -381,7 +384,7 @@ def report_args(work, report, project=None, combined=False, basic=False, grade="
     need(sum(p.stat().st_size for _, p in rows) <= 256 * source.MIB, "点名资料合计超过 256 MiB，请分轮处理。")
     dest = local(work / relative(project, single=True)) if project else None
     if dest:
-        need(dest.name.casefold() not in inputs.RESERVED, "3DMine原生和3DMine运行是保留目录，请另选项目名。")
+        need(dest.name.casefold() not in inputs.RESERVED, "3DMine原生、3DMine运行和联合建模是保留目录，请另选项目名。")
         need(not dest.exists(), "项目目录已存在，请换用新目录名，保留原件。")
     return inputs.arguments(rows, combined=combined, basic=basic, grade=grade, out=dest)
 
@@ -483,7 +486,7 @@ def error(uid, code, message):
 
 
 class Server:
-    def __init__(self, workspace, practice_root):
+    def __init__(self, workspace, practice_root, service="mine3d"):
         self.work, self.home = root(workspace), practice.rootpath(root(practice_root))
         need(not self.work.is_relative_to(self.home) and not self.home.is_relative_to(self.work),
              "项目和练习请使用互不包含的两个专用目录。")
@@ -498,13 +501,19 @@ class Server:
                               project_files=project_files)
         for name in NATIVE:
             self.handlers[name] = (native_tools.invoke, (api, name, self.work))
+        import link_mcp
+        self.catalog = dict(TOOLS) if service=="mine3d" else {}
+        if not self.catalog:self.handlers.clear()
+        self.service = service
+        module = sys.modules.get(__name__) or SimpleNamespace(**globals())
+        self.instructions, self.linked = link_mcp.configure(self, module, service)
 
     def call(self, name, args):
         problem = None
         try:
             fn, roots = self.handlers[name]
             with guarded_records():
-                data = fn(*roots, **arguments(name, args))
+                data = fn(*roots, **arguments(name, args, self.catalog))
             result = dict(content=[dict(type="text", text=dump(data))], isError=False)
             if self.version != "2025-03-26":
                 result["structuredContent"] = data
@@ -513,7 +522,9 @@ class Server:
             problem = str(exc)
         except (Exception, SystemExit):
             # Parser messages can contain source records, options or absolute paths.
-            if name.startswith("practice_"):
+            if name in self.linked:
+                problem = "未完成联动。请核对源文件格式、适用条件、工作区和批次名。已有成果保持不变。"
+            elif name.startswith("practice_"):
                 problem = "练习处理未完成。请核对轮次、原材料和提交记录，必要时另起一轮。"
             elif name == "project_check":
                 problem = "复查未完成。请检查项目目录、移交基线和回导文件。"
@@ -555,20 +566,17 @@ class Server:
                 return error(uid, -32602, "请提供 protocolVersion、clientInfo 和 capabilities。")
             self.version = asked if asked in VERSIONS else VERSIONS[0]
             result = dict(protocolVersion=self.version, capabilities=dict(tools=dict(listChanged=False)),
-                          serverInfo=dict(name="3dmine", version="2.4.0"),
-                          instructions=f"工作区 {self.work}。练习目录 {self.home}。只使用相对路径和明确指定的资料。"
-                                       "提交件相对本轮「提交」。报告项目须为单层新目录。"
-                                       "全流程用 design_run。native_inspect 选层，native_view 生成剖面或筛选块体。实机设 open_in_3dmine。"
-                                       "记录 run_id，区分文件校验、程序启动、解包和另存核对。")
+                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.5.0"),
+                          instructions=f"项目工作区 {self.work}。只使用相对路径和明确指定的资料。"+self.instructions)
         elif not self.ready:
             return error(uid, -32002, "请先完成 initialize 和 notifications/initialized。")
         elif method == "tools/list":
             if params.get("cursor") is not None:
                 return error(uid, -32602, "无此分页游标。")
-            result = dict(tools=[dict(name=k, **v) for k, v in TOOLS.items()])
+            result = dict(tools=[dict(name=k, **v) for k, v in self.catalog.items()])
         elif method == "tools/call":
             name, args = params.get("name"), params.get("arguments", {})
-            if not isinstance(name, str) or name not in TOOLS or not isinstance(args, dict):
+            if not isinstance(name, str) or name not in self.catalog or not isinstance(args, dict):
                 return error(uid, -32602, "请使用已列出的工具名，arguments 须为对象。")
             result = self.call(name, args)
         else:
@@ -615,15 +623,15 @@ def run(server, reader, writer):
             writer.flush()
 
 
-def main():
-    parser = argparse.ArgumentParser(description="3DMine 2.4 本地 MCP 服务，仅通过标准输入输出通信。")
+def main(service="mine3d"):
+    parser = argparse.ArgumentParser(description=f"{service} 2.5 本地 MCP 服务，仅通过标准输入输出通信。")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "Documents" / "3DMine项目",
                         help="项目专用本机绝对路径，默认为 Documents/3DMine项目")
     parser.add_argument("--practice-root", type=Path, default=practice.DEF_HOME,
                         help="独立练习目录，默认为 Documents/3DMine练习")
     opts = parser.parse_args()
     try:
-        server = Server(opts.workspace, opts.practice_root)
+        server = Server(opts.workspace, opts.practice_root, service)
     except (ValueError, OSError) as exc:
         parser.error(str(exc) if isinstance(exc, Problem) else "请检查本机项目和练习目录。")
     try:

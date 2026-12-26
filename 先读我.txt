@@ -1,4 +1,4 @@
-﻿3DMine 练习与矿山设计助手  2.4.0  |  Windows x64 含 Python 便携版
+﻿3DMine 练习与矿山设计助手  2.5.0  |  Windows x64 含 Python 便携版
 
 第一步　解压后直接用
 
@@ -6,8 +6,9 @@
 
 打开练习.cmd       双击即用，无需 Python、pip、Codex 或联网
 我的地质报告.cmd   从报告建方案，生成 H 版工程，按图层、剖面、块体筛选，分轮补资料
+联合建模.cmd       选择已计算的报告项目，向 CAD、GIS、纬地、Ventsim、SolidCraft 另建一批成果
 检查MCP.cmd        只测试本地管道，不写 Codex 设置
-连接Codex-MCP.cmd  安装到 Codex 后按需登记 mine3d 连接
+连接Codex-MCP.cmd  安装到 Codex 后按需登记 mine3d、ventsim、hintcad 连接
 检查插件.cmd       检查随包环境、题库、Tk、Word、PDF 与中文字体
 安装到Codex.cmd    可选。需要在 Codex 对话里用技能时再安装
 恢复旧版.cmd       可选。恢复本安装程序上次保存的旧版
@@ -27,11 +28,20 @@
 在「我的地质报告」中选原件。单独设计任务书用「设计条件」添加，原件确有设计条件才选择主报告已含。先点「资料预检」，再选新目录生成。资料不足时看复核任务、问题清单和空白补表。补资料可点「载入上轮」，保留旧版并另建一轮。移交时把基线摘要另存。H 回导保存到包外，品位默认精确比对。
 方案完成后在「3DMine 原生工程」选场景。打开原生设计会启动核验通过的 H 版并另开工作副本。「视图筛选」可先生成副本，查看剖面或按 MAT、CAT、品位和质心 Z 筛选。BLK 保留属性，彩色外表面 3DP 便于直接看形状。
 
-项目、3DMine原生、3DMine运行三个目录并列。请保留首次移交件。修改请另存到回导目录并记下运行编号。MCP 客户端退出可能关闭由其启动的窗口，长期编辑请用独立 H 版打开工作副本。方案供专业复核，不能直接用于签批或施工。
+项目、3DMine原生、3DMine运行、联合建模四个目录并列。请保留首次移交件。修改请另存到回导目录并记下运行编号。MCP 客户端退出可能关闭由其启动的窗口，长期编辑请用独立 H 版打开工作副本。方案供专业复核，不能直接用于签批或施工。
 
-第四步　接入 Codex（可选）
+第四步　把设计交给其他软件
 
-在需要对话带练的电脑上运行「安装到Codex.cmd」。默认位置为 %USERPROFILE%\.codex\skills\3dmine-control。若定义了 CODEX_HOME，将使用其下的 skills。运行库和技能一起复制，完成后可独立运行。原来已有其他版本时先关闭正在使用的练习窗口。输入 YES 才会覆盖，旧版本完整保存在 Codex 主目录的 backups\3dmine-control\时间目录。相同版本重复安装会跳过。
+在报告窗口点「联合建模」，或双击「联合建模.cmd」选择已有状态.json 的项目文件夹。检查通过后勾选目标。用新批次名生成，点「打开首页」查看结果，点「复核本批」重查。要修改的文件先复制到联动批次以外。请把本批 SHA-256 摘要单独保管。
+
+独立出图用 AutoCAD 2026。勾选 DWG 后会尝试后台另存并重开回导。未核实时保留 DXF。纬地使用 2014 宿主，在此仅交换和校对文本。原始路线需另核桩号、断链与平纵曲线。
+SolidCraft 用于井巷分段实体和 STEP。局部单位为毫米，定位以后再对照矿区米制坐标。不能直接相加作为扣重后工程量。
+Ventsim DESIGN 只处理模拟文件。缺参数先交轴线与缺项。初始 VSM 建模需本机匹配的示例模板。试算和原厂重算分别核验。不得根据零风量或无闭合回路的模型做现场决定。
+GIS 生成带高程的 GeoPackage 和 XYZ 点云。请核实坐标系与高程基准。使用说明见 skills\3dmine-control\references\joint-modeling.md。
+
+第五步　接入 Codex（可选）
+
+在需要对话带练的电脑上运行「安装到Codex.cmd」。五个技能放在 %USERPROFILE%\.codex\skills 下，各自独立，运行库放在 3dmine-control 内。若定义了 CODEX_HOME，将使用其下的 skills。运行库和技能一起复制，完成后可独立运行。原来已有其他版本时先关闭正在使用的练习窗口。输入 YES 才会覆盖，旧版本完整保存在 Codex 主目录的 backups\3dmine-control-suite\时间目录。相同版本重复安装会跳过。
 
 完成安装后新开 Codex 对话，可直接说
   用 $3dmine-control 开始 P12，给我材料路径，先不要给答案。
@@ -54,7 +64,7 @@
 
 带 Python 3.14.10 64 位和 Tk 9.0.4，包含 Word、PDF 和图像处理依赖，含图册用静态中文字体。运行环境仅供本工具使用。字体只在生成 PDF 时读取，不改系统字体。组件来源和许可在 runtime\组件说明.txt、LICENSE.txt、licenses、fonts 和各库的 dist-info 目录。
 
-两种发行包都不含商业 3DMine 软件或授权、Codex 桌面客户端或视频。Complete 附原合订教程，Portable 含技能、程序和配套练习材料。离线做题、生成和核对原生文件均可独立进行。实际打开与另存请用已安装并获授权的 3DMine。查看原视频需联网。
+两种发行包均不含厂商软件、许可、原厂示例模板、Codex 客户端或视频。Complete 附原合订教程，Portable 含技能、程序和配套练习材料。离线做题、生成和核对原生文件均可独立进行。实际打开与另存请用已安装并获授权的 3DMine。查看原视频需联网。
 
 程序默认查找 D:\3DMine Plus H版免安装程序。启动按钮仅对已识别的 H 版文件生效。其他版本和路径可直接手动启动软件。需要时可将 THREEDMINE_HOME 指向包含 bin 和 common 的程序目录。
 
@@ -62,9 +72,11 @@
 
 请只使用可信来源的压缩包。文件校验有助于发现漏解压和意外损坏。课内案例使用虚构数据，只供教学和方案复核。文件符合参考值不能证明具体操作过程或工程适用性。
 
-第五步　试用本地 MCP（可选）
+第六步　试用本地 MCP（可选）
 
-安装技能后再双击「连接Codex-MCP.cmd」。此步需本机 Codex CLI，登记名为 mine3d，使用已安装的随包解释器。已有不同的同名连接会保留。新开对话可说「用 mine3d 查 P12，先不做题」。项目根目录为用户文档下的 3DMine项目，练习根为 3DMine练习。工具通过本机管道向客户端返回检查结果，不开放网络端口。只移除连接可运行 codex mcp remove mine3d。
-本版有 20 个本地工具。可说「用 mine3d 按资料里的地质报告和任务书做设计，打开三维联合场景，并把资料缺项和运输缺口列给我」。仅在已有依据时进入计算。
+安装技能后双击「连接Codex-MCP.cmd」。此步需本机 Codex CLI，使用已安装的便携解释器。已有不同的同名连接会保留。新开对话可说「用 mine3d 查 P12，先不做题」「用 ventsim 看示例风路 1」「用 hintcad 检查纬地宿主，读示例 1 的项目引用」。
+三个服务默认使用用户目录下的 Documents\3DMine项目，练习另存 Documents\3DMine练习。本地标准输入输出通信，不开放网络端口。客户端将收到所选工具返回的数据。请按资料保密要求使用。
 
-本版调用范围见 skills/3dmine-control/references/mcp-local.md 和 native-control.md。Complete 中合订本沿用上版，新增原生功能以本版技能说明为准。
+mine3d 有 24 个工具，ventsim 有 12 个，hintcad 有 6 个。官方 SolidCraft MCP 保留原有连接。切换到不支持新服务的旧版前，先执行 codex mcp remove ventsim 和 codex mcp remove hintcad。若旧版也不含 mine3d，再执行 codex mcp remove mine3d。只移除连接不会删除作业。恢复旧版按本安装器最近一次的备份恢复技能，未曾安装的技能会移回备份。
+
+详细操作见 skills\3dmine-control\references 中的 mcp-local.md、native-control.md 和 joint-modeling.md。Complete 的「打开教程.html」仍为合订本，新增功能请看技能包内的说明。

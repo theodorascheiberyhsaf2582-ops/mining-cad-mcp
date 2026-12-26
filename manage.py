@@ -7,7 +7,9 @@ import hashlib, importlib.util, json, os, platform, shutil, sys, subprocess, tem
 ROOT=Path(__file__).resolve().parent
 ID='3dmine-control'
 SRC=ROOT/'skills'/ID
-RELEASE='2.4.0'
+RELEASE='2.5.0'
+IDS=(ID,'ventsim-control','solidcraft-control','hintcad-control','autocad-control')
+GROUP='3dmine-control-suite'
 def demand(flag,text):
     if not flag:raise ValueError(text)
 def link(p):
@@ -43,105 +45,151 @@ def verify():
     skill={k[len(prefix):]:v for k,v in needed.items() if k.startswith(prefix)}
     required={'SKILL.md','scripts/practice.py','runtime/python.exe','runtime/pythonw.exe','runtime/python314.dll','runtime/python314._pth','runtime/python314.zip','runtime/DLLs/_tkinter.pyd','runtime/fonts/MinePracticeSC-Regular.ttf'}
     required.update('scripts/'+name+'.py' for name in ('project_ui','project_inputs','project_workbench',
-        'project_summary','project_check','from_report','practice_ui','practice_extra','mine_mcp','mcp_setup'))
-    demand(required<=set(skill) and {'manage.py','start.pyw','我的地质报告.cmd','打开练习.cmd','检查MCP.cmd',
+        'project_summary','project_check','from_report','practice_ui','practice_extra','mine_mcp','mcp_setup','mine_link','link_mcp','link_ui','mine_gis'))
+    demand(required<=set(skill) and {'manage.py','start.pyw','我的地质报告.cmd','联合建模.cmd','打开练习.cmd','检查MCP.cmd',
            '连接Codex-MCP.cmd','安装到Codex.cmd','.codex-plugin/plugin.json'}<=set(needed),'技能或运行库清单不完整。')
+    expected={key:{n[len('skills/'+key+'/'):]:h for n,h in needed.items() if n.startswith('skills/'+key+'/')} for key in IDS}
+    for key,entry in zip(IDS,('mine_mcp','ventsim_mcp','drift_solid','hintcad_mcp','mine_cad')):
+        demand({'SKILL.md','agents/openai.yaml','scripts/'+entry+'.py'}<=expected[key].keys(),'缺少技能或入口。'+key)
+    demand(all(not n.startswith('skills/') or n.split('/')[1] in IDS for n in needed),'技能清单混入其他目录。')
     for key,h in needed.items():
         demand(not Path(key).is_absolute() and '..' not in Path(key).parts and ':' not in key,'无效的清单路径。')
-        if key.startswith(prefix):continue
+        if key.startswith('skills/'):continue
         f=local(ROOT/key)
         demand(f.is_relative_to(ROOT) and f.is_file(),'插件文件缺失 '+key)
         demand(digest(f)==h,'文件内容变化 '+key+'，请重新解压到新目录。')
-    got=inventory(SRC)
-    for name,h in skill.items():demand(got.get(name)==h,'文件内容变化或缺失 '+name+'，请重新解压到新的文件夹。')
-    extra=set(got)-set(skill)
-    demand(all('/__pycache__/' in n and n.endswith('.pyc') for n in extra),'插件目录混入额外文件，请在新的文件夹解压。')
+    for key,got in snapshot(ROOT/'skills').items():
+        demand(got is not None and same(expected[key],got),'技能文件有变化、混入或缺失，请解压到新目录。'+key)
     name=json.loads((ROOT/'.codex-plugin/plugin.json').read_text(encoding='utf8'))
     demand(name['name']==ID and name['version']==RELEASE and name['skills']=='./skills/','插件描述与内容不一致。')
-    return skill
+    return expected
 def locations():
     home=local(Path(os.environ.get('CODEX_HOME') or Path.home()/'.codex'))
     demand(home.parent!=home,'CODEX_HOME 不可直接指向磁盘根目录。')
     dest=local(home/'skills'/ID)
-    archives=local(home/'backups'/ID)
-    for folder in [dest,archives]:
+    archives=local(home/'backups'/GROUP)
+    for folder in [dest.parent,archives]:
         demand(not ROOT.is_relative_to(folder) and not folder.is_relative_to(ROOT),'请把安装包先解压到 Codex 目录以外。')
     return home,dest,archives
 def same(payload,files):
     return all(files.get(k)==v for k,v in payload.items()) and all(k in payload or '/__pycache__/' in k and k.endswith('.pyc') for k in files)
 def confirmed(text):
     return input(text+'\n输入 YES 并回车继续，其他输入取消。 ').strip()=='YES'
-def preserve(dest,archives):
+def snapshot(parent):
+    local(parent)
+    ans={}
+    for key in IDS:
+        dest=local(parent/key)
+        ans[key]=inventory(dest) if dest.exists() else None
+        demand(ans[key] is None or 'SKILL.md' in ans[key],'已有同名目录缺少技能描述，保留目录并停止。'+key)
+    return ans
+def equal(a,b):
+    return a==b if a is None or b is None else same(a,b)
+def transfer(source,payload,target):
+    local(source);local(target)
+    target.mkdir(exist_ok=False)
+    for rel,h in payload.items():
+        demand(not Path(rel).is_absolute() and '..' not in Path(rel).parts and ':' not in rel,'无效的技能文件路径。')
+        a=local(source/rel);b=local(target/rel)
+        demand(a.is_relative_to(source) and b.is_relative_to(target) and a.is_file(),'安装文件路径越界。')
+        b.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(a,b)
+        demand(digest(b)==h,'复制时源文件发生变化 '+rel)
+    demand(inventory(target)==payload,'临时副本校验未通过。')
+def checked_move(src,dst):
+    local(src);local(dst)
+    demand(src.resolve(strict=True)==src and dst.resolve()==dst and not os.path.lexists(dst),'技能目录已变化，停止替换。')
+    src.rename(dst)
+def apply(source,desired,old):
+    home,main,archives=locations()
+    dest=main.parent
+    demand(set(old)==set(desired)==set(IDS),'安装清单与技能组不匹配。')
+    demand(dest==home/'skills' and archives==home/'backups'/GROUP,'请核对本机技能位置。')
+    demand(source==ROOT/'skills' or source.parent==archives,'安装源只能是当前包或本组备份。')
+    local(source)
+    changes=[k for k in IDS if not equal(desired[k],old[k])]
+    if not changes:return None
+    dest.mkdir(parents=True,exist_ok=True)
+    archives.mkdir(parents=True,exist_ok=True)
     stamp=datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'-'+uuid.uuid4().hex[:6]
-    holder=local(archives/stamp);holder.mkdir(parents=True,exist_ok=False)
-    save=local(holder/ID)
-    demand(dest.parent.name=='skills' and dest.name==ID and save.parent.parent==archives and not save.exists(),'备份位置不正确。')
-    demand(dest.resolve()==dest and save.resolve()==save,'无法安全备份当前版本。')
-    dest.rename(save)
-    return save
-def apply(source,payload,dest,archives,old):
-    local(source);local(dest);local(archives)
-    demand(dest.name==ID and dest.parent.name=='skills' and archives==dest.parent.parent/'backups'/ID,'目标与包名不一致。')
-    dest.parent.mkdir(parents=True,exist_ok=True)
-    local(dest.parent)
-    backup=None
-    with tempfile.TemporaryDirectory(dir=dest.parent.parent,prefix='.3dmine-setup-') as stage:
-        fresh=local(Path(stage)/ID);fresh.mkdir()
-        for rel,h in payload.items():
-            a=local(source/rel);b=local(fresh/rel)
-            demand(a.is_relative_to(source) and b.is_relative_to(fresh),'安装文件路径越界。')
-            b.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copyfile(a,b)
-            demand(digest(b)==h,'复制时源文件发生变化 '+rel)
-        demand(inventory(fresh)==payload,'临时副本校验未通过。')
-        if old is not None:
-            demand(inventory(dest)==old,'已安装的技能有新变化，取消替换。')
-            backup=preserve(dest,archives)
+    holder=local(archives/stamp)
+    with tempfile.TemporaryDirectory(dir=home,prefix='.3dmine-setup-') as stage:
+        stage=local(Path(stage))
+        for key in changes:
+            if desired[key] is not None:
+                demand('SKILL.md' in desired[key],'准备安装的技能不完整。')
+                transfer(source/key,desired[key],stage/key)
+        demand(snapshot(dest)==old,'已安装的技能发生变化，取消替换。')
+        holder.mkdir(exist_ok=False)
+        pending=holder/'pending.json'
+        record={'schema':'3dmine-backup/1','version':RELEASE,'previous':{k:old[k] for k in changes},
+                'installed':{k:desired[k] for k in changes}}
+        with pending.open('x',encoding='utf8') as f:json.dump(record,f,ensure_ascii=False,indent=1)
+        saved=[];placed=[]
         try:
-            demand(not dest.exists() and not link(dest),'安装目录已被其他程序占用。')
-            demand(fresh.resolve().parent==Path(stage).resolve() and dest.resolve()==dest,'目录变化，取消操作。')
-            fresh.rename(dest)
-        except Exception:
-            if backup and not dest.exists() and not link(dest):
-                local(backup);local(dest)
-                backup.rename(dest)
+            for key in changes:
+                folder=dest/key
+                if old[key] is not None:
+                    demand(inventory(folder)==old[key],'技能在安装中发生变化。'+key)
+                    checked_move(folder,holder/key);saved.append(key)
+                if desired[key] is not None:
+                    checked_move(stage/key,folder);placed.append(key)
+            installed=snapshot(dest)
+            demand(all(installed[k]==desired[k] for k in changes),'安装后核验失败。')
+            demand(all(inventory(holder/k)==old[k] for k in saved),'安装备份不一致。')
+            checked_move(pending,holder/'backup.json')
+        except BaseException as exc:
+            errors=[]
+            for key in reversed(changes):
+                try:
+                    if key in placed:checked_move(dest/key,holder/('failed-'+key))
+                    if key in saved:checked_move(holder/key,dest/key)
+                except Exception:
+                    errors.append(key)
+            if errors:raise RuntimeError('回退受阻，请保留备份并核对 '+str(holder)+' '+str(errors)) from exc
             raise
-    demand(inventory(dest)==payload,'安装后校验失败。若原有版本已备份，请从备份目录恢复。')
-    return backup
-def install(skill):
-    home,dest,archives=locations()
-    old=inventory(dest) if dest.exists() else None
-    print('安装目标',dest)
-    if old is not None and same(skill,old):
-        print('已经是相同版本，无需重复安装。');return
-    if old is not None:
-        demand('SKILL.md' in old,'目标不是现有技能文件夹，已停止。')
-        print('已有不同副本，继续会先完整保存在',archives)
-        if not confirmed('请先关闭正在使用这个技能的任务和练习窗口。覆盖安装当前包吗？'):
+    return holder
+def install(skills):
+    _,dest,archives=locations()
+    old=snapshot(dest.parent)
+    changes=[k for k in IDS if not equal(skills[k],old[k])]
+    print('安装到',dest.parent,' '.join(changes))
+    if not changes:
+        print('五个技能均为相同版本，无需重复安装。');return
+    if any(old[k] is not None for k in changes):
+        print('继续会先保留旧版和未安装状态。备份目录',archives)
+        if not confirmed('请先关闭正在使用这些技能的任务和练习窗口。更新以上技能吗？'):
             print('已取消，现有版本未变。');return
-    backed=apply(SRC,skill,dest,archives,old)
-    if backed:print('上个版本保存在',backed)
-    print('安装完成，已核对',len(skill),'个文件。请在 Codex 新对话输入「用 $3dmine-control 开始 P12」。')
+    backed=apply(ROOT/'skills',skills,old)
+    print('上次状态和备份保存在',backed)
+    print('已核对五个技能共',sum(len(d) for d in skills.values()),'个文件。可另行运行「连接Codex-MCP.cmd」。')
 def restore():
     _,dest,archives=locations()
-    demand(archives.is_dir(),'没有由本安装程序保存的旧版本。')
-    choices=[]
-    for d in sorted(archives.iterdir(),reverse=True):
-        if link(d) or not d.is_dir() or not d.name[:8].isdigit():continue
-        prior=local(d/ID)
-        if (prior/'SKILL.md').is_file():choices.append(prior)
-    demand(choices,'没有可恢复的旧版本。')
-    prior=choices[0];old=inventory(dest) if dest.exists() else None;files=inventory(prior)
-    if old==files:print('最新备份与已安装版本相同。');return
-    if old is not None:demand('SKILL.md' in old,'目标不是现有技能文件夹，已停止。')
-    print('拟恢复',prior,'\n目标',dest)
-    if not confirmed('恢复最近备份并另存当前版本吗？'):
+    demand(archives.is_dir(),'没有由本版安装程序保存的技能组备份。')
+    choices=[d for d in sorted(archives.iterdir(),reverse=True)
+             if d.name[:8].isdigit() and not link(d) and d.is_dir() and local(d/'backup.json').is_file()]
+    demand(choices,'没有可用的技能组备份。')
+    prior=choices[0]
+    record=json.loads((prior/'backup.json').read_text('utf8'))
+    before=record['previous']
+    demand(record['schema']=='3dmine-backup/1' and 0<len(before)<=len(IDS) and set(before)<=set(IDS)
+           and set(before)==set(record['installed']),'技能组备份索引无效。')
+    old=snapshot(dest.parent)
+    for key,previous in before.items():
+        saved=local(prior/key)
+        demand((previous is None and not saved.exists()) or (previous is not None and inventory(saved)==previous),
+               '备份内容已变化，取消恢复。'+key)
+    desired={**old,**before}
+    print('上次备份',prior,'\n技能目录',dest.parent)
+    for k,f in before.items():print(k,'恢复旧版' if f is not None else '恢复成未安装状态')
+    print('恢复前请先移除旧版不支持的 MCP 登记。此命令不会更改 Codex 设置。')
+    if not confirmed('要另存当前状态并恢复以上技能吗？'):
         print('已取消，现有版本未变。');return
-    backed=apply(prior,files,dest,archives,old)
-    print('已恢复并核对旧版本。')
-    if backed:print('替换前的副本保存在',backed)
+    backed=apply(prior,desired,old)
+    if backed:print('已恢复并核对。替换前的副本保存在',backed)
+    else:print('备份与当前状态一致。')
 def diagnostics(skill):
-    print('插件名称',ID,'版本',RELEASE,'已核对',len(skill),'个技能与运行库文件。')
+    print('插件名称',ID,'版本',RELEASE,'已核对',sum(len(d) for d in skill.values()),'个技能与运行库文件。')
     print('当前 Python',platform.python_version(),sys.executable)
     print('技能目标',locations()[1])
     for key,name in [('tkinter','窗口'),('docx','Word 方案'),('reportlab','PDF 图册'),('pypdf','PDF 读取')]:
@@ -182,18 +230,24 @@ def entry():
         sys.path.insert(0,str(SRC/'scripts'))
         import mcp_setup
         if op=='mcp-check':
-            print(mcp_setup.probe(SRC))
+            for key in mcp_setup.CATALOG:print(mcp_setup.probe(SRC,key))
         else:
             dest=locations()[1]
-            demand(dest.is_dir() and same(skill,inventory(dest)),'请先双击本包的「安装到Codex.cmd」，再连接已安装的版本。')
+            current=snapshot(dest.parent)
+            demand(all(equal(skill[key],current[key]) for key in IDS),'请先双击本包的「安装到Codex.cmd」，再连接已安装的版本。')
             print('将连接到本机已安装技能。项目和练习文件仅在本地指定的目录内读写。')
-            print(mcp_setup.register(dest) if confirmed('使用 Codex CLI 登记名为 mine3d 的本机 MCP 服务吗？') else '已取消。')
-    elif op in ('open','project'):
+            if confirmed('通过 Codex CLI 登记 mine3d、ventsim 和 hintcad 三个本机服务吗？'):
+                states={k:mcp_setup.status(dest,k) for k in mcp_setup.CATALOG}
+                for k,v in states.items():
+                    if v in ('active','absent'):print(mcp_setup.register(dest,k))
+                    else:print(k,'已有其他配置或已停用，保留原设置。')
+            else:print('已取消。')
+    elif op in ('open','project','link'):
         import tkinter
         w=Path(sys.executable).with_name('pythonw.exe')
         demand(w.is_file(),'便携环境不完整，请完整解压。')
         subprocess.Popen([str(w),'-I','-B','-X','utf8',str(ROOT/'start.pyw'),op],cwd=ROOT)
-    else:raise ValueError('操作必须为 check、open、project、mcp-check、mcp-setup、install 或 restore。')
+    else:raise ValueError('操作必须为 check、open、project、link、mcp-check、mcp-setup、install 或 restore。')
 if __name__=='__main__':
     try:entry()
     except (Exception,KeyboardInterrupt) as exc:

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AutoCAD 2026 矿山出图"
+  short_description: "从原生场景或已有剖面生成 DXF 与 DWG，重开核对三维几何"
+  default_prompt: "用 $autocad-control 读取这一轮矿山方案的全图，使用 AutoCAD 2026 另存 DWG，回读并核对图层和坐标。"

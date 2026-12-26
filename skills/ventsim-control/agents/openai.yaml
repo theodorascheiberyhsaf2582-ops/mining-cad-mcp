@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ventsim DESIGN 6 风网"
+  short_description: "通过本地 MCP 读取风路、建立初始风网并对照井巷和已存风量"
+  default_prompt: "用 $ventsim-control 检查 Ventsim DESIGN 和示例文件，读取一条风路，分清文件存值、独立试算和原厂结果。"

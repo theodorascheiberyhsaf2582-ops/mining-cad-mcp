@@ -1,17 +1,17 @@
 {
   "name": "3dmine-control",
-  "version": "2.4.0",
-  "description": "Windows x64 矿山设计与练习助手。从地质报告生成方案、原生 3DP 和 BLK，支持 H 版实机复查、128 道练习及本地 MCP。",
+  "version": "2.5.0",
+  "description": "从地质报告建矿山方案与 H 版工程，联动实体、风网、运输道路、CAD 出图与 GIS，提供 128 道练习及三个本机 MCP。",
   "skills": "./skills/",
   "interface": {
-    "displayName": "3DMine 矿山设计与练习",
-    "shortDescription": "从地质资料建方案，在 H 版查看剖面、筛选块体并核对回件",
-    "longDescription": "从报告、附表和已确认的设计条件生成图册、排产、矿量复算和 H 版工程。在本机按图层、剖面和块体条件创建工作副本，核验另存结果。20 个 MCP 工具，128 道练习。随包 Python 可离线运行，3DMine 需另备。",
+    "displayName": "3DMine 设计与联合建模",
+    "shortDescription": "从地质报告建方案，联动井巷实体、风网、道路和 CAD，复查回件",
+    "longDescription": "五个技能共享便携 Python。mine3d 提供 24 个本机工具，ventsim 提供 12 个，hintcad 提供 6 个。独立 DWG 使用 AutoCAD 2026，纬地按 2014 宿主做文件交换。SolidCraft 支持分段实体与 STEP 核验。另含 GIS、点云和 128 道练习。需另备有关软件和许可。",
     "category": "Productivity",
     "defaultPrompt": [
       "用 $3dmine-control 核查地质报告和设计条件，建矿山方案并在 3DMine 打开联合场景，缺项单列",
       "用 $3dmine-control 开始 P12 并先隐藏答案",
-      "用 $3dmine-control 复查上轮方案的文件和 H 回导质心"
+      "用 $3dmine-control 读取我的方案，查可用的联合建模目标，按专题生成一批独立文件并核对。"
     ]
   }
 }

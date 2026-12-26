@@ -25,8 +25,8 @@ READABLE = (".docx", ".xlsx", ".pdf", ".txt", ".csv", ".tsv")
 CONFIG = "本轮资料.json"
 SCHEMA = "3dmine-inputs/1"
 NATIVE_OUT, NATIVE_RUNS = "3DMine原生", "3DMine运行"
-RESERVED = frozenset(x.casefold() for x in (NATIVE_OUT, NATIVE_RUNS))
-SEALS = ("移交基线.json", "状态.json", "项目.json", "manifest.json", "原生成果.json", "请求.json")
+RESERVED = frozenset(x.casefold() for x in (NATIVE_OUT, NATIVE_RUNS, "联合建模"))
+SEALS = ("移交基线.json", "状态.json", "项目.json", "manifest.json", "原生成果.json", "请求.json", "联动清单.json")
 
 
 def arguments(rows, *, combined=False, basic=False, grade="", out=None):
@@ -65,7 +65,7 @@ def check_target(dest):
     require(dest is not None, "请选择新的项目目录。")
     dest = rs._local(dest)
     require(not any(part.casefold() in RESERVED for part in dest.parts),
-            "3DMine原生和3DMine运行是保留目录，请在两者以外另选轮次名。")
+            "3DMine原生、3DMine运行和联合建模是保留目录，请另选轮次名。")
     require(not dest.exists(), "目录已存在，请改用新的轮次名，原件和早前成果将保留。")
     for ancestor in dest.parents:
         if not ancestor.exists():

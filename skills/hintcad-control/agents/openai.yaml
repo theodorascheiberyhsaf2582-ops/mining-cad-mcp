@@ -1,0 +1,4 @@
+interface:
+  display_name: "纬地道路与桩号"
+  short_description: "从 3DMine 道路生成纬地交换文件，核实桩号、断面与另存结果"
+  default_prompt: "用 $hintcad-control 查看纬地与 AutoCAD 2014 的配置，把这一轮露天方案的道路导出，并列出未核定的曲线与断面。"

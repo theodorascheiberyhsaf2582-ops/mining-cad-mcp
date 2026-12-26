@@ -19,25 +19,33 @@ EXPECTED = {"practice_search", "practice_start", "practice_submit", "practice_pr
             "report_preflight", "project_build", "project_check", "design_run",
             "native_status", "native_prepare", "native_open", "native_check", "native_compare",
             "native_inspect", "native_view", "mine_menu", "practice_d01", "design_resume", "native_reopen",
-            "design_status"}
+            "design_status", "link_environment", "link_status", "link_build", "link_verify"}
+CATALOG={SERVER:EXPECTED,
+    "ventsim":{"vent_status","vent_example","vent_inspect","vent_report","vent_build","vent_solve","vent_check",
+               "vent_from_mine","vent_verify","vent_reconcile","vent_demo","vent_static"},
+    "hintcad":{"hint_status","hint_example","hint_inspect","hint_from_mine","hint_compare","hint_verify"}}
 
 
-def command(root):
+def command(root, server=SERVER):
+    require(server in CATALOG,"未知服务。")
     root = _local(root)
     python = _local(root / "runtime/python.exe")
-    script = _local(root / "scripts/mine_mcp.py")
+    script = _local(root/"scripts/mine_mcp.py" if server==SERVER else
+                    root.parent/(server+"-control")/"scripts"/(server+"_mcp.py"))
     require(python.is_file() and script.is_file(), "请先安装含 Python 的完整技能。")
     return [str(python), "-I", "-B", "-X", "utf8", str(script)]
 
 
-def probe(root=ROOT):
-    cmd = command(root)
+def probe(root=ROOT,server=SERVER):
+    cmd = command(root,server)
+    call={"name":"practice_search","arguments":{"query":"P12"}} if server==SERVER else {
+        "name":"vent_status" if server=="ventsim" else "hint_status","arguments":{}}
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.4.0"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.5.0"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
-        {"id": 3, "method": "tools/call", "params": {"name": "practice_search", "arguments": {"query": "P12"}}},
+        {"id": 3, "method": "tools/call", "params": call},
         {"id": 4, "method": "ping"},
     ]
     payload = "".join(json.dumps({"jsonrpc": "2.0", **r}, ensure_ascii=False) + "\n" for r in req)
@@ -53,9 +61,11 @@ def probe(root=ROOT):
     answers = {r["id"]: r["result"] for r in replies}
     require(set(answers) == {1, 2, 3, 4} and answers[4] == {}, "MCP 请求编号不完整。")
     tools = {t["name"] for t in answers[2]["tools"]}
-    require(EXPECTED <= tools and not answers[3].get("isError", False)
-            and "P12" in json.dumps(answers[3]["content"], ensure_ascii=False), "练习接口检查未通过。")
-    return "MCP 本机连接通过，协议 " + answers[1]["protocolVersion"] + f"，{len(tools)} 个工具，已查到 P12。"
+    needle={"mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
+    require(CATALOG[server]==tools and not answers[3].get("isError",False)
+            and needle in json.dumps(answers[3]["content"],ensure_ascii=False)
+            and answers[1]["serverInfo"]["version"]=="2.5.0",server+" 接口检查未通过。")
+    return server+" MCP 本机连接通过，协议 "+answers[1]["protocolVersion"]+f"，{len(tools)} 个工具，已查询 {needle}。"
 
 
 def cli_command(*args):
@@ -68,44 +78,47 @@ def cli_command(*args):
                           text=True, encoding="utf8", errors="replace", timeout=60, creationflags=FLAGS)
 
 
-def status(root=ROOT):
-    p = cli_command("get", SERVER, "--json")
+def status(root=ROOT,server=SERVER):
+    require(server in CATALOG,"未知服务。")
+    p = cli_command("get", server, "--json")
     if p.returncode:
-        require("No MCP server named" in p.stderr and SERVER in p.stderr, "无法查询 Codex 的 mine3d 配置，已保留原设置。")
+        require("No MCP server named" in p.stderr and server in p.stderr, "无法查询 Codex 本机连接，已保留原设置。")
         return "absent"
-    server = json.loads(p.stdout)
-    tr = server.get("transport", {})
-    target = command(root)
+    config = json.loads(p.stdout)
+    tr = config.get("transport", {})
+    target = command(root,server)
     if tr.get("type") != "stdio" or not tr.get("command"):
         return "conflict"
     equal = (os.path.normcase(tr["command"]) == os.path.normcase(target[0])
              and tr.get("args") == target[1:])
     if not equal:
         return "conflict"
-    return "active" if server.get("enabled") is True else "disabled"
+    return "active" if config.get("enabled") is True else "disabled"
 
 
-def register(root=ROOT):
+def register(root=ROOT,server=SERVER):
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     dest = _local(home / "skills" / "3dmine-control")
     require(_local(root) == dest, "请先将技能安装到 Codex，避免连接解压后的临时路径。")
-    msg = probe(root)
-    state = status(root)
+    msg = probe(root,server)
+    state = status(root,server)
     if state == "active":
         return msg + "\n已有相同连接，无需重复登记。"
-    require(state == "absent", "已有其他或已停用的 mine3d 配置，已保留。请在 Codex 中先核对现有连接。")
-    p = cli_command("add", SERVER, "--", *command(root))
-    require(p.returncode == 0 and status(root) == "active",
-            "登记未通过，请用 codex mcp get mine3d 查看当前设置。")
-    return msg + "\n已登记 mine3d。新开对话即可试用。仅移除连接可运行 codex mcp remove mine3d。"
+    require(state == "absent", "已有其他或已停用的 "+server+" 配置，已保留。")
+    p = cli_command("add", server, "--", *command(root,server))
+    require(p.returncode == 0 and status(root,server) == "active","登记未通过，请用 codex mcp get "+server+" 核实。")
+    return msg + "\n已登记 "+server+"。新开对话即可使用。仅移除连接可运行 codex mcp remove "+server+"。"
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description="检查本机 stdio MCP 或登记已安装的 mine3d 服务")
-    p.add_argument("op", choices=("check", "register", "status"), nargs="?", default="check")
-    args = p.parse_args()
+    p = argparse.ArgumentParser(description="检查或登记本机矿山建模 MCP 服务。")
+    p.add_argument("op",choices=("check","register","status"),nargs="?",default="check")
+    p.add_argument("--server",default=SERVER,choices=(*CATALOG,"all"))
+    args=p.parse_args()
     try:
-        print({"check": probe, "register": register, "status": status}[args.op]())
+        for name in (CATALOG if args.server=="all" else [args.server]):
+            result={"check":probe,"register":register,"status":status}[args.op](ROOT,name)
+            print(name+" "+result if args.op=="status" and args.server=="all" else result)
     except Exception as exc:
-        print("未完成。" + str(exc), file=sys.stderr)
+        print("未完成。"+str(exc),file=sys.stderr)
         sys.exit(1)

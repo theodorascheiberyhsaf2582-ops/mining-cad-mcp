@@ -1,26 +1,28 @@
-# 用 mine3d 连接 Codex
+# 用 mine3d、ventsim 和 hintcad 连接 Codex
 
 MCP 是本地调用入口。练习窗口、对话与本机工具调用同一套校验脚本。选择能满足任务的入口即可。同一提交只记一次，写入后先查现有记录，再决定是否需要重试。
 
 ## 连接和自检
 
-1. 在 Windows x64 发行包根目录双击 **检查MCP.cmd**。它会从随包 Python 启动隔离子进程，核对初始化、工具列表、P12 检索和 ping。无需先启动 3DMine。
-2. 使用已有 Codex CLI 的电脑，双击 **安装到Codex.cmd**。确认已安装的是这一版，再双击 **连接Codex-MCP.cmd**。命令只登记安装目录中的服务。它会保留其他连接与已存在的不同配置。
+1. 在 Windows x64 发行包根目录双击 **检查MCP.cmd**。它会从随包 Python 启动隔离子进程，核对初始化、工具列表、P12 检索、Ventsim 程序状态、纬地宿主和 ping。无需先启动 3DMine。
+2. 使用已有 Codex CLI 的电脑，双击 **安装到Codex.cmd**。确认已安装的是这一版，再双击 **连接Codex-MCP.cmd**。命令只登记安装目录中的 mine3d、ventsim 和 hintcad。它会保留其他连接与已存在的不同配置。
 3. 新会话先试「用 mine3d 查 P12，不要开始练习」。需要做题时再说「开始这道题，只显示题目和材料」。若工具在当前会话未加载，使用已安装技能的 CLI 完成同一任务。
-4. 检查注册用 `codex mcp get mine3d`。只移除本连接用 `codex mcp remove mine3d`，不会删除技能或作业。切换到不含 MCP 的旧版前先移除此连接。换机请在新电脑重新登记，别复制旧机器的绝对路径。
+4. 检查不同连接时替换命令末尾的服务名。检查注册用 `codex mcp get mine3d`。只移除本连接用 `codex mcp remove mine3d`，不会删除技能或作业。切换到不含 MCP 的旧版前先移除此连接。换机请在新电脑重新登记，别复制旧机器的绝对路径。
 
 在本机的 PowerShell 里也可以从技能目录执行以下命令。若设置了 CODEX_HOME，使用其下的 skills 目录。检查命令不修改配置，register 命令将连接写进 Codex。
 
 ~~~powershell
 $home23 = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
 $s = Join-Path $home23 'skills\3dmine-control'
-& "$s\runtime\python.exe" -I -B -X utf8 "$s\scripts\mcp_setup.py" check
-& "$s\runtime\python.exe" -I -B -X utf8 "$s\scripts\mcp_setup.py" register
+& "$s\runtime\python.exe" -I -B -X utf8 "$s\scripts\mcp_setup.py" check --server all
+& "$s\runtime\python.exe" -I -B -X utf8 "$s\scripts\mcp_setup.py" register --server all
 ~~~
 
 若资源管理器中找不到 Codex CLI，可在能运行 codex 的终端执行上面两条命令。其他支持本机 stdio 的客户端也可直接指定上述解释器，参数依次为 -I、-B、-X、utf8 和 scripts\mine_mcp.py 的绝对路径。无须监听端口、网络转发或密钥。
 
-## 20 个工具
+## mine3d 的 24 个工具
+
+其他两个服务共享项目目录和解释器。ventsim 的 12 个工具、hintcad 的 6 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
 
 | 调用 | 适用范围 |
 |---|---|
@@ -44,6 +46,10 @@ $s = Join-Path $home23 'skills\3dmine-control'
 | native_view | 从核验件生成选层、定向、剖面、筛选块体或外表面副本。可直接用 H 版看。 |
 | native_compare | 对照原场景或本次 run_id 核对独立工程、几何、块体、质心或显示读数。 |
 | native_reopen | 按回件摘要复核后重开其几何或一致的 BLK。源工程保留。 |
+| link_environment | 查看本机 3DMine、AutoCAD 2026、SolidCraft、Ventsim、纬地宿主和数据交换能力。 |
+| link_status | 查询项目、成果类型、可用场景和真实井巷段号。 |
+| link_build | 从已核对项目向所选目标生成联合建模批次。 |
+| link_verify | 复核批次摘要、文件清单及移交基线。 |
 
 ## 设计与原生操作
 

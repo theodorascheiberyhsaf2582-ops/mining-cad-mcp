@@ -97,7 +97,8 @@ _brief = native_flow._brief
 
 def _folder(api, work, name):
     p = api.local(work / api.relative(name, single=True))
-    api.need(p.name.casefold() not in (project.OUT.casefold(),project.RUNS.casefold()),"此目录用于原生交付或运行，请使用其他项目名。")
+    from project_inputs import RESERVED
+    api.need(p.name.casefold() not in RESERVED,"此目录用于联合建模、原生交付或运行，请使用其他项目名。")
     return p
 
 

@@ -76,7 +76,7 @@ class Workbench:
         self.rounding = tk.BooleanVar(root)
         self.expected = tk.StringVar(root)
         self.status = tk.StringVar(root, value="尚未选取报告")
-        root.title("3DMine　/　我的地质报告　·　2.4")
+        root.title("3DMine　/　我的地质报告　·　2.5")
         root.configure(bg=BG)
         width = min(1170, max(480, root.winfo_screenwidth()-50))
         height = min(824, max(360, root.winfo_screenheight()-100))
@@ -153,6 +153,7 @@ class Workbench:
         self.open_page.pack(side="left", fill="x", expand=True)
         self.open_dir = self.btn(bar, "项目目录", self.open_file)
         self.open_dir.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        self.btn(bar, "联合建模", self.open_link).pack(side="left",fill="x",expand=True,padx=(6,0))
         self.title(right, "04   3DMine 原生工程", 3)
         tk.Label(right, textvariable=self.target, font=(FONT, 9), width=1, anchor="w",
                  bg=CARD, fg=MUTE).grid(row=4, sticky="ew")
@@ -556,6 +557,10 @@ class Workbench:
         label = "正在只读复核原生工程" if verify else "正在核验项目并补建原生工程"
         self.run(label, lambda: native_result(folder, digest, self.progress_message,
                                              verify=verify, native_sha256=pinned), done)
+
+    def open_link(self):
+        import link_ui
+        link_ui.main(self.current,parent=self.root)
 
     def open_native_dir(self):
         require(self.native, "请先补建或复核原生工程。")

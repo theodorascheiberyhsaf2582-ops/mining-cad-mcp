@@ -257,4 +257,3 @@ def work_copy(raw, root, result, scene, *, direction="default", bounds=None, sel
         state["note"] = "启动进程提前返回，无法核实接收情况。请先检查正在运行的 H 版。"
     _save(batch / "回执.json", state)
     return state
-
