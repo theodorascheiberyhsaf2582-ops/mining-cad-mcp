@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>井巷交汇与体积复核 · 云岫和林溪</title>
+<style>
+:root{--ink:#103134;--muted:#536b6f;--line:#dce7e6;--sea:#006b5b;--tint:#e0f3ec;--amber:#a3500c;--mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace}
+*{box-sizing:border-box}
+body{background:#f2f6f5;color:var(--ink);margin:0;font:15px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif}
+header{background:white;border-bottom:1px solid var(--line)}
+main,.top,footer{max-width:1250px;margin:auto;padding:0 26px}
+.top,nav,.flex,.split,.chips,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top{padding-block:14px}.top strong{font-size:16px}.tag{border:1px solid var(--line);color:var(--muted);font-size:12px;border-radius:20px;padding:2px 11px}
+.push{margin-left:auto}.split{justify-content:space-between}
+h1,h2,h3,p{margin:0}h1{letter-spacing:-.04em;font-size:clamp(28px,3.1vw,39px);line-height:1.32;margin-bottom:8px}
+h2{font-size:22px}h3{font-size:17px}.sub,p,small{color:var(--muted)}small{font-size:13px}
+.lead{margin:29px 0 20px;align-items:end}
+a,button{appearance:none;text-decoration:none;color:var(--sea);border-radius:8px;font:inherit;font-weight:550;cursor:pointer}
+:focus-visible{outline:3px solid #efac47;outline-offset:2px}
+button{background:none;border:0;padding:7px 14px}
+.chips button,nav{background:#e3ebea;padding:5px;border-radius:11px}
+.chips button{border:1px solid var(--line);font-size:14px;color:#37585c;padding:6px 12px;background:white}
+button:hover,a:hover{background:var(--tint)}button[aria-pressed=true],.primary{background:var(--sea);color:white}
+.primary:hover{background:#00584b}
+nav button{font-size:15px;color:#4a6267}
+nav button[aria-pressed=true]{background:white;color:var(--sea);box-shadow:0 1px 4px #0b383515}
+.chips{gap:7px;margin:13px 0 15px}
+.card{background:white;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.focus{display:grid;grid-template-columns:1.05fr 1fr}
+.pad{padding:24px 25px;min-width:0}
+.kicker{font-size:12px;font-weight:650;color:var(--sea);letter-spacing:.09em}
+.number{font:600 clamp(28px,3.35vw,45px)/1.24 var(--mono);letter-spacing:-.035em;margin:4px 0;overflow-wrap:anywhere}
+.number i,.calc i{font:500 15px "Segoe UI";margin-left:6px;color:var(--muted)}
+.stat{background:#f2f8f6;border-radius:12px;padding:13px 18px;margin:15px 0}
+.calc{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.calc b{display:block;font:600 18px var(--mono);overflow-wrap:anywhere}.calc small{display:block;margin-bottom:4px}
+.warm{color:var(--amber)}.teal{color:var(--sea)}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:15px 0}
+.set p{font-size:14px}.set .pad{padding:17px 21px}
+hr{border:0;border-bottom:1px solid var(--line);margin:15px 0}
+.badge{font-size:13px;font-weight:650;color:var(--sea);background:var(--tint);border-radius:7px;padding:3px 8px;display:inline-block}
+.actions{gap:8px;margin-top:14px}.actions a,.actions button{font-size:14px;padding:8px 14px;border:1px solid var(--line)}
+.actions a.primary,.actions button.primary{border-color:var(--sea)}
+.stage{background-color:#102d38;color:white;display:flex;flex-direction:column;min-width:0;justify-content:space-between;position:relative;background-image:linear-gradient(90deg,#39576338 1px,transparent 1px),linear-gradient(#39576338 1px,transparent 1px);background-size:34px 34px}
+.stage .head,.stage .keys{padding:13px 17px;background:#0c2734d9;gap:8px}
+.head strong{font:600 15px var(--mono);color:white}
+.stage svg{display:block;width:100%;min-height:180px;max-height:355px;touch-action:none;cursor:grab;flex:1}
+.stage svg:active{cursor:grabbing}.stage small,.stage .q-viewtag{color:#bbdddf;font-size:12px}
+.stage button{padding:4px 9px;color:#edf9fa;background:#244552;border:1px solid #456676;font-size:13px}
+.stage button:hover,.stage button[aria-pressed=true]{background:#32665f}
+.gem{background:#ffba50;color:#152f36;font:600 14px var(--mono);border-radius:6px;padding:3px 8px}
+.cover{display:grid;gap:9px;margin-top:10px}
+.cover .line{display:grid;align-items:center;grid-template-columns:65px minmax(24px,1fr) 116px;gap:8px;font-size:14px}
+.line>span:last-child{text-align:right;font:600 15px var(--mono)}
+.track{border-radius:8px;height:9px;background:#eaf1ef;overflow:hidden}.track i{background:#16876c;display:block;height:100%;border-radius:8px;min-width:1px}
+#content{margin-top:9px}
+.compare{display:grid;grid-template-columns:1.1fr 1fr}
+.compare .rhs{background:#f7fbfa;border-left:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;margin:11px 0}
+td,th{padding:8px 5px;text-align:right;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{font-size:13px;color:var(--muted);font-weight:500}
+td:first-child,th:first-child{text-align:left}td{font:500 15px var(--mono)}
+#lesson{max-width:860px;margin:0 auto}.quiz{margin-top:24px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.quiz input{min-width:110px;max-width:206px;width:45%;font:600 19px var(--mono);border:1px solid #88a6a5;border-radius:8px;padding:10px 13px}
+.feed{margin-top:14px;color:var(--sea);font-size:14px;padding:12px 15px;background:#ebf7f3;border-radius:10px}
+.feed.error{background:#fff4e4;color:#93430b}.feed:empty{display:none}
+.chips button.passed:after{content:" ✓";color:inherit}
+footer{font-size:13px;color:var(--muted);margin-block:14px 30px}
+footer p{padding:12px 0 18px;border-top:1px solid var(--line)}
+[hidden]{display:none!important}
+@media(max-width:860px){.focus,.compare,.set{grid-template-columns:minmax(0,1fr)}.stage svg{flex:auto;max-height:360px}.lead{margin-top:20px}.top,main,footer{padding-inline:15px}.compare .rhs{border:none;border-top:1px solid var(--line)}.focus .stage{grid-row:1}.pad{padding:17px 20px}}
+@media(max-width:540px){.top small{display:none}.top{gap:6px}.top strong{font-size:15px}.tag{padding-inline:7px}nav{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%}.stage .keys{gap:5px;padding:9px}.stage .head{padding:10px 12px}.stage .keys small{width:100%}.stage button{padding:5px}.chips{gap:6px}.chips button{font-size:13px;padding:6px 9px}main,.top,footer{padding-inline:11px}.pad{padding:15px}.stat{padding:11px 13px}.cover .line{grid-template-columns:52px minmax(22px,1fr) 93px}.calc b{font-size:16px}.number{font-size:30px}td{font-size:13px}td,th{padding-inline:3px}.quiz input{width:70%}.quiz .primary{width:100%}}
+@media print{.chips,nav,.actions,.keys{display:none}body{background:white}.stage{print-color-adjust:exact}.stage svg{max-height:310px}}
+</style>
+<header><div class="top">
+<svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#006b5b"/><path d="m5 13 11-6 11 6-11 6Z" fill="#b8e3ce"/><path d="m5 18 11 6 11-6M16 19v5" stroke="white" stroke-width="2" fill="none"/></svg>
+<strong>矿山模型工作台</strong><small>教学案例集　/　2.9.6</small>
+<span class="tag push">离线 · 教学数据</span></div></header>
+<main>
+<div class="split lead"><div><h1>井巷交汇与体积复核</h1><p>13 份三维报告　·　6 组方案对比　·　8 道读图练习</p></div>
+<nav id="nav" aria-label="案例分组"></nav></div>
+<div id="choices" class="chips" aria-label="选择案例或题目"></div>
+<div id="content"></div>
+<footer><p>两座矿区均为虚构教学模型。三维投影可拖动旋转，金色部分是共同覆盖的空间。体积只含所选井巷，未扣采空区、支护及施工偏差。复核状态来自导出时的检查。离线打开不会重算原生模型。</p></footer>
+</main>
+<script type="application/json" id="data">{{CASE_DATA}}</script>
+<script>
+(()=>{
+'use strict';
+/*MINE_PLOT*/
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent);
+const tabs={yun:['云岫铜矿',['yx0','yx1','yx2','yv0','yv2']],lin:['林溪矿区',['a2','a3','b0','b','c','d0','d','e']],pair:['方案对比',['reroute','wide','air','bc','cd','bd']],learn:['读图练习',[]]};
+const str=n=>'V'+('00'+n).slice(-3);
+const num=(n,d=3,signed=false)=>(n>0&&signed?'+':'')+n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const explain={
+yx0:'在“三段及以上”查 A5。这里的两组四段交体会让逐对相加的扣减结果偏大。',
+yx1:'+840 m 中段的 T21 节点向东调整 4 m。扩大视野，核对联动井巷的接头。',
+yx2:'T21 改线后，V088 由 5.4 m 加宽至 5.6 m。合并范围包含全矿 238 段实体。',
+yv0:'只计 196 段共用实体。V239 至 V241 为计算边界，不能用这份总量代表全矿。',
+yv2:'在共用井巷子集核对 V088 加宽。与实体版比较同一处的差值。',
+a2:'原配断面。七对交体各 9 m³，没有三段交体，可直接用七项之和复核重复量。',
+a3:'在工作台手填同一组设计断面。核对每条轴长和总体积与原配资料是否一致。',
+b0:'按教学补充表新增 470 m 实体井巷，与原报告 150 m 合计 620 m。',
+b:'通风回路有 17 条风路。V017 是 130 m 的外部计算边界，不计入实体。',
+c:'只把 V006 摩擦系数从 0.012 调至 0.048，风量重新分配，断面和体积不变。',
+d0:'在实体版将 V006 加宽 0.5 m，保持高度和轴长。核对交体与毛量。',
+d:'保留 C 组增阻，再同步断面宽度。查 V006 与 V003、V004 的两处交汇。',
+e:'从通风端传回共用几何，保留接收端条件。排除外部支路后核对实体范围。'};
+const extra={
+bc:'只改变摩擦系数。即使风量变化，井巷的几何量也应保持不变。',
+bd:'比较两份实体方案，验证加宽带来的合并体积变化。',
+cd:'C、D 两组均为增阻状态。V006 宽度由 4 m 增至 4.5 m，轴长和高度保持不变。',
+reroute:'检查 T21 移动对邻巷的影响。V086 仍在原位，和邻巷共同占用的空间却发生了细微变化。',
+wide:'V088 带来正增量，同时 V083 和 V085 的均摊量下降。把三段差值相加可复核总量。',
+air:'按 V088 加宽前后的共用风路模型核算。这里只比较 196 段共用井巷，排除了 3 条外部支路。'};
+const chip=(t,k,label,checked,cls='')=>'<button class="'+cls+'" data-'+t+'="'+k+'" aria-pressed="'+(checked?'true':'false')+'">'+label+'</button>';
+const link=(tag,label='打开三维报告',path='index.html',primary=true)=>'<a class="'+(primary?'primary':'')+'" href="'+tag+'/'+path+'" target="_blank" rel="noopener">'+label+' ↗</a>';
+const go=(k,label)=>'<button data-go="'+k+'">'+label+'</button>';
+const measure=(label,n,u='')=>'<div><small>'+label+'</small><b>'+n+' <i>'+u+'</i></b></div>';
+const current=key=>data[key].session+' · 第 '+data[key].version+' 版';
+const table=(title,head,rows)=>'<h3>'+title+'</h3><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+function model(k){
+ const t=data[k],s=t.s,sh=t.shot,h=sh.hit,ex=t.excluded;
+ const levels=s.max_multiplicity;
+ const anchor=h.common_nodes.length?'节点 '+h.common_nodes.join(' / '):'待回图核对';
+ const ctrl=[['iso','斜视'],['plan','俯视'],['less','−'],['more','＋'],['fit','看全段'],['solo','只看交体']];
+ const qty=k.startsWith('y')?k.startsWith('yv')?'air':k==='yx1'?'reroute':'wide':k==='c'||k==='b'?'bc':k==='b0'||k==='d0'?'bd':'cd';
+ $('content').innerHTML='<section class="card focus"><div class="pad">'+
+ '<div class="kicker">'+s.segments+' 段实体　/　'+num(s.length_m,2)+' m</div><h2>'+current(k)+'</h2>'+
+ '<div class="stat"><small>合并体积</small><div class="number teal">'+num(s.union_m3)+'<i>m³</i></div><div class="calc">'+
+ measure('分段毛量',num(s.gross_m3),'m³')+measure('重复量',num(s.deduction_m3),'m³')+'</div></div>'+
+ '<p>'+explain[k]+'</p><hr><div class="flex"><span class="badge">SolidCraft 已复核</span><small>'+s.pairs+' 对相交　·　最高 '+levels+' 重覆盖</small></div>'+
+ '<div class="actions">'+link(k)+go(qty,'看方案对比')+link(k,'分段 CSV','分段计量.csv',false)+'</div></div>'+
+ '<div class="stage" id="stage"><div class="split head"><strong>'+h.ids.map(str).join(' · ')+'</strong><span class="gem">'+num(h.volume_m3)+' m³</span></div>'+
+ '<svg viewBox="0 0 504 282" tabindex="0" aria-label="井巷交体，可拖动旋转或用方向键调整" role="img"></svg>'+
+ '<div class="flex keys"><small>'+anchor+'　<span class="q-viewtag"></span></small><span class="push"></span>'+ctrl.map(([k,t])=>'<button data-plot="'+k+'">'+t+'</button>').join('')+
+ '</div></div></section>'+
+ '<div class="set"><section class="card pad"><div class="split"><h3>重复量由哪些空间产生</h3><small>单位 m³</small></div>'+
+ '<div class="cover">'+t.coverage.filter(r=>r.multiplicity>1).map(r=>'<div class="line"><span>'+r.multiplicity+' 重覆盖</span><span class="track"><i style="display:block;width:'+100*r.deduction_m3/s.deduction_m3+'%"></i></span><span>'+num(r.deduction_m3)+'</span></div>').join('')+
+ '</div><hr><p>'+(levels>2?'如果逐对扣减，将多扣 <b class="warm">'+num(s.pair_excess_m3)+' m³</b>。':'确认没有三段及以上交体后，可逐对核对重复量。')+'</p></section>'+
+ '<section class="card pad"><h3>接触与计算边界</h3><p>另列 '+s.touches_or_thin+' 对接触或薄交叠，未作正体积扣减。'+(ex.length?'单列 '+ex.map(str).join('、')+'，共 '+num(s.excluded_length_m,2)+' m。':'本版没有单独排除的计算边界。')+'</p>'+
+ '<div class="actions">'+link(k,'交体位置','交体位置.csv',false)+link(k,'接触待核','接触待核.csv',false)+link(k,'排除清单','排除清单.csv',false)+'</div></section></div>';
+ plot($('stage'),sh.bodies,h,sh.origin);
+}
+function compare(k){
+ const t=data[k],s=t.s,a=t.source,b=t.target,u=s.union_m3,chg=t.rows;
+ const vals=[['毛量',s.gross_m3],['重复量',s.deduction_m3],['合并体积',u]];
+ $('content').innerHTML='<section class="card compare"><div class="pad"><div class="kicker">B 减 A　 /　'+s.quantity+' 段体积变化</div><h2>'+t.title+'</h2>'+
+ '<div class="stat"><small>合并体积变化</small><div class="number teal">'+num(u.delta,6,true)+'<i>m³</i></div>'+
+ '<p>A　'+current(a)+'<br>B　'+current(b)+'</p></div><p>'+extra[k]+'</p>'+
+ '<div class="actions">'+link(k,'打开逐段对比')+link(k,'差异 CSV','逐段差异.csv',false)+'</div></div>'+
+ '<div class="pad rhs">'+table('两版断面回读　·　m³',['字段','A','B'],vals.map(([title,v])=>[title,num(v.before),num(v.after)]))+
+ (chg.length?table('分摊影响　·　m³',['井巷','变化量'],chg.map(([id,v])=>[str(id),'<span class="'+(v>=0?'teal':'warm')+'">'+num(v,6,true)+'</span>'])):'<p>所有井巷分摊体积相同。</p>')+
+ '<div class="actions">'+go(a,'查看 A 版')+go(b,'查看 B 版')+'</div></div></section>';
+}
+const quiz=[
+ ['a2','原配断面的重复量','7 对交体各为 9 m³，没有三段共同覆盖。重复量合计是多少？','m³',data.a2.s.deduction_m3,'7 × 9 = 63。恰好双重覆盖的每一处扣掉一份。'],
+ ['a3','合并一次','手填断面与原配几何一致。若毛量 1,800 m³，扣去重复部分后还剩多少？','m³',data.a3.s.union_m3,'1,800 − 63 = 1,737。'],
+ ['b','外部边界','通风版全部轴长为 750 m，外部计算支路 V017 为 130 m。实体进尺是多少？','m',data.b.s.length_m,'750 − 130 = 620。排除范围来自教学补充表。'],
+ ['bc','仅改变阻力','从 B 到 C，几何、边界和断面不变，只改 V006 摩擦系数。合并体积改变多少？','m³',data.bc.s.union_m3.delta,'只改摩擦系数，几何量变化为 0。风量变化另查。'],
+ ['d','分摊交叉口','V006 长 25 m、宽 4.5 m、高 3 m。两处交体各为 9 m³，均由两段平分。本段均摊后体积是多少？','m³',328.5,'25 × 4.5 × 3 − (9 + 9) ÷ 2 = 328.5。本段独占空间另为 319.5。'],
+ ['cd','核对加宽','V006 轴长 25 m，高 3 m，宽度从 4 m 改至 4.5 m。重复量不变，合并体积增加多少？','m³',data.cd.s.union_m3.delta,'25 × 3 × (4.5 − 4) = 37.5。'],
+ ['yx0','多重覆盖','云岫原版逐对交体总和 7,220.482 m³，实际重复量 6,890.410 m³。若逐对扣减会多扣多少？','m³',data.yx0.s.pair_excess_m3,'7,220.482 − 6,890.410 ≈ 330.072。存在三重和四重覆盖。'],
+ ['wide','相邻井巷','改线后加宽 V088。三条井巷分摊变化为 −0.634500、−0.468789、+40.256711 m³。合并体积净变化是多少？','m³',data.wide.s.union_m3.delta,'带正负号求和，保留三位小数为 +39.153。']
+];
+const done=new Set(),values={},feedback={};
+tabs.learn[1]=quiz.map((_,i)=>'q'+i);
+function lesson(k){
+ const idx=Number(k.slice(1)),[file,title,problem,unit,goal,why]=quiz[idx];
+ $('content').innerHTML='<div class="pad card" id="lesson"><div class="split"><span class="kicker">读图练习　/　'+(idx+1)+' / 8</span><span id="score" class="badge">通过 '+done.size+' / 8</span></div><h2>'+title+'</h2>'+
+ '<p style="margin-top:14px">'+problem+'</p><div class="quiz"><input id="answer" type="text" inputmode="decimal" autocomplete="off" placeholder="输入数值" aria-label="数值答案"><b>'+unit+'</b>'+
+ '<button id="check" class="primary">核对结果</button><small>可保留三位小数</small></div>'+
+ '<div id="feedback" class="feed" aria-live="polite"></div><hr><div class="actions">'+link(file,data[file].source?'查对比表':'查原图','index.html',false)+
+ '<button id="next">下一题</button><button id="clear" class="push">重做本题</button></div><small>本页单独计分。当前页面内换题保留答案，刷新后重新开始。</small></div>';
+ const input=$('answer');
+ input.value=values[k]??'';
+ function paint(){
+   $('feedback').textContent=feedback[k]||'';
+   $('feedback').classList.toggle('error',!done.has(k));
+   $('score').textContent=done.size===8?'8 / 8　全部通过':'通过 '+done.size+' / 8';
+   document.querySelector('[data-go="'+k+'"]').classList.toggle('passed',done.has(k));
+ }
+ input.oninput=()=>{values[k]=input.value;done.delete(k);feedback[k]='';paint()};
+ $('check').onclick=()=>{
+   const raw=input.value.trim().normalize('NFKC').replace(/−/g,'-');
+   if(!/^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)$/.test(raw)){
+    feedback[k]='请填写数字，可使用小数点、正负号和千位分隔符。';done.delete(k);
+   }else if(Math.abs(Number(raw.replace(/,/g,''))-goal)>.000501){
+    feedback[k]='读数还不一致。请查原图或对比表，核对单位、范围与差值方向。';done.delete(k);
+   }else{feedback[k]='核对通过。'+why;done.add(k)}
+   paint();
+ };
+ input.onkeydown=e=>{if(e.key==='Enter')$('check').click()};
+ $('next').onclick=()=>move('q'+((idx+1)%8));
+ $('clear').onclick=()=>{input.value='';input.oninput();input.focus()};
+ paint();
+}
+let cur='yx0',group='yun';
+function move(key){
+ const tab=Object.keys(tabs).find(g=>tabs[g][1].includes(key));
+ if(!tab)return;
+ cur=key;group=tab;
+ $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>chip('nav',k,v[0],k===tab)).join('');
+ $('choices').innerHTML=tabs[tab][1].map((k,i)=>chip('go',k,tab==='learn'?'第 '+(i+1)+' 题':data[k].title,k===key,done.has(k)?'passed':'')).join('');
+ if(tab==='learn')lesson(key);else if(tab==='pair')compare(key);else model(key);
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.nav)move(tabs[b.dataset.nav][1][0]);
+ if(b.dataset.go)move(b.dataset.go);
+});
+move('yx0');
+if(location.hash)move(location.hash.slice(1));
+window.addEventListener('hashchange',()=>move(location.hash.slice(1)||'yx0'));
+})();
+</script>
+</html>

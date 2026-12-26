@@ -1,6 +1,6 @@
 ---
 name: mining-cad
-description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、保存同步、纬地转三维、整套建模、三软件共用、联动设计或按项目出一套成果时优先使用。"
+description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、保存同步、纬地转三维、整套建模、井巷交叠与合并体积、三软件共用、联动设计或按项目出一套成果时优先使用。"
 ---
 
 # 矿山设计统一入口
@@ -16,6 +16,10 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 从已有报告会话补回风井、联络巷和计算边界时，读[通风补充表和复测](references/report-air.md)。先用 sync_status 和 sync_air_preview 确认来源、坐标、端点与适用范围。用 sync_air_template 取表，默认空白，真实项目不得套用教学条件。预览通过并核对摘要后用 sync_air_fork 分开建立实体和通风方案。共用几何只传经核对的部分，接收方保留通风参数。外部支路不计实体进尺。
 
 已明确要从通风会话实测，按 sync_f5_prepare、原生 F5 和 F12、切换后重开、sync_f5_check 的顺序。明确接收回件后才用 sync_f5_accept 再查版本。仅看软件读数或文件时分开报告原生观察与文件校验，不把独立计算或历史存档冒充本轮实测。只练林溪增阻与加宽时，调用 open_mining_desk 传 example="linxi_air"，可选 airway_id 1 至 17，默认 6。
+
+## 井巷体积、交叠与方案比选
+
+要扣除交叠、核对总装、找改线影响的邻段或查历史量，读[井巷几何量步骤](references/quantities.md)。先用 `sync_status` 核对副本、范围和最新摘要，再用 `sync_quantities`。查交汇可用节点号和风路号。需要 SolidCraft 复核时指定 `solidcraft=true`。交付用同版的 `quantity_sha256` 和相同选项调 `sync_quantity_report`。分别报告毛量、重复量、合并体积、排除边界、待核接触及复核状态。不要把风网示意、几何并集或均摊数当成批准工程量。
 
 ## 在对话中打开工作台
 
@@ -34,7 +38,7 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 要做实操，请先读[工作台操作指南](references/workbench.md)。文件保存、独立试算、存档风量、原厂重算和签审是不同证据。只支持受限的保存后回传。保留原报告、联合批次和工作副本的分界，禁止用教学矿补实矿条件。
 
 - 多段改参先 `sync_preview`，核对长度、单段体积、关联井巷、独立风量和失效的存档。用户只想看效果时停在预览。按意图用 `sync_batch` 提交相同参数或用 `sync_fork` 另建备选，保留原项目。两者均带当前版本和预览摘要。取历史版另建只需来源版号与新名称。
-- 方案比较用 `sync_compare`。核对两端基准、版号、范围及 B 减 A 的变化。要交表时用原参数和 comparison_sha256 调 `sync_report`，给出 HTML、CSV、JSON 与核验清单。差异不意味着工程量扣重或实际通风能力已经核实。
+- 方案比较用 `sync_compare`。核对两端基准、版号、范围及 B 减 A 的变化。要交表时用原参数和 comparison_sha256 调 `sync_report`，给出 HTML、CSV、JSON 与核验清单。直棱柱、分段毛量、合并体积和通风量分开。修改预览与封存断面的来源见 quantity_basis。
 - 需要打开指定会话的 H 版时，先核对 `sync_status`，干净工作副本才可调用 `sync_open_h`。标记单点移动会暂停自动同步，先核对坐标与所有受影响段。接收用本次票据。H 版保存引起的无参数变化可归档恢复，保留版本。
 - 工作台“练习中心”与 3DMine 对话练习共享题号、轮次和提交目录。支持补充课 P01–P47 与 D01。仅需非道路自检时打开“…” → “非道路自检”或运行解压目录内的同名 CMD。核对结果与实机操作分开记。
 
@@ -60,6 +64,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 80 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 82 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

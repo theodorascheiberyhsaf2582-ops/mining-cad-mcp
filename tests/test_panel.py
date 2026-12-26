@@ -71,7 +71,8 @@ class Sidebar(unittest.TestCase):
         self.assertEqual(self.ask(self.s.code,"connect",path="/")[0],403)
         self.assertEqual(self.ask()[0],403)
         key=self.key()
-        self.assertEqual(self.ask(key,raw=b"x"*99999)[0],413)
+        for total in (98305,99999,131072):
+            self.assertEqual(self.ask(key,raw=b"x"*total)[0],413)
         self.assertEqual(self.ask(key,raw=b'{"action":"home","action":"new","args":{}}')[0],400)
         self.assertEqual(self.ask(key,raw=b'null')[0],400)
         for k in ("launch","legacy","choose_road","workspace","reveal","shell"):

@@ -22,7 +22,7 @@ import sync_scenarios as C
 import sync_geometry as G
 import sync_roads as R
 
-VERSION="2.9.5"
+VERSION="2.9.6"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -59,7 +59,7 @@ def html(*,snapshot=None,desktop=False):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+    for name in ["desk.css","compare.css","quantity.css","quantity.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -249,6 +249,16 @@ class Desk:
                 creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return dict(ok=True)
         name=L.single(args["session"]).name
+        if action in ("quantities","quantity_export"):
+            import sync_quantities as Q
+            required={"session","revision"}
+            if action=="quantity_export":required.add("quantity_sha256")
+            need(required<=args.keys()<=required|{"revision_no","solidcraft"},"请指定会话和当前摘要，导出时同时提供计量摘要。")
+            request={k:v for k,v in args.items() if k!="quantity_sha256"}
+            report=Q.review(self.work,**request)
+            if action=="quantities":return report
+            import desk_quantities
+            return desk_quantities.export(self.work,report,args["quantity_sha256"])
         if action in ("f5_prepare","f5_check","f5_accept","f5_folder","f5_recent"):
             import sync_f5 as f5
             required={"session","revision"}

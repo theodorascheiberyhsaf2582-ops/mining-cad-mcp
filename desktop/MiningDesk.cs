@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.5.0")]
-[assembly: AssemblyFileVersion("2.9.5.0")]
+[assembly: AssemblyVersion("2.9.6.0")]
+[assembly: AssemblyFileVersion("2.9.6.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";

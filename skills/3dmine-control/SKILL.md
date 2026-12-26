@@ -11,6 +11,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 当用户明确要求在 H 版打开联用副本，确认 `sync_status` 返回当前会话为 clean，再传会话名、当前 revision 及 `open_in_3dmine=true` 给 `sync_open_h`。启动结果只说明已请求打开。观察应用的图形、属性或另存回件后分项说明。已有未保存窗口不得被覆盖。用户要改多段、留备选稿、看差异或出对照表时用[本地 MCP](references/mcp-local.md)的预览与另建流程。
 
+用户要求复核联用井巷的重叠、贯通、几何量或多段交汇时，按[井巷几何量步骤](../mining-cad/references/quantities.md)读取当前或历史 3DMine 断面。先用 `sync_quantities`，必要时传 `node` 或 `airway_id` 找交体，按同版摘要用 `sync_quantity_report` 交付。判断多重覆盖、斜接和排除范围。几何相交不能单独证明现场贯通，通风计算边界须另列。
+
 ## 选择入口
 
 看整矿三维示例时，统一工作台的 `open_mining_desk(example="yunxiu")` 可直接打开五中段、井口、工业广场、场内外道路和风量对照。仅用作离线教学。保存联用按独立的实体井巷、通风教学两份工况核对，虚拟边界不能当作开挖巷道。

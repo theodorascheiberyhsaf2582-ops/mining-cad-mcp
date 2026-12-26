@@ -234,6 +234,8 @@ def _prepare(state, doc, raw, file):
         info = L.mod("vent_bridge").validate(rec["spec"])
         M.mark_air(rec, rows, info)
         info.update(total_length_m=math.fsum(r["length_m"] for r in rows))
+        import sync_quantities as Q
+        info["quantity"]=Q.summary_only(draft["quantity"])
         summaries[variant] = info
         if variant == "air":
             need(draft["flow_source"] == "independent" and draft["independent_check"], "独立试算未完成。")
@@ -306,6 +308,9 @@ def fork(work, session, revision, *, file, new_session, preview_sha256, variant)
                 need(r["guid"] not in previous and r["saved_m3s"] is None and
                      (variant != "air" or M.same(r["independent_m3s"], q[r["airway_id"]])),
                      "新文件有复用风路标识、存档风量或试算差异。")
-            need(all(fresh["metrics"][k] == v for k, v in state["projections"][variant].items()),
+            import sync_quantities as Q
+            projected=state["projections"][variant]
+            Q.check_balance(projected["quantity"],fresh["metrics"]["quantity"])
+            need(all(fresh["metrics"][k] == v for k, v in projected.items() if k!="quantity"),
                  "重建版本与预览中的长度或拓扑不符。")
         return S.new_session(work, new_session, prepare, verify)

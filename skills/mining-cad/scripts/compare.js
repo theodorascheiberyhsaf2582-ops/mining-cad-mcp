@@ -13,7 +13,7 @@ const val=(x,diff=false)=>{
   if(Array.isArray(x))return '<span class="mc-vector">'+x.map(k=>'<span title="'+esc(k)+'">'+fmt(k,5,diff)+'</span>').join('<wbr>')+'</span>';
   return typeof x==='number'?'<span title="'+esc(x)+'">'+fmt(x,6,diff)+'</span>':esc(x);
 };
-const group={geometry:'几何',parameters:'参数',independent:'独立试算',saved:'VSM 存档',name:'风路名'};
+const group={geometry:'几何',parameters:'参数',quantity:'体积分摊',independent:'独立试算',saved:'VSM 存档',name:'风路名'};
 const main=(o,k)=>k==='A'?'基准':o.no==null?'修改预览':'对比';
 function stamp(o,k){
   const draft=o.no==null;
@@ -26,9 +26,14 @@ function metrics(r){
   const tile=(label,n,unit,hint)=>'<div class="mc-metric"><span>'+label+'</span><b>'+n+'<i>'+unit+'</i></b><small>'+hint+'</small></div>';
   const delta=(label,row,units)=>tile(label,fmt(row.delta,3,true),units,fmt(row.before)+' → '+fmt(row.after));
   return '<div class="mc-stamps">'+stamp(r.base,'A')+'<span class="mc-arrow">→</span>'+stamp(r.target,'B')+'</div>'+
-    '<div class="mc-metrics">'+tile('有变化的风路',s.changed,'/ '+s.airways,'几何 '+s.geometry+' 段 · 参数 '+s.parameters+' 段')+
+    '<div class="mc-metrics">'+tile('有变化的风路',s.changed,'/ '+s.airways,'几何 '+s.geometry+' 段 · 参数 '+s.parameters+' 段'+(s.quantity?' · 体积 '+s.quantity+' 段':''))+
     delta(s.external_ids?'实体轴长变化':'轴长合计变化',s.length_m,'m')+delta(s.external_ids?'实体直棱柱变化':'直棱柱合计变化',s.prism_m3,'m³')+
-    tile('最大试算风量差',fmt(s.max_independent_delta_m3s),'m³/s',s.max_independent_delta_m3s==null?'缺少可比试算':'独立试算变化 '+s.independent+' 段')+'</div>';
+    tile('最大试算风量差',fmt(s.max_independent_delta_m3s),'m³/s',s.max_independent_delta_m3s==null?'缺少可比试算':'独立试算变化 '+s.independent+' 段')+'</div>'+
+    (s.union_m3?'<div class="mc-metrics mc-volumes" aria-label="井巷几何量变化">'+
+      delta('合并体积变化',s.union_m3,'m³')+delta('分段毛量变化',s.gross_m3,'m³')+
+      delta('重复量变化',s.deduction_m3,'m³')+
+      tile('相交段对',s.pairs.before+' → '+s.pairs.after,'对',r.mode==='draft'?'B 为 DXF 预览，待回读':'两版 3DMine 断面')+
+      '</div>':'');
 }
 const planes={iso:'轴测',xy:'平面',xz:'正视',yz:'侧视'};
 function mapPanel(){
@@ -47,7 +52,8 @@ function draw(box,report,projection,chosen,zoom,visible){
   box.querySelectorAll('[data-projection]').forEach(b=>b.setAttribute('aria-pressed',String(projection===b.dataset.projection)));
   const near=box.querySelector('[data-local]');
   near.setAttribute('aria-pressed',String(zoom&&!!s));near.textContent=zoom&&s?'全图':'放大选段';near.disabled=!s;
-  box.querySelector('[data-selection]').textContent=s?'V'+s.airway_id+' · '+s.route+' · 端点最大位移 '+fmt(s.moved_m)+' m':'全模型 · '+report.summary.airways+' 条风路';
+  box.querySelector('[data-selection]').textContent=s?'V'+s.airway_id+' · '+s.route+' · 端点最大位移 '+fmt(s.moved_m)+' m'+
+    (s.fields.allocated_m3?' · 分摊变化 '+fmt(s.fields.allocated_m3.delta,3,true)+' m³':''):'全模型 · '+report.summary.airways+' 条风路';
   const proj=([x,y,z])=>projection==='xy'?[x,-y]:projection==='xz'?[x,-z]:projection==='yz'?[y,-z]:
     [(x+y)*Math.SQRT1_2,(x-y)*.38-z*.844];
   const outline=report.axes.flatMap(a=>a.slice(1)).concat(report.changes.flatMap(r=>r.after_axis));
@@ -97,7 +103,11 @@ function rows(a,r){
 }
 function mount(box,r){
   box.classList.add('mc-view');
-  const list=r.changes;
+  // A single new section can change dozens of flows. Start at the edited
+  // section, then show redistribution and downstream flow changes.
+  const priority=a=>a.groups.includes('geometry')?0:a.groups.includes('parameters')?1:
+    a.groups.includes('quantity')?2:3;
+  const list=r.changes.slice().sort((a,b)=>priority(a)-priority(b)||a.airway_id-b.airway_id);
   const ids=new Set(list.map(x=>x.airway_id));
   const warning=r.invalidates_saved?'本版已有 VSM 存档读数。提交参数后这些读数将失效，原件留在历史版本中。':
     r.summary.saved?'VSM 文件读数共 '+r.summary.saved+' 段变化。缺值与零风量含义不同。':'';
@@ -116,11 +126,13 @@ function mount(box,r){
     draw(box,r,plane,active,zoom,ids);
   }
   function update(){
-    const query=(box.querySelector('input')?.value||'').trim().toLowerCase();
+    const query=(box.querySelector('input')?.value||'').trim().toLowerCase().replace(/^v0+(?=\d)/,'v');
+    const exact=/^v\d+$/.test(query);
     const type=box.querySelector('select')?.value;
     ids.clear();
     list.forEach((a,i)=>{
-      const hit=(!type||a.groups.includes(type))&&['V'+a.airway_id,a.route,a.axis_layer,a.body,a.name,...a.nodes].join(' ').toLowerCase().includes(query);
+      const hit=(!type||a.groups.includes(type))&&(exact?query==='v'+a.airway_id:
+        ['V'+a.airway_id,a.route,a.axis_layer,a.body,a.name,...a.nodes].join(' ').toLowerCase().includes(query));
       sections[i].hidden=!hit;
       if(hit)ids.add(a.airway_id);
     });

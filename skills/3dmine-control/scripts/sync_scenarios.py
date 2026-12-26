@@ -21,8 +21,12 @@ FIELDS = {
     "independent_m3s": ("独立试算", "m³/s"), "saved_m3s": ("VSM 存档", "m³/s"),
     "profile_change": ("断面轮廓或朝向", ""), "name": ("风路名", ""),
 }
+MEASURES = {
+    "gross_m3":("分段毛量", "m³"), "exclusive_m3":("独占空间", "m³"),
+    "deduction_m3":("分摊扣减", "m³"), "allocated_m3":("分摊后体积", "m³")
+}
 NOTES = [
-    "体积为各段直棱柱之和，未扣除相交、斜接、支护或重叠，不能直接作为净开挖量。",
+    "直棱柱按轴长乘断面积，未处理斜接和相交。所有几何量均未核支护、超欠挖及其他采空空间。",
     "参考风阻按矩形通风断面计算。报告中的等效通风宽高仅用于风网。",
     "独立试算与 VSM 存档分列，缺值不当成零。未确认本次原厂 F5、收敛或生产适用性。"
 ]
@@ -100,13 +104,25 @@ def _pair(first,second,kind):
     changed=[]
     summary=dict(airways=len(a),changed=0,geometry=0,parameters=0,independent=0,saved=0,
                  max_move_m=0.,max_independent_delta_m3s=None,max_saved_delta_m3s=None)
-    external={i for i,r in a.items() if r.get("role")=="external"}
-    need(external=={i for i,r in b.items() if r.get("role")=="external"},
+    measure_a,measure_b=old.get("quantity"),new.get("quantity")
+    def excluded(mapping,stats):
+        return set(stats["skipped"]) if stats else {i for i,r in mapping.items() if r.get("role")=="external"}
+    external=excluded(a,measure_a)
+    need(external==excluded(b,measure_b),
          "两个方案中的外部计算支路不一致，不能混算实体量。")
     if external:summary["external_ids"]=sorted(external)
     for field in ("length_m","prism_m3"):
         x,y=(math.fsum(u[field] for i,u in rows.items() if i not in external) for rows in (a,b))
         summary[field]=dict(before=x,after=y,delta=y-x)
+    summary["quantity"]=0
+    if measure_a and measure_b:
+        summary["quantity_scope"]=[measure_a["scope"],measure_b["scope"]]
+        if measure_a["verified"] and measure_b["verified"]:
+            for k in ("gross_m3","deduction_m3","union_m3","pairs","touches_or_thin"):
+                x,y=measure_a[k],measure_b[k]
+                summary[k]=dict(before=x,after=y,delta=y-x)
+        else:
+            summary["quantity_review"]=[r["reason"] for r in (measure_a,measure_b) if not r["verified"]]
     for i in sorted(a):
         x,y=a[i],b[i]
         need(all(x[k]==y[k] for k in ("start_node","end_node","route","segment","axis_layer","body")),
@@ -125,10 +141,15 @@ def _pair(first,second,kind):
             def caption(row,key):
                 return (row["profile"] or row["shape"])+" · "+key[:12]
             fields["profile_change"]=dict(before=caption(x,fa),after=caption(y,fb),delta=None)
+        if "union_m3" in summary and i not in external:
+            for key in MEASURES:
+                p,q=(m["per_segment"][i][key] for m in (measure_a,measure_b))
+                if abs(p-q)>1.e-7:
+                    fields[key]=dict(before=p,after=q,delta=q-p)
         groups=[]
         geometry=bool(set(fields)&{"start_m","end_m","mesh_area_m2","prism_m3","length_m","profile_change"})
         parameters=bool(set(fields)&{"width_m","height_m","k_kg_m3","fixed_flow_m3s","vent_area_m2"})
-        for tag,hit in (("geometry",geometry),("parameters",parameters),
+        for tag,hit in (("geometry",geometry),("parameters",parameters),("quantity",bool(fields.keys() & MEASURES.keys())),
                         ("independent","independent_m3s" in fields),("saved","saved_m3s" in fields)):
             if hit:
                 summary[tag]+=1
@@ -149,9 +170,11 @@ def _pair(first,second,kind):
     summary["changed"]=len(changed)
     report=dict(ok=True,schema="mine-comparison/1",mode=kind,base=left,target=right,summary=summary,
                 crs=old["crs"],z_datum=old["z_datum"],teaching=old["teaching"],kind=old["kind"],
-                changes=changed,labels=FIELDS,notes=list(NOTES),native_solver_verified=False,
+                changes=changed,labels={**FIELDS,**MEASURES},notes=list(NOTES),native_solver_verified=False,
                 axes=[[i,a[i]["start_m"],a[i]["end_m"]] for i in sorted(a)],
                 production_approval=False)
+    if measure_a and measure_b:
+        report["quantity_basis"]=[measure_a["basis"],measure_b["basis"]]
     if external:
         report["notes"].insert(0,"轴长和直棱柱合计仅含实体。外部计算支路 "+ "、".join("V"+str(i) for i in sorted(external))+" 仅列参数和风量变化，几何为示意。")
         for row in changed:
@@ -160,6 +183,18 @@ def _pair(first,second,kind):
         raise L.LinkError("两方案使用的地表标高条件不同，请先核实高程基准。")
     if left["source_sha256"]!=right["source_sha256"]:
         report["notes"].insert(0,"来源摘要不同。按坐标基准、风路编号及分段映射配对，请复核两个来源。")
+    if "union_m3" in summary:
+        note="合并体积按每处空间一次计算。相交空间按覆盖段数均摊，邻段调整也会使分摊变化。仅供几何复核。"
+        if "network" in summary["quantity_scope"]:
+            report["notes"].insert(0,"含未声明计量范围的通风网络。须自行核对等效风路与外部边界。")
+        if "yunxiu_air" in summary["quantity_scope"]:
+            report["notes"].insert(0,"云岫通风版只覆盖 196 段共用实体井巷。全矿几何请选 238 段实体版。")
+        if any(summary["touches_or_thin"][k] for k in ("before","after")):
+            report["notes"].insert(0,"接触和低于容差的薄交叠单列待核，未按正体积扣减。")
+        report["notes"].insert(0,("A 为封存 3DMine 断面，B 为内存 DXF 预览。" if kind=="draft" else
+                                   "A、B 均读取封存 3DMine 断面。")+note)
+    if summary.get("quantity_review"):
+        report["notes"].insert(0,"合并体积待核。"+" ".join(summary["quantity_review"]))
     if kind=="draft":
         report["notes"].insert(0,"未写入模型或启动原生软件。提交时将重新构建并检查可用的工作副本。")
     report["comparison_sha256"]=M.digest(report)
@@ -168,22 +203,23 @@ def _pair(first,second,kind):
 
 def compare(work,session,revision,*,from_no=None,to_no=None,other_session=None,other_revision=None):
     need((other_session is None)==(other_revision is None),"请同时指定对比会话及其当前版本摘要。")
-    with _current(work,session,revision) as (_,_,fetch,_):
+    import sync_quantities as Q
+    with _current(work,session,revision) as (seed,base,fetch,_):
         if other_session is None:
             end=fetch(to_no)
             start=fetch(end[0]["no"]-1 if from_no is None else from_no)
             need(start[0]["no"]!=end[0]["no"],"请指定两个不同的版本。")
-            return _pair(start,end,"versions")
+            return _pair(Q.attach(seed,base,start),Q.attach(seed,base,end),"versions")
         need(L.single(other_session).name.casefold()!=session.casefold(),"同一会话请选择历史版本对比。")
-        with _current(work,other_session,other_revision) as (_,_,pick,_):
-            return _pair(fetch(from_no),pick(to_no),"sessions")
+        with _current(work,other_session,other_revision) as (other,basis,pick,_):
+            return _pair(Q.attach(seed,base,fetch(from_no)),Q.attach(other,basis,pick(to_no)),"sessions")
 
 
 def _draft(seed,base,spec):
     """Use the same geometry, assembly plan and independent solver as a published revision, entirely in memory."""
     vent=L.mod('vent_bridge')
     metrics=vent.validate(spec)
-    data,net,_=M._geometry(seed,base,spec)
+    data,net,dxf=M._geometry(seed,base,spec)
     pairs=[M.shared._pair(s) for s in data['segments']]
     _,assembly=L.mod("drift_assembly").plan(data,pairs)
     flow={}
@@ -194,9 +230,12 @@ def _draft(seed,base,spec):
         check={k:result[k] for k in ("max_flow_residual_m3s","max_passive_cycle_residual_pa")}
     rows=M._segments(None,data,net,spec,assembly,{},flow,{})
     M.mark_air(base,rows,metrics)
-    return dict(kind=base['kind'],spec=spec,segments=rows,teaching=base["teaching"],
-                crs=data["crs"],z_datum=data["z_datum"],flow_source="independent" if flow else "none",
-                independent_check=check)
+    import sync_quantities as Q
+    result=dict(kind=base['kind'],spec=spec,segments=rows,teaching=base["teaching"],
+                crs=data['crs'],z_datum=data['z_datum'],flow_source='independent' if flow else 'none',
+                independent_check=check,origin_m=assembly['origin_m'],report_air=base.get("report_air"))
+    result["quantity"]=Q.balance(base,result,dxf=dxf)
+    return result
 
 
 def _modified(base,doc,changes):
@@ -211,7 +250,8 @@ def preview(work,session,revision,changes):
         spec=_modified(base,doc,changes)
         draft=_draft(seed,base,spec)
         pin=M.draft_pin(session,revision,spec)
-        result=_pair((tag,doc),(dict(session=session,no=None,revision=pin,source_sha256=base['pin'],
+        import sync_quantities as Q
+        result=_pair(Q.attach(seed,base,(tag,doc)),(dict(session=session,no=None,revision=pin,source_sha256=base['pin'],
                                      flow_source=draft['flow_source']),draft),"draft")
         result.update(preview_sha256=pin,independent_check=draft["independent_check"],
                       invalidates_saved=doc["flow_source"]=="saved")

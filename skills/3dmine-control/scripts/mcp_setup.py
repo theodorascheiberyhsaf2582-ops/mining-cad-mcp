@@ -25,6 +25,7 @@ EXPECTED = {"suite_plan", "suite_build", "practice_search", "practice_start", "p
             "sync_share_preview","sync_share_fork","design_chain_preview","design_chain_build",
             "sync_air_preview","sync_air_template","sync_air_fork",
             "sync_f5_prepare","sync_f5_check","sync_f5_accept",
+            "sync_quantities","sync_quantity_report",
             "design_sections_preview","design_sections_save"}
 CATALOG={SERVER:EXPECTED,
     "ventsim":{"vent_status","vent_example","vent_inspect","vent_report","vent_build","vent_solve","vent_check",
@@ -63,7 +64,7 @@ def probe(root=ROOT,server=SERVER):
         "name":"vent_status" if server=="ventsim" else "hint_status","arguments":{}}
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.9.5"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.9.6"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
         {"id": 3, "method": "tools/call", "params": call},
@@ -85,7 +86,7 @@ def probe(root=ROOT,server=SERVER):
     needle={COMBINED:"P12","mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
     require(PROFILES[server]==tools and len(tools)==len(answers[2]["tools"]) and not answers[3].get("isError",False)
             and needle in json.dumps(answers[3]["content"],ensure_ascii=False)
-            and answers[1]["serverInfo"]["version"]=="2.9.5",server+" 接口检查未通过。")
+            and answers[1]["serverInfo"]["version"]=="2.9.6",server+" 接口检查未通过。")
     return server+" MCP 本机连接通过，协议 "+answers[1]["protocolVersion"]+f"，{len(tools)} 个工具，已查询 {needle}。"
 
 

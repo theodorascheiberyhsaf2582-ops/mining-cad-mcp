@@ -24,7 +24,9 @@
 .mc-view .mc-source>small{color:var(--muted);font-size:12px}
 .mc-view .mc-arrow{color:var(--muted);font-size:19px}
 .mc-view .mc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;border:1px solid var(--border);border-radius:11px;background:var(--border);overflow:hidden;margin:12px 0}
-.mc-view .mc-metric{background:var(--paper);padding:12px 15px}
+.mc-view .mc-metric{background:var(--paper);padding:12px 15px;min-width:0;overflow-wrap:anywhere}
+.mc-view .mc-volumes .mc-metric:first-child{background:color-mix(in srgb,var(--brand) 5%,var(--paper))}
+.mc-view .mc-volumes .mc-metric small{font-variant-numeric:tabular-nums}
 .mc-view .mc-metric span,.mc-view .mc-metric small{display:block;color:var(--muted);font-size:12px}
 .mc-view .mc-metric b{display:block;margin:2px 0;font-size:clamp(18px,2.45cqw,26px);line-height:1.4;font-weight:620;letter-spacing:-.3px}
 .mc-view .mc-metric b i{font-size:13px;font-weight:450;letter-spacing:normal;color:var(--muted);margin-left:4px;font-style:normal}

@@ -50,7 +50,7 @@ window.MineAir=({$,btn,esc,field,note,txt,tag,modal,close,call,run,native,number
     begin();
   }
   function detail(){
-    const m=plan.projections.air,a=plan.independent_check;
+    const m=plan.projections.air,a=plan.independent_check,q=m.quantity;
     const cards='<div class="av-summary">'+card('保留 '+m.retained_airways+' 段',len(m.retained_length_m))+
       card('新增 '+m.added_airways+' 段',len(m.added_length_m))+card('外部 '+m.external_airways+' 段',len(m.external_length_m))+'</div>';
     const table='<div class="av-grid"><table><thead><tr><th>风路</th><th>用途</th><th>起 → 止</th><th>轴长 m</th><th>试算 m³/s</th></tr></thead><tbody>'+
@@ -61,6 +61,9 @@ window.MineAir=({$,btn,esc,field,note,txt,tag,modal,close,call,run,native,number
       cards+'<div class="av-two"><div><b>实体井巷　'+m.physical_airways+' 段 · '+len(m.physical_length_m)+'</b>'+
       '<p>仅保留实体，不带固定风量。</p></div><div><b>通风方案　'+m.airways+' 段 · '+len(m.total_length_m)+'</b><p>'+
       m.nodes+' 个节点，'+m.cycles+' 个环。外部支路不计入实体长度。</p></div></div>'+
+      (q&&q.verified?note('实体断面预览　毛量 '+number(q.gross_m3,3)+' m³　−　重复量 '+number(q.deduction_m3,3)+
+        ' m³　＝　合并体积 '+number(q.union_m3,3)+' m³。外部支路已排除，建好后请用井巷几何量复核回读。'):
+        (q?note('合并体积待核。'+q.reason,'warnbox'):''))+
       note(plan.fixed.map(r=>'V'+r.id+' 指定 '+number(r.fixed_flow_m3s,4)+' m³/s').join('　·　')+'。尚未核验原厂 F5。','warnbox')+
       (plan.surface_elevation_m==null?note('未声明地表，VSM 可能保留模板值。补齐依据后再准备 F5。','warnbox'):
         note('地表标高 '+number(plan.surface_elevation_m,3)+' m　·　'+plan.surface_source))+

@@ -202,7 +202,7 @@ async function run(label,fn){
 }
 function modal(title,content,actions=''){
   plans.release();studies.release();
-  $('dialog').classList.remove('study-wide','av-wide','lw-wide');
+  $('dialog').classList.remove('study-wide','av-wide','lw-wide','q-wide');
   $('dialogTitle').textContent=title;$('dcontent').innerHTML=content;$('dactions').innerHTML=actions;
   $('derror').hidden=true;
   if(!$('dialog').open)$('dialog').showModal();
@@ -390,7 +390,9 @@ function mineDetails(){
        '<p class="muted">'+(Number.isFinite(value)?(saved?'文件读数，未验证本次 F5 解算。':'工作台试算，原厂 F5 结果待核对。'):'暂无风量结果。')+'</p>'+
        (canEdit&&mayTest()?btn('f5-start','复测 F5 · 核对存档','wind','framed full'):''),'dataStop')+
     block('三端对应',row('3DMine',s.axis_layer)+row('Ventsim','ID '+s.airway_id)+row('SolidCraft',s.body)+row('断面积',number(s.mesh_area_m2,2)+' m²')+
-      (s.role!=='external'&&s.prism_m3!=null?row('单段体积',number(s.prism_m3,2)+' m³'):'')+
+      (s.role!=='external'&&!(session?.example==='yunxiu_air'&&s.airway_id>=239)&&s.prism_m3!=null?
+        row('直棱柱体积',number(s.prism_m3,2)+' m³'):'')+
+      (canEdit?btn('quantities','交叠与合并体积','cube','framed full','按工程原生断面复核'):'')+
       (s.length_editable?row('长度参数',s.length_parameter):''),'props')+
     block('起止点 · 东 / 北 / 高','<div class="mono">'+esc(val(s.start_m))+'<br>'+esc(val(s.end_m))+'</div><p class="muted">'+esc(model.z_datum)+'</p>')+
     adjacent(s);
@@ -736,6 +738,43 @@ async function saveView(){
     pathRow(data.file)+'<h3>SHA-256</h3>'+pathRow(data.sha256),
     (native?btn('reveal','打开导出目录','folder','framed','打开导出目录','data-target="export"'):'')+btn('close','完成','','primary'));
 }
+function quantities(number=null,sc=false){
+  draftGuard();
+  if(snapshot||kind!=='mine'||!session||latest||session.state!=='clean')throw Error('请先核对联用会话和工作副本，再复核井巷体积。');
+  const args={session:session.session,revision:session.revision,revision_no:number??session.no,solidcraft:sc};
+  const saved=selected;
+  return run(sc?'用 SolidCraft 复查相交与合并体积':'读取原生断面并核对多重覆盖',async()=>{
+    const data=await call('quantities',args);
+    if(session?.revision!==args.revision||data.source.head!==args.revision||data.source.no!==args.revision_no)
+      throw Error('计量版本发生变化，请先刷新。');
+    modal('井巷几何量复核','<div id="qRoot" class="mq"></div>',btn('close','关闭','','framed'));
+    $('dialog').classList.add('q-wide');
+    const hooks={
+      selected:saved,
+      actions:node=>{
+        node.innerHTML='<select aria-label="选择计量版本" id="qEdition">'+session.history.slice().reverse().map(h=>
+          option(h.no,'第 '+h.no+' 版'+(h.no===session.no?' · 当前':''),h.no===data.source.no)).join('')+'</select>'+
+          '<button type="button" id="qVerify" title="使用已核验的本机命令行和临时总装副本">SolidCraft 复核</button>'+
+          '<button type="button" id="qExport">导出复核包</button>';
+        $('qEdition').onchange=e=>{
+          const n=+e.target.value;e.target.value=String(args.revision_no);quantities(n);
+        };
+        $('qVerify').onclick=()=>quantities(data.source.no,true);
+        $('qExport').onclick=()=>run('复算并导出计量图表',async()=>{
+          const r=await call('quantity_export',{...args,quantity_sha256:data.quantity_sha256});
+          modal('已导出井巷复核包',note('含交体定位图、分段计量、覆盖分布、接触待核、排除清单及数据。请按项目资料要求保管完整目录。','okbox')+
+            pathRow(r.index)+'<h3>分段计量</h3>'+pathRow(r.csv)+'<h3>计量摘要</h3>'+pathRow(r.quantity_sha256),
+            (native?btn('reveal','打开导出目录','folder','framed','打开导出目录','data-target="export"'):'')+btn('close','完成','','primary'));
+        });
+      }
+    };
+    if(data.source.no===session.no)hooks.jump=id=>{
+      if(busy||!model.segments.some(s=>s.airway_id===id))return;
+      close();selectSegment(id);view.focus();$('detail').scrollTop=0;
+    };
+    window.MineQuantities.mount($('qRoot'),data,hooks);
+  });
+}
 function more(){
   const option=(code,ic,label,desc)=>btn(code,'<span>'+label+'<small>'+desc+'</small></span>',ic,'tool',label);
   const actions=native?
@@ -748,6 +787,7 @@ function more(){
   const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
   const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
+    option('quantities','cube','井巷几何量复核','核对原生实体、交汇体积、重复量与合并体积')+
     option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
     (mayTest()?option('f5-start','wind','Ventsim 复测','准备会话初值、核对 F5.vsm、将存档读数接收为新版'):'')+
     (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
@@ -761,6 +801,7 @@ function help(){
   modal('工作台使用说明',
     '<h3>观察模型</h3><p>窄屏可在主视图下切换列表、属性、风量，或在道路页切换图层、断面与待核项。左键拖动旋转，右键或 Shift 拖动平移，滚轮缩放。点击一段井巷或路线，双击定位。按 F 看全图，按 1、2、3 切换视角。</p>'+
     (snapshot?'':('<h3>井巷保存联动</h3><p>新建会话，先用教学矿的 V11 长度试一次。打开“文件位置”查看工作副本。开启监听后只处理保存到约定文件的改动。</p>'+
+       '<p>三端对应中的“交叠与合并体积”从保存的 3DMine 断面计算合并体积，支持按版本复核、交体定位与导出。可选的 SolidCraft 检查只在临时副本上运行。</p>'+
        '<p>在属性面板预览调整，或打开“历史 → 方案对比”来批量改参、另建独立方案，核对两次保存的差异。可导出逐段明细。另建方案的风量需要重新确认。</p>'+
        '<p>3DMine 接收已有轴线的坐标变化。Ventsim 检查风路标识、节点、断面与摩擦系数。SolidCraft 只回读符合条件的自由端长度参数。报告基准和拓扑保持不变。</p>'+
        '<p>发现冲突时先比较来源，核对后再选择或还原。历史只恢复几何与参数。切换到道路前可先暂停监听。</p>'))+
@@ -817,6 +858,7 @@ function act(el){
     track=!track;$('track').classList.toggle('active',track);if(track)view.focus();return;
   }
   if(snapshot)return;
+  if(action==='quantities')return quantities();
   if(action==='wind-lab'){draftGuard();return windLesson();}
   if(f5.handle(el,action)||air.handle(el,action)||studies.handle(el,action)||plans.handle(el,action)||classroom.handle(el,action))return;
   if(action==='cancelEdit'){draft=false;if(latest)return run('读取最新版本',refresh);mineDetails();return;}
@@ -957,7 +999,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.5'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.6'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

@@ -64,6 +64,170 @@ class Supplement(unittest.TestCase):
         d.save(path)
         return file
 
+    def test_ring_volume_and_supplemented_air_do_not_charge_external(self):
+        import sync_quantities as q
+        a=q.review(self.work,**self.pair)
+        self.assertEqual(a['summary']['gross_m3'],1800.)
+        self.assertEqual(a['summary']['union_m3'],1737.)
+        self.assertEqual(a['summary']['pairs'],7)
+        self.assertAlmostEqual(a['summary']['deduction_m3'],63.)
+        self.assertEqual(a['summary']['length_m'],150.)
+        self.assertFalse(a["production_approval"])
+        p=q.review(self.work,self.phys['session'],self.phys['revision'])
+        w=q.review(self.work,self.wind['session'],self.wind['revision'],solidcraft=True)
+        self.assertEqual(w["solidcraft"]["state"],"unconfirmed")
+        self.assertEqual([r["id"] for r in w["excluded"]],[17])
+        self.assertEqual(w["summary"]["excluded_length_m"],130.)
+        self.assertEqual(w["summary"]["length_m"],620.)
+        self.assertEqual(w["summary"]["union_m3"],7314.)
+        self.assertEqual(p["summary"]["union_m3"],w["summary"]["union_m3"])
+        self.assertEqual(p["summary"]["excluded_length_m"],0.)
+        self.assertEqual(w["summary"]["pairs"],14)
+        self.assertTrue(all("mesh" in x for x in w["overlaps"]))
+        self.assertEqual(q.page(w,view="overlaps",airway_id=6)["count"],2)
+        self.assertEqual(q.page(w,view="segments",offset=15)["count"],16)
+        for options in (dict(view="segments",airway_id=17),dict(view="wrong"),dict(view="summary",offset=1),
+                        dict(view="segments",limit=True),dict(view="overlaps",offset=100)):
+            with self.assertRaises(ValueError):
+                q.page(w,**options)
+
+    def test_supplement_and_native_preview_use_matching_solids(self):
+        for variant in ('physical','air'):
+            q=self.plan['projections'][variant]['quantity']
+            self.assertEqual((q['basis'],q['verified'],q['union_m3']),('design_dxf',True,7314.))
+        self.assertEqual(self.plan['projections']['air']['quantity']['skipped'],[17])
+        changes=[dict(airway_id=6,field="width_m",value=4.5)]
+        args=(self.work,self.wind["session"],self.wind["revision"])
+        p=C.preview(*args,changes)
+        self.assertEqual(p["quantity_basis"],["native_3dp","design_dxf"])
+        both=C.fork(*args,"计量加宽",changes=changes,preview_sha256=p["preview_sha256"])
+        saved=C.compare(*args,other_session=both["session"],other_revision=both["revision"])
+        self.assertEqual(saved["quantity_basis"],["native_3dp","native_3dp"])
+        for k in ("gross_m3","deduction_m3","union_m3","pairs"):
+            self.assertEqual(p["summary"][k],saved["summary"][k])
+        self.assertEqual(saved["summary"]["union_m3"],dict(before=7314.,after=7351.5,delta=37.5))
+        self.assertEqual(saved["summary"]["deduction_m3"]["delta"],0.)
+        self.assertEqual(saved["summary"]["pairs"]["after"],14)
+        self.assertEqual(saved['summary']['quantity'],1)
+        row,=[r for r in saved["changes"] if "quantity" in r["groups"]]
+        self.assertEqual(row["airway_id"],6)
+        self.assertAlmostEqual(row["fields"]["allocated_m3"]["delta"],37.5)
+        self.assertNotIn("per_segment",q)
+
+    def test_native_readback_blocks_changed_per_segment_without_publishing(self):
+        import sync_quantities as q
+        args=(self.work,self.phys["session"],self.phys["revision"])
+        changes=[dict(airway_id=6,field="width_m",value=4.5)]
+        p=C.preview(*args,changes)
+        self.assertEqual(self.phys["metrics"]["quantity"]["basis"],"native_3dp")
+        original=q.balance
+        def wrong(*a,**kw):
+            data=original(*a,**kw)
+            if kw.get("path"):
+                rows=data["per_segment"]
+                rows[6]["allocated_m3"]+=1.
+                rows[5]["allocated_m3"]-=1.
+            return data
+        with patch.object(q,"balance",side_effect=wrong), self.assertRaisesRegex(ValueError,"分段体积"):
+            C.fork(*args,"不应发布",changes=changes,preview_sha256=p["preview_sha256"])
+        self.assertFalse((self.work/S.ROOT/"不应发布").exists())
+        self.assertTrue(S.audit(self.work,args[1])["clean"])
+
+    def test_quantity_version_drift_and_dirty_geometry(self):
+        import sync_quantities as q
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            work=Path(tmp).resolve()/"work"
+            name=self.pair["session"]
+            orig=self.work/S.ROOT/name
+            dest=work/S.ROOT/name
+            shutil.copytree(orig,dest)
+            with self.assertRaises(ValueError):
+                q.review(work,name,"1"*64)
+            with self.assertRaises(ValueError):
+                q.review(work,**self.pair,revision_no=True)
+            with self.assertRaises(ValueError):
+                q.review(work,**self.pair,solidcraft="yes")
+            p=dest/S.WORK/M.NAMES["strings"]
+            initial=p.read_bytes()
+            p.write_bytes(initial+b"saved")
+            with self.assertRaises(ValueError):
+                q.review(work,**self.pair)
+            self.assertEqual(p.read_bytes(),initial+b"saved")
+            p.write_bytes(initial)
+            root,doc=S.version(dest,S._record(dest))
+            path=root/doc["files"]["3dmine"]
+            old=path.read_bytes()
+            def corrupt(*args):
+                path.write_bytes(old+b"different")
+                return {"state":"not_requested"}
+            with patch.object(q,"_proof",side_effect=corrupt),self.assertRaises(ValueError):
+                q.review(work,**self.pair)
+            with self.assertRaises(ValueError):
+                q.review(work,**self.pair)
+
+    def test_node_filter_includes_only_shared_ends_and_keeps_the_full_signature(self):
+        server=mine_mcp.Server(self.work,self.work.parent/"练习","mining-cad")
+        opts=dict(self.pair,view="overlaps",node="4",limit=1)
+        def query(**kw):
+            result=server.call("sync_quantities",dict(opts,**kw))
+            self.assertFalse(result["isError"])
+            return result["structuredContent"]
+        first=query()
+        self.assertEqual(first["count"],2)
+        second=query(offset=first["next_offset"])
+        self.assertEqual(first["quantity_sha256"],second["quantity_sha256"])
+        self.assertEqual([r["items"][0]["ids"] for r in [first,second]],[[1,8],[2,8]])
+        self.assertEqual(query(airway_id=2)["count"],1)
+        self.assertEqual(query(view="segments")["count"],3)
+        self.assertEqual(query(view="multi")["count"],0)
+        for kw in [dict(node="04"),dict(view="summary"),dict(view="contacts"),dict(node=4)]:
+            self.assertTrue(server.call("sync_quantities",dict(opts,**kw))["isError"])
+
+    def test_mcp_quantity_and_pinned_bundle(self):
+        import desk_quantities
+        import sync_quantities as q
+        import hashlib
+        import json
+        server=mine_mcp.Server(self.work,self.work.parent/"练习","mining-cad")
+        desktop=api.Desk(self.work)
+        self.addCleanup(desktop.close)
+        result=server.call("sync_quantities",dict(self.pair,limit=1,view="overlaps"))
+        self.assertFalse(result["isError"])
+        page=result["structuredContent"]
+        self.assertEqual((page["count"],page["next_offset"]),(7,1))
+        self.assertNotIn("mesh",page["items"][0])
+        data=desktop.request("quantities",dict(self.pair))
+        self.assertEqual(page["quantity_sha256"],data['quantity_sha256'])
+        invalid=dict(self.pair,quantity_sha256="0"*64)
+        with self.assertRaises(ValueError):
+            desktop.request("quantity_export",invalid)
+        with self.assertRaises(ValueError):
+            desktop.request("quantities",dict(self.pair,folder=".."))
+        correct=dict(self.pair,quantity_sha256=page["quantity_sha256"])
+        with self.assertRaises(ValueError):
+            desktop.request("quantity_export",dict(correct,solidcraft=True))
+        out=server.call("sync_quantity_report",correct)
+        self.assertFalse(out["isError"])
+        files=out["structuredContent"]
+        home=Path(files["index"]).parent
+        self.assertEqual(len(files["files"]),8)
+        self.assertEqual(S.tree(home),files["files"])
+        pack=json.loads(Path(files["manifest"]).read_bytes())
+        self.assertFalse(pack["production_approval"])
+        for k,v in pack["files"].items():
+            self.assertEqual(hashlib.sha256((home/k).read_bytes()).hexdigest(),v)
+        self.assertNotIn(str(self.work),Path(files["index"]).read_text("utf8"))
+        self.assertTrue(S.audit(self.work,self.pair["session"])["clean"])
+        changed=deepcopy(data)
+        changed["rows"][0]["gross_m3"]+=1
+        with self.assertRaises(ValueError):
+            desk_quantities.export(self.work,changed,page["quantity_sha256"])
+        changed["rows"][0]["name"]="=1+1"
+        changed["source"]["session"]="</script><img src=x>"
+        self.assertNotIn("</script><img src=x>",desk_quantities.render(changed).decode("utf8"))
+        self.assertIn("'=1+1",desk_quantities.tables(changed)["分段计量.csv"].decode("utf-8-sig"))
+
     def test_verified_report_to_closed_views(self):
         a, b = self.phys, self.wind
         self.assertEqual(self.plan["state"], "ready")
@@ -185,6 +349,7 @@ class Supplement(unittest.TestCase):
             result = G.preview(*args)
             self.assertEqual((result["shared_axes"], result["shared_nodes"]), (16,14))
             self.assertEqual(result["geometry_ids"], [6])
+            self.assertAlmostEqual(result["comparison"]["summary"]["union_m3"]["delta"],37.5)
             self.assertEqual(result["retained_friction"], [6])
             self.assertEqual(result["target_only"]+result["source_only"], [17])
             return G.fork(*args, new_session=name, preview_sha256=result["preview_sha256"])
@@ -215,6 +380,7 @@ class Supplement(unittest.TestCase):
         self.assertEqual(result["summary"]["prism_m3"]["delta"], 0.)
         self.assertEqual(result["summary"]["prism_m3"]["before"], 7440.)
         self.assertEqual(result["changes"][-1]["role"], "external")
+        self.assertEqual(result["summary"]["union_m3"]["delta"],0.)
 
     def test_archived_values_recompute_on_each_version(self):
         import wind_lab

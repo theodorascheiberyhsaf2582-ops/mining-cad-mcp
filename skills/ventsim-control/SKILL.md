@@ -17,6 +17,8 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 由其他会话接收改线或宽高时，通过统一服务或 mine3d 的 `sync_share_preview` 确认双方版本、端点、断面与联动边界。按[共用几何步骤](../mining-cad/references/workbench.md#把通风改线带回实体再把新断面带回风网)另建。风阻参数与固定风量取接收方。先验证初始 VSM 未混入旧读数，再核对本次另存、换端方向和重开结果。云岫三轮实算是固定教学记录，不能充当当前项目的重算。
 
+若涉及掘进量或改宽对邻段的影响，按[几何量复核](../mining-cad/references/quantities.md)使用统一服务或 mine3d 的 `sync_compare` 与 `sync_quantities`。按来源分离外部计算边界，不能用通风等效面积代替开挖断面。不要按固定风量自行剔除风路。
+
 当前输入是工作台会话时读[补充表与会话复测](../mining-cad/references/report-air.md)。由统一服务或 mine3d 执行 sync_f5_prepare、sync_f5_check 和 sync_f5_accept。原厂操作与接收文件分开记录。若为原始联用批次则用下文的 vent_f5 工具。只读林溪增阻练习用 open_mining_desk 传 example="linxi_air"。
 
 ## MCP 操作顺序

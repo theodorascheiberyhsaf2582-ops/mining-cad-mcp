@@ -476,5 +476,9 @@ def make(seed,base,spec,out,*,last=None,observation=None):
             note.append("实体井巷版排除外部支路及指定风量，不用于判断通风效果。")
     if saved:doc["saved_axes"]=dict(flow_axis="source",reversed_airways=flips,
                                     max_endpoint_error_m=returned["max_endpoint_error_m"])
+    import sync_quantities as quantities
+    metrics["quantity"]=quantities.confirm(base,doc,out,dxf)
+    if not metrics["quantity"]["verified"]:
+        note.append("井巷合并体积待核。"+metrics["quantity"]["reason"])
     L.save(out/"model.json",doc)
     return doc

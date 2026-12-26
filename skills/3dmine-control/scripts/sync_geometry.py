@@ -154,7 +154,8 @@ def _review(work, session, revision, target_session, target_revision, decisions,
             draft = C._draft(seed_b, b, spec)
             tag = dict(session=target["session"], no=None, revision=M.draft_pin(target_session, target_revision, spec),
                        source_sha256=b["pin"], flow_source=draft["flow_source"])
-            comparison = C._pair(right, (tag, draft), "draft")
+            import sync_quantities as Q
+            comparison = C._pair(Q.attach(seed_b, b, right), (tag, draft), "draft")
             touched = [r["airway_id"] for r in comparison["changes"] if "geometry" in r["groups"]]
             need(touched, "本次变化未达到几何差异判定精度。")
             result.update(geometry_ids=touched, linked_target_only=sorted(set(touched) & set(result["target_only"])),

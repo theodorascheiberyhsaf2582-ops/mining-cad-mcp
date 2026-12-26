@@ -68,6 +68,17 @@ def configure(server,a,groups):
         edits=dict(type="array",description="按风路号列出字段及新值。端点按东、北、高给出三维坐标。",minItems=1,maxItems=250,
                    items=dict(type="object",properties=fields,required=list(fields),additionalProperties=False))
         page=dict(offset=dict(type="integer",minimum=0,maximum=250),limit=dict(type="integer",minimum=1,maximum=50))
+        qty=dict(pair,revision_no=version,solidcraft=a.flag("显式要求时用本机核验版 SolidCraft CLI 对封存总装的临时副本做干涉和布尔合并。"))
+        tools["sync_quantities"]=a.tool("复核井巷交叠与合并体积",
+            "按 3DMine 工程断面环复核分段、接头、多重覆盖和合并体积。只读封存版本，当前工作副本须无待交接保存。"
+            "默认 summary。可选 segments、overlaps、unlinked、multi、contacts 分页，可用 airway_id 筛选。segments、overlaps 和 multi 可按节点号精确查询。未核定结算量。",
+            dict(qty,airway_id=axis,node=a.string("端点编号字符串。交体须全部分段共用该节点。",96),view=a.string("要查看的计量表。",12,
+                enum=["summary","segments","overlaps","unlinked","multi","contacts"]),
+                offset=dict(type="integer",minimum=0,maximum=500000),limit=dict(type="integer",minimum=1,maximum=30)),
+            ["session","revision"])
+        tools["sync_quantity_report"]=a.tool("导出井巷几何量复核表",
+            "按同一版本和 solidcraft 选项重算，核对 sync_quantities 的 quantity_sha256。新建离线交汇图、表格、原始计量数据和清单。",
+            dict(qty,quantity_sha256=sha),["session","revision","quantity_sha256"],writes=True)
         import sync_f5
         ref=dict(pair,run_id=a.string("本轮会话复测编号。",28,pattern=sync_f5.X.RUN),task_sha256=sha)
         observed=a.string("实机观察记录，默认 unknown。仅记录已观察的事实。",24,
@@ -111,11 +122,11 @@ def configure(server,a,groups):
             "用核对过的预览和同组冲突选择在目标基础上另建联用会话。不改两份原件，不传风量、摩擦系数或虚拟边界。实际项目需依据。",
             dict(share,decisions=decisions,new_session=name,preview_sha256=sha,reason=reason),
             [*share,"new_session","preview_sha256"],writes=True)
-        tools["sync_preview"]=a.tool("预览改动","按当前版本在内存重建几何和可用的独立风量，列出联动井巷和失效读数。不写副本。返回 preview_sha256。",
+        tools["sync_preview"]=a.tool("预览改动","按当前版本在内存重建几何和可用的独立风量，列出联动井巷、体积分摊和失效读数。合并量使用内存断面。不写副本。返回 preview_sha256。",
             dict(pair,changes=edits,**page),["session","revision","changes"])
         tools["sync_batch"]=a.tool("提交已预览参数","按已核对的 preview_sha256 一次提交同组改动，生成一个新版本。实际项目必须提供变更依据。",
             dict(pair,changes=edits,preview_sha256=sha,reason=reason),["session","revision","changes","preview_sha256"],writes=True)
-        tools["sync_compare"]=a.tool("按风路对比方案","默认对比上版和本版。可给 from_no、to_no。跨会话须同时给 other_session、other_revision。两个 revision 均为当前会话最新摘要。",
+        tools["sync_compare"]=a.tool("按风路对比方案","逐段核对几何、体积分摊与风量。回读断面计算合并体积。默认对比上版和本版。可给 from_no、to_no。跨会话须同时给 other_session、other_revision。两个 revision 均为当前会话最新摘要。",
             dict(comparison,**page),["session","revision"])
         tools["sync_fork"]=a.tool("从历史另建方案","完整保留原会话。默认取当前版，也可用 from_no 选历史。带修改时提供当前版的 changes、preview_sha256。新方案重建工作文件，不复制旧存档风量。",
             dict(pair,new_session=name,from_no=version,reason=reason,changes=edits,preview_sha256=sha),
@@ -199,6 +210,11 @@ def invoke(server,a,action,/,**kw):
             return dict(ok=True,title=TITLE,**kw)
         if action==UI:
             return engine.request(kw["action"],app().decode(kw.get("body","{}")))
+        if action=="sync_quantities":
+            import sync_quantities
+            opts={k:kw.pop(k) for k in ("view","offset","limit","airway_id","node") if k in kw}
+            return sync_quantities.page(engine.request("quantities",kw),**opts)
+        if action=="sync_quantity_report":return engine.request("quantity_export",kw)
         if action=="sync_open_h":return S.open_h(server.work,**kw)
         if action=="sync_status":
             if "session" not in kw:
@@ -255,7 +271,9 @@ def invoke(server,a,action,/,**kw):
             data["fields"]=rows[start:start+size]
             data["next_offset"]=start+size if start+size<len(rows) else None
             report=data.pop("comparison")
-            if report:data["summary"]=report["summary"]
+            if report:
+                data["summary"]=report["summary"]
+                data["quantity_basis"]=report.get("quantity_basis")
             return data
         if action in ("sync_preview","sync_compare"):
             start=kw.pop("offset",0)

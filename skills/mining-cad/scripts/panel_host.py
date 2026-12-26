@@ -23,7 +23,7 @@ import desk_api as A
 ACTIONS=frozenset(("home","preview","open_road","road_chunk","state","audit","watch","new",
                    "apply","build_road","export","plan","compare","comparison_export","fork","lesson","self_check",
                    "share_preview","share_fork","study","air_preview","air_template","air_fork",
-                   "f5_recent","f5_prepare","f5_check","f5_accept"))
+                   "f5_recent","f5_prepare","f5_check","f5_accept","quantities","quantity_export"))
 TIMEOUT=240
 
 def page():
@@ -134,16 +134,38 @@ class Endpoint(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.only("Host")!=[self.server.host] or self.path!="/":return self.answer(404)
         self.answer(200,self.server.html)
+    def reject(self,code):
+        # Closing a socket with an unread POST body can make Winsock discard
+        # even a complete 403/413. Reject first, then discard a bounded amount.
+        # No rejected content may reach the JSON decoder or command dispatcher.
+        self.answer(code)
+        lengths=self.only("Content-Length")
+        if self.only("Transfer-Encoding") or len(lengths)!=1 or not re.fullmatch("[0-9]{1,6}",lengths[0]):
+            return
+        size=int(lengths[0])
+        if size>131072:return
+        deadline=time.monotonic()+.25
+        try:
+            while size>0:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:break
+                self.connection.settimeout(remaining)
+                part=self.rfile.read1(min(size,16384))
+                if not part:break
+                size-=len(part)
+        except OSError:
+            pass
+
     def do_POST(self):
         if self.path!="/panel" or self.only("Host")!=[self.server.host] or self.only("Origin")!=[self.server.origin]:
-            return self.answer(403)
+            return self.reject(403)
         if self.only("Sec-Fetch-Site") not in ([],["same-origin"]) or self.only("Transfer-Encoding"):
-            return self.answer(403)
+            return self.reject(403)
         if self.only("Content-Type")!=["application/json"] or len(self.only("X-Mining-Panel"))!=1:
-            return self.answer(403)
+            return self.reject(403)
         lengths=self.only("Content-Length")
         if len(lengths)!=1 or not re.fullmatch("[0-9]{1,6}",lengths[0]) or int(lengths[0])>98304:
-            return self.answer(413)
+            return self.reject(413)
         try:
             raw=self.rfile.read(int(lengths[0]))
             if len(raw)!=int(lengths[0]):return self.answer(400)

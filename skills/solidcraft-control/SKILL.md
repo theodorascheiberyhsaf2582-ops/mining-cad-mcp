@@ -9,6 +9,8 @@ description: "使用 SolidCraft 原有 MCP 或本机 CLI，将 3DMine 地下井�
 
 跨会话传入宽高或共享节点时使用统一服务或 mine3d 的 [共用几何步骤](../mining-cad/references/workbench.md#把通风改线带回实体再把新断面带回风网)。`sync_share_preview` 核对范围，`sync_share_fork` 根据目标工况重建新总装。另查新 SC、STEP 的实体数和坐标。此步骤不会把任意 SolidCraft 草图改动回写到风网。
 
+复查联用井巷总装的交体和合并体积时，按[几何量复核](../mining-cad/references/quantities.md)经统一服务或 mine3d 使用 `sync_quantities` 并传 `solidcraft=true`。仅在临时副本内检查当前封存总装。核对干涉范围、完整性、闭合、毛量、合并体积和排除对象，只有 `solidcraft.state=matched` 才记录独立匹配。回读断面含斜接而总装是直棱柱时单独列明。
+
 全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。
 
 用户只做零件或希望交互改尺寸时，用已连接的 SolidCraft 官方 MCP，按当前版本返回的工具说明操作。若有已打开的设计，先辨认当前文档，避免覆盖其他工作。编辑前记录参数和单位，编辑后重建、读回拓扑和体积，导出到新文件。
