@@ -15,6 +15,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_FILES = {"test_hint_road"}
 SKIP_METHODS = {
+    "test_yunxiu": {"test_road_connectors_and_elevation"},
     "test_link_services": {"test_hint_compare_distinguishes_changes"},
     "test_mining_desk": {"test_road_from_files_through_server",
                          "test_refuse_missing_survey_and_unsupported_turn"},

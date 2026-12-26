@@ -75,6 +75,7 @@ async function call(action,args={}){
   if(result?.structuredContent)return result.structuredContent;
   try{return JSON.parse(text);}catch{throw Error('宿主未转交工作台数据。请重新加载 MCP 连接。');}
 }
+if(native)window.MiningCaseData=()=>call('case_data');
 function setTheme(dark){
   document.documentElement.classList.toggle('dark',dark);
   if(currentRoad)drawProfile();
@@ -85,10 +86,16 @@ function context(ctx){
   canExpand=(hostContext.availableDisplayModes||[]).includes('fullscreen');
   $('expand').hidden=!canExpand;
 }
+let caseRequested=!!document.body.dataset.yunxiu||(!snapshot&&!child&&location.hash==='#yunxiu');
 function applyTarget(t){
+  if(t?.example==='yunxiu'){
+    if(!appReady){caseRequested=true;return;}
+    if(!$('yxCase')?.open)window.MiningShowcase().catch(fail);
+    return;
+  }
   if(!t?.session&&!t?.road)return;
   if(t.session===session?.session&&kind==='mine'||t.road===roadItem?.name&&kind==='road')return;
-  if(appReady&&(draft||$('dialog').open)){toast('请先完成当前输入，再切换项目。',true);return;}
+  if(appReady&&(draft||$('dialog').open||$('yxCase')?.open)){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
   if(appReady&&!busy&&!$('dialog').open)run('正在切换项目',()=>loadHome(target));
 }
@@ -646,7 +653,7 @@ function more(){
   const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
   const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出'):'';
-  modal('工作区与工具',planning+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
+  modal('工作区与工具',planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
     option('selfCheck','check','非道路自检','用内置教学数据检查练习、3DP、实体映射与风网')+
     option('help','help','联用说明','支持的文件、方向与限制')+
     (side?option('stopPanel','x','关闭临时面板','停止本机侧栏与本窗口的监听，保留项目和历史'):'')+'<h3>本机工作区</h3>'+pathRow(home.workspace)+
@@ -729,6 +736,10 @@ function act(el){
     close();toast('已请求打开第 '+r.no+' 版，请在 3DMine 中核对图层和坐标。');
   });
   if(action==='more')return more();
+  if(action==='yunxiu'&&!snapshot){
+    close();return window.MiningShowcase().catch(fail);
+  }
+  if(action==='yxBack')return $('yxCase')?.close();
   if(action==='selfCheck')return run('用内置教学模型检查本机功能',async()=>{
     const check=await call('self_check');
     const items=check.rows.map(r=>'<h3>'+tag(r.passed?'通过':'待查',r.passed?'ok':'')+'　'+esc(r.title)+'</h3>'+
@@ -815,7 +826,7 @@ on(document,'change',e=>{
 on($('dialog'),'close',()=>{if(!$('dialog').open)plans.release();});
 on($('dialog'),'cancel',e=>{if(busy)e.preventDefault();});
 on(document,'keydown',e=>{
-  if(busy||$('dialog').open||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(busy||$('dialog').open||$('yxCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.target.id==='chainage'&&e.key==='Enter'){e.preventDefault();showStation();return;}
   if(['INPUT','SELECT','BUTTON','TEXTAREA'].includes(e.target.tagName))return;
   if(e.key.toLowerCase()==='f')view.fit();
@@ -836,7 +847,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.0'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.1'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){
@@ -850,6 +861,7 @@ async function boot(){
     appReady=true;document.documentElement.dataset.ready='true';
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
     if(!snapshot)setInterval(poll,child?3200:1650);
+    if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase().catch(fail);}
   }catch(err){
     $('empty').hidden=false;
     $('empty').innerHTML=icon('cube')+'<h2>工作台未连接</h2><p>'+esc(err.message)+'</p>'+(snapshot?'':btn('retry','重新连接','sync'));

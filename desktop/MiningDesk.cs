@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.0.0")]
-[assembly: AssemblyFileVersion("2.9.0.0")]
+[assembly: AssemblyVersion("2.9.1.0")]
+[assembly: AssemblyFileVersion("2.9.1.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";
@@ -30,6 +30,7 @@ internal sealed class MiningDesk : Form {
     private int sent, returned;
     private string origin="";
     private readonly bool roadTest;
+    private readonly bool showCase;
     private NotifyIcon tray;
     private bool Testing {get {return diagnosis!=null;}}
     protected override bool ShowWithoutActivation {get {return Testing;}}
@@ -41,7 +42,8 @@ internal sealed class MiningDesk : Form {
         }
     }
 
-    private MiningDesk(string workspace,string report,bool roads){
+    private MiningDesk(string workspace,string report,bool roads,bool yunxiu){
+        showCase=yunxiu;
         work=workspace;diagnosis=report;roadTest=roads;
         AutoScaleMode=AutoScaleMode.Dpi;
         Text=Title;
@@ -160,6 +162,7 @@ internal sealed class MiningDesk : Form {
                 if(Testing)await Inspect(core);
             }catch(Exception ex){Failure(ex);}
         };
+        if(showCase)html=html.Replace("<body>","<body data-yunxiu='1'>");
         core.NavigateToString(html);
         while(!closing){
             string response=await worker.StandardOutput.ReadLineAsync();
@@ -194,6 +197,9 @@ internal sealed class MiningDesk : Form {
                 viewport:document.getElementById('render').clientWidth, error:document.getElementById('empty').innerText.slice(0,150),
                 rows:document.querySelectorAll('.treeItem').length, layers:document.querySelectorAll('#tree .check').length,
                 editable:document.getElementById('length_m')?.readOnly===false,
+                yunxiu:document.getElementById('yxHost')?.dataset.ready||'',
+                exampleDrawn:document.getElementById('yxHost')?.dataset.drawn||'',
+                exampleError:document.getElementById('yxHost')?.dataset.error||'',
                 dialogs:document.querySelectorAll('dialog[open]').length, cards:document.querySelectorAll('.detail .block').length}))()";
         bool switched=false;
         string result="";
@@ -202,6 +208,7 @@ internal sealed class MiningDesk : Form {
             result=await core.ExecuteScriptAsync(js);
             if(result.Contains("\"ready\":\"error\"") || (i>65 && sent<2 && returned==0))break;
             if(!result.Contains("\"ready\":\"true\"")||!result.Contains("\"painted\""))continue;
+            if(showCase&&(!result.Contains("\"yunxiu\":\"406\"")||!result.Contains("\"exampleDrawn\":\"true\"")))continue;
             if(roadTest&&!switched){
                 switched=true;
                 await core.ExecuteScriptAsync("document.getElementById('roadTab').click()");
@@ -253,12 +260,13 @@ internal sealed class MiningDesk : Form {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         string work=null,report=null;
-        bool road=false;
+        bool road=false,yunxiu=false;
         try{
             for(int i=0;i<args.Length;i++){
                 if(args[i]=="--workspace"&&i+1<args.Length)work=Path.GetFullPath(args[++i]).TrimEnd('\\');
                 else if(args[i]=="--self-test"&&i+1<args.Length)report=Path.GetFullPath(args[++i]);
                 else if(args[i]=="--road-test")road=true;
+                else if(args[i]=="--yunxiu")yunxiu=true;
                 else return 2;
             }
             if(report!=null){
@@ -267,7 +275,8 @@ internal sealed class MiningDesk : Form {
                 if(work==null)work=Path.Combine(report,"test-work");
             }
             if(work!=null&&(work.Length<3||work.Contains("\"")||work.StartsWith(@"\\")))return 2;
-            Application.Run(new MiningDesk(work,report,road));
+            if(road&&yunxiu)return 2;
+            Application.Run(new MiningDesk(work,report,road,yunxiu));
             return Environment.ExitCode;
         }catch(Exception ex){
             if(report==null)MessageBox.Show(ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);

@@ -33,8 +33,8 @@ def configure(server,a,groups):
     simple=dict(type="number")
     if "mine3d" in groups:
         uri=server.ui_uri=app().resource()[0]
-        tools[OPEN]=a.tool(TITLE,"在当前对话打开三维井巷、同步队列、版本历史和纬地道路断面。只显示工作台，无需启动桌面版。",
-                           dict(session=name,road=name))
+        tools[OPEN]=a.tool(TITLE,"在对话打开井巷、同步、历史或道路断面。用 example=yunxiu 直达云岫全矿只读案例，包含井下、工业广场、道路和通风。",
+                           dict(session=name,road=name,example=a.string("只读案例，不能与 session 或 road 同传。",16,enum=["yunxiu"])))
         tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
             "openai/ui":{"entrypoints":[{"type":"global"},{"type":"thread"}]},"openai/outputTemplate":uri})
         tools[UI]=a.tool("工作台交互","仅用于工作台内部交互。",
@@ -99,7 +99,10 @@ def invoke(server,a,action,/,**kw):
             return R.verify(server.work,**kw)
         engine=details(server)
         if action==OPEN:
-            a.need(len(kw)<=1,"请只指定一个会话或一条道路。")
+            a.need(len(kw)<=1,"会话、道路和内置案例只能指定一项。")
+            if "example" in kw:
+                a.need(kw["example"]=="yunxiu","不支持此案例。")
+                return dict(ok=True,title=TITLE,example="yunxiu",read_only=True)
             if kw:
                 name=kw.get("session",kw.get("road"))
                 if "session" in kw:available=[x['session'] for x in S.catalog(server.work)]

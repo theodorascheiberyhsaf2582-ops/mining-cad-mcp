@@ -1,2 +1,2 @@
-b2addf19bdd88243a51c5193dc77aadbf06d5bf6dd2cc9f8959028742f5dc764  mining-cad-mcp-2.9.0-Win64-Portable.zip
-b5285874ed578ee41921792338b18b53bc645caff400e0fa46aa9975c9dc3b09  mining-cad-mcp-2.9.0-Win64-Complete.zip
+1a465ed00e0ed8a4a9278fe2a064c8a909fbd7bbba518f157ce6dcee3ed32117  mining-cad-mcp-2.9.1-Win64-Portable.zip
+376515899d8edbd9d630a07b7abd694bed3dddc6786a414a882c967d4d640d1c  mining-cad-mcp-2.9.1-Win64-Complete.zip

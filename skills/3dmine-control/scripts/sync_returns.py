@@ -117,6 +117,50 @@ def _sc(seed,base,prior,doc,path):
     return values,False
 
 
+def _native_rounded(actual,source):
+    """Recognize save-time millimetre rounding only, not a general movement tolerance."""
+    if abs(actual-source)<=5e-6:return True
+    # Single precision storage can move the rounded coordinate by part of one ULP.
+    # An integral mm source must still retain the same mm in the returned file.
+    return (round(actual,3)==round(source,3) and abs(actual-source)<=.00056 and
+            abs(actual-round(source,3))<=min(.00006,max(2e-5,abs(source)*6e-8)))
+
+
+def _saved_axes(vent,original,prior,path,records,rows,info):
+    # A real F5 Save As may swap passive endpoints and quantize coordinates.
+    # Only accept that interpretation for a checked result against the sealed initial VSM.
+    flip=False
+    rounded=False
+    pts=M.xyz(original)
+    for r in records:
+        i=int(r["Unique No"])
+        need(i in rows,"VSM 编号与工作副本不同。")
+        seg=rows[i]
+        pair=seg["start_node"],seg["end_node"]
+        ends=r["Entry Node"],r["Exit Node"]
+        if ends==pair[::-1]:flip=True
+        elif ends!=pair:raise L.LinkError("VSM 节点编号发生变化。")
+        for j,name in enumerate(ends,1):
+            for c,a in zip("XYZ",pts[name]):
+                b=float(r[c+str(j)])
+                if abs(b-a)>5e-6 and _native_rounded(b,a):rounded=True
+    if not flip and not (rounded and any(abs(float(r["Quantity"]))>1e-9 for r in records)):
+        return records,False
+    # Keep normal, same-direction edits on the existing editable path.
+    simple=all(_native_rounded(float(r[c+str(j)]),a) for r in records
+               for j,name in enumerate((r["Entry Node"],r["Exit Node"]),1) for c,a in zip("XYZ",pts[name]))
+    if not simple and not flip:return records,False
+    need(simple,"反向存档同时修改了坐标，不能按单纯回件写入。")
+    initial=prior/M.EXPORT["ventsim"]
+    proof=vent.f5_compare(original,initial,path)
+    need(proof['ok'] and proof['return_sha256']==info['sha256'],
+         "归一化的风量回件未通过同源、风阻、压力或守恒核对。")
+    after,aligned,geo=vent.axis_snapshot(original,initial,path,complete=True)
+    need(after['sha256']==info['sha256'] and geo['reversed_airways']==proof['reversed_airways'],
+         "方向复核期间 VSM 已变化，请保存完毕后重试。")
+    return aligned,True
+
+
 def _vent(seed,base,prior,doc,path,*,guard=None):
     vent=L.mod('vent_bridge')
     info,records=vent.read(path,complete=True)
@@ -128,6 +172,7 @@ def _vent(seed,base,prior,doc,path,*,guard=None):
     rows={e['airway_id']:e for e in doc['segments']}
     points=M.xyz(original)
     need(len(records)==len(rows),"VSM 新增或缺少风路，请另建会话。")
+    records,as_saved=_saved_axes(vent,original,prior,path,records,rows,info)
     options={}
     values={}
     for r in records:
@@ -145,7 +190,7 @@ def _vent(seed,base,prior,doc,path,*,guard=None):
             for ax,old in zip("XYZ",points[name]):
                 v=float(r[ax+str(j)])
                 need(M.finite(v),"VSM 坐标无效。")
-                vec.append(old if abs(v-old)<=5e-6 else v)
+                vec.append(old if as_saved or abs(v-old)<=5e-6 else v)
             _update(options,'node:'+name,vec)
         for k,label,old in [('width','Width',row['width_m']),('height','Height',row['height_m']),('k','kFactor',row['k_kg_m3'])]:
             x=float(r[label]);need(M.finite(x) and x>0,"VSM 的断面或摩擦系数无效。")
@@ -163,8 +208,11 @@ def _vent(seed,base,prior,doc,path,*,guard=None):
     before=M.fields(original)
     changes={k:x for k,x in options.items() if not M.same(before[k],x)}
     candidate=M.patch(base,original,changes)
-    checked=vent.check_geometry(candidate,path)
-    need(checked["model_sha256"]==info["sha256"],"核对期间 VSM 已变化，请等待保存结束。")
+    if as_saved:
+        need(not changes,"风向归一化的回件同时修改了输入，请拆分操作。")
+    else:
+        checked=vent.check_geometry(candidate,path)
+        need(checked["model_sha256"]==info["sha256"],"核对期间 VSM 已变化，请等待保存结束。")
     # Edits replace inputs, never their cached flows. Re-saving an unchanged result is not an observation.
     if changes:return changes,False
     same=all(abs((row["saved_m3s"] or 0.)-values[i])<=1e-8 for i,row in rows.items())

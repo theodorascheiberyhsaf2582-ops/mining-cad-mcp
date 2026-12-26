@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>云岫铜矿 · 井上下联合模型</title>
+<style>/*__THEME__*/</style>
+</head>
+<body>
+<div id="shell">
+<header class="head">
+  <div class="brand"><svg viewBox="0 0 50 50" aria-hidden="true"><path d="M4 28 23 6 43 28H34L23 17 13 28Z" fill="#70e7cc"/><path d="M4 32H17L23 25 30 32H44L24 45Z" fill="#4faccf"/><path d="M15 32 24 37 33 32" fill="none" stroke="#091d2a" stroke-width="2.3"/></svg><div><b>云岫铜矿</b><small>井上下联合模型</small></div></div>
+  <nav id="modes" aria-label="专题视图"></nav>
+  <div class="actions"><button id="practice" data-i="target" title="场景练习" aria-label="场景练习"><b id="quizMark">场景练习</b></button><button data-i="search" id="search" title="查名称或编号　/" aria-label="搜索"></button><button data-i="folder" id="files" title="文件和使用说明" aria-label="文件和使用说明"><span>资料</span></button><button data-i="full" id="full" title="全屏" aria-label="全屏"></button></div>
+</header>
+<div class="view" id="view">
+  <canvas id="space" aria-label="云岫三维模型，可拖动旋转、滚轮缩放、右键平移" tabindex="0"></canvas>
+  <div id="labels"></div>
+  <div class="toolrail">
+    <button data-i="layers" title="显示或收起图层" id="layers" aria-controls="layercard" aria-expanded="true">图层</button>
+    <button data-i="tag" title="切换文字标记" id="tags" aria-pressed="true">标注</button>
+    <button data-i="slice" title="沿竖向剖切模型" id="slice" aria-pressed="false">剖切</button>
+    <button data-i="expand" title="分层展示会拉开地面和地下模型，原始坐标不变" id="explode" aria-pressed="true">展开</button>
+    <button data-i="spin" title="自动旋转" id="spin" aria-label="自动旋转" aria-pressed="false"></button>
+    <button data-i="camera" id="photo" title="保存当前视角 PNG" aria-label="保存当前视角"></button>
+  </div>
+  <div class="card left" id="layercard">
+    <div class="cap"><b>模型图层</b><button type="button" id="defaultLayers">默认</button></div>
+    <div id="layertree"></div>
+    <div class="levels" id="levelbox"><div class="cap"><b>中段</b><small>m</small></div><div id="levels"></div></div>
+    <div id="keyline"></div>
+  </div>
+  <div class="card clip" id="cut" hidden>
+    <div class="cap"><select id="cutAxis" aria-label="剖切轴"><option value="Z">高程 Z</option><option value="E">东向 E</option><option value="N">北向 N</option></select><output id="cutRead"></output><button data-i="flip" id="invert" title="翻转保留方向" aria-label="翻转"></button></div>
+    <input type="range" id="cutRange" min="500" max="1250" step="1" value="850" aria-label="剖切坐标">
+  </div>
+  <div class="orient">
+    <div class="switch" id="projection" aria-label="正交方向"><button data-angle="iso">轴测</button><button data-angle="plan">俯视</button><button data-angle="front">正视</button><button data-angle="side">侧视</button></div>
+    <div class="switch views"><button id="home" data-i="fit" title="复位 F" aria-label="复位"></button><button id="plus" data-i="plus" aria-label="放大" title="放大"></button><button id="minus" data-i="minus" aria-label="缩小" title="缩小"></button></div>
+    <button id="props" data-i="info" title="属性和统计" aria-label="属性和统计" aria-expanded="true"></button>
+  </div>
+  <aside id="side" class="card right"></aside>
+  <div class="navigation"><svg id="compass" viewBox="-38 -38 76 76"></svg><div id="ruler"><span id="scale"></span><small></small></div></div>
+  <div class="strip" id="strip"><select id="route" aria-label="选择路线"></select><button id="play" data-i="play" title="播放或暂停路径演示" aria-label="播放或暂停"></button><input type="range" id="timeline" min="0" max="1000" value="0" aria-label="路线进度"><span id="mileage"></span><button id="leave" data-i="x" title="结束路径演示" aria-label="结束演示" hidden></button></div>
+  <div class="orientationNote" id="displayNote"></div>
+  <div id="toast" role="status" hidden></div>
+  <div id="load" class="card"><b>正在装配井上下模型</b><small>模型和图层已内嵌，无需联网。</small></div>
+  <div id="fallback" class="card" hidden><h2>当前环境未启用 WebGL 2</h2><p>可在带硬件加速的浏览器中打开本文件，或直接查看下列静态图与数据。</p><div id="fallbackList"></div></div>
+</div>
+<footer><span class="online"></span><span id="status"></span><span id="coord">ENZ · 米</span><span id="help">拖动旋转　右键平移　滚轮缩放　双击定位</span><span class="version">非实测 · 禁用于施工</span></footer>
+</div>
+<dialog id="lookup"><div class="capt"><b>定位矿山对象</b><button data-i="x" data-close="lookup" title="关闭" aria-label="关闭搜索"></button></div><input id="query" type="search" placeholder="输入名称或编号，例如 760、V67、主井、R02" aria-label="输入搜索词"><div id="options"></div></dialog>
+<dialog id="quizList" aria-label="云岫场景练习"><div class="capt"><b>场景练习</b><button data-i="x" data-close="quizList" title="返回模型" aria-label="返回模型"></button></div><div id="quizMenu"></div></dialog>
+<dialog id="library"><div class="capt"><b>模型与资料</b><button data-i="x" data-close="library" title="关闭" aria-label="关闭资料"></button></div><div class="scroll" id="filesList"></div></dialog>
+<noscript>此三维模型需要 JavaScript。可直接在设计文件目录中查看 GLB、3DP 与 DXF。</noscript>
+<script id="data" type="application/json">__METADATA__</script>
+<script id="model" type="application/octet-stream">__MODEL__</script>
+<script>/*__THREE__*/</script>
+<script>/*__PROGRAM__*/
+yunxiuViewer();</script>
+</body>
+</html>

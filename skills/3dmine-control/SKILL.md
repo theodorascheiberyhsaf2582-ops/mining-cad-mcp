@@ -13,6 +13,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 ## 选择入口
 
+看整矿三维示例时，统一工作台的 `open_mining_desk(example="yunxiu")` 可直接打开五中段、井口、工业广场、场内外道路和风量对照。仅用作离线教学。保存联用按独立的实体井巷、通风教学两份工况核对，虚拟边界不能当作开挖巷道。
+
 - 同一井巷在三个软件通用、查对应关系或回传 SC 长度时先读[三软件联用](references/shared-model.md)。报告入口用 link_status，独立矩形风网入口用原批次摘要和显式定位。用 link_shared 生成、link_segments 双向查号。总装副本先 link_solid_check，确认需另建长度复核稿且 can_rebuild 为真时再用 link_solid_build。缺数据要区分实体、风路、独立试算与原生解算。
 - 由矿山模型联动到其他软件或复查跨软件回件时读[联合建模](references/joint-modeling.md)。先用 `link_environment` 查组件，`link_status` 查已核验项目，再用 `link_build` 新建批次、`link_verify` 复核。独立出图用 AutoCAD 2026，纬地文件按 2014 的宿主处理。井巷可逐段生成 SolidCraft 实体，也可移交 Ventsim 构建初始风网。地理数据与点云见[三维 GIS 交换](references/mine-gis.md)。用户只给报告时，将确需的井巷、道路等原始专题和已确认的设计条件带入首轮计算。
 - 实测风量或道路导入时，使用 `vent_f5_prepare` 或 `hint_native_prepare` 建立本轮副本，用对应技能核实软件窗口，完成原厂操作后另存、重开，再以 `vent_f5_check` 或 `hint_native_check` 查回件。分开记录本次计算、旧存档和独立试算。

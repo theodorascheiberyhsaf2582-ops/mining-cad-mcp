@@ -116,7 +116,8 @@ def schemas(a,key):
                     ["batch"],writes=True),
       "vent_solve":T("独立试算模拟风网","闭合矩形、定风量边界、等温稳态、无局阻的独立试算。不能代替实际矿井通风设计或厂商重算。",dict(spec=spec,batch=batch),["spec","batch"],writes=True),
       "vent_check":T("按风路号核对回件","核对 Unique No、方向、长度、断面和摩擦条件。启用 flows 时还核对指定风量、节点连续性和无动力回路压差。",
-                    dict(spec=spec,model=model,flows=B("仅限有明确边界的闭合矩形试算。")),["spec","model"]),
+                    dict(spec=spec,model=model,initial=S("可选，同源零风量初始 VSM 相对路径。需 flows=true。按 GUID 核对无源反向另存并还原符号。"),
+                         flows=B("仅限有明确边界的闭合矩形试算。")),["spec","model"]),
       "vent_from_mine":T("井巷转初始风网","从 3DMine 井巷读取节点、断面和路线。缺少参数时保留真实几何和问题清单，不指定风量。"
                      "非矩形采用哪种近似须在 settings 内明确给出。",dict(**build,settings=vent),["project","batch"],writes=True),
       "vent_reconcile":T("按路线取回已有结果","复查井巷来源批次和所交 VSM 同号、方向、断面、系数后生成带路线、段号、风量和节点平衡的独立对照表。",
@@ -225,7 +226,17 @@ def _vent_run(a,work,name,**kw):
             for edge in spec["airways"]:
                 if edge["id"] in (4,5):
                     edge["k"]*=4
-    if name=="vent_check":return v.check(spec,model,**kw)
+    if name=="vent_check":
+        if "initial" not in kw:return v.check(spec,model,**kw)
+        a.need(kw.get("flows") is True,"按同源初值对照另存件必须指定 flows=true。")
+        initial=a.regular(a.document(work,kw["initial"],(".vsm",)),64*1024**2)
+        a.need(model!=initial,"请分别指定零初值和另存回件。")
+        pin=L.sha(initial)
+        result=v.f5_compare(spec,initial,model)
+        a.need(L.sha(initial)==pin==result["source_sha256"] and
+               L.sha(model)==before["0"]==result["return_sha256"] and L.sha(specfile)==before["1"],
+               "初值、回件或工况文件在核对期间变化。")
+        return result
     batch=kw.pop("batch")
     def make(dest):
         out=dest/"ventsim"

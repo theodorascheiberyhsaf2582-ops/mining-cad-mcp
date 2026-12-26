@@ -39,6 +39,10 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 ## 读取模型和保存结果
 
+Ventsim 另存后可能对调无源风路两端并保存正风量。若有同轮零初值，优先按任务调用 `vent_f5_check`。已有三份文件时也可调用 `vent_check`，传工作区内 spec、model、initial 三个相对路径以及 flows=true。只有风路号与 GUID 对应、名称一致、节点名和两端坐标成对交换且无额外动力条件，才按初值轴向读取反向值。继续检查流量守恒、被动回路和压力。固定边界翻转、端点偏移、回放或混用文件不能据此通过。
+
+`reversed_airways` 为换端编号。`flows[].file_quantity_m3s` 是存档原值，`saved_m3s` 是还原到原始轴向的带符号风量。`branch_pressure_pa` 沿用文件原字段。没有同源初值时保持原方向的严格检查。文件通过不代表已观察本次按键、收敛或工程适用性。
+
 - python scripts/ventsim.py inspect MODEL.vsm 返回模型标题、SHA-256、风路数及可用字段。加 --airway 1 返回该唯一编号的风路。用“Unique No”引用风路，索引在编辑后可能变化。
 - python scripts/ventsim.py report MODEL.vsm NEW.csv 输出 UTF-8 BOM 的逐风路报告。保留原列名与符号，输出包括断面、长度、Quantity、风机压力、分支压力、自然风压、风阻、干空气质量流量和风机功率（取决于源文件实际字段）。报告反映文件上次保存的状态。不能仅凭数值非零就判定模型已成功重新求解；热和自然风压未参与的方案需单独说明。
 - 支持经验证的 GZip 或纯文本、UTF-8、表头以 MAIN 开头且以 END［制表符］MAIN 结束的 VSM。遇到其他版本或文件结构，应报告具体不兼容处。不要猜字段位置或单位。

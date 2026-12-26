@@ -384,12 +384,13 @@ def make(seed,base,spec,out,*,last=None,observation=None):
         need(all(not enabled or components[k] for k,enabled in prev["components"].items()),
              "原来可用的原生组件已不可用，保留上一版，待组件恢复再同步。")
     saved={}
+    flips=[]
     if observation is not None:
         need(prev.get("spec")==spec and actual,"风量回件必须和当前未变更的参数对应。")
         copy=out/"ventsim/saved.vsm"
         copy.write_bytes(observation)
-        vent.check_geometry(spec,copy)
-        info,table=vent.read(copy,complete=True)
+        info,table,returned=vent.axis_snapshot(spec,vdir/"initial.vsm",copy,complete=True)
+        flips=returned["reversed_airways"]
         need(not info['static_configured'] and all(str(actual[int(a['Unique No'])]['GUID']).lower()==a['GUID'].lower()
              for a in table),"存档与本版风路标识不相符。")
         saved={int(a['Unique No']):float(a['Quantity']) for a in table}
@@ -399,6 +400,8 @@ def make(seed,base,spec,out,*,last=None,observation=None):
     files={k:p for k,p in EXPORT.items() if components[k]}
     if observation is not None:files['ventsim']='ventsim/saved.vsm'
     note=[FLOW_NOTE]
+    if flips:
+        note.append("Ventsim 另存时对调了 "+str(len(flips))+" 条无源风路的两端。存档读数已按原轴向带符号显示，保留原始文件。")
     if not actual:note.append("缺少匹配的 Ventsim 模板，仅生成网络数据。")
     if not assembly['verified']:note.append(assembly['reason']+"，仅生成 SolidCraft 建模命令。")
     if not solve:note.append("未进行独立试算，请核对边界、回路和通风条件。")
@@ -409,5 +412,7 @@ def make(seed,base,spec,out,*,last=None,observation=None):
              segments=rows,spec=spec,generation=generation,metrics=metrics,components=components,files=files,verified=all(components.values()),
              flow_source="saved" if saved else "independent" if flow else "none",native_solver_verified=False,
              production_approval=False,warnings=note)
+    if saved:doc["saved_axes"]=dict(flow_axis="source",reversed_airways=flips,
+                                    max_endpoint_error_m=returned["max_endpoint_error_m"])
     L.save(out/"model.json",doc)
     return doc

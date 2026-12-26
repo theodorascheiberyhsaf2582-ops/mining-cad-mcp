@@ -11,8 +11,8 @@ import desk_api as A
 def serve(inside,outside,work):
     engine=A.Desk(work,desktop=True)
     try:
-        page=A.html().encode()
-        if len(page)>=2*1024*1024:raise ValueError("工作台页面超过桌面版上限。")
+        page=A.html(desktop=True).encode()
+        if len(page.decode("utf8").encode("utf-16-le"))>=2*1024*1024:raise ValueError("工作台页面超过桌面版上限。")
         outside.write(b"HTML "+base64.b64encode(page)+b"\n")
         outside.flush()
         while line:=inside.readline(1048577):

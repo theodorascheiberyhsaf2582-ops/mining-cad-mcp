@@ -21,7 +21,7 @@ import sync_store as S
 import sync_scenarios as C
 import sync_roads as R
 
-VERSION="2.9.0"
+VERSION="2.9.1"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -38,7 +38,22 @@ def public_error(exc):
         return str(exc)[:410] or "输入不符合要求。"
     return "未完成。请检查资料是否齐全、版本和文件格式是否正确。"
 
-def html(*,snapshot=None):
+def _case_html(script,desktop):
+    """Build a fixed, read-only example. Never interpolate a workspace file into HTML."""
+    root=HERE/"yunxiu"
+    layout=(root/"viewer.html").read_text("utf8").split("<body>",1)[1].split("<noscript>",1)[0]
+    css=(root/"viewer.css").read_text("utf8").replace("html,body,#shell",":host,#shell").replace(":root",":host")
+    packed="" if desktop else (root/"scene.json").read_text("utf8")
+    need("<" not in packed and len(packed.encode("utf8"))<=890000,"内置示例数据有误。")
+    app="\n".join(script((root/name).read_text("utf8")) for name in ("viewer.js","embed.js"))
+    return ('<dialog id="yxCase" aria-label="云岫铜矿 · 井上下联合示范">'
+            '<div id="yxWait"><span id="yxStatus">正在加载井上下教学模型…</span>'
+            '<button type="button" data-do="yxBack">返回工作台</button></div><div id="yxHost" hidden></div></dialog>'
+            '<template id="yxShell"><style>'+css+'</style>'+layout+'</template>'
+            '<script type="application/json" id="yxPacked">'+packed+'</script><script>'+app+'</script>')
+
+
+def html(*,snapshot=None,desktop=False):
     # Always inline the exact local dependencies. A saved standalone view does not use IPC.
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
@@ -47,7 +62,8 @@ def html(*,snapshot=None):
         src=(HERE/name).read_text("utf8")
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
-    return page.replace("{{SNAPSHOT}}",payload)
+    case="" if snapshot is not None else _case_html(script,desktop)
+    return page.replace("{{YUNXIU}}",case).replace("{{SNAPSHOT}}",payload)
 
 @functools.lru_cache(maxsize=1)
 def resource():
@@ -136,6 +152,9 @@ class Desk:
     def request(self,action,args):
         need(type(args) is dict and type(action) is str,"工作台请求无效。")
         if action=="home":return self.home()
+        if action=="case_data":
+            need(self.desktop and not args,"本机内置案例不接受路径或项目参数。")
+            return decode(S.file(HERE/"yunxiu/scene.json",890000).read_bytes())
         if action=="self_check":
             need(not args,"教学自检不需要指定项目。")
             import desk_check
