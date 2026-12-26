@@ -13,6 +13,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 用户要求复核联用井巷的重叠、贯通、几何量或多段交汇时，按[井巷几何量步骤](../mining-cad/references/quantities.md)读取当前或历史 3DMine 断面。先用 `sync_quantities`，必要时传 `node` 或 `airway_id` 找交体，按同版摘要用 `sync_quantity_report` 交付。判断多重覆盖、斜接和排除范围。几何相交不能单独证明现场贯通，通风计算边界须另列。
 
+用户要求图上改线、移动中段、拉坡、按端点定高、统一断面或交图评分时，读[图上改线](../mining-cad/references/alignment.md)。先用 `sync_route` 核对点序与版本，再用 `sync_route_preview` 只读预演。`open_mining_desk` 可接收原样的 `open_args`。G01–G08 的核对用 `sync_route_lesson`。几何改变后旧存档风量不沿用。
+
 ## 选择入口
 
 看整矿三维示例时，统一工作台的 `open_mining_desk(example="yunxiu")` 可直接打开五中段、井口、工业广场、场内外道路和风量对照。仅用作离线教学。保存联用按独立的实体井巷、通风教学两份工况核对，虚拟边界不能当作开挖巷道。

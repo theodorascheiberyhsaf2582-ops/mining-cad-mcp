@@ -1,6 +1,6 @@
 # Mining CAD MCP　·　矿山设计与建模
 
-Windows x64 · 2.9.6 · 128 道练习 · 1 个统一入口 · 5 个专项技能 · 81 个模型可用工具和 1 个界面接口
+Windows x64 · 2.9.7 · 128 道练习和 8 道图上实训 · 1 个统一入口 · 5 个专项技能 · 84 个模型可用工具和 1 个界面接口
 
 用报告、附表和有依据的设计条件生成可复核的露天或地下方案。Codex 可通过本地 `mine3d` 服务准备 3DMine Plus H 版工程、选择视图与图层、切剖面、筛选块体、启动工作副本并核对另存件。数据不全时先出缺项和补表。
 
@@ -12,13 +12,19 @@ Windows x64 · 2.9.6 · 128 道练习 · 1 个统一入口 · 5 个专项技能 
 - 道路三维从同名 PM 和 3DR 配套资料重建，按桩查看横断面和未接地设计端。可导出 GLB、OBJ、DXF、3DMine 文件与离线互动网页。保留原始端点，模型为开放设计曲面。
 - 默认 stdio MCP 和桌面应用均不需要 HTTP 服务。仅在主动使用备选本机侧栏时临时监听 127.0.0.1 随机端口。不会开放局域网或公网，也不注册自启动。
 
+### 2.9.7 在图上改线，回到同一模型核对
+
+- 在对象属性打开“图上改线”。从平面或立面按标高选重合点，拖动、键盘微调或输入坐标。连续选择相接的节点，在纵断面按水平距离设坡或固定两端。只改局部断面时先缩短选线范围。
+- 在“更多工具 → 练习中心 → 图上改线”选 G01–G08。每题可建独立练习副本。提交前看坐标与尺寸偏差，另建后复核实际存档。误改摩擦系数即使没有改变体积，也会单列。评分与原 128 道练习分开。
+- 对话中用 `sync_route`、`sync_route_preview` 和 `sync_route_lesson`。前两者返回的 `open_args` 可交给 `open_mining_desk` 打开同一条线。未提交的预演不改变模型。见[图上改线、实训及交接](skills/mining-cad/references/alignment.md)或合订本第 165–176 页。
+
 ### 2.9.6 查交体、核体积、比较方案
 
 在井巷会话中点 **交叠与合并体积**。工作台回读所选版本的 3DMine 断面环与实体顶点，单列斜切接头、相交位置、接触待核和外部计算边界。展开覆盖分布查看每处空间计入了几次。同一位置均分给覆盖它的井巷，各段分摊量相加等于合并体积。选择 **SolidCraft 复核** 可在临时总装上核对闭合、交叠及合并结果。见[计量步骤与 MCP 参数](skills/mining-cad/references/quantities.md)。
 
 从 **方案** 打开对比，在“体积分摊”里查圈定的井巷和受影响的邻段。修改预览用内存 DXF，生成版本时回读 3DMine 工程，核对合计和分段。林溪 C → D 的 V006 增加 37.5 m³。云岫改线后再加宽 V088，连同 V083 和 V085 的分摊变化，合计增加约 39.153423 m³。井巷几何未核定采空区扣除、施工偏差或结算量。
 
-[离线教学包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.6/MiningCAD-2.9.6-Quantities.zip) 内含 13 份可旋转的复核图、6 组逐段对照和 8 道读图题。直接打开 index.html 可查 A5 四段交汇，计分与主练习库分开。
+[离线教学包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/MiningCAD-2.9.7-Quantities.zip) 内含 13 份可旋转的复核图、6 组逐段对照和 8 道读图题。直接打开 index.html 可查 A5 四段交汇，计分与主练习库分开。
 
 ### 2.9.5 从井巷补充条件到通风复测
 
@@ -69,23 +75,23 @@ Windows x64 · 2.9.6 · 128 道练习 · 1 个统一入口 · 5 个专项技能 
 1. **跟做**　新建星岚教学矿，搜 V11。把轴长从 26 改为 29 m，点“预览差异”。体积从 312 变为 348 m³。选“另建方案”保留原会话，或提交为当前会话的新版。
 2. **比选**　“方案”支持成组调整和跨会话、跨版本比较。按 B 减 A 查看长度、断面、体积及可用风量。导出离线图表、逐段 CSV、JSON 和核验清单。只用于符合相同分段映射及基准的方案。
 3. **联用**　桌面版从“文件位置”核对并打开 H 版工作副本。H 版点编辑有时选中节点标记，工作台会暂停自动接收，列明前后坐标和关联段。仅在核对后接收，版本失配、重排和冲突会拦截。其他程序重载最新版后再继续保存。
-4. **练习**　从“…”进入练习中心，按题号选题、交读数或交文件，再用桌面或对话入口继续同一轮。完整包内有 164 页合订本，保留 47 讲补充课，第 123–132 页为工作台实操，第 133–144 页为报告联用及全矿复核，第 145–156 页为通风实训，第 157–164 页为交汇与体积复核。
+4. **练习**　从“…”进入练习中心，按题号选题、交读数或交文件，再用桌面或对话入口继续同一轮。完整包内有 176 页合订本，保留 47 讲补充课，第 123–132 页为工作台实操，第 133–144 页为报告联用及全矿复核，第 145–156 页为通风实训，第 157–164 页为交汇与体积复核，第 165–176 页为图上改线与实训。
 5. **非道路自检**　双击 **矿山非道路自检.cmd** 或在工作台内选“非道路自检”。自检用内置数据核对 118 题、3DP 格式、实体映射与独立风网试算。日常自检不启动厂商软件。
 
 ## 下载与使用
 
 | 下载 | 用途 |
 | --- | --- |
-| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.6/mining-cad-mcp-2.9.6-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
-| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.6/mining-cad-mcp-2.9.6-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
-| [林溪离线三维与练习资料](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.6/Linxi-2.9.6-Study.zip) | 解压后双击 index.html。可按报告行号反查矿块，分层复算品位与吨数，核对五道矿块题，再点“增阻与加宽”练五道风网题。[重建方法](examples/linxi/) |
-| [164 页合订本 PDF](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.6/MiningCAD-2.9.6-Guide.pdf) | 单独读图解，封面可直达通风和交汇实训。完整包还含可编辑的 Word。 |
-| [井巷复核与方案对比](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.6/MiningCAD-2.9.6-Quantities.zip) | 两座教学矿区的交汇图、分段表和复核练习。[首页重建](examples/quantities/) |
+| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/mining-cad-mcp-2.9.7-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
+| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/mining-cad-mcp-2.9.7-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
+| [林溪离线三维与练习资料](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/Linxi-2.9.7-Study.zip) | 解压后双击 index.html。可按报告行号反查矿块，分层复算品位与吨数，核对五道矿块题，再点“增阻与加宽”练五道风网题。[重建方法](examples/linxi/) |
+| [176 页合订本 PDF](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/MiningCAD-2.9.7-Guide.pdf) | 单独读图解，含改线实训、图解索引与答案。完整包还含可编辑的 Word。 |
+| [井巷复核与方案对比](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/MiningCAD-2.9.7-Quantities.zip) | 两座教学矿区的交汇图、分段表和复核练习。[首页重建](examples/quantities/) |
 | [云岫三工况离线核对包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.3/Yunxiu-2.9.3-Study.zip) | 解压打开 `三工况/index.html`。含全矿三维、199 条风路、4 道计算练习、JSON 和 CSV。原生 VSM 保存在本机联用版。 |
 | [云岫铜矿 A3 图册](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.3/Yunxiu-2.9.3-Atlas.pdf) | 18 页。含五个中段、工业广场、管线、运输、道路、三轮通风读数和联用练习。 |
 | [SHA-256 文件摘要](SHA256SUMS.txt) | 核对下载文件。 |
 
-1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.9.6 版、便携解释器、字体和题库。
+1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.9.7 版、便携解释器、字体和题库。
 2. 双击 **矿山模型工作台.exe**。从地质报告开始可用 **矿山设计.cmd**，也可用原有的 **打开练习.cmd**、**我的地质报告.cmd** 或 **联合建模.cmd**。需要在 Codex 中调用时再运行 **安装到Codex.cmd**，已有版本会先备份。
 3. 本机能运行 Codex CLI 时，先运行 **检查MCP.cmd**，再运行 **连接Codex-MCP.cmd**。新开会话输入「用 $mining-cad 打开矿山模型工作台」。连接只走本机标准输入输出。已有不同配置或已停用的同名连接会保留。每个服务可单独移除，例如 `codex mcp remove hintcad`。退回旧版前先移除其不支持的连接。
 
@@ -95,7 +101,7 @@ Windows x64 · 2.9.6 · 128 道练习 · 1 个统一入口 · 5 个专项技能 
 
 通过 [mining-cad 统一技能](skills/mining-cad/SKILL.md) 选择资料、建模与交付流程。桌面用「矿山设计.cmd」，点「报告建模」可以从资料开始，点「选择报告项目」读取已核过的一轮。用「按方案生成全套」处理本项目适用专题，或选择部分目标和个别段号。想先看操作可点「联用练习」。[离线操作手册](三软件联用.html) 随两个发行包提供。
 
-新机用一个 mining-cad 标准输入输出 MCP，共登记 82 个接口，含 1 个界面专用请求。若已登记旧版的三项服务，安装程序保留原连接。两种配置使用同样的实现和校验。先调 suite_plan 读取项目、专题、两项摘要和缺口，再按需要调用 suite_build。默认出 DXF。需明确 DWG 时再调用 AutoCAD 2026，纬地只走 2014 宿主。服务仅产生文件和复核记录，不会替用户触发 F5 或 JD 导入。
+新机用一个 mining-cad 标准输入输出 MCP，共登记 85 个接口，含 1 个界面专用请求。若已登记旧版的三项服务，安装程序保留原连接。两种配置使用同样的实现和校验。先调 suite_plan 读取项目、专题、两项摘要和缺口，再按需要调用 suite_build。默认出 DXF。需明确 DWG 时再调用 AutoCAD 2026，纬地只走 2014 宿主。服务仅产生文件和复核记录，不会替用户触发 F5 或 JD 导入。
 
 ## 从地质报告开始
 
@@ -145,10 +151,10 @@ Windows x64 · 2.9.6 · 128 道练习 · 1 个统一入口 · 5 个专项技能 
 
 ## 开发与复测
 
-仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.6) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
+仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.7) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
 
 ```powershell
-python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.9.6-Win64-Portable.zip'
+python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.9.7-Win64-Portable.zip'
 $skill = '.\skills\3dmine-control'
 $py = "$skill\runtime\python.exe"
 & $py -I -B -X utf8 .\manage.py check-mine
@@ -166,6 +172,12 @@ $py = "$skill\runtime\python.exe"
 `checksums.json` 记录便携发行文件。修改源码后原清单会提示差异，测试可直接运行对应脚本。第三方组件的许可、字体来源和版本清单随运行库保留。不要把个人报告、练习记录、配置与工作稿提交到仓库。
 
 ## 本机验证范围
+
+### 2.9.7 非道路验收
+
+- 322 项通过，另有 25 项道路用例按范围排除。桌面和对话面板在正常、窄栏宽度下试过选点、拖动、输入、预演及实训核对。草案评分、另建、重开和存档核对已覆盖全部 8 题。
+- 8 份实训和 3 份云岫西翼方案的 3DMine 文件回读量均与本机 SolidCraft CLI 0.72.0 独立布尔合并一致，绝对差小于 0.000001 m³。只统计各自会话中的实体段。
+- 西翼调坡后将标高传给实体，再把 V088 的宽度传回风网。两向比对均为 196 条共用轴线、169 个共用节点，未余几何差异，摩擦系数仍各自保留。新方案已清除失效存档风量，尚未原生 F5 重算。历史三工况的实测记录仍只适用于原版本。
 
 ### 2.9.6 非道路验收
 

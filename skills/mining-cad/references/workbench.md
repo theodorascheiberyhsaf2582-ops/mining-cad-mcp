@@ -1,6 +1,10 @@
 # 矿山模型工作台使用指南
 
-2.9.6 · Windows x64 · 井巷、通风、实体与纬地道路
+2.9.7 · Windows x64 · 井巷、通风、实体与纬地道路
+
+## 先在图上调整一条井巷
+
+在井巷联用中选中对象，从属性进入“图上改线”。平面、东立面、北立面和纵断面共用一份草案。重叠位置先按标高选点，输入坐标后应用，确认预览差异再另建方案。可从“更多工具”进练习中心，选 G01–G08 核对草案及存档。看[图上改线步骤](alignment.md)或合订本第 165–176 页。
 
 ## 云岫铜矿全景
 
@@ -248,7 +252,7 @@ Word 有六张表。表 1 核对来源会话、版本、坐标与轴线位置，
 - `sync_open_h` 需要当前会话、最新版本摘要和明确的 `open_in_3dmine=true`。只打开已核对的 H 版工作副本。请先确认其他编辑窗口没有尚未保留的改动。
 - 使用 `sync_preview` 预览一组 `changes`，核对影响范围。需要提交时原样带上改动和 `preview_sha256` 调 `sync_batch`，需要保留基准则用 `sync_fork` 指定 `new_session`。从历史另建时给 `from_no`。
 - `sync_compare` 在同一会话给 `from_no`、`to_no`。跨会话增加 `other_session` 与 `other_revision`。分别用当前版本摘要校验两端。核对后原样带上两个版本和 `comparison_sha256` 调 `sync_report`。
-- `hint_surface_build` 使用新成果名称与工作区相对路径。`hint_surface_check` 不带名称可列出道路，给出名称及 `expected_sha256` 可逐文件比对。单一服务登记 82 个接口，分立模式为 mine3d 58、ventsim 14、hintcad 10。其中 1 个接口限面板使用。
+- `hint_surface_build` 使用新成果名称与工作区相对路径。`hint_surface_check` 不带名称可列出道路，给出名称及 `expected_sha256` 可逐文件比对。单一服务登记 85 个接口，分立模式为 mine3d 61、ventsim 14、hintcad 10。其中 1 个接口限面板使用。
 - 老会话尚未载入面板时，在支持本机浏览器侧栏的 Codex 中可按需使用临时入口。用相邻技能 `3dmine-control/runtime/python.exe` 加 `-I -B -X utf8` 运行本技能 `scripts/panel_host.py --detach`，自定义路径时再加 `--workspace` 和已登记的工作区。把标准输出的一次性本机链接直接交给 Codex 的 `open_in_codex`，目标类型为 browser，位置为 right。不要把链接写进回复、日志、仓库或发给他人。只在本机 127.0.0.1 随机端口临时提供同一界面。右上角“…”可关闭临时面板。页面失联约 4 分钟后服务退出，重新打开会得到新链接。桌面版和标准输入输出服务不需要网络端口。
 - 原生结果、教学验证、设计意见和专业签审必须分别记录。软件不能用于自动控制实际通风设备。
 

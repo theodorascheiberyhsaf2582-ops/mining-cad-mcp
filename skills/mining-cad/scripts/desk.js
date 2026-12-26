@@ -116,7 +116,7 @@ function applyTarget(t){
     return;
   }
   if(!t?.session&&!t?.road)return;
-  if(t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
+  if(!t.alignment&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
   if(t.road&&t.road===roadItem?.name&&kind==='road')return;
   if(appReady&&(draft||$('dialog').open||$('yxCase')?.open)){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
@@ -132,7 +132,8 @@ if(child)on(window,'message',e=>{
     if(!hostOrigin&&queue.has(m.id))hostOrigin=e.origin;
     finish(m.id,!m.error,m.error?m.error.message:m.result);return;
   }
-  if(m.method==='ui/notifications/tool-input')applyTarget(m.params?.arguments);
+  // A pinned alignment is opened from the verified tool result, never from partial input.
+  if(m.method==='ui/notifications/tool-input'&&!m.params?.arguments?.alignment)applyTarget(m.params?.arguments);
   if(m.method==='ui/notifications/tool-result')applyTarget(m.params?.structuredContent||m.params?.result?.structuredContent);
   if(m.method==='ui/notifications/host-context-changed')context(m.params||{});
   if(m.method==='ui/resource-teardown'){
@@ -153,7 +154,7 @@ const examples=window.MineExamples({$,btn,esc,field,note,txt,option,pathRow,moda
   refreshCatalog:async()=>{home=await call('home');if(model||currentRoad)bar();return home;}});
 if(!snapshot&&(native||child||side))window.MiningCaseEdit=examples.start;
 const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
-  state:()=>({session,kind,latest,model,selected,native}),history,coords,coordChanges,captureChanges,draftGuard,
+  state:()=>({session,kind,latest,model,selected,native,home}),history,coords,coordChanges,captureChanges,draftGuard,
   opened:async (data,id)=>{
     home.sessions=[data,...home.sessions.filter(s=>s.session!==data.session)];
     showState(data);
@@ -375,6 +376,7 @@ function mineDetails(){
     block('几何与风阻'+(canEdit&&rect?btn('coords','节点坐标','pen','link'):''),
       '<div class="pair">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
       num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div>'+
+      (canEdit&&rect?'<div class="gap"></div>'+btn('routeOpen','图上改线 · 调坡','pen','framed full','平面、立面和沿线纵断面'):'')+
       (canEdit?'<div id="editControls" hidden>'+field(session.teaching?'说明（选填）':'变更依据（必填）',txt('reason','记录这次调整',256))+
         '<div class="gap"></div>'+btn('previewForm','预览差异 · 可另建方案','layers','framed full')+
         '<div class="gap"></div><div class="row">'+btn('cancelEdit','撤销输入','','framed')+btn('commit','生成新版','check','primary')+'</div></div>'+
@@ -533,7 +535,13 @@ async function loadHome(t){
     await loadRoad(item);
   }else if(t?.session||home.sessions.length){
     await loadSession(t?.session||home.monitored||home.sessions[0].session,true);
-    if(t?.session&&Number.isInteger(t.airway_id)){
+    if(t?.session&&t.alignment&&!snapshot){
+      try{
+        const line=await call('route_open',{session:t.session,alignment:t.alignment});
+        if(line.session!==session.session||line.revision!==session.revision)throw Error('会话已变更，改线草案未打开。');
+        selectSegment(line.airway_id);view.focus();plans.openRoute(line);
+      }catch(err){fail(err);}
+    }else if(t?.session&&Number.isInteger(t.airway_id)){
       if(!model.segments.some(s=>s.airway_id===t.airway_id))throw Error('当前会话中未找到指定风路。');
       selectSegment(t.airway_id);view.focus();
     }
@@ -787,6 +795,7 @@ function more(){
   const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
   const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
+    (model?.kind==='network'?option('routeOpen','pen','图上改线 · 调坡','拖动节点、平移路线、固定两端调坡与批量改断面'):'')+
     option('quantities','cube','井巷几何量复核','核对原生实体、交汇体积、重复量与合并体积')+
     option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
     (mayTest()?option('f5-start','wind','Ventsim 复测','准备会话初值、核对 F5.vsm、将存档读数接收为新版'):'')+
@@ -801,6 +810,7 @@ function help(){
   modal('工作台使用说明',
     '<h3>观察模型</h3><p>窄屏可在主视图下切换列表、属性、风量，或在道路页切换图层、断面与待核项。左键拖动旋转，右键或 Shift 拖动平移，滚轮缩放。点击一段井巷或路线，双击定位。按 F 看全图，按 1、2、3 切换视角。</p>'+
     (snapshot?'':('<h3>井巷保存联动</h3><p>新建会话，先用教学矿的 V11 长度试一次。打开“文件位置”查看工作副本。开启监听后只处理保存到约定文件的改动。</p>'+
+       '<p>在矩形风网的几何与风阻面板选择“图上改线 · 调坡”。拖动金色节点或输入精确坐标，在路线页签继续添加相邻节点。坡度按水平投影累计。草案预览后可另建方案。</p>'+
        '<p>三端对应中的“交叠与合并体积”从保存的 3DMine 断面计算合并体积，支持按版本复核、交体定位与导出。可选的 SolidCraft 检查只在临时副本上运行。</p>'+
        '<p>在属性面板预览调整，或打开“历史 → 方案对比”来批量改参、另建独立方案，核对两次保存的差异。可导出逐段明细。另建方案的风量需要重新确认。</p>'+
        '<p>3DMine 接收已有轴线的坐标变化。Ventsim 检查风路标识、节点、断面与摩擦系数。SolidCraft 只回读符合条件的自由端长度参数。报告基准和拓扑保持不变。</p>'+
@@ -841,7 +851,7 @@ function act(el){
   if(action==='theme'){userTheme=true;return setTheme(!document.documentElement.classList.contains('dark'));}
   if(action==='expand')return rpc('ui/request-display-mode',{mode:hostContext.displayMode==='fullscreen'?'inline':'fullscreen'}).then(context).catch(fail);
   if(action==='help')return help();
-  if(action==='close')return close();
+  if(action==='close'){if(!plans.keepDraft())close();return;}
   if(action==='layer')return chooseLayer(el.dataset.layer,view.layers[el.dataset.layer]===false);
   if(action==='segment')return selectSegment(+el.dataset.segment);
   if(action==='neighbor'){
@@ -976,7 +986,7 @@ on(document,'change',e=>{
   }
 });
 on($('dialog'),'close',()=>{if(!$('dialog').open){plans.release();studies.release();}});
-on($('dialog'),'cancel',e=>{if(busy)e.preventDefault();});
+on($('dialog'),'cancel',e=>{if(busy||plans.restorePreview())e.preventDefault();});
 on(document,'keydown',e=>{
   if(busy||$('dialog').open||$('yxCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.target.id==='chainage'&&e.key==='Enter'){e.preventDefault();showStation();return;}
@@ -999,7 +1009,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.6'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.7'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

@@ -87,6 +87,19 @@ class Sidebar(unittest.TestCase):
         self.t.join(timeout=4)
         self.assertFalse(self.t.is_alive())
         self.assertFalse(self.work.exists())
+    def test_route_session_and_lesson_actions_require_authorization(self):
+        for action in ("route_lesson","route_step","route_open"):
+            self.assertEqual(self.ask(action=action)[0],403)
+        key=self.key()
+        status,listing=self.ask(key,"route_lesson")
+        self.assertEqual(status,200)
+        self.assertEqual([v["code"] for v in listing["items"]],["G%02d"%i for i in range(1,9)])
+        for action in ("route_step","route_open","route_lesson"):
+            self.assertEqual(self.ask(key,action,dict(session="../bad"))[0],422)
+        for action in ("route_save","route_move","route_apply"):
+            self.assertEqual(self.ask(key,action)[0],403)
+        self.assertFalse(self.work.exists())
+
     def test_inactive_panel_stops(self):
         with self.s.gate:self.s.last=time.monotonic()-P.TIMEOUT-1
         self.t.join(timeout=4)

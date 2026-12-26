@@ -22,7 +22,7 @@ import sync_scenarios as C
 import sync_geometry as G
 import sync_roads as R
 
-VERSION="2.9.6"
+VERSION="2.9.7"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -59,7 +59,7 @@ def html(*,snapshot=None,desktop=False):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","quantity.css","quantity.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+    for name in ["desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -248,7 +248,21 @@ class Desk:
                 cwd=program.parent,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                 creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return dict(ok=True)
+        if action=="route_lesson":
+            import sync_route_lesson
+            need(args.keys()<={"code","session","revision","changes"},"不支持的改线练习参数。")
+            return sync_route_lesson.request(self.work, **args)
         name=L.single(args["session"]).name
+        if action=="route_open":
+            import sync_alignment
+            need(set(args)=={"session","alignment"},"请指定完整的改线定位参数。")
+            return sync_alignment.for_editor(self.work, **args)
+        if action=="route_step":
+            import sync_alignment
+            required={"session","revision","nodes","mode"}
+            need(required<=args.keys()<=required|{"prior","delta_m","grade_pct","width_m","height_m"},
+                 "请指定当前版本、连续节点和一组路线参数。")
+            return sync_alignment.step(self.work, **args)
         if action in ("quantities","quantity_export"):
             import sync_quantities as Q
             required={"session","revision"}

@@ -132,7 +132,7 @@ class StdioTests(unittest.TestCase):
         c.send(dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=1)))
         c.send(dict(jsonrpc="2.0", method="tools/call", params=dict(name="practice_start", arguments=dict(code="V01"))))
         tools = c.rpc("tools/list")["tools"]
-        self.assertEqual(len(tools), 58)
+        self.assertEqual(len(tools), 61)
         writes = {"practice_start", "practice_submit", "practice_d01", "project_build",
                   "design_run", "design_resume", "design_chain_build", "design_sections_save", "native_prepare", "native_open", "native_view", "native_reopen", "link_build", "link_shared", "link_solid_build", "suite_build",
                   "mining_desk_request","sync_create","sync_apply","sync_edit","sync_restore","sync_watch",

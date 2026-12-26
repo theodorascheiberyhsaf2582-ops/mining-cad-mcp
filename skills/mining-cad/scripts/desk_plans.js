@@ -2,10 +2,12 @@
 'use strict';
 window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
                    state,history,coords,coordChanges,captureChanges,opened,draftGuard})=>{
-  let dispose=null, pending=null;
+  let dispose=null, pending=null, editor=null;
+  const lessons=window.MineRouteLessons({$,btn,esc,field,note,txt,modal,call,run,state,draftGuard,opened,openRoute,routeOpen,assertClean});
   const share=window.MineShare({$,btn,esc,field,note,txt,option,modal,close,call,run,toast,state,opened,assertClean,draftGuard});
   function release(){
     share.release();
+    if(editor){editor.dispose();editor=null;}
     if(dispose)dispose();
     dispose=null;
     $('dialog').classList.remove('mc-wide','mc-batch');
@@ -96,15 +98,23 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
       '<h3>离线网页</h3>'+pathRow(file.index)+'<h3>逐段差异</h3>'+pathRow(file.csv)+
       '<h3>对比摘要</h3>'+pathRow(file.comparison_sha256),plain('returnDiff','返回对比')+show+primary('close','完成'));
   }
-  async function plan(source,changes,reason){
+  function routeOpen(saved=null,reason=''){
+    draftGuard();
+    const s=assertClean(),{model,selected}=state();
+    editor=window.MineRoute({$,esc,btn,modal,call,run,close,model,session:s,selected,saved,
+      grade:sketch=>run('核对教学模型与未提交的草案',()=>lessons.grade(sketch,reason)),
+      preview:(edits,state)=>run('检查相连井巷、交汇体积和风量',()=>plan('route',edits,reason,state))});
+  }
+  async function plan(source,changes,reason,sketch=null){
     const s=assertClean(),args={...ref(s),changes};
     const result=await call('plan',args);
-    pending={params:args,result,source,reason};
+    pending={params:args,result,source,reason,sketch};
     display();
   }
   function goBack(){
     if(!pending?.source)return run('读取方案目录',choose);
     const {source,params,reason}=pending;
+    if(source==='route')return routeOpen(pending.sketch,reason);
     if(source==='form'){close();return;}
     if(source==='coords'){
       coords();
@@ -204,8 +214,10 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     return changes;
   }
   function handle(el,action){
-    if(share.handle(action))return true;
+    if(share.handle(action)||lessons.handle(el,action))return true;
     switch(action){
+      case 'routeOpen':routeOpen();break;
+      case 'routePreview':editor?.preview();break;
       case 'plans':draftGuard();run('读取方案目录',choose);break;
       case 'compareNow':run('核对两个版本',()=>compare(comparisonForm()));break;
       case 'compareHistory':{
@@ -234,5 +246,20 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     }
     return true;
   }
-  return {release,handle,canShare:share.available};
+  function openRoute(line){
+    const profile=['grade','interpolate'].includes(line.mode);
+    const active=line.nodes[0];
+    routeOpen({session:line.session,revision:line.revision,edits:line.edits,back:line.edits.length?[[]]:[],next:[],
+      route:line.nodes.slice(),active,resolved:active,axis:profile?3:0,factor:profile?10:5,method:line.mode||'grade',
+      tab:line.nodes.length>1&&line.mode!=='point'?1:0,step:.5,bulk:false,fromMcp:!line.lesson,lesson:line.lesson||null});
+  }
+  function restorePreview(){
+    if(lessons.restore())return true;
+    if(pending?.sketch&&!editor&&$('dialog').open){
+      if($('reviewReason')){goBack();return true;}
+      if($('forkName')&&$('dactions').querySelector('[data-do="returnDiff"]')){display();return true;}
+    }
+    return false;
+  }
+  return {release,handle,canShare:share.available,openRoute,restorePreview,keepDraft:()=>editor?editor.ask():restorePreview()};
 };

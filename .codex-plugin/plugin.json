@@ -1,12 +1,12 @@
 {
   "name": "3dmine-control",
-  "version": "2.9.6",
-  "description": "矿山模型工作台、五个专项技能、82 个本机 MCP 接口和 128 道练习。",
+  "version": "2.9.7",
+  "description": "矿山模型工作台、五个专项技能、85 个本机 MCP 接口、128 道原课程练习和 8 道图上实训。",
   "skills": "./skills/",
   "interface": {
     "displayName": "矿山模型工作台 · Mining CAD",
-    "shortDescription": "从地质报告生成矿山方案，联用实体、风网、道路与 CAD",
-    "longDescription": "统一技能 mining-cad 和五个专项技能共用便携 Python。桌面版与对话面板共用练习进度、保存监听、方案预览、版本对比和导出。可校验并打开 H 版副本，保留纬地三维道路与原三服务配置。按项目输出 3DMine、Ventsim、SolidCraft、纬地、CAD 和 GIS 成果。含 128 道练习。厂商程序与许可另备。",
+    "shortDescription": "从地质报告生成矿山方案，在图上改线调坡并联用实体、风网、道路与 CAD",
+    "longDescription": "统一技能 mining-cad 和五个专项技能共用便携 Python。桌面版与对话面板共用练习进度、保存监听、方案预览、版本对比和导出。可校验并打开 H 版副本，保留纬地三维道路与原三服务配置。按项目输出 3DMine、Ventsim、SolidCraft、纬地、CAD 和 GIS 成果。含 128 道原课程练习和 8 道可核对模型的图上改线实训。厂商程序与许可另备。",
     "category": "Productivity",
     "defaultPrompt": [
       "用 $mining-cad 打开矿山模型工作台，查看我的井巷与道路项目。",

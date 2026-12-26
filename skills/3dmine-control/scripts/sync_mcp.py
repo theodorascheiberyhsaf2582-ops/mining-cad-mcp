@@ -68,6 +68,32 @@ def configure(server,a,groups):
         edits=dict(type="array",description="按风路号列出字段及新值。端点按东、北、高给出三维坐标。",minItems=1,maxItems=250,
                    items=dict(type="object",properties=fields,required=list(fields),additionalProperties=False))
         page=dict(offset=dict(type="integer",minimum=0,maximum=250),limit=dict(type="integer",minimum=1,maximum=50))
+        seq=dict(type="array",minItems=1,maxItems=64,uniqueItems=True,
+                 items=a.string("节点原始编号，用字符串表示。",128),
+                 description="按行进顺序排列的相邻节点，单个节点可查全部接入方向。")
+        tools["sync_route_lesson"]=a.tool("图上改线实训与核对",
+            "不带参数列出 8 道教学实训。指定 code 获取题干及 sync_create 的选模参数。"
+            "带 session 和 revision 复核当前已存结果，加 changes 则核对未写入的草案。按原配模型逐项检查，另列误改，不提交。",
+            dict(pair,code=a.string("图上实训编号 G01 至 G08。",3,pattern="^G0[1-8]$"),changes=edits))
+        tools["sync_route"]=a.tool("查井巷路线与坡度",
+            "按已保存的节点顺序查看逐段方位、沿线水平距离、高差、坡度和相邻段。方向按输入次序，单节点查询接入风路。允许指定历史版。",
+            dict(pair,nodes=seq,revision_no=version),["session","revision","nodes"])
+        tools["sync_route_preview"]=a.tool("预演井巷平移、调坡和断面",
+            "对当前矩形联用工程的连续实体路线在内存重建。shift 给 delta_m，grade 给 grade_pct，interpolate 固定两端高程，section 给宽或高。"
+            "返回 edits 和 preview_sha256。以 edits 作为 changes 用 sync_preview 核查，确认后用 sync_fork 或 sync_batch 落实。",
+            dict(pair,nodes=seq,mode=a.string("一次一种调整。",16,enum=["shift","grade","interpolate","section"]),
+                 delta_m=dict(type="array",items=simple,minItems=3,maxItems=3,description="东、北、高增量，单位 m。"),
+                 grade_pct=dict(type="number",description="首点高程不动。按水平距离累计，沿选点方向上升为正，填 2 表示 2%。"),
+                 width_m=dict(type="number",description="所选各段新宽度，m。"),
+                 height_m=dict(type="number",description="所选各段新高度，m。")),
+            ["session","revision","nodes","mode"])
+        alignment = dict(tools["sync_route_preview"]["inputSchema"]["properties"])
+        del alignment["session"]
+        alignment["preview_sha256"] = sha
+        tools[OPEN]["description"] += "可原样传 sync_route 或 sync_route_preview 返回的 open_args，直接定位路线或打开未写入的改线草案。"
+        tools[OPEN]["inputSchema"]["properties"]["alignment"] = dict(type="object", properties=alignment,
+                required=["nodes","revision"], additionalProperties=False,
+                description="配合 session。只使用路线查询或预演返回的完整定位参数，不能与其他定位条件合用。")
         qty=dict(pair,revision_no=version,solidcraft=a.flag("显式要求时用本机核验版 SolidCraft CLI 对封存总装的临时副本做干涉和布尔合并。"))
         tools["sync_quantities"]=a.tool("复核井巷交叠与合并体积",
             "按 3DMine 工程断面环复核分段、接头、多重覆盖和合并体积。只读封存版本，当前工作副本须无待交接保存。"
@@ -184,6 +210,11 @@ def invoke(server,a,action,/,**kw):
             return R.verify(server.work,**kw)
         engine=details(server)
         if action==OPEN:
+            if "alignment" in kw:
+                import sync_alignment as AL
+                a.need(set(kw)=={"session","alignment"},"路线定位只接受会话和对应的 alignment。")
+                AL.for_editor(server.work,**kw)
+                return dict(ok=True,title=TITLE,read_only=True,**kw)
             number=kw.pop("airway_id",None)
             a.need(len(kw)<=1,"会话、报告项目、道路和内置案例只能指定一项。")
             a.need(number is None or "session" in kw or "example" in kw,"要定位井巷，请指定会话或内置案例。")
@@ -210,6 +241,12 @@ def invoke(server,a,action,/,**kw):
             return dict(ok=True,title=TITLE,**kw)
         if action==UI:
             return engine.request(kw["action"],app().decode(kw.get("body","{}")))
+        if action=="sync_route_lesson":
+            import sync_route_lesson
+            return sync_route_lesson.request(server.work, **kw)
+        if action in ("sync_route","sync_route_preview"):
+            import sync_alignment as AL
+            return (AL.read if action=="sync_route" else AL.preview)(server.work,**kw)
         if action=="sync_quantities":
             import sync_quantities
             opts={k:kw.pop(k) for k in ("view","offset","limit","airway_id","node") if k in kw}
