@@ -35,3 +35,44 @@ dialog{padding:0;border:1px solid var(--border);border-radius:15px;width:min(510
 }
 @media(max-width:342px){.tools{gap:3px}#stateButtons{gap:3px}.tools .chooser{min-width:58px}.chooser select{min-width:58px}#legend button{font-size:10px;padding:2px}.vside{right:5px}#legend{gap:1px}.sectbar{padding:5px}#stateButtons .icon{width:22px}#stateButtons button{padding:5px 4px}#stateButtons button[data-do=watch] svg{display:none}.vside button{padding:4px}.vside svg{height:14px;width:14px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}.spin{animation-duration:2s}}
+
+/* Scenario forms share the same markup in WebView2 and the Codex panel. */
+#dialog.mc-batch{width:min(786px,97vw)}
+.plan-tools{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:12px}
+.plan-batch-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) 32px;align-items:end;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
+#dcontent .plan-batch-row .field{margin:0;min-width:0}
+.plan-batch-row select,.plan-batch-row input{max-width:100%;min-width:0;width:100%}
+.plan-batch-row small{overflow-wrap:anywhere}
+#planRows{margin-bottom:12px}
+#mcResult+.field{margin-top:16px}
+@media(max-width:860px){#bar button.plan-tab{display:none}}
+@media(max-width:620px){.plan-batch-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px}.plan-batch-row>.field:first-child{grid-column:1/4}}
+@media(max-width:410px){.plan-batch-row{grid-template-columns:minmax(0,1fr) 32px}.plan-batch-row>.field:first-child,.plan-batch-row>.field:nth-child(2){grid-column:1/3}}
+/* Lesson picker, grading and folder controls. */
+#dialog.study-wide{width:min(710px,96vw)}
+.study{overflow-wrap:anywhere}
+.study-find{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;gap:9px;margin:0 0 10px}
+#dcontent .study-find .field{margin:0}
+.study-find select,.study input:not([type=checkbox]){min-width:0;max-width:100%;width:100%}
+.study-nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:4px 0 12px}
+.study-nav label{display:flex;align-items:center;gap:6px}
+.study-nav input[type=checkbox]{accent-color:var(--brand);margin:0;min-width:auto;width:16px;height:16px}
+.study .study-item{display:grid;width:100%;text-align:left;grid-template-columns:46px minmax(0,1fr) 16px;min-height:56px;white-space:normal;gap:9px;padding:10px 6px;border-bottom:1px solid var(--border);border-radius:0}
+.study-item strong{background:var(--sel);color:var(--brand);border-radius:7px;text-align:center;line-height:29px;font-size:12px}
+.study-item small,.study-nav small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.study-item b{font-size:19px;font-weight:400}
+.study-task{font-size:15px;line-height:1.7;margin:4px 0 12px}
+.study details{padding:8px 0;border-top:1px solid var(--border)}
+.study summary{cursor:pointer;color:var(--brand);font-weight:600}
+.study details p{font-size:12px}
+.study-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 13px;align-items:end}
+.study-submit{border-top:1px solid var(--border);padding-top:4px}
+.study-submit button{margin:3px 0 9px}
+#studyOutcome{margin-top:12px}
+#studyOutcome .okbox,#studyOutcome .warnbox{margin-bottom:8px}
+@media(max-width:520px){
+.study-find{grid-template-columns:minmax(0,1fr) auto}.study-find .field:first-child{grid-column:1/-1}
+.study-grid{grid-template-columns:minmax(0,1fr)}.study .study-item{grid-template-columns:38px minmax(0,1fr) 12px;gap:6px}
+.study-nav{gap:5px}.study-nav button{padding-left:7px;padding-right:7px}
+#dialog.study-wide #dactions{gap:5px;padding:10px 8px}
+}

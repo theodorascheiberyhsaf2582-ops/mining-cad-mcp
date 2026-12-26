@@ -92,7 +92,7 @@ TOOLS = {
                                  answers=dict(type="array", minItems=1, maxItems=4,
                                               items={"anyOf": [dict(type="number"), string("数值，可保留小数位。", 48)]},
                                               description="按题目顺序列出全部读数，不带单位，百分数按百分点。"),
-                                 submission=string("相对本轮「提交」的文件名，限题目指定的 DXF、TXT 或 CSV。四表传子目录，直接放在「提交」时传 . 。")),
+                                 submission=string("相对本轮「提交」的文件名，限题目指定的 DXF、TXT、CSV，V06 另收 H 版特定样式 3DS。四表传子目录，直接放在「提交」时传 . 。")),
                             ["code", "round_id"], writes=True, anyOf=[dict(required=["answers"]), dict(required=["submission"])]),
     "practice_progress": tool("查看进度", "只读各题最新轮次，复核本轮提交件。旧记录指向本轮提交目录外时标为待复核。",
                               dict(code=CODE, needs_review=flag("只看待订正或待复核的题。"))),
@@ -138,6 +138,10 @@ def validate(key, v, spec):
         need(type(v) is bool, fail)
     elif kind == "number":
         need(type(v) in (int, float) and abs(v) <= 1e60 and math.isfinite(v), fail)
+    elif kind == "object":
+        fields=spec["properties"]
+        need(type(v) is dict and set(spec.get("required",()))<=v.keys()<=fields.keys(),fail)
+        for label,value in v.items():validate(label,value,fields[label])
     elif kind == "array":
         need(type(v) is list and spec["minItems"] <= len(v) <= spec["maxItems"], fail)
         for item in v:
@@ -244,9 +248,7 @@ def submitted(code, folder, name):
         for file in practice.tables.DRILL_NAMES:
             regular(p / file, practice.MAX)
         return p
-    allowed = ((".txt",) if code in ("D01", "P21", "P22") else
-               (".txt", ".csv") if code in ("P28", "V41") else
-               (".csv",) if code in practice.tables.MAP else (".dxf",))
+    _, allowed = practice.return_types(code)
     return regular(document(base, name, allowed), practice.MAX)
 
 
@@ -582,7 +584,7 @@ class Server:
             caps=dict(tools=dict(listChanged=False))
             if self.ui_uri:caps["resources"]=dict(listChanged=False,subscribe=False)
             result = dict(protocolVersion=self.version, capabilities=caps,
-                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.8.0"),
+                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.9.0"),
                           instructions=f"项目工作区 {self.work}。只使用相对路径和明确指定的资料。"+self.instructions)
         elif not self.ready:
             return error(uid, -32002, "请先完成 initialize 和 notifications/initialized。")
@@ -645,7 +647,7 @@ def run(server, reader, writer):
 
 
 def main(service="mine3d"):
-    parser = argparse.ArgumentParser(description=f"{service} 2.8 本地 MCP 服务，仅通过标准输入输出通信。")
+    parser = argparse.ArgumentParser(description=f"{service} 2.9 本地 MCP 服务，仅通过标准输入输出通信。")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "Documents" / "3DMine项目",
                         help="项目专用本机绝对路径，默认为 Documents/3DMine项目")
     parser.add_argument("--practice-root", type=Path, default=practice.DEF_HOME,

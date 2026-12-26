@@ -1,8 +1,8 @@
 # 用 mining-cad 连接 Codex
 
-2.8 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。62 个登记接口包含 1 个仅供面板使用的请求。
+2.9 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。68 个登记接口包含 1 个仅供面板使用的请求。
 
-新机默认通过一个标准输入输出接口调用 62 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
+新机默认通过一个标准输入输出接口调用 68 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
 
 MCP 是本地调用入口。练习窗口、对话与本机工具调用同一套校验脚本。选择能满足任务的入口即可。同一提交只记一次，写入后先查现有记录，再决定是否需要重试。
 
@@ -24,7 +24,7 @@ $s = Join-Path $home23 'skills\3dmine-control'
 
 若资源管理器中找不到 Codex CLI，可在能运行 codex 的终端执行上面两条命令。其他支持本机 stdio 的客户端也可直接指定上述解释器，参数依次为 -I、-B、-X、utf8 和 scripts\mine_mcp.py 的绝对路径。无须监听端口、网络转发或密钥。
 
-## 兼容服务 mine3d 的 38 个工具
+## 兼容服务 mine3d 的 44 个工具
 
 其他两个服务共享项目目录和解释器。ventsim 的 14 个工具、hintcad 的 10 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
 
@@ -34,6 +34,10 @@ $s = Join-Path $home23 'skills\3dmine-control'
 | mining_desk_request | 仅限应用内部使用。 |
 | sync_status、sync_create、sync_watch | 查目录、查差异、新建会话和启停监听。 |
 | sync_edit、sync_apply、sync_restore | 提交参数、核对回件或取回历史几何，均检查版本。 |
+| sync_open_h | 仅在明确要求时，用当前 revision 与 open_in_3dmine=true 打开校验过的 H 版工作副本。 |
+| sync_preview、sync_batch | 预览一组 changes，核对后以相同改动和 preview_sha256 另存一个版本。 |
+| sync_fork | 用 new_session 从当前版、from_no 指定的历史版，或已预览的改动另建独立方案。 |
+| sync_compare、sync_report | 核对两版或两个相容的会话，按 B 减 A 展示差异。导出时传原比较参数及 comparison_sha256。 |
 | mine_menu | 在已安装的 H 版菜单中按关键词查命令。只读，不执行菜单。 |
 | practice_search | 按关键词、编号或类别检索。file_only 为真时仅列支持交文件的题。 |
 | practice_start | 指定 code 开始或继续。返回 round_id、材料和提交目录。明确要求重做才设 redo。 |
@@ -64,6 +68,14 @@ $s = Join-Path $home23 'skills\3dmine-control'
 | link_solid_check | 核对工作区内另存的 SC 总装副本，识别毫米长度调整与节点冲突。 |
 | link_solid_build | 对已核过的自由末端长度另建三软件复核稿。 |
 | link_verify | 复核批次摘要、文件清单及移交基线。 |
+
+## 联用副本与方案
+
+1. 先从 `sync_status` 拿到会话的 `revision`。要查待交接副本，给 `verify=true` 与 `include=true`。保留 `ticket`，任何文件变化都要重新核对。恢复中断前保全副本。
+2. 例如在星岚第 1 版预览 `changes=[{"airway_id":11,"field":"length_m","value":29}]`。坐标字段为 start_m 或 end_m，顺序为东、北、高。宽高只用于适用的矩形风网。一组最多 250 项。预览不会改项目。
+3. 要保留原会话，用新的 new_session 调 sync_fork。要更新本会话，用 sync_batch。传相同会话、revision、changes 与 preview_sha256。真实项目必须给 reason。预览不通过、收到外部变更、版本摘要有误时停止写入并说明差异。
+4. 比较同会话传 from_no 与 to_no。跨会话传 other_session 与 other_revision，两个 revision 都取各自的最新值。使用 offset、limit 分页阅读差异。导出 sync_report 时去掉分页，沿用比较范围和 comparison_sha256。输出为工作区下的新文件夹。
+5. 原生软件中只改工作副本。H 版编辑点只移动一个节点标记时，`state=review`，核对 marker_moves 中的节点及相连风路后用 `sync_apply` 和当前票据接收。旧标记、重排或冲突会被拦截。使用 reset 归档回件并恢复副本时即使几何不变，也会留下新历史记录。
 
 ## 设计与原生操作
 

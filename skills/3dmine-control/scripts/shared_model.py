@@ -259,12 +259,18 @@ def from_project(p,out,source,teaching):
     path=L.native_project._target(p)/"drifts"
     folder=out/"shared"
     folder.mkdir()
-    # Rebuild from the sealed source, then require all three native files to be byte-identical.
+    # Rebuild from the sealed source. A legacy camera can differ, never the geometry.
     with (folder/"source.dxf").open("xb") as f:
         f.write(L.api().regular((p/L.DRIFT).with_suffix(".dxf"),16*1024**2).read_bytes())
     ng.build(folder/"source.dxf",folder/"mine")
-    for name in (cab.PROJECT,cab.STRINGS,cab.MESHES):
+    for name in (cab.STRINGS,cab.MESHES):
         need(L.sha(path/name)==L.sha(folder/"mine"/name),"3DMine 联用副本与原生井巷文件不一致。")
+    if L.sha(path/cab.PROJECT)!=L.sha(folder/"mine"/cab.PROJECT):
+        # Authenticate both the prior file and its configuration against the source.
+        sig, origin=ng._source(folder/"source.dxf")
+        ng._verify(sig,origin,path)
+        need(ng._render(origin,legacy_camera=True)[cab.PROJECT]==ng._bytes(path/cab.PROJECT,65*1024**2),
+             "3DMine 井巷工程超出旧版视图兼容范围。")
     net=L.data(out/"ventsim/drift_map.json",128*1024**2)
     return integrate(out,source,net,teaching=teaching)
 

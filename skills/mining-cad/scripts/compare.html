@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'; object-src 'none'">
+<title>{{title}}</title>
+<style>{{compare.css}}</style>
+</head>
+<body class="comparison-sheet">
+<main class="comparison-paper">
+<header class="comparison-brand">
+  <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#11584d"/><path d="m5 15 13-8 13 8-13 7ZM5 20l13 8 13-8" fill="none" stroke="#e4ffeb" stroke-width="2.2" stroke-linejoin="round"/><path d="m11 12 14 8" stroke="#f4c373" stroke-width="2.3"/></svg>
+  <div><h1>井巷与风网方案对比</h1><p>矿山模型工作台 · 离线阅读</p></div>
+  <button id="print">打印全部差异</button>
+</header>
+<section id="result" aria-label="对比结果"></section>
+<noscript>请启用本地脚本，或在同目录打开逐段差异表。</noscript>
+</main>
+<script type="application/json" id="report">{{report}}</script>
+<script>{{compare.js}}</script>
+<script>
+const data=JSON.parse(document.getElementById('report').textContent);
+MineCompare.mount(document.getElementById('result'),data);
+document.getElementById('print').addEventListener('click',()=>window.print());
+</script>
+</body>
+</html>

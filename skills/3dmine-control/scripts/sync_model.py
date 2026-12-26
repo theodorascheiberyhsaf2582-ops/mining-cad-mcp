@@ -20,7 +20,7 @@ EXPORT = {"3dmine":"shared/mine/geometry.3dp", "strings":"shared/mine/geometry.3
           "ventsim":"ventsim/model/initial.vsm", "solidcraft":"shared/assembly/mine.sc"}
 NAMES = {"3dmine":"geometry.3dp","strings":"geometry.3ds","ventsim":"network.vsm","solidcraft":"mine.sc"}
 LABEL = {"3dmine":"3DMine 工程","strings":"3DMine 点线","ventsim":"Ventsim","solidcraft":"SolidCraft",
-         "desk":"工作台","restore":"版本恢复","reset":"恢复副本","open":"创建","merge":"合并"}
+         "desk":"工作台","restore":"版本恢复","reset":"恢复副本","open":"创建","merge":"合并","fork":"另建方案"}
 FLOW_NOTE = "独立试算只用于检查输入。VSM 的存档读数未证明本次原厂解算、收敛或生产适用性。"
 digest = shared._digest
 
@@ -137,8 +137,11 @@ def manual(doc,items):
         i,k,x=item['airway_id'],item['field'],item['value']
         row=index[i]
         if k=="length_m":p=length_patch(row,x)
-        elif k in ("end_m","start_m"):p={"node:"+row[k[:-1]+"node"]:x}
+        elif k in ("end_m","start_m"):
+            need(type(x)==list and len(x)==3 and all(finite(i) for i in x),"坐标必须是东、北、高三个有限数值，单位 m。")
+            p={"node:"+row[k[:-1]+"node"]:x}
         elif k in ("width_m","height_m","k_kg_m3"):
+            need(finite(x) and x>0,"宽度、高度及摩擦系数须为正的有限数值。")
             p={f"edge:{i}:{k.split('_')[0]}":x}
         else:raise L.LinkError("不支持此同步字段。")
         for name,value in p.items():
@@ -227,7 +230,7 @@ def _geometry(seed,base,spec):
 
 
 def _segments(folder,data,net,spec,assembly,vr,flow,saved):
-    axes,meshes=shared._mine_files(folder)
+    if folder is not None:axes,meshes=shared._mine_files(folder)
     bodies=shared._index(assembly['items'],shared._pair,'总装编号')
     routes=shared._index(data["routes"],lambda x:x['route'],'井巷号')
     edges=shared._index(net['airways'],shared._pair,'风路')
@@ -246,7 +249,8 @@ def _segments(folder,data,net,spec,assembly,vr,flow,saved):
         need(e['from']==edges[pair]['from'] and e['to']==edges[pair]['to'] and
              math.dist(coords[e['from']],s['start'])<EPS and math.dist(coords[e['to']],s['end'])<EPS,
              "井巷与风网三维坐标不匹配。")
-        error=shared._mine_segment(axes,meshes,route,s,t)
+        # Draft calculations do not read, generate or certify a native project.
+        error=shared._mine_segment(axes,meshes,route,s,t) if folder is not None else None
         local=body['local_to_assembly_mm']
         for z,tag in [(0,"start"),(want['length_mm'],"end")]:
             world=[o+(u[3]+u[2]*z)/1000 for o,u in zip(assembly['origin_m'],local)]
@@ -294,6 +298,37 @@ def tagged_dxf(raw,tag):
     return blob
 
 
+def can_solve(base,spec,metrics):
+    if base["kind"]!="network" or not metrics["cycles"] or not metrics["fixed_branches"]:return False
+    try:L.mod("vent_bridge").validate(spec,solve=True)
+    except ValueError:return False
+    return True
+
+
+def draft_pin(session,revision,spec):
+    return digest(["mine-plan/1",session,revision,spec])
+
+
+def check_observation(spec,values):
+    """Reject resets, partial or inconsistent observations on the supported closed network."""
+    need(set(values)==set(ways(spec)) and all(finite(q) for q in values.values()),
+         "风量记录不完整或含无效值。")
+    need(any(abs(q)>1e-8 for q in values.values()),"全零风量是初值，不能覆盖已保存的读数。")
+    if not any("fixed_flow_m3s" in e for e in spec["airways"]):return
+    balance=Counter()
+    for edge in spec["airways"]:
+        q=values[edge["id"]]
+        fixed=edge.get("fixed_flow_m3s")
+        if fixed is not None:
+            need(q>0 and abs(q-fixed)<=min(.05,fixed*.01),
+                 f"风路 {edge['id']} 的读数与指定风量不符，请核对边界并重新计算。")
+        balance[edge["from"]]-=q
+        balance[edge["to"]]+=q
+    worst=max(balance,key=lambda n:abs(balance[n]))
+    need(abs(balance[worst])<=.05,
+         f"节点 {worst} 的风量不平衡量为 {abs(balance[worst]):.6g} m³/s，超过联用核对限值 0.05 m³/s。")
+
+
 def make(seed,base,spec,out,*,last=None,observation=None):
     """Materialize a fresh revision. No CAD document supplied by the editor is ever executed."""
     vent=L.mod("vent_bridge")
@@ -322,16 +357,13 @@ def make(seed,base,spec,out,*,last=None,observation=None):
     else:
         assembly=da.build(data,pairs,folder/"assembly",live=True,generation=generation)
     vdir=out/'ventsim/model'
-    solve=bool(base["kind"]=="network" and metrics['cycles']>0 and metrics['fixed_branches'])
-    if solve:
-        try:vent.validate(spec,solve=True)
-        except ValueError:solve=False
+    solve=can_solve(base,spec,metrics)
     if prev.get('spec')==spec and prev["components"]["ventsim"]:
         shutil.copytree(last[0]/'ventsim/model',vdir)
         verification=L.data(vdir/"summary.json")
     else:
         verification=vent.create(spec,vdir,solve=solve)
-    if not last and (seed/"initial.vsm").is_file():
+    if not last and "forked_from" not in base and (seed/"initial.vsm").is_file():
         # Known, pinned VSM from the sealed source. Preserve its GUIDs when comparing prior saves.
         initial=seed/"initial.vsm"
         info,_=vent.read(initial)
@@ -357,11 +389,11 @@ def make(seed,base,spec,out,*,last=None,observation=None):
         copy=out/"ventsim/saved.vsm"
         copy.write_bytes(observation)
         vent.check_geometry(spec,copy)
-        info,table=vent.read(copy)
+        info,table=vent.read(copy,complete=True)
         need(not info['static_configured'] and all(str(actual[int(a['Unique No'])]['GUID']).lower()==a['GUID'].lower()
              for a in table),"存档与本版风路标识不相符。")
         saved={int(a['Unique No']):float(a['Quantity']) for a in table}
-        need(all(math.isfinite(q) for q in saved.values()),"风量包含非有限数值。")
+        check_observation(spec,saved)
     rows=_segments(out,data,net,spec,assembly,actual,flow,saved)
     metrics.update(total_length_m=math.fsum(s['length_m'] for s in rows),vertices=assembly.get('verified_vertices',0))
     files={k:p for k,p in EXPORT.items() if components[k]}

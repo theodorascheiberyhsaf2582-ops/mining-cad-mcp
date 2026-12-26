@@ -3,7 +3,7 @@ name: autocad-control
 description: "将 3DMine 矿山设计场景、地形、井巷、道路或剖面在 Windows 上导出 DXF，用 AutoCAD 2026 控制台另存 DWG 并回读图层和坐标。用于矿山 CAD 出图与三维几何复核。纬地道路宿主另用 AutoCAD 2014。"
 ---
 
-# 矿山 CAD 出图 · 2.8
+# 矿山 CAD 出图 · 2.9
 
 道路设计图需要三维时先找同版纬地 PM 与 3DR。按[工作台指南](../mining-cad/references/workbench.md)生成带原坐标的 road.dxf 和轻量特征线 axes.dxf。只有二维图时先核高程、桩号、断面与坐标依据，缺项不能臆造。
 

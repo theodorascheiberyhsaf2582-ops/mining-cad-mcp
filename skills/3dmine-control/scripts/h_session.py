@@ -140,14 +140,29 @@ def launch(path=None, expected=None):
                 app_started=True, import_verified=False, note="已请求 H 版启动。需另查主窗口及对象，不能凭进程状态认定导入成功。")
 
 
-def _stamped(raw, marker, orient, bounds):
+def _stamped(raw, marker, orient, bounds, *, legacy_camera=False):
     import native_cab as cab
     import native_scene
     members = cab.unpack(raw)
+    anchor = None
+    if not legacy_camera and bounds and cab.view_origin(bounds, bounds[0]) != cab.view_origin(bounds, bounds[1]):
+        import native_geometry as geo
+        items = (geo._read_meshes(members[cab.MESHES]) if cab.MESHES in members
+                 else geo._read_strings(members[cab.STRINGS]))
+        if not items or not items[0].vertices:
+            raise ValueError("无法确定首个定位点。")
+        anchor = items[0].vertices[0]
+    # A v2.8 sealed project may still have a centred camera. Correct the camera
+    # on the private copy only. Preserve the plan or axonometric orientation.
+    if anchor is not None and orient == "default":
+        for candidate in ("plan", "iso"):
+            if members[cab.CONFIG] == native_scene._orient(bounds, candidate):
+                orient = candidate
+                break
     if orient != "default":
         if orient not in ("iso", "plan", "side", "front"):
             raise ValueError("视图参数不可用。")
-        members[cab.CONFIG] = native_scene._orient(bounds, orient)
+        members[cab.CONFIG] = native_scene._orient(bounds, orient, anchor)
         raw = cab.pack(members)
     # Only rename cabinet directory entries, never strings inside compressed data.
     header_len = int.from_bytes(raw[36:40], "little")
@@ -216,7 +231,7 @@ def work_copy(raw, root, result, scene, *, direction="default", bounds=None, sel
     req = dict(schema="mine3d-launch/1", project=result["project"], baseline_sha256=result["baseline_sha256"],
                native_sha256=result["native_sha256"], scene=scene, direction=direction, run_id=run, member_names=names,
                source_sha256=sha, copy_file=tmp_name, copy_sha256=snapshot, selection=selection or {},
-               open_requested=open_in_3dmine)
+               open_requested=open_in_3dmine, camera_rule="first_vertex")
     if reopened_from is not None:
         req["reopened_from"] = reopened_from
     _save(batch / "请求.json", req)

@@ -3,7 +3,7 @@ name: hintcad-control
 description: "通过 hintcad 本地 MCP 将 PM 和 3DR 转为三维道路、3DMine 与 GLB，读取纬地道路、路线、桩号、地面线、纵断和横断文件，将 3DMine 露天矿运输道路生成纬地交换件、放样表，操作 JDZB_IN 交点坐标导入并对照另存 JD。纬地 8.0 使用 AutoCAD 2014，独立 CAD 出图用 2026。"
 ---
 
-# 纬地道路和矿山运输 · 2.8
+# 纬地道路和矿山运输 · 2.9
 
 项目转三维优先 `hint_surface_build`，复核用 `hint_surface_check`。`open_mining_desk` 的 `road` 指定成果名，位于统一服务或 mine3d。需要同名 PM、3DR，见[工作台指南](../mining-cad/references/workbench.md)。保留断面端点、曲线里程、坐标基准和未接地清单。曲面、地形和封闭实体分开报告。
 

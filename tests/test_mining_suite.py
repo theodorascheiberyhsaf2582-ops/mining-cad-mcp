@@ -33,7 +33,7 @@ class Integrated(unittest.TestCase):
         self.assertEqual(full.catalog,independent)
         self.assertEqual(set(full.catalog),mcp_setup.PROFILES["mining-cad"])
         self.assertEqual(full.handlers.keys(),full.catalog.keys())
-        self.assertEqual(len(full.catalog),62)
+        self.assertEqual(len(full.catalog),68)
         for n,expected in {"suite_plan":True,"suite_build":False,"vent_inspect":True,
                            "hint_native_prepare":False,"link_solid_check":True,"link_solid_build":False}.items():
             self.assertIs(full.catalog[n]["annotations"]["readOnlyHint"],expected)

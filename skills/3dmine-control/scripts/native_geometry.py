@@ -387,8 +387,17 @@ def _bounds(model):
     return [lo, hi]
 
 
-def _render(model):
-    members = {cab.CONFIG: cab.view_config(_bounds(model))}
+def _anchor(model, legacy_camera=False):
+    # H loads 3DM before 3DS even if the archive directory lists 3DS first.
+    # The first loaded vertex selects its XY tile. Fit the entire scene in that
+    # coordinate frame. A tile chosen from the union centre can miss by 10 km.
+    if legacy_camera:
+        return None
+    return (model.meshes or model.strings)[0].vertices[0]
+
+
+def _render(model, *, legacy_camera=False):
+    members = {cab.CONFIG: cab.view_config(_bounds(model), _anchor(model, legacy_camera))}
     if model.strings:
         members[cab.STRINGS] = _write_strings(model)
     if model.meshes:
@@ -436,7 +445,7 @@ def _source(dxf):
         raise ValueError(f"DXF 缺字段、图层编码或数值错误，{exc}") from exc
 
 
-def _summary(source_hash, model, files):
+def _summary(source_hash, model, files, *, legacy_camera=False):
     grouped = {name: dict(points=0, lines=0, faces=0, meshes=0) for name in model.layers}
     repeat = []
     for i, (layer, pts) in enumerate(model.strings, 1):
@@ -450,7 +459,7 @@ def _summary(source_hash, model, files):
     bounds = _bounds(model)
     return dict(ok=True, format_version=1, source_sha256=source_hash,
                 files={name: _digest(raw) for name, raw in files.items()},
-                layers=len(grouped), **totals, bounds_xyz=bounds, view_offset_xy=cab.view_origin(bounds),
+                layers=len(grouped), **totals, bounds_xyz=bounds, view_offset_xy=cab.view_origin(bounds, _anchor(model, legacy_camera)),
                 closed=len(model.closures), repeated_endpoints=len(repeat),
                 mesh_vertices=sum(len(m.vertices) for m in model.meshes),
                 string_vertices=sum(len(s.vertices) for s in model.strings),
@@ -488,10 +497,15 @@ def _verify(source_hash, model, out):
         _require(data == _write_meshes(model), "3DM 样式或编码与本版输出不符")
     project = _bytes(out/cab.PROJECT, 65*_MIB)
     members = cab.unpack(project)
-    _require(members == {cab.CONFIG: cab.view_config(_bounds(model)), **files},
+    bounds = _bounds(model)
+    config = cab.view_config(bounds, _anchor(model))
+    legacy = members[cab.CONFIG] != config
+    if legacy:
+        config = cab.view_config(bounds)
+    _require(members == {cab.CONFIG: config, **files},
              "3DP 配置或解包几何与独立文件不符")
     files[cab.PROJECT] = project
-    report = _summary(source_hash, model, files)
+    report = _summary(source_hash, model, files, legacy_camera=legacy)
     _require(_bytes(out/_MANIFEST, 16*_MIB) == _manifest(report), "DXF 指纹、文件指纹或清单不符")
     return report
 

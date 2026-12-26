@@ -26,7 +26,42 @@ def _mine_other(ref,strings,meshes,axes):
     ng._compare_geometry(model,actual,meshes or [],by_layer=True)
 
 
-def _mine(seed,base,prior,doc,path):
+def _from_h(point,old):
+    # H writes strings at five decimal places. Keep all unchanged components at source precision.
+    return [b if abs(a-b)<=5.001e-6 else a for a,b in zip(point,old)]
+
+
+def _markers(reference,actual,tag,coords,changes):
+    """H editp can pick a point marker ahead of an overlapping axis or section corner."""
+    layer="UG_NODES_MC_"+tag
+    before=[s.vertices for s in reference.strings if s.layer==layer]
+    need(before and len(actual)==len(before) and all(len(v)==1 for v in before+actual),
+         "原生节点标记的数量、层名或结构已变化。")
+    moved=[(a[0],b[0]) for a,b in zip(before,actual) if not M.same(a[0],_from_h(b[0],a[0]))]
+    if not moved:return {}
+    need(len(before)==len(coords),"原生标记与风网节点不能一一对应，请编辑已映射的轴线。")
+    def find(point):
+        return [key for key,xyz in coords.items() if M.same(xyz,_from_h(point,xyz))]
+    identities=[find(a[0]) for a in before]
+    need(all(len(xs)==1 for xs in identities) and len({xs[0] for xs in identities})==len(coords),
+         "原始节点标记不唯一，无法确定对应的风路。")
+    result={}
+    for src,dst in moved:
+        node=find(src)[0]
+        key="node:"+node
+        new=_from_h(dst,coords[node])
+        need(not find(dst),"节点标记发生重排或移动到既有节点，应先核对连接关系。")
+        if key in changes:
+            need(M.same(new,changes[key]),M.describe(key)+" 同时收到不同的标记和轴线坐标。")
+        else:
+            # Without a tag on each individual point more than one unmatched move is ambiguous.
+            need(len(moved)==1,"一次只移动一个独立标记。多点移动请同时更新对应的轴线。")
+            changes[key]=new
+            result[node]=dict(before=coords[node],after=new)
+    return result
+
+
+def _mine(seed,base,prior,doc,path,*,marker_moves=None):
     with_mesh=path.suffix.lower()=='.3dp'
     if with_mesh:
         strings,meshes,*_=native_return._decode(path.read_bytes())
@@ -47,19 +82,22 @@ def _mine(seed,base,prior,doc,path):
             j=row['segment']
             for idx,node in [(j-1,row['start_node']),(j,row['end_node'])]:
                 old=coords[node]
-                # H may write five decimals. Never displace an unedited large survey coordinate.
-                point=[b if abs(a-b)<=5.001e-6 else a for a,b in zip(pts[idx],old)]
+                point=_from_h(pts[idx],old)
                 _update(seen,'node:'+node,point)
     changes={k:pt for k,pt in seen.items() if not M.same(pt,coords[k[5:]])}
-    candidate=M.patch(base,doc['spec'],changes)
     reference=ng._parse((prior/'shared/source.dxf').read_bytes())
-    try:_mine_other(reference,strings,meshes,groups)
+    marker="UG_NODES_MC_"+tag
+    inferred=_markers(reference,axes[marker],tag,coords,changes)
+    candidate=M.patch(base,doc['spec'],changes)
+    checked_layers=set(groups)|{marker}
+    try:_mine_other(reference,strings,meshes,checked_layers)
     except ValueError:
         need(changes,"3DMine 存在轴线以外的改动，不能用旧断面或旧实体覆盖。")
         _,_,dxf=M._geometry(seed,base,candidate)
-        try:_mine_other(ng._parse(M.tagged_dxf(dxf,tag)),strings,meshes,groups)
+        try:_mine_other(ng._parse(M.tagged_dxf(dxf,tag)),strings,meshes,checked_layers)
         except ValueError as exc:
             raise L.LinkError("图层、断面、网格或附加对象不匹配。可能保存了旧窗口，请保留副本后重新核对。") from exc
+    if marker_moves is not None:marker_moves.update(inferred)
     return changes,False
 
 
@@ -79,9 +117,10 @@ def _sc(seed,base,prior,doc,path):
     return values,False
 
 
-def _vent(seed,base,prior,doc,path):
+def _vent(seed,base,prior,doc,path,*,guard=None):
     vent=L.mod('vent_bridge')
     info,records=vent.read(path,complete=True)
+    if guard is not None:guard(info)
     initial,_=vent.read(prior/M.EXPORT["ventsim"],complete=True)
     need(info["table_sha256"]==initial["table_sha256"],"VSM 配套数据表缺失或与联用版本不一致。")
     need(not info["static_configured"],"VSM 带静态脚本，不能作为联动回件。")
@@ -91,7 +130,6 @@ def _vent(seed,base,prior,doc,path):
     need(len(records)==len(rows),"VSM 新增或缺少风路，请另建会话。")
     options={}
     values={}
-    observed=False
     for r in records:
         i=int(r["Unique No"])
         need(i in rows,"VSM 编号与工作副本不同。")
@@ -122,24 +160,25 @@ def _vent(seed,base,prior,doc,path):
              "VSM 带有未支持的风机结果或未定义数值。")
         q=float(r['Quantity']);need(M.finite(q),"VSM 风量含异常数值。")
         values[i]=q
-        observed=observed or abs(q)>1e-8
     before=M.fields(original)
     changes={k:x for k,x in options.items() if not M.same(before[k],x)}
     candidate=M.patch(base,original,changes)
-    vent.check_geometry(candidate,path)
-    # Only accept displayed flow as a saved value. A newly edited spec invalidates it.
-    if not changes:
-        for i,row in rows.items():
-            if row['saved_m3s'] is not None and abs(row['saved_m3s']-values[i])>1e-8:observed=True
-        if observed and all(a["saved_m3s"] is not None and
-                            abs(a["saved_m3s"]-values[i])<1e-8 for i,a in rows.items()):observed=False
-    return changes,observed
+    checked=vent.check_geometry(candidate,path)
+    need(checked["model_sha256"]==info["sha256"],"核对期间 VSM 已变化，请等待保存结束。")
+    # Edits replace inputs, never their cached flows. Re-saving an unchanged result is not an observation.
+    if changes:return changes,False
+    same=all(abs((row["saved_m3s"] or 0.)-values[i])<=1e-8 for i,row in rows.items())
+    if same:return {},False
+    M.check_observation(original,values)
+    return {},True
 
 
-def inspect(seed,base,prior,doc,key,path):
+def inspect(seed,base,prior,doc,key,path,*,vent_guard=None,marker_moves=None):
     L.api().regular(path,64*1024**2)
     method={"3dmine":_mine,"strings":_mine,"solidcraft":_sc,"ventsim":_vent}[key]
     try:
+        if key in ("3dmine","strings"):return method(seed,base,prior,doc,path,marker_moves=marker_moves)
+        if key=="ventsim":return method(seed,base,prior,doc,path,guard=vent_guard)
         return method(seed,base,prior,doc,path)
     except (ValueError,OSError,ArithmeticError,KeyError,IndexError,TypeError,EOFError,RuntimeError,zlib.error) as exc:
         if isinstance(exc,(ValueError,L.LinkError)) and str(exc) and len(str(exc))<200 and not isinstance(exc,UnicodeError):

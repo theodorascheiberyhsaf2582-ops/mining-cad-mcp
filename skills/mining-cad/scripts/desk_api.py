@@ -18,9 +18,10 @@ import mine_link as L
 from mine_link import need
 import sync_model as M
 import sync_store as S
+import sync_scenarios as C
 import sync_roads as R
 
-VERSION="2.8.0"
+VERSION="2.9.0"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -42,7 +43,7 @@ def html(*,snapshot=None):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","vendor/three.min.js","desk_view.js","desk.js"]:
+    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_plans.js","desk_classroom.js","desk.js"]:
         src=(HERE/name).read_text("utf8")
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
@@ -64,7 +65,8 @@ def offline_mine(work,session):
     return html(snapshot=dict(name=session,model=result['model'],no=result['no']))
 
 class Desk:
-    def __init__(self,work=DEFAULT,*,desktop=False):
+    def __init__(self,work=DEFAULT,*,desktop=False,practice_root=None):
+        self.practice_root=practice_root
         self.work=L.folder(work)
         self.desktop=desktop
         self.watch=S.Watcher(self.work,lease=None if desktop else 120)
@@ -134,6 +136,13 @@ class Desk:
     def request(self,action,args):
         need(type(args) is dict and type(action) is str,"工作台请求无效。")
         if action=="home":return self.home()
+        if action=="self_check":
+            need(not args,"教学自检不需要指定项目。")
+            import desk_check
+            return desk_check.run()
+        if action=="lesson":
+            import desk_classroom
+            return desk_classroom.request(self.practice_root,self.desktop,args)
         if action=="preview":return dict(model=M.preview())
         if action=="open_road":return self.road.open(self.work,args["name"],args["sha256"])
         if action=="road_chunk":return self.road.chunk(args["key"],args["offset"],args["size"])
@@ -165,6 +174,9 @@ class Desk:
             finally:window.destroy()
             if not selected:return dict(cancelled=True)
             return R.build(self.work,args['name'],Path(selected))
+        if action=="open_h":
+            need(self.desktop and set(args)=={"session","revision","open_in_3dmine"},"请在独立软件内确认打开当前 3DMine 副本。")
+            return S.open_h(self.work,**args)
         if action=="reveal":
             need(self.desktop,"仅桌面窗口可打开目录。")
             target=args["target"]
@@ -191,6 +203,16 @@ class Desk:
                 creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return dict(ok=True)
         name=L.single(args["session"]).name
+        if action=="plan":return C.preview(self.work,name,args["revision"],args["changes"])
+        if action in ("compare","comparison_export"):
+            options={k:args[k] for k in ("from_no","to_no","other_session","other_revision") if k in args}
+            result=C.compare(self.work,name,args["revision"],**options)
+            if action=="compare":return result
+            import desk_report
+            return desk_report.export(self.work,result,args["comparison_sha256"])
+        if action=="fork":
+            options={k:args[k] for k in ("from_no","changes","reason","preview_sha256") if k in args}
+            return self.attach(C.fork(self.work,name,args["revision"],args["new_session"],**options))
         if action=="state":
             data=S.status(self.work,name,include=args.get('include',True) is True,
                           inspect=args.get('inspect',True) is True,verify=args.get('verify',False) is True)
@@ -205,6 +227,6 @@ class Desk:
             mode=args["mode"]
             need(mode in ("edit","sync","restore","resolve","reset","recover"),"请选择明确的版本操作。")
             data=S.apply(self.work,name,args['revision'],mode=mode,
-                **{k:args[k] for k in ("ticket","changes","choice","revision_no","reason") if k in args})
+                **{k:args[k] for k in ("ticket","changes","choice","revision_no","reason","preview_sha256") if k in args})
             return self.attach(data)
         raise L.LinkError("未知请求。请重新打开工作台。")

@@ -21,7 +21,7 @@ if str(HERE) not in sys.path:sys.path.insert(0,str(HERE))
 import desk_api as A
 
 ACTIONS=frozenset(("home","preview","open_road","road_chunk","state","audit","watch","new",
-                   "apply","build_road","export"))
+                   "apply","build_road","export","plan","compare","comparison_export","fork","lesson","self_check"))
 TIMEOUT=240
 
 def page():

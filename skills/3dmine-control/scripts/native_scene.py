@@ -16,15 +16,15 @@ def _require(ok, message):
         raise ValueError(message)
 
 
-def _orient(bounds, direction="iso"):
+def _orient(bounds, direction="iso", anchor=None):
     """H camera offsets apply only to the view, never to model coordinates."""
     lo, hi = bounds
     x, y, z = [(a + b) / 2 for a, b in zip(lo, hi)]
-    ox, oy = cab.view_origin(bounds)
+    ox, oy = cab.view_origin(bounds, anchor)
     x, y = x - ox, y - oy
     size = max(1.0, 1.18 * math.dist(lo, hi))
     if direction == "plan":
-        return cab.view_config(bounds)
+        return cab.view_config(bounds, anchor)
     # v = target to eye. Project +Z into image plane for an upright view.
     vectors = {"iso": (1, -1.4, 1.18), "front": (0, -1, 0), "side": (1, 0, 0)}
     v = vectors[direction]
@@ -105,9 +105,20 @@ def assembly(sources, out: Path, *, create=False):
     version, model, records, removed = combined_source(sources)
     files = geom._render(model)
     members = cab.unpack(files[cab.PROJECT])
-    members[cab.CONFIG] = _orient(geom._bounds(model))
+    bounds = geom._bounds(model)
+    anchor = geom._anchor(model)
+    members[cab.CONFIG] = _orient(bounds, anchor=anchor)
     files[cab.PROJECT] = cab.pack(members)
-    report = geom._summary(version, model, files)
+    legacy = False
+    if not create and cab.view_origin(bounds, anchor) != cab.view_origin(bounds):
+        geom._plain(out, directory=True)
+        prior = geom._bytes(out / cab.PROJECT, 65*1024**2)
+        if prior != files[cab.PROJECT]:
+            # Only accept the exact previous deterministic project AND manifest.
+            members[cab.CONFIG] = _orient(bounds)
+            files[cab.PROJECT] = cab.pack(members)
+            legacy = True
+    report = geom._summary(version, model, files, legacy_camera=legacy)
     report.update(sources=records, visibility_changes=removed, scope=(
         "联合场景仅供观察。正交轴测，原坐标。图层 R、U、G 前缀分别表示道路、井巷和钻孔。"
         "省去遮挡地表与坑顶水平封盖，合并完全重合的同名辅助线。"

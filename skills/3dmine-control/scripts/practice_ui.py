@@ -317,7 +317,8 @@ class Desk:
         if code in p.tables.DRILL:
             file=filedialog.askdirectory(parent=self.root,initialdir=str(dw),mustexist=True,title='选择含完整四表的目录')
         else:
-            types=[('质心 TXT','*.txt')] if code in ('P21','P22','D01') else [('CSV 或质心 TXT','*.csv *.txt')] if code in ('P28','V41') else [('成果 CSV','*.csv')] if code in p.tables.MAP else [('DXF 图件','*.dxf')]
+            label,suffixes=p.return_types(code)
+            types=[(label,' '.join('*'+suffix for suffix in suffixes))]
             file=filedialog.askopenfilename(parent=self.root,initialdir=str(dw),filetypes=types,title='选择 '+code+' 成果')
         if file:self.check(file=Path(file))
     def saved(self):self.check(file=p.find_return(self.code,self.ensure()))

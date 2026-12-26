@@ -24,17 +24,24 @@ def _require(ok, what):
         raise ValueError(f"3DP {what}")
 
 
-def view_origin(bounds):
-    """XY offset for the H local camera. Geometry itself stays in source coordinates."""
-    return [math.trunc((a+b)/20000)*10000 for a, b in zip(*bounds)][:2]
+def view_origin(bounds, anchor=None):
+    """H chooses a 10 km tile at load time. Never shift model coordinates.
+
+    The centre-only calculation is retained for reproducing older receipts.
+    """
+    if anchor is None:
+        return [math.trunc((a+b)/20000)*10000 for a, b in zip(*bounds)][:2]
+    _require(len(anchor) == 3 and all(math.isfinite(v) and abs(v) <= 1e9 for v in anchor),
+             "视图定位点异常")
+    return [math.trunc(v / 10000) * 10000 for v in anchor[:2]]
 
 
-def view_config(bounds) -> bytes:
+def view_config(bounds, anchor=None) -> bytes:
     """Orthographic plan view with a margin. Configuration contains numbers only."""
     lo, hi = bounds
     _require(len(lo) == len(hi) == 3 and all(-1e9 <= a <= b <= 1e9 for a, b in zip(lo, hi)),
              "模型范围有误")
-    ox, oy = view_origin(bounds)
+    ox, oy = view_origin(bounds, anchor)
     lo, hi = [[v-d for v, d in zip(row, (ox, oy, 0))] for row in bounds]
     x, y, z = ((a+b)/2 for a, b in zip(lo, hi))
     # Geometry uses doubles. Allow for rounding of the single precision view centre.

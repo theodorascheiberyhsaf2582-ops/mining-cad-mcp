@@ -38,7 +38,7 @@ const count=n=>Number.isFinite(n)?n.toLocaleString('zh-CN'):'—';
 const short=h=>String(h||'').slice(0,12);
 const val=v=>Array.isArray(v)?v.map(x=>number(x,3)).join(' / '):typeof v==='number'?String(Number(v.toFixed(6))):String(v);
 for(const el of document.querySelectorAll('i[data-i]'))el.innerHTML=icon(el.dataset.i);
-const names={'3dmine':'3DMine 工程',strings:'3DMine 点线',solidcraft:'SolidCraft',ventsim:'Ventsim',open:'建模',desk:'工作台',merge:'合并',reset:'恢复副本',restore:'取回版本'};
+const names={'3dmine':'3DMine 工程',strings:'3DMine 点线',solidcraft:'SolidCraft',ventsim:'Ventsim',open:'建模',desk:'工作台',merge:'合并',reset:'恢复副本',restore:'取回版本',fork:'另建方案'};
 const phase={review:'待确认附加改动',paused:'监听关闭',watching:'保存监听中',settling:'等待保存完成',writing:'正在建立新版本',failed:'监听暂停处理',blocked:'保存内容待核对',conflict:'字段冲突',no_change:'未检测到参数变化',interrupted:'交接中断',ready:'已核对'};
 const snapshot=JSON.parse($('snapshot').textContent);
 $('snapshot').remove();
@@ -88,6 +88,7 @@ function context(ctx){
 function applyTarget(t){
   if(!t?.session&&!t?.road)return;
   if(t.session===session?.session&&kind==='mine'||t.road===roadItem?.name&&kind==='road')return;
+  if(appReady&&(draft||$('dialog').open)){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
   if(appReady&&!busy&&!$('dialog').open)run('正在切换项目',()=>loadHome(target));
 }
@@ -112,6 +113,14 @@ if(child)on(window,'message',e=>{
 let userTheme=false,home={},kind='mine',session=null,model=null,selected=11,query='',draft=false;
 let currentRoad=null,roadItem=null,index=0,track=false,polling=false,latest=null,pinBatch=null,editBaseline=null;
 let roadCache=null;
+const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
+  state:()=>({session,kind,latest,model,selected,native}),history,coords,coordChanges,captureChanges,draftGuard,
+  opened:async data=>{
+    home.sessions=[data,...home.sessions.filter(s=>s.session!==data.session)];
+    showState(data);
+    try{home=await call('home');bar();}catch{statusNote();}
+  }});
+const classroom=window.MineClassroom({$,btn,esc,field,note,txt,option,pathRow,modal,call,run,native,tag});
 const view=new View($('render'),id=>{
   if(busy||$('dialog').open)return;
   if(kind==='mine')selectSegment(id);else setStation(id);
@@ -141,6 +150,8 @@ async function run(label,fn){
   finally{waiting(false);}
 }
 function modal(title,content,actions=''){
+  plans.release();
+  $('dialog').classList.remove('study-wide');
   $('dialogTitle').textContent=title;$('dcontent').innerHTML=content;$('dactions').innerHTML=actions;
   $('derror').hidden=true;
   if(!$('dialog').open)$('dialog').showModal();
@@ -193,7 +204,7 @@ function bar(){
   }
   const monitor=session?.monitor;
   $('stateButtons').innerHTML=ic('refresh','sync','重新加载项目','framed')+
-    (mine?(session?ic('paths','folder','查看工作副本与版本文件','framed hideSmall')+btn('history','历史','history','framed')+
+    (mine?(session?ic('paths','folder','查看工作副本与版本文件','framed hideSmall')+btn('plans','方案','layers','framed plan-tab','对比、批量调整或另建方案')+btn('history','历史','history','framed')+
     btn('watch',monitor?.enabled?'暂停监听':monitor?.elsewhere?'其他窗口监听':'开启监听',monitor?.enabled?'pause':'play',
       monitor?.enabled?'green':'primary','保存后校验并同步当前会话',monitor?.elsewhere?'disabled':''):
     btn('new','新建会话','plus','primary')):((roadItem?ic('paths','folder','道路成果位置','framed'):'')+btn('new','导入纬地','plus','primary')));
@@ -211,7 +222,8 @@ function statusNote(){
   else if(state==='interrupted'){text='上次工作副本交接中断，已停止自动处理。';label='检查恢复';}
   else if(state==='conflict')text='同一字段有不同改动。已保留双方文件，等待选择。';
   else if(state==='blocked')text='工作副本未通过检查，当前版本已保留。';
-  else if(state==='review')text='部分保存含未映射的设置，自动交接已暂停，需核对后手动发布。';
+  else if(state==='review')text=Object.keys(session.marker_moves||{}).length?
+      '发现单独移动的 3DMine 节点标记。请核对坐标和关联风路后手动发布。':'部分保存含未映射的设置，自动交接已暂停，需核对后手动发布。';
   else if(state==='no_change')text='保存内容没有可同步的模型变化，原文件已保留。';
   else if(session.pending?.length)text=session.pending.map(k=>names[k]).join('、')+' 有新保存。'+(m.enabled?(phase[m.phase]||'正在检查'):'');
   else if(m?.error){text=m.error;action='refresh';label='重新检查';}
@@ -280,6 +292,7 @@ function mineDetails(){
       '<div class="pair">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
       num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div>'+
       (canEdit?'<div id="editControls" hidden>'+field(session.teaching?'说明（选填）':'变更依据（必填）',txt('reason','记录这次调整',256))+
+        '<div class="gap"></div>'+btn('previewForm','预览差异 · 可另建方案','layers','framed full')+
         '<div class="gap"></div><div class="row">'+btn('cancelEdit','撤销输入','','framed')+btn('commit','生成新版','check','primary')+'</div></div>'+
         '<p class="muted" id="editHint">'+(s.length_editable?'可直接修改轴长和摩擦系数。':rect?'调整节点坐标可联动连接段。':'断面与轴线受报告资料约束。')+'</p>':
         !session&&!snapshot?btn('new','新建会话后编辑','plus','framed full'):'')+
@@ -317,7 +330,7 @@ function coords(){
   modal('编辑节点坐标 · m','<h3>起点 '+esc(s.start_node)+'</h3>'+inputs(s.start_m,'a')+
     '<h3>终点 '+esc(s.end_node)+'</h3>'+inputs(s.end_m,'b')+
     note('同一节点连接的全部风路会随坐标移动。新增交点、重叠或断开时停止。')+
-    field(session.teaching?'修改说明':'变更依据（必填）',txt('coordReason','输入调整说明',256)),cancel+btn('saveCoords','校验并生成新版','check','primary'));
+    field(session.teaching?'修改说明':'变更依据（必填）',txt('coordReason','输入调整说明',256)),cancel+btn('previewCoords','预览差异','','framed')+btn('saveCoords','校验并生成新版','check','primary'));
 }
 function coordChanges(){
   const s=activeRow(),changes=[];
@@ -487,11 +500,13 @@ function history(){
     return '<div class="record"><div class="row"><b>第 '+x.no+' 版　'+esc(names[x.source]||x.source)+'</b>'+
       (x.no===session.no?tag('当前','ok'):btn('restore','取回此版','history','framed','发布为新版本','data-no="'+x.no+'"'))+'</div>'+
       '<p>'+esc(x.reason)+'</p>'+changes+'<small>'+esc(x.at.slice(0,19).replace('T',' '))+'　·　'+number(x.total_m,2)+' m　·　'+
-      short(x.sha256)+'</small></div>';
+      short(x.sha256)+'</small><div class="plan-tools">'+
+      (x.no===session.no?'':btn('compareHistory','与当前版对比','','link','与当前版对比','data-no="'+x.no+'"'))+
+      btn('forkVersion','按此版另建方案','','link','按此版另建方案','data-no="'+x.no+'"')+'</div></div>';
   }).join('');
   modal('版本历史 · '+session.session,(session.no>60?note('显示最近 60 版。旧版仍保留，可直接输入版号。')+
     '<div class="row"><input type="number" min="1" max="'+(session.no-1)+'" id="oldNo" placeholder="历史版号">'+btn('restore','按版号取回','','framed')+'</div>':'')+
-    records,btn('audit','逐版校验','check','framed')+btn('close','关闭','','primary'));
+    records,btn('plans','方案对比','','framed')+btn('audit','逐版校验','check','framed')+btn('close','关闭','','primary'));
 }
 function paths(){
   const road=kind==='road';
@@ -505,6 +520,7 @@ function paths(){
       '<h3>第 '+session.no+' 版 · 只读成果</h3>'+pathRow(session.folder)+note('封存版本用于核对和取回。请只在工作副本内编辑。');
   }else text+='<h3>成果摘要</h3>'+pathRow(roadItem.sha256);
   modal(road?'道路成果位置':'文件位置 · '+session.session,text,
+    (!road&&native&&session.inputs['3dmine']?btn('askOpenH','在 3DMine 中打开','cube','framed'):'')+
     (road?pathButton('road','打开成果目录'):pathButton('folder','版本目录')+pathButton('working','工作副本'))+btn('close','完成','','primary'));
 }
 async function reveal(target){
@@ -520,6 +536,13 @@ function diff(){
   const conflicting=Object.entries(s.conflicts||{});
   let html='<p>第 '+s.no+' 版 · '+esc(s.pending.map(x=>names[x]).join('、'))+'</p>';
   for(const [k,v] of Object.entries(s.errors||{}))html+=note((names[k]||k)+' · '+v,'warnbox');
+  for(const [origin,items] of Object.entries(s.marker_moves||{})){
+    for(const [node,change] of Object.entries(items)){
+      const incident=model.segments.filter(a=>[a.start_node,a.end_node].includes(node)).map(a=>'V'+a.airway_id);
+      html+='<h3>'+esc(names[origin]+' · 标记 '+node)+'</h3>'+row('原东、北、高 / m',change.before.join(' / '))+
+        row('保存值 / m',change.after.join(' / '))+note('轴线保留原值。采用标记位置后将重建相连的 '+incident.join('、')+'。如误选请取消并在 H 版复核。','warnbox');
+    }
+  }
   const choose=s.pending.filter(k=>conflicting.every(([,field])=>k in field.proposals));
   if(conflicting.length){
     for(const [,p] of conflicting)html+='<h3>'+esc(p.label)+'</h3>'+row('原值',val(p.before))+Object.entries(p.proposals).map(([k,v])=>row(names[k],val(v))).join('');
@@ -547,7 +570,7 @@ async function commit(mode,more={}){
   const args={session:session.session,revision:session.revision,mode,...more};
   if(['sync','resolve','reset'].includes(mode))args.ticket=session.ticket;
   const data=await call('apply',args);
-  close();home.sessions=home.sessions.map(s=>s.session===data.session?{...s,no:data.no}:s);
+  close();home.sessions=home.sessions.map(s=>s.session===data.session?{...s,no:data.no,revision:data.revision}:s);
   showState(data,true);toast(data.pending?.length?'已有另一笔保存等待核对。请先查看差异。':before===data.no?'已重新核对副本。':'已生成并核对第 '+data.no+' 版，原版本保留。');
 }
 function watchDialog(){
@@ -616,13 +639,15 @@ function more(){
   const actions=native?
    option('legacy-project','doc','地质报告','资料预检、建模与设计成果')+
    option('legacy-suite','layers','联合建模','已有报告项目的多软件路线')+
-   option('legacy-practice','book','练习中心','选题、练习与结果核对')+
+   option('legacy-practice','book','独立练习窗口','打开完整练习工具，可导出进度和查阅作答历史')+
    option('switch','sync','切换工作区','仅更改本窗口，选择包含各项目的上级目录')+
    option('return','path','回到默认工作区','与默认 MCP 项目目录共用')+
    option('workspace','folder','打开工作区','使用本机资源管理器'):'';
   const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
-  modal('工作区与工具',locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
+  const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出'):'';
+  modal('工作区与工具',planning+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
+    option('selfCheck','check','非道路自检','用内置教学数据检查练习、3DP、实体映射与风网')+
     option('help','help','联用说明','支持的文件、方向与限制')+
     (side?option('stopPanel','x','关闭临时面板','停止本机侧栏与本窗口的监听，保留项目和历史'):'')+'<h3>本机工作区</h3>'+pathRow(home.workspace)+
     note((home.monitored?'当前监听 · '+home.monitored+'。':'')+'版本 '+home.version+' · 3DMine / Ventsim / SolidCraft / 纬地'));
@@ -631,6 +656,7 @@ function help(){
   modal('工作台使用说明',
     '<h3>观察模型</h3><p>窄屏可在主视图下切换列表、属性、风量，或在道路页切换图层、断面与待核项。左键拖动旋转，右键或 Shift 拖动平移，滚轮缩放。点击一段井巷或路线，双击定位。按 F 看全图，按 1、2、3 切换视角。</p>'+
     (snapshot?'':('<h3>井巷保存联动</h3><p>新建会话，先用教学矿的 V11 长度试一次。打开“文件位置”查看工作副本。开启监听后只处理保存到约定文件的改动。</p>'+
+       '<p>在属性面板预览调整，或打开“历史 → 方案对比”来批量改参、另建独立方案，核对两次保存的差异。可导出逐段明细。另建方案的风量需要重新确认。</p>'+
        '<p>3DMine 接收已有轴线的坐标变化。Ventsim 检查风路标识、节点、断面与摩擦系数。SolidCraft 只回读符合条件的自由端长度参数。报告基准和拓扑保持不变。</p>'+
        '<p>发现冲突时先比较来源，核对后再选择或还原。历史只恢复几何与参数。切换到道路前可先暂停监听。</p>'))+
     '<h3>道路三维</h3><p>输入 K0+320 或米数，回车定位到最近一条实际横断。勾选参照层可查看地形或未接合端。横断图按窗口独立缩放横、纵轴，不能在屏幕上量取坡角。</p>'+
@@ -679,6 +705,7 @@ function act(el){
     track=!track;$('track').classList.toggle('active',track);if(track)view.focus();return;
   }
   if(snapshot)return;
+  if(plans.handle(el,action)||classroom.handle(el,action))return;
   if(action==='cancelEdit'){draft=false;if(latest)return run('读取最新版本',refresh);mineDetails();return;}
   if(action==='commit')return run('重新建模并逐项检查',()=>commit('edit',{changes:captureChanges(),reason:$('reason').value.trim()}));
   if(action==='refresh'||action==='discard'){
@@ -688,7 +715,27 @@ function act(el){
   }
   if(action==='paths')return paths();
   if(action==='reveal')return run('打开成果位置',async()=>{await reveal(el.dataset.target);close();});
+  if(native&&action==='askOpenH'){
+    draftGuard();
+    if(latest||session.state!=='clean')throw Error('请先刷新并核对工作副本。');
+    return modal('在 3DMine H 版中打开',note('会话　'+session.session+' · 第 '+session.no+' 版')+
+      pathRow(session.working+'\\'+session.inputs['3dmine'])+
+      note('将检查工程和当前副本后打开 H 版窗口。请先保存其他窗口中的工作，避免重复打开同一文件。优先编辑已映射轴线。若只移动了一个节点标记，请在保存后核对坐标和受影响井巷，再确认接收。'),
+      cancel+btn('openH','校验并打开','cube','primary'));
+  }
+  if(native&&action==='openH')return run('核对原生工程与副本',async()=>{
+    const r=await call('open_h',{session:session.session,revision:session.revision,open_in_3dmine:true});
+    if(!r.ok)throw Error('启动进程已退出，请检查 3DMine 是否接收了副本。');
+    close();toast('已请求打开第 '+r.no+' 版，请在 3DMine 中核对图层和坐标。');
+  });
   if(action==='more')return more();
+  if(action==='selfCheck')return run('用内置教学模型检查本机功能',async()=>{
+    const check=await call('self_check');
+    const items=check.rows.map(r=>'<h3>'+tag(r.passed?'通过':'待查',r.passed?'ok':'')+'　'+esc(r.title)+'</h3>'+
+      '<p>'+esc(r.detail)+(r.error?'　'+esc(r.error):'')+'</p>').join('');
+    modal('非道路自检 · '+check.rows.filter(r=>r.passed).length+'/'+check.rows.length,
+      note(check.scope,check.ok?'note':'warnbox')+items,btn('more','返回工具','','framed')+btn('close','完成','','primary'));
+  });
   if(side&&action==='stopPanel')return modal('关闭临时面板',note('退出后请在 Codex 重新打开工作台。未提交的输入将丢失，其他窗口不受影响。','warnbox'),cancel+btn('exitPanel','关闭面板','','danger'));
   if(side&&action==='exitPanel'){appReady=false;return call('close_panel').catch(e=>{appReady=true;fail(e);});}
   if(action==='workspace')return run('打开本机目录',async()=>{await reveal('workspace');close();});
@@ -765,6 +812,7 @@ on(document,'change',e=>{
     });
   }
 });
+on($('dialog'),'close',()=>{if(!$('dialog').open)plans.release();});
 on($('dialog'),'cancel',e=>{if(busy)e.preventDefault();});
 on(document,'keydown',e=>{
   if(busy||$('dialog').open||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -788,7 +836,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.8.0'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.0'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

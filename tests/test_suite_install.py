@@ -11,6 +11,28 @@ m=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 
+class ImportIsolation(TestCase):
+    def test_nonroad_accepts_only_paired_runtime_and_adapter_paths(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            base = root / "skills"
+            src = base / m.ID
+            rt = src / "runtime"
+            common = [rt, rt/"python314.zip", rt/"DLLs", rt/"Lib/site-packages", src/"scripts"]
+            extra = [base/name/"scripts" for name in
+                     ("mining-cad", "ventsim-control", "solidcraft-control")]
+            with mock.patch.object(m, "ROOT", root), mock.patch.object(m, "SRC", src):
+                m.verify_import_paths(common, False)
+                m.verify_import_paths(common + extra, True)
+                for path in extra:
+                    with self.assertRaises(ValueError):
+                        m.verify_import_paths(common + [path], False)
+                for outside in (root, base, rt/"other", extra[0]/"unlisted", base/"fake/scripts",
+                                root.parent/"scripts", Path("scripts"), extra[0]/".."/"scripts"):
+                    with self.subTest(path=outside), self.assertRaises(ValueError):
+                        m.verify_import_paths(common + extra + [outside], True)
+
+
 class Installation(TestCase):
     def setUp(self):
         temp=TemporaryDirectory()

@@ -82,9 +82,12 @@ def index():
     x=load(ASSETS/'practice-cards.json')
     require(x['schema']==REV and set(x['cards'])==set(curriculum()['items']) and len(x['cards'])==128,'题库与课程不一致')
     return x
+def file_rule(code):
+    # RULES is also part of the saved exercise fingerprint. Keep existing rounds readable.
+    return native.V06_HINT if code=='V06' else RULES.get(code,'')
 def card(code):
     r=curriculum()['items'][code];c=index()['cards'][code]
-    return dict(code=code,title=r['title'],group=r['group'],task=c['task'],files=c['files'],questions=[list(v[:2]) for v in c['questions']],pages=[91,85,108] if code=='D01' else [int(code[1:])+36] if code.startswith('P') else [v+6 for v in r['lessons']],menus=r['menus'],url=r['url'],file_rule=RULES.get(code,''),scope=c.get('scope',''))
+    return dict(code=code,title=r['title'],group=r['group'],task=c['task'],files=c['files'],questions=[list(v[:2]) for v in c['questions']],pages=[91,85,108] if code=='D01' else [int(code[1:])+36] if code.startswith('P') else [v+6 for v in r['lessons']],menus=r['menus'],url=r['url'],file_rule=file_rule(code),scope=c.get('scope',''))
 def search(query='',series='',file_only=False):
     terms=query.lower().split()
     terms=[t[0]+'0'+t[1] if re.fullmatch('[vpd][1-9]',t) else t for t in terms]
@@ -277,6 +280,12 @@ def read_record(folder,path):
 def latest(folder):
     ls=records(folder)
     return read_record(folder,ls[0]) if ls else None
+def return_types(code):
+    if code=='V06':return 'DXF 或 H 版 3DS',native.V06_SUFFIXES
+    if code in {'P21','P22','D01'}:return '质心 TXT',('.txt',)
+    if code in {'P28','V41'}:return 'CSV 或质心 TXT',('.csv','.txt')
+    if code in tables.MAP:return '成果 CSV',('.csv',)
+    return 'DXF 图件',('.dxf',)
 def find_return(code,work):
     d=safe_dir(work/'提交')
     require(code in RULES,'该题只核对读数。')
@@ -284,7 +293,7 @@ def find_return(code,work):
         def full(q):return all((q/n).is_file() for n in tables.DRILL_NAMES)
         out=[q for q in [d,*d.iterdir()] if q.is_dir() and not q.is_symlink() and not getattr(q,'is_junction',lambda:False)() and full(q)]
     else:
-        types=['.txt'] if code in {'P21','P22','D01'} else ['.csv','.txt'] if code in {'P28','V41'} else ['.csv'] if code in tables.MAP else ['.dxf']
+        _,types=return_types(code)
         out=[q for q in d.iterdir() if q.is_file() and q.suffix.lower() in types and not q.is_symlink() and not q.name.startswith('~$')]
     require(len(out)==1,'「提交」目录没有唯一可核对的成果。请另存后重试，或手动选择。')
     return out[0]
@@ -310,7 +319,7 @@ def textreport(info):
     elif b:
         out+=['','文件　'+('相符' if b['ok'] else '需要检查')+'　'+Path(b['source']).name+'　'+b.get('checked_at',''),b['summary'],*map(str,b.get('details',[])),b['scope']]
         if b.get('relocated'):out+=['已在迁移后的本轮目录复核　'+b['current_source']]
-    elif info['code'] in RULES:out+=['','尚未核对回导文件。'+RULES[info['code']]]
+    elif info['code'] in RULES:out+=['','尚未核对回导文件。'+file_rule(info['code'])]
     else:out+=['本题只核对读数。']
     if a and info['code'] in tables.MAP:out+=['工作目录已有「复核底表.csv」。可填数据列，另存后交表。']
     return '\n'.join(out)
@@ -324,7 +333,7 @@ def submit(code,home,answers=None,file=None,aid=None):
         try:proof=check_file(code,file,work)
         except (ValueError,TypeError,IndexError,KeyError,OSError,RuntimeError,ArithmeticError,UnicodeError,csv.Error) as exc:
             if code not in RULES:raise
-            proof=dict(ok=False,checked_at=stamp(),source=str(file),summary='未能核对。'+str(exc),details=[RULES[code]],scope='本次文件未通过。上次结果仍保留在历史记录中。',hashes={})
+            proof=dict(ok=False,checked_at=stamp(),source=str(file),summary='未能核对。'+str(exc),details=[file_rule(code)],scope='本次文件未通过。上次结果仍保留在历史记录中。',hashes={})
     now=state(code,nums,proof)
     if answers is not None and code in tables.MAP:
         tables.write_template(code,work,keys_only=True)
@@ -355,10 +364,10 @@ def study_notes(code,m):
         hints.append('恢复原件后刷新，或将新成果另存到本轮「提交」目录，重新核对。')
     elif b and b['ok'] is False:
         todo.append('文件未通过')
-        hints.append('按「核对与订正」中的差异修正后重交。'+RULES.get(code,''))
+        hints.append('按「核对与订正」中的差异修正后重交。'+file_rule(code))
     elif not b and code in RULES:
         todo.append('未核对文件')
-        hints.append(RULES[code])
+        hints.append(file_rule(code))
     return dict(review_items='、'.join(todo),suggestion=' '.join(hints) or '可继续下一题。')
 
 def status_one(code,home):
@@ -418,9 +427,14 @@ def export_progress(home,out,*,wrong=False):
         writer.writerow(['题号','题目','状态','轮数','最近轮次','最近提交时间','读数正确数','读数总数','文件核对','需复习项','待复核原因','复做建议','合订本页码'])
         writer.writerows([csv_cell(v) for v in row] for row in rows)
     return dict(path=str(out),rows=len(rows),wrong=wrong)
-def validate():
+def validate(*,codes=None):
     obj=index()
+    selected=set(obj['cards']) if codes is None else set(codes)
+    require(selected and selected<=obj['cards'].keys(),'没有指定有效的练习题范围。')
+    used=set()
     for code,v in obj['cards'].items():
+        if code not in selected:continue
+        used.update(v['files'])
         c=card(code)
         require(c['task'] and len(c['questions'])>=2 and c['files'] and len(c['files'])==len(set(c['files'])),'空题或重复材料 '+code)
         for t,u,a,eps,hint in v['questions']:
@@ -431,7 +445,10 @@ def validate():
             wrong=right[:];wrong[j]=str(Decimal(str(z[2]))+Decimal(str(z[3]))+1)
             require(not grade(code,wrong)['ok'],'无法识别错误 '+code)
         require(all(f in obj['files'] for f in c['files']),'未登记材料')
-    for f in obj['files']:materials(f)
+    for f in (obj['files'] if codes is None else sorted(used)):materials(f)
+    if codes is not None:
+        return dict(cards=len(selected),questions=sum(len(obj['cards'][k]['questions']) for k in selected),
+                    materials=len(used),file_tasks=len(selected.intersection(RULES)))
     require(set(RULES)<=set(obj['cards']),'文件任务缺失')
     return dict(cards=len(obj['cards']),video_cards=len(obj['cards'])-1,video_questions=sum(len(c['questions']) for k,c in obj['cards'].items() if k!='D01'),questions=sum(len(c['questions']) for c in obj['cards'].values()),materials=len(obj['files']),file_tasks=len(RULES),video_file_tasks=len(RULES)-1,export_tasks=len(native.RULES)+len(geometry.RULES)+len(EXTRA_CODES),extra_tasks=len(EXTRA_CODES),four_tables=len(tables.DRILL),templates=len(tables.MAP),design_tasks=len(design.RULES))
 def cli(argv=None):

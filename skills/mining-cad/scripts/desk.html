@@ -6,7 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>矿山模型工作台</title>
-<style>{{desk.css}}</style>
+<style>{{desk.css}}
+{{compare.css}}</style>
 </head>
 <body>
 <div id="app">
@@ -18,7 +19,7 @@
       <path d="M9 27H28M13 30h11" stroke="#a4deaa" stroke-width="1.6" stroke-linecap="round"/>
       <circle cx="24" cy="8" r="2" fill="#b4e591"/>
     </svg>
-    <span>矿山模型工作台</span><sub>2.8</sub>
+    <span>矿山模型工作台</span><sub>2.9</sub>
   </div>
   <nav id="tabs" aria-label="切换模型">
     <button data-do="mine" id="mineTab"><i data-i="cube"></i>井巷联动</button>
@@ -95,5 +96,8 @@
 <script type="application/json" id="snapshot">{{SNAPSHOT}}</script>
 <script>{{vendor/three.min.js}}</script>
 <script>{{desk_view.js}}</script>
+<script>{{compare.js}}</script>
+<script>{{desk_plans.js}}</script>
+<script>{{desk_classroom.js}}</script>
 <script>{{desk.js}}</script>
 </body></html>

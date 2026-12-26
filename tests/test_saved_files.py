@@ -169,24 +169,33 @@ class SavedFiles(unittest.TestCase):
     def test_partial_and_replayed_vsm(self):
         if not self.network.exists():self.skipTest("No local verified VSM template")
         raw=self.network.read_bytes()
-        valid=vsm(self.network,2,dict(Quantity=11))
+        def balanced(north):
+            self.network.write_bytes(raw)
+            rates=[20,20,north,north,20-north,20-north,20,20,20,20,0,0]
+            for way,value in enumerate(rates,1):
+                self.network.write_bytes(vsm(self.network,way,dict(Quantity=value)))
+            return self.network.read_bytes()
+        valid=balanced(11)
+        self.network.write_bytes(raw)
+        partial=vsm(self.network,2,dict(Quantity=11))
         content=gzip.decompress(valid)
         bad=gzip.compress(content[:content.index(b'END\tMAIN')]+b'END\tMAIN\r\n')
-        for invalid in (bad,raw[:11],vsm(self.network,11,{'Resistance':10}),vsm(self.network,11,{'Fan Power':9,'Quantity':32})):
+        for invalid in (partial,bad,raw[:11],vsm(self.network,11,{'Resistance':10}),vsm(self.network,11,{'Fan Power':9,'Quantity':32})):
             self.network.write_bytes(invalid)
             self.assertEqual(self.state()['state'],'blocked')
         for value in [11,13]:
-            self.network.write_bytes(raw)
-            self.network.write_bytes(vsm(self.network,2,dict(Quantity=value)))
+            balanced(value)
             self.assertEqual(self.state()['state'],'ready')
             data=self.publish(self.state())
-            self.assertEqual(data["model"]["segments"][1]["saved_m3s"],value)
+            self.assertEqual([s["saved_m3s"] for s in data["model"]["segments"]],
+                             [20,20,value,value,20-value,20-value,20,20,20,20,0,0])
             self.assertFalse(data['native_solver_verified'])
         self.network.write_bytes(raw)
         self.assertEqual(self.state()['state'],'blocked')
-        self.network.write_bytes(valid)
-        self.assertEqual(self.state()['state'],'blocked')
-        self.assertEqual(self.state()['no'],3)
+        for copy in (valid,gzip.compress(content,mtime=222),content):
+            self.network.write_bytes(copy)
+            self.assertEqual(self.state()['state'],'blocked')
+            self.assertEqual(self.state()['no'],3)
     def test_unmapped_changes_require_human_review(self):
         if not self.network.exists():self.skipTest("No local verified VSM template")
         self.network.write_bytes(vsm(self.network,2,{'Primary Layer':33}))

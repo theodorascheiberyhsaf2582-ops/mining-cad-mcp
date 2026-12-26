@@ -107,7 +107,7 @@ def _check_selection(scene, direction, select):
              and abs(select["coordinate"]) <= 1e9, "请核对剖切轴和坐标。")
 
 
-def render(p, result, scene, direction, select):
+def render(p, result, scene, direction, select, *, legacy_camera=False):
     _check_selection(scene, direction, select)
     manifest = _manifest(result)
     output = Path(result["folder"])
@@ -143,7 +143,7 @@ def render(p, result, scene, direction, select):
         raw = geo._bytes(output / scene / cab.PROJECT, 65*1024**2)
         need(geo._digest(raw) == row["files"][cab.PROJECT], "场景文件已发生变化。")
     else:
-        raw = geo._render(model)[cab.PROJECT]
+        raw = geo._render(model, legacy_camera=legacy_camera)[cab.PROJECT]
         if scene in ("overview","block_surface") and direction == "default":
             direction = "iso"
     members = cab.unpack(raw)
@@ -170,7 +170,14 @@ def replay(p, result, scene, req):
     need(req["project"] == p.name and req["scene"] == scene and
          req["baseline_sha256"] == result["baseline_sha256"] and req["native_sha256"] == result["native_sha256"],
          "运行编号与项目、场景或基线不一致。")
-    view = render(p, result, scene, req["direction"], req.get("selection", {}))
+    rule = req.get("camera_rule", "centre")
+    need(rule in ("centre", "first_vertex"), "未知视图定位方式。")
+    legacy = rule == "centre"
+    ref = req.get("reopened_from") or {}
+    scope_rule = ref.get("scope_camera_rule", rule)
+    need(scope_rule in ("centre", "first_vertex"), "未知来源视图定位方式。")
+    view = render(p, result, scene, req["direction"], req.get("selection", {}),
+                  legacy_camera=scope_rule == "centre")
     if req.get("reopened_from"):
         # Scope always traces back to the verified design. No file is accepted
         # as a replacement for the authoritative original.
@@ -192,7 +199,8 @@ def replay(p, result, scene, req):
     need(geo._digest(view.payload) == req["source_sha256"], "筛选范围与记录不符。")
     raw = view.payload
     if scene != "model":
-        raw, _ = h_session._stamped(raw, "m"+req["run_id"][-7:], view.direction, view.bounds)
+        raw, _ = h_session._stamped(raw, "m"+req["run_id"][-7:], view.direction, view.bounds,
+                                    legacy_camera=legacy)
     need(geo._digest(raw) == req["copy_sha256"], "无法从原项目重现同一运行副本。")
     return view
 
@@ -206,8 +214,10 @@ def rebuild_return(p, result, scene, req, path, return_sha256):
     payload = geo._bytes(path, h_session.LIMIT if is_grid else 65*1024**2)
     digest = geo._digest(payload)
     need(digest == return_sha256.lower(), "回件与独立摘要不符。")
+    scope_rule = ((req.get("reopened_from") or {}).get("scope_camera_rule", req.get("camera_rule", "centre"))
+                  if req else "first_vertex")
     record = dict(return_sha256=digest,scope_sha256=geo._digest(view.payload),
-                  scope_run_id=req["run_id"] if req else None,provenance_verified=False)
+                  scope_run_id=req["run_id"] if req else None,scope_camera_rule=scope_rule,provenance_verified=False)
     if is_grid:
         # BLK supported here has a single canonical encoding. Never launch a
         # path or any extra records supplied by a caller.

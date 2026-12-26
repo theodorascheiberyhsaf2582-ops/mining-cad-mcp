@@ -150,6 +150,7 @@ def read(path,*,complete=False):
     fields=None; indexes=None;rows=[]; ids=set();main=False;closed=False;size=0;script=False
     env_next=None
     terminators=[]
+    payload=hashlib.sha256() if complete else None
     final=False
     with stream:
         for seq in range(300000):
@@ -160,6 +161,8 @@ def read(path,*,complete=False):
             line=part.rstrip(b"\r\n").decode("utf-8-sig")
             require("\x00" not in line,"VSM 内容包含空字符。")
             if complete:
+                # Compare decoded records, independent of container headers, BOM and CRLF.
+                payload.update(line.encode("utf-8")+b"\n")
                 require(not final or not line.strip(),"VSM 文件结束后仍有数据。")
                 if line=="ENDFILE":
                     require(closed and not main and not script,"VSM 结束标志异常。")
@@ -215,6 +218,7 @@ def read(path,*,complete=False):
     if complete:
         require(final and info["format"]=="4.0" and "END\tMAIN" in terminators,
                 "需要已写完的 VSM 4.0 文件，缺少结束标志或版本不兼容。")
+        info["payload_sha256"]=payload.hexdigest()
         info["table_sha256"]=hashlib.sha256("\n".join(terminators).encode("utf8")).hexdigest()
     info.update(fields=list(indexes),airways=len(rows))
     return info,rows

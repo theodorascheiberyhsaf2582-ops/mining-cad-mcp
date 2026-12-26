@@ -6,9 +6,11 @@ from collections import Counter, defaultdict
 from decimal import localcontext
 from itertools import product
 from pathlib import Path
+import re
 from types import SimpleNamespace
 
 import h_grid
+import native_geometry
 import view_dxf
 
 
@@ -26,6 +28,8 @@ RULES = {
 _MESH = {"V07", "V08", "P12"}
 _FLAT = {"V10", "P02"}
 _EPS = 1e-6  # metres, absolute tolerance for exported DXF coordinates
+V06_SUFFIXES = (".dxf", ".3ds")
+V06_HINT = RULES["V06"] + "，或 H 版 3DS（仅限历史 CONTOUR 单层样式）"
 
 
 def _result(ok, summary, *details):
@@ -56,17 +60,16 @@ def _polyface(fields, vertices):
 
 
 def _fields(kind, record):
-    # dict(record) by itself would silently keep only the last elevation,
-    # index or flag. Repeated LWPOLYLINE point and bulge codes are normal.
-    keys = {30, 38, 67, 70, 71, 72, 73, 74, 90, 210, 220, 230}
-    if kind != "LWPOLYLINE":
-        keys.update({10, 20, 42})
-    if kind == "3DFACE":
-        keys.update({11, 12, 13, 21, 22, 23, 31, 32, 33})
-    counts = Counter(k for k,v in record if k in keys)
-    if any(n > 1 for n in counts.values()):
-        raise ValueError(f"{kind} 的坐标、标志或索引组码重复")
-    return dict(record)
+    # Use the same scalar/vertex checks as native import. dict(record)
+    # alone would silently replace an earlier conflicting LINE endpoint.
+    if kind != "LWPOLYLINE" and sum(k == 42 for k, _ in record) > 1:
+        raise ValueError(f"{kind} 的凸度组码重复")
+    if kind == "LWPOLYLINE" and any(k == 30 for k, _ in record):
+        raise ValueError("轻量折线请使用同一高程 38，不能混入逐点 Z 坐标")
+    try:
+        return native_geometry._fields(kind, record)
+    except ValueError as exc:
+        raise ValueError(f"{kind} 导出内容有误。{exc}") from None
 
 
 def _objects(path, mesh):
@@ -119,9 +122,40 @@ def _node(point, flat):
     return i, j
 
 
+def _h_contours(path):
+    """V06 only. Match the observed styled H export without rewriting native data."""
+    with path.open("rb") as stream:
+        raw = stream.read(4097)
+    if len(raw) > 4096:
+        raise ValueError("V06 的 H 版五线样本不应超过 4 KiB，请核对另存范围")
+    try:
+        rows = raw.decode("gbk").split("\r\n")
+    except UnicodeDecodeError:
+        raise ValueError("V06 仅支持 H 版 GBK 文本 3DS") from None
+    # Require all 34 records and the final CRLF, with no trailing records.
+    if len(rows) != 35 or rows[-1]:
+        raise ValueError("V06 需要完整的 H 版五线 3DS，检查换行、缺行或多余记录")
+    if (not re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9_-]{1,100}\.3[dD][sS], 3DMine String File", rows[0])
+            or rows[1:4] != ["file_version=3DMine_2009",
+                             "1,7,0,1.00,1.00,0.00,0,0.5,0,Continuous,CONTOUR",
+                             "0,0,0,0,0,0,0,0,"]):
+        raise ValueError("文件头或图层不符，仅支持 H 版 2009 的 CONTOUR 教学样式")
+    for start in range(4, 34, 6):
+        if rows[start+5] != "0,0.000,0.000,0.000,-1,CONTINUOUS,1.00,0.000,1.00,0.41,0.71":
+            raise ValueError(f"第 {start+6} 行不是本题的 H 版线结束记录")
+        line = []
+        for j in range(start, start+5):
+            if not re.fullmatch(r"1,(?:(?:0|[1-9][0-9]{0,2})\.[0-9]{5},){3}", rows[j]):
+                raise ValueError(f"第 {j+1} 行应为图层 1 上的北坐标、东坐标和高程，均保留五位小数")
+            north, east, z = map(float, rows[j].split(",")[1:4])
+            line.append((east, north, z))
+        yield "CONTOUR", line
+
+
 def _lines(code, path):
     found = set()
-    for layer, line in _objects(path, False):
+    is_h = code == "V06" and path.suffix.lower() == ".3ds"
+    for layer, line in (_h_contours(path) if is_h else _objects(path, False)):
         if len(line) != 5:
             return _result(False, f"第 {len(found)+1} 条折线有 {len(line)} 点，应为 5 点")
         nodes = [_node(p, code in _FLAT) for p in line]
@@ -141,6 +175,8 @@ def _lines(code, path):
                        f"缺少的 X 坐标为 {sorted(20*i for i in set(range(5))-found)} m")
     z = "全部为 0 m" if code in _FLAT else "由西向东依次为 100、105、110、115、120 m"
     note = "SOURCE 三条，PREDICTED 两条" if code == "V09" else "每条线的五个顶点按 Y 单调排列"
+    if is_h:
+        note += "，符合 H 版 3DS 的 CONTOUR 教学样式"
     return _result(True, "五条独立折线与 25 个顶点均相符", f"高程{z}", note)
 
 
@@ -257,9 +293,9 @@ def check(code: str, path: Path) -> dict:
     if code not in RULES:
         raise ValueError(f"当前无该课回读规则（{code}）")
     table = code in ("P21", "P22")
-    ext = ".txt" if table else ".dxf"
-    if not path.is_file() or path.suffix.lower() != ext:
-        raise ValueError(f"请提供 {RULES[code]}")
+    exts = V06_SUFFIXES if code == "V06" else (".txt",) if table else (".dxf",)
+    if not path.is_file() or path.suffix.lower() not in exts:
+        raise ValueError(f"请提供 {V06_HINT if code == 'V06' else RULES[code]}")
     if table:
         if path.stat().st_size > 2 * 1024**2:
             raise ValueError("本题质心表超过 2 MiB，请核实导出范围")

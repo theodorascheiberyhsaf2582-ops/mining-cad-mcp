@@ -3,7 +3,7 @@ name: ventsim-control
 description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟文件，读取和导出 VSM 风路、建立模型、将 3DMine 井巷映射至风网、F5 风流模拟实测、另存重开、核对回件、独立闭环试算及调用已配置的厂商静态情景。支持按风路号反查同一井巷的 3DMine 图层和 SolidCraft 实体。仅用于模拟和复核。"
 ---
 
-# Ventsim DESIGN 后台建模与分析 · 2.8
+# Ventsim DESIGN 后台建模与分析 · 2.9
 
 跨软件保存联动和增阻对照走[工作台](../mining-cad/references/workbench.md)。`open_mining_desk`、`sync_status` 在统一服务或 mine3d。工作副本 `network.vsm` 须保持同一风路标识和拓扑。区分存档读数、独立试算和本次原厂 F5。变更模型参数后旧读数失效。
 

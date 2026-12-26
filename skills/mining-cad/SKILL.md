@@ -13,6 +13,11 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 要做实操，请先读[工作台操作指南](references/workbench.md)。文件保存、独立试算、存档风量、原厂重算和签审是不同证据。只支持受限的保存后回传。保留原报告、联合批次和工作副本的分界，禁止用教学矿补实矿条件。
 
+- 多段改参先 `sync_preview`，核对长度、单段体积、关联井巷、独立风量和失效的存档。用户只想看效果时停在预览。按意图用 `sync_batch` 提交相同参数或用 `sync_fork` 另建备选，保留原项目。两者均带当前版本和预览摘要。取历史版另建只需来源版号与新名称。
+- 方案比较用 `sync_compare`。核对两端基准、版号、范围及 B 减 A 的变化。要交表时用原参数和 comparison_sha256 调 `sync_report`，给出 HTML、CSV、JSON 与核验清单。差异不意味着工程量扣重或实际通风能力已经核实。
+- 需要打开指定会话的 H 版时，先核对 `sync_status`，干净工作副本才可调用 `sync_open_h`。标记单点移动会暂停自动同步，先核对坐标与所有受影响段。接收用本次票据。H 版保存引起的无参数变化可归档恢复，保留版本。
+- 工作台“练习中心”与 3DMine 对话练习共享题号、轮次和提交目录。支持补充课 P01–P47 与 D01。仅需非道路自检时打开“…” → “非道路自检”或运行解压目录内的同名 CMD。核对结果与实机操作分开记。
+
 按任务选择下列专项指南。只读需要的部分。可以在同一对话中完成多项工作，沿用同一份报告、工作区、坐标基准和批次摘要。
 
 | 用户要做的事 | 先读 | 主要操作 |
@@ -35,6 +40,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 62 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 68 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

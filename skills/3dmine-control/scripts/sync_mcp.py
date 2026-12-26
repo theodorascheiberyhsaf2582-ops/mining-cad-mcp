@@ -19,7 +19,7 @@ def app():
     return desk_api
 
 def details(server):
-    if server.desk is None:server.desk=app().Desk(server.work)
+    if server.desk is None:server.desk=app().Desk(server.work,practice_root=getattr(server,"home",None))
     return server.desk
 
 def configure(server,a,groups):
@@ -43,6 +43,10 @@ def configure(server,a,groups):
         tools["sync_status"]=a.tool("检查副本与版本","无会话时列出项目和可用批次。指定会话时检查软件副本，返回 revision、ticket、差异和冲突。仅本机文件级同步。",
             dict(session=name,include=a.flag("包含模型和历史明细。"),verify=a.flag("同时核查来源与版本文件。"),
                  audit=a.flag("逐版核查全部历史。"),revision_no=dict(type="integer",minimum=1,description="只读某个历史版本。")))
+        tools["sync_open_h"]=a.tool("用 3DMine H 版打开联用副本",
+            "仅在用户明确要求时调用。检查当前会话与工程后启动本机 H 版，打开工作副本，不打开封存文件或任意路径。启动不代表已导入，需核对界面。",
+            dict(pair,open_in_3dmine=a.flag("已明确要求打开本机 H 版窗口。")),
+            ["session","revision","open_in_3dmine"],writes=True)
         tools["sync_create"]=a.tool("建立联用会话","使用 demo=true 建教学会话，或提供联用批次名及独立核对的清单摘要。只新建工作副本。",
             dict(session=name,demo=a.flag("使用内置虚拟风网。"),batch=name,expected_sha256=sha),["session"],writes=True)
         tools["sync_watch"]=a.tool("启停保存监听","经用户明确选择后启停此 MCP 进程的保存监听。只处理本会话的约定副本。无心跳 120 秒后暂停，常驻请用桌面版。",
@@ -52,6 +56,23 @@ def configure(server,a,groups):
                  enum=["length_m","width_m","height_m","k_kg_m3","start_m","end_m"]),
                  value=dict(description="数值或节点三维坐标。",anyOf=[simple,dict(type="array",items=simple,minItems=3,maxItems=3)]),
                  reason=reason),["session","revision","airway_id","field","value"],writes=True)
+        version=dict(type="integer",minimum=1,maximum=999999)
+        fields={k:tools["sync_edit"]["inputSchema"]["properties"][k] for k in ("airway_id","field","value")}
+        edits=dict(type="array",description="按风路号列出字段及新值。端点按东、北、高给出三维坐标。",minItems=1,maxItems=250,
+                   items=dict(type="object",properties=fields,required=list(fields),additionalProperties=False))
+        page=dict(offset=dict(type="integer",minimum=0,maximum=250),limit=dict(type="integer",minimum=1,maximum=50))
+        comparison=dict(pair,from_no=version,to_no=version,other_session=name,other_revision=sha)
+        tools["sync_preview"]=a.tool("预览改动","按当前版本在内存重建几何和可用的独立风量，列出联动井巷和失效读数。不写副本。返回 preview_sha256。",
+            dict(pair,changes=edits,**page),["session","revision","changes"])
+        tools["sync_batch"]=a.tool("提交已预览参数","按已核对的 preview_sha256 一次提交同组改动，生成一个新版本。实际项目必须提供变更依据。",
+            dict(pair,changes=edits,preview_sha256=sha,reason=reason),["session","revision","changes","preview_sha256"],writes=True)
+        tools["sync_compare"]=a.tool("按风路对比方案","默认对比上版和本版。可给 from_no、to_no。跨会话须同时给 other_session、other_revision。两个 revision 均为当前会话最新摘要。",
+            dict(comparison,**page),["session","revision"])
+        tools["sync_fork"]=a.tool("从历史另建方案","完整保留原会话。默认取当前版，也可用 from_no 选历史。带修改时提供当前版的 changes、preview_sha256。新方案重建工作文件，不复制旧存档风量。",
+            dict(pair,new_session=name,from_no=version,reason=reason,changes=edits,preview_sha256=sha),
+            ["session","revision","new_session"],writes=True)
+        tools["sync_report"]=a.tool("导出方案对比表","按 sync_compare 参数和 comparison_sha256 复查两个版本，在工作台导出目录新建离线网页、CSV、JSON 和校验清单。",
+            dict(comparison,comparison_sha256=sha),["session","revision","comparison_sha256"],writes=True)
         tools["sync_apply"]=a.tool("确认副本交接","sync 合并不冲突的改动。resolve 需要明确选择冲突来源。reset 归档改动并恢复副本。recover 处理上次中断。",
             dict(pair,mode=a.string("操作。",12,enum=["sync","resolve","reset","recover"]),ticket=sha,
                  choice=a.string("冲突采用哪一端。",12,enum=["3dmine","strings","ventsim","solidcraft"]),reason=reason),
@@ -87,6 +108,7 @@ def invoke(server,a,action,/,**kw):
             return dict(ok=True,title=TITLE,**kw)
         if action==UI:
             return engine.request(kw["action"],app().decode(kw.get("body","{}")))
+        if action=="sync_open_h":return S.open_h(server.work,**kw)
         if action=="sync_status":
             if "session" not in kw:
                 a.need(not kw,"请指定会话后再检查。")
@@ -100,13 +122,25 @@ def invoke(server,a,action,/,**kw):
             return engine.request("state",kw)
         if action=="sync_create":return engine.request("new",kw)
         if action=="sync_watch":return engine.request("watch",kw)
+        if action in ("sync_preview","sync_compare"):
+            start=kw.pop("offset",0)
+            size=kw.pop("limit",15)
+            data=engine.request("plan" if action=="sync_preview" else "compare",kw)
+            rows=data["changes"]
+            a.need(start<len(rows) or start==0,"起始位置超出本轮差异范围。")
+            data["changes"]=rows[start:start+size]
+            data["next_offset"]=start+size if start+size<len(rows) else None
+            data.pop("axes",None)
+            return data
+        if action=="sync_report":return engine.request("comparison_export",kw)
+        if action=="sync_batch":kw["mode"]="edit"
         if action=="sync_edit":
             kw.update(mode="edit",changes=[{k:kw.pop(k) for k in ("airway_id","field","value")}])
         if action=="sync_restore":kw["mode"]="restore"
         if action=="sync_apply":
             a.need(("choice" in kw)==(kw["mode"]=="resolve"),"只有解决冲突时需要指定来源。")
             a.need(("ticket" in kw)==(kw["mode"]!="recover"),"请先核对工作副本和 ticket，中断恢复不需要票据。")
-        data=engine.request("apply",kw)
+        data=engine.request("fork" if action=="sync_fork" else "apply",kw)
         data.pop("model",None)
         data['history']=data['history'][-1:]
         return data

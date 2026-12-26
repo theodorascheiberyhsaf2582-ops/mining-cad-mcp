@@ -7,7 +7,7 @@ import hashlib, importlib.util, json, os, platform, shutil, sys, subprocess, tem
 ROOT=Path(__file__).resolve().parent
 ID='3dmine-control'
 SRC=ROOT/'skills'/ID
-RELEASE='2.8.0'
+RELEASE='2.9.0'
 IDS=(ID,'ventsim-control','solidcraft-control','hintcad-control','autocad-control','mining-cad')
 GROUP='3dmine-control-suite'
 def demand(flag,text):
@@ -47,12 +47,13 @@ def verify():
     required.update('scripts/'+name+'.py' for name in ('project_ui','project_inputs','project_workbench',
         'project_summary','project_check','from_report','practice_ui','practice_extra','mine_mcp','mcp_setup','mine_link','link_mcp','link_ui','mine_gis','shared_model','vent_placement','solid_return'))
     required.add("scripts/shared_view.html")
-    required.update("scripts/"+n+".py" for n in ("sync_store","sync_mcp","sync_model","sync_roads","sync_returns"))
+    required.update("scripts/"+n+".py" for n in ("sync_store","sync_mcp","sync_model","sync_roads","sync_returns","sync_scenarios"))
     demand(all("skills/mining-cad/scripts/"+f in needed for f in ("desk_api.py","desk_host.py","desk.html","desk.css","desk_view.js",
-               "desk.js","panel_host.py","panel_client.js","vendor/three.min.js","vendor/THREE-LICENSE.txt")),"缺少工作台资源。")
+               "desk.js","desk_check.py","desk_report.py","desk_plans.js","desk_classroom.py","desk_classroom.js",
+               "compare.js","compare.css","compare.html","panel_host.py","panel_client.js","vendor/three.min.js","vendor/THREE-LICENSE.txt")),"缺少工作台资源。")
     demand(all("skills/hintcad-control/scripts/"+f in needed for f in ("hint_mesh.py","hint_surface.py")),"缺少道路建模工具。")
     demand({"矿山模型工作台.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll",
-            "WebView2Loader.dll","WebView2-LICENSE.txt","工作台快速入门.txt","工作台示例.html","工作台使用说明.html",
+            "WebView2Loader.dll","WebView2-LICENSE.txt","工作台快速入门.txt","矿山非道路自检.cmd","工作台示例.html","工作台使用说明.html",
             "skills/mining-cad/references/workbench.md"} <= set(needed),"缺少 Windows 桌面组件。")
     demand("skills/solidcraft-control/scripts/drift_assembly.py" in needed,"缺少井巷总装模块。")
     demand(required<=set(skill) and {'manage.py','start.pyw','我的地质报告.cmd','联合建模.cmd','打开练习.cmd','检查MCP.cmd',
@@ -198,7 +199,20 @@ def restore():
     backed=apply(prior,desired,old)
     if backed:print('已恢复并核对。替换前的副本保存在',backed)
     else:print('备份与当前状态一致。')
-def diagnostics(skill):
+def verify_import_paths(paths,nonroad):
+    # The isolated runtime's ._pth file lists these five entries. The non-road
+    # teaching case also imports the bundled workbench and two sibling adapters.
+    rt=SRC/'runtime'
+    allowed={rt,rt/'python314.zip',rt/'DLLs',rt/'Lib/site-packages',SRC/'scripts'}
+    if nonroad:
+        allowed.update(ROOT/'skills'/name/'scripts' for name in
+                       ('mining-cad','ventsim-control','solidcraft-control'))
+    for raw in paths:
+        p=local(Path(raw))
+        demand(p in allowed and p.resolve()==p,'检出了包外或未经登记的模块目录。')
+
+def diagnostics(skill,nonroad=False):
+    verify_import_paths(sys.path,False)
     print('插件名称',ID,'版本',RELEASE,'已核对',sum(len(d) for d in skill.values()),'个技能与运行库文件。')
     print('当前 Python',platform.python_version(),sys.executable)
     print('技能目标',locations()[1])
@@ -206,7 +220,15 @@ def diagnostics(skill):
         print(name,'可用' if importlib.util.find_spec(key) else '当前 Python 未检测到 '+key)
     sys.path.insert(0,str(SRC/'scripts'))
     import practice
-    m=practice.validate()
+    if nonroad:
+        sys.path.insert(0,str(ROOT/'skills/mining-cad/scripts'))
+        import desk_check
+        results=desk_check.run()
+        print(results['scope'])
+        for row in results['rows']:print('通过' if row['passed'] else '待查',row['title'],row['detail'])
+        demand(results['ok'],'教学自检有未通过项。')
+        m=practice.validate(codes=set(practice.index()['cards'])-desk_check.EXCLUDED)
+    else:m=practice.validate()
     print('练习题',m['cards'],'读数',m['questions'],'文件题',m['file_tasks'])
     print('练习目录',practice.DEF_HOME)
     import tkinter,ctypes,ssl,sqlite3
@@ -217,7 +239,7 @@ def diagnostics(skill):
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.pdfgen.canvas import Canvas
     import io
-    demand(all(Path(k).resolve().is_relative_to(SRC) for k in sys.path),'检出了包外模块目录。')
+    verify_import_paths(sys.path,nonroad)
     demand(practice.design.RUNTIME==SRC/'runtime/python.exe','设计入口没有使用随包 Python。')
     w=tkinter.Tk();w.withdraw()
     print('窗口组件',str(w.tk.call('info','patchlevel')),str(w.tk.call('set','tk_library')))
@@ -233,7 +255,7 @@ def diagnostics(skill):
 def entry():
     op=(sys.argv[1:2] or ['check'])[0]
     skill=verify()
-    if op=='check':diagnostics(skill)
+    if op in ('check','check-mine'):diagnostics(skill,nonroad=op=='check-mine')
     elif op=='install':install(skill)
     elif op=='restore':restore()
     elif op in ('mcp-check','mcp-setup'):
@@ -258,7 +280,7 @@ def entry():
         w=Path(sys.executable).with_name('pythonw.exe')
         demand(w.is_file(),'便携环境不完整，请完整解压。')
         subprocess.Popen([str(w),'-I','-B','-X','utf8',str(ROOT/'start.pyw'),op],cwd=ROOT)
-    else:raise ValueError('操作必须为 check、open、project、link、suite、mcp-check、mcp-setup、install 或 restore。')
+    else:raise ValueError('操作必须为 check、check-mine、open、project、link、suite、mcp-check、mcp-setup、install 或 restore。')
 if __name__=='__main__':
     try:entry()
     except (Exception,KeyboardInterrupt) as exc:

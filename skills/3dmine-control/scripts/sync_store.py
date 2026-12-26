@@ -117,8 +117,7 @@ def _record(root):
          and h['history'] and h['history'][-1]['no']==len(h['history']),"会话记录或目录名不匹配。")
     return h
 
-def version(root,head,index=None,verify=True):
-    if index is None:index=len(head['history'])
+def receipt(root,head,index):
     need(type(index)==int and 1<=index<=len(head['history']),"版本超出本会话范围。")
     a=head['history'][index-1]
     path=location(root,a['key'])
@@ -126,6 +125,13 @@ def version(root,head,index=None,verify=True):
     need(rec['entry']=={k:v for k,v in a.items() if k!='sha256'} and a['sha256']==M.digest(rec)
          and a['no']==index and rec['seed']==head['seed'] and
          rec['parent']==(head['history'][index-2]['sha256'] if index>1 else None),"版本回执和历史不匹配。")
+    return path,rec
+
+
+def version(root,head,index=None,verify=True):
+    if index is None:index=len(head['history'])
+    path,rec=receipt(root,head,index)
+    a=head['history'][index-1]
     need(L.sha(file(path/'model.json'))==rec['files']['model.json'],"联用模型已被外部修改。")
     doc=L.data(path/'model.json',LIMIT)
     need(doc["schema"]=="mine-sync-model/1" and set(doc['files'])<=M.NAMES.keys()
@@ -159,6 +165,32 @@ def scan(root,head):
         else:hashes[key]=L.sha(editable(path))
     return hashes
 
+def open_h(work,session,revision,open_in_3dmine):
+    """Launch only the current verified H-format working copy, never an incoming or sealed file."""
+    need(open_in_3dmine is True,"请明确选择在 3DMine H 版打开工作副本。")
+    import h_session
+    import native_geometry
+    root=directory(work,ROOT,session)
+    with locked(root):
+        head=_record(root)
+        item=head["history"][-1]
+        need(item["sha256"]==revision,"版本已变化，请重新核对后再打开。")
+        source(root,head)
+        folder,doc=version(root,head)
+        need("3dmine" in doc["files"] and not os.path.lexists(root/MARK) and scan(root,head)==head["copies"],
+             "副本有未交接的保存、文件缺失或中断，请先核对。")
+        shared=folder/"shared"
+        native_geometry.verify(shared/"source.dxf",shared/"mine")
+        path=file(_work(root,"3dmine"))
+        expected=head["copies"]["3dmine"]
+        need(L.sha(file(shared/"mine"/M.NAMES["3dmine"]))==expected and L.sha(path)==expected,
+             "工作副本与原生工程不匹配。")
+        state=h_session.launch(path,expected)
+        return dict(state,ok=state["app_started"] and not state["exited"],session=root.name,no=item["no"],
+                    revision=revision,copy=str(path),project_sha256=expected,
+                    verified_copy=True,active_view_verified=False,production_approval=False)
+
+
 def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation=None):
     tick=time.monotonic()
     number=len(head["history"])+1
@@ -172,6 +204,11 @@ def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation
                source=who,reason=reason,fields=changes,elapsed_s=round(time.monotonic()-tick,3),
                working_hashes={k:files[p] for k,p in doc['files'].items()},
                total_m=doc['metrics']['total_length_m'],geometry_sha256=doc['geometry_sha256'],flow_source=doc['flow_source'])
+    if "ventsim" in doc["files"]:
+        info,_=L.mod("vent_bridge").read(out/doc["files"]["ventsim"],complete=True)
+        need(info["sha256"]==entry["working_hashes"]["ventsim"],"封存 VSM 时文件已变化。")
+        entry["vent_payload_sha256"]=info["payload_sha256"]
+    if number==1 and "forked_from" in base:entry["forked_from"]=base["forked_from"]
     rec=dict(entry=entry,files=files,seed=head['seed'],parent=head['history'][-1]['sha256'] if number>1 else None)
     save(out/'回执.json',rec)
     new=dict(head,history=head['history']+[dict(entry,sha256=M.digest(rec))],
@@ -180,26 +217,36 @@ def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation
     return new,out,doc
 
 def create(work,session,*,demo=False,batch=None,expected_sha256=None):
-    dest=directory(work,ROOT,session,ensure=True)
-    need(not os.path.lexists(dest),"会话名已存在。请选择已有会话或另取名称。")
     need(type(demo)==bool and ((demo and not batch and not expected_sha256) or
          (not demo and batch and expected_sha256)),"请选择内置教学或提供原联用批次及其独立摘要。")
+    def prepare(seed):
+        base=M.example() if demo else M.from_batch(L.folder(work),batch,expected_sha256,seed)
+        return base,base["spec"],"open","内置教学" if demo else "从联用批次创建",{}
+    return new_session(work,session,prepare)
+
+
+def new_session(work,session,prepare,validate=None):
+    """Stage and verify all files before publishing a new session. Never reuse a destination."""
+    dest=directory(work,ROOT,session,ensure=True)
+    need(not os.path.lexists(dest),"会话名已存在。请选择已有会话或另取名称。")
     with tempfile.TemporaryDirectory(prefix=".sync-",dir=dest.parent) as tmp:
         root=Path(tmp)/"new"
         root.mkdir()
         for d in (WORK,VERSIONS,SEED,TX):(root/d).mkdir()
-        base=M.example() if demo else M.from_batch(L.folder(work),batch,expected_sha256,root/SEED)
+        base,spec,origin,reason,edits=prepare(root/SEED)
         save(root/SEED/'basis.json',base)
         (root/'lock.dat').write_bytes(b'1')
         head=dict(schema="mine-sync/1",session=session,seed=M.digest(tree(root/SEED)),
                   name=base["name"],kind=base["kind"],teaching=base["teaching"],
                   source=base["source"],source_sha256=base["pin"],history=[])
-        head,out,doc=_put_revision(root,head,base,base['spec'],'open','内置教学' if demo else '从联用批次创建',{})
+        head,out,doc=_put_revision(root,head,base,spec,origin,reason,edits)
         for k,p in doc['files'].items():
             shutil.copyfile(out/p,_work(root,k))
         need(scan(root,head)==head['copies'] and root.resolve()==dest.parent/Path(tmp).name/'new'
              and local(dest.parent)==root.parent.parent and not os.path.lexists(dest),"工作副本校验失败或会话名已被使用。")
         save(root/RECORD,head)
+        if validate is not None:validate(doc)
+        need(not os.path.lexists(dest),"已存在同名会话。")
         root.rename(dest)
     return status(work,session,verify=True)
 
@@ -218,7 +265,7 @@ def catalog(work):
                 if not _check(root):continue
                 h=_record(root)
                 a=h['history'][-1]
-                result.append(dict(session=h['session'],name=h['name'],teaching=h['teaching'],
+                result.append(dict(session=h['session'],name=h['name'],teaching=h['teaching'],kind=h['kind'],
                                    no=a['no'],at=a['at'],revision=a['sha256']))
             except (ValueError,OSError,KeyError,IndexError,TypeError,RuntimeError):continue
     return sorted(result,key=lambda x:x["at"],reverse=True)
@@ -344,7 +391,7 @@ def _commit(root,h,now,prepared):
         raise
 
 
-def apply(work,session,expected_revision,*,mode="sync",ticket=None,changes=None,choice=None,revision_no=None,reason=""):
+def apply(work,session,expected_revision,*,mode="sync",ticket=None,changes=None,choice=None,revision_no=None,reason="",preview_sha256=None):
     """Called by the native application and stdio MCP. No implicit last-writer-wins."""
     root=directory(work,ROOT,session)
     need(mode in ("sync","edit","resolve","restore","reset","recover"),"未知同步操作。")
@@ -400,8 +447,12 @@ def apply(work,session,expected_revision,*,mode="sync",ticket=None,changes=None,
                 sources=[k for k,d in plan["changes"].items() if d or k in plan["observation"]]
                 who=sources[0] if len(sources)==1 else "merge"
                 reason=reason or "接收 "+'、'.join(M.LABEL[s] for s in sources)
+                if plan["marker_moves"] and "标记" not in reason:reason=reason[:238]+"（已核对节点标记）"
                 if plan["observation"] and wanted:reason+="。几何或参数变化，旧风量已作废"
         spec=M.patch(base,curr,wanted)
+        if preview_sha256 is not None:
+            need(mode=="edit" and preview_sha256==M.draft_pin(session,expected_revision,spec),
+                 "本次参数与预览不一致，请重新预览。")
         actual=M.diff(curr,spec)
         if mode=='edit':need(actual,"输入与当前版本相同。")
         before=M.fields(curr)
@@ -529,20 +580,51 @@ class Watcher:
                     if self.selected==active:
                         self.phase="failed";self.error=str(exc)[:280] or "读取或写入受阻。请核查文件后重试。"
 
+def _vent_history(root,h,info):
+    """Match old VSM records even when a save changes compression. Never migrate sealed v2.8 files."""
+    checked=set()
+    for index,entry in reversed(list(enumerate(h["history"],1))):
+        # Start with the verified head and check each preceding receipt before using its payload.
+        if index<len(h["history"]):receipt(root,h,index)
+        raw=entry.get("working_hashes",{}).get("ventsim")
+        if raw and raw in checked:continue
+        pin=entry.get("vent_payload_sha256")
+        if pin is None:
+            if "working_hashes" in entry and raw is None:continue
+            # Pre-2.9 receipts don't have a decoded digest. Validate the receipt and actual file first.
+            folder,doc=version(root,h,index,verify=False)
+            key=doc["files"].get("ventsim")
+            if not key:continue
+            _,sealed=receipt(root,h,index)
+            old,_=L.mod("vent_bridge").read(file(folder/key),complete=True)
+            need(old["sha256"]==sealed["files"][key] and raw in (None,old["sha256"]),
+                 "历史 VSM 已变化，需先恢复封存文件。")
+            raw=old["sha256"]
+            pin=old["payload_sha256"]
+        need(isinstance(pin,str) and re.fullmatch(L.HASH,pin),"历史 VSM 内容摘要无效。")
+        checked.add(raw)
+        if pin==info["payload_sha256"]:
+            need(index==len(h["history"]),
+                 f"这是第 {index} 版的 VSM 内容。即使重新压缩也不能覆盖新读数，请使用当前副本。")
+            return
+
+
 def _inspect(root,h,last,now,seed,base):
     path,doc=last
     before=M.fields(doc['spec'])
-    changes={};errors={};seen={};observation=[];conflicts={}
+    changes={};errors={};seen={};observation=[];conflicts={};markers={}
     for key,pin in now.items():
         if pin==h["copies"][key]:continue
-        if key=="ventsim" and pin and any(entry.get("working_hashes",{}).get(key)==pin for entry in h["history"][:-1]):
-            errors[key]="这是先前版本的 VSM 存档。为防止旧风量覆盖新读数，请归档并使用当前副本重新保存。"
-            continue
         if not pin:
             errors[key]="工作副本缺失。找回文件，或确认恢复本版副本。"
             continue
         try:
-            values,saved=R.inspect(seed,base,path,doc,key,_work(root,key))
+            def check_vent(info):
+                need(info["sha256"]==pin,"工作副本在读取时变化。")
+                _vent_history(root,h,info)
+            moves={}
+            values,saved=R.inspect(seed,base,path,doc,key,_work(root,key),vent_guard=check_vent,marker_moves=moves)
+            if moves:markers[key]=moves
             if saved:observation.append(key)
             changes[key]=values
             for field,value in values.items():
@@ -563,7 +645,7 @@ def _inspect(root,h,last,now,seed,base):
         try:M.patch(base,doc["spec"],merged)
         except (ValueError,ArithmeticError) as exc:errors["merge"]=str(exc)[:300]
     other=[k for k,fields in changes.items() if not fields and k not in observation]
-    return dict(changes=changes,observation=observation,conflicts=conflicts,errors=errors,merged=merged,unmapped=other)
+    return dict(changes=changes,observation=observation,conflicts=conflicts,errors=errors,merged=merged,unmapped=other,marker_moves=markers)
 
 def status(work,session,*,verify=False,inspect=False,include=True,revision_no=None):
     root=directory(work,ROOT,session)
@@ -583,6 +665,6 @@ def status(work,session,*,verify=False,inspect=False,include=True,revision_no=No
             result.update(plan)
             if plan['errors']:result["state"]="blocked"
             elif plan['conflicts']:result["state"]="conflict"
-            elif plan['merged'] or plan['observation']:result["state"]="review" if plan["unmapped"] else "ready"
+            elif plan['merged'] or plan['observation']:result["state"]="review" if plan["unmapped"] or plan["marker_moves"] else "ready"
             else:result["state"]="no_change"
     return result
