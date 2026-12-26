@@ -194,7 +194,7 @@ def open_h(work,session,revision,open_in_3dmine):
                     verified_copy=True,active_view_verified=False,production_approval=False)
 
 
-def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation=None):
+def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation=None,air_receipt=None):
     tick=time.monotonic()
     number=len(head["history"])+1
     need(number<=999999,"请另建会话。")
@@ -207,10 +207,16 @@ def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation
                source=who,reason=reason,fields=changes,elapsed_s=round(time.monotonic()-tick,3),
                working_hashes={k:files[p] for k,p in doc['files'].items()},
                total_m=doc['metrics']['total_length_m'],geometry_sha256=doc['geometry_sha256'],flow_source=doc['flow_source'])
+    if "report_air" in doc:
+        entry.update(physical_m=doc["metrics"]["physical_length_m"],external_m=doc["metrics"]["external_length_m"])
     if "ventsim" in doc["files"]:
         info,_=L.mod("vent_bridge").read(out/doc["files"]["ventsim"],complete=True)
         need(info["sha256"]==entry["working_hashes"]["ventsim"],"封存 VSM 时文件已变化。")
         entry["vent_payload_sha256"]=info["payload_sha256"]
+    if air_receipt is not None:
+        need(observation is not None and air_receipt["return_sha256"]==entry["working_hashes"]["ventsim"],
+             "通风复测记录与回件不符。")
+        entry["air_receipt"]=air_receipt
     if number==1 and "forked_from" in base:entry["forked_from"]=base["forked_from"]
     rec=dict(entry=entry,files=files,seed=head['seed'],parent=head['history'][-1]['sha256'] if number>1 else None)
     save(out/'回执.json',rec)
@@ -249,6 +255,9 @@ def new_session(work,session,prepare,validate=None):
         head=dict(schema="mine-sync/1",session=session,seed=M.digest(tree(root/SEED)),
                   name=base["name"],kind=base["kind"],teaching=base["teaching"],
                   source=base["source"],source_sha256=base["pin"],history=[])
+        if "report_air" in base:
+            head["air_family"]=base["report_air"]["family_sha256"]
+            head["air_variant"]=base["report_air"]["variant"]
         head,out,doc=_put_revision(root,head,base,spec,origin,reason,edits)
         for k,p in doc['files'].items():
             shutil.copyfile(out/p,_work(root,k))
@@ -278,6 +287,7 @@ def catalog(work):
                 result.append(dict(session=h['session'],name=h['name'],teaching=h['teaching'],kind=h['kind'],
                                    no=a['no'],at=a['at'],revision=a['sha256'],source_sha256=h['source_sha256']))
                 if (example:=M.training_id(h)):result[-1]['example']=example
+                if "air_family" in h:result[-1].update(air_family=h["air_family"],air_variant=h["air_variant"])
             except (ValueError,OSError,KeyError,IndexError,TypeError,RuntimeError):continue
     return sorted(result,key=lambda x:x["at"],reverse=True)
 
@@ -293,6 +303,10 @@ def _describe(root,h,last,now,include=True):
         pending=changed,ticket=ticket,metrics=doc["metrics"],flow_source=doc["flow_source"],
         native_solver_verified=False,production_approval=False,warnings=doc['warnings'])
     if (example:=M.training_id(h)):result['example']=example
+    if "report_air" in doc:
+        report=doc["report_air"]
+        result.update(air_family=report["family_sha256"],air_variant=report["variant"],
+                      report_air=report if include else {k:v for k,v in report.items() if k not in ("original","fixed")})
     if include:result['model']={k:v for k,v in doc.items() if k!='spec'}
     return result
 

@@ -7,7 +7,8 @@ window.MineShare=({$,btn,esc,field,note,txt,option,modal,close,call,run,toast,st
   const ids=rows=>rows.map(i=>'V'+String(i).padStart(3,'0')).join('、');
   const caption=(k,v)=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>';
   const same=(s,t)=>s.source_sha256&&s.source_sha256===t.source_sha256;
-  const paired=(s,t)=>s.example==='yunxiu_air'&&t.example==='yunxiu_physical'||
+  const linked=(s,t)=>s.air_family&&s.air_family===t.air_family&&s.air_variant!==t.air_variant;
+  const paired=(s,t)=>linked(s,t)||s.example==='yunxiu_air'&&t.example==='yunxiu_physical'||
     s.example==='yunxiu_physical'&&t.example==='yunxiu_air';
   const available=(s,t)=>s&&t&&s.session!==t.session&&s.kind===t.kind&&s.teaching===t.teaching&&
     (same(s,t)||paired(s,t));
@@ -24,7 +25,7 @@ window.MineShare=({$,btn,esc,field,note,txt,option,modal,close,call,run,toast,st
     if(!peers.length){
       const suggest=s.example==='yunxiu_air'?'新建或打开云岫实体井巷会话。':
         s.example==='yunxiu_physical'?'新建或打开云岫通风教学会话。':'可先从版本历史另建一个同源方案。';
-      modal('共用几何',note('当前工作区尚无可配对的会话。'+suggest)+note('仅配对同一份封存资料的方案，或云岫的实体井巷与通风教学。'),
+      modal('共用几何',note('当前工作区尚无可配对的会话。'+suggest)+note('支持同一封存来源、同一补充表的实体与通风版，或云岫的两种教学会话。'),
         button('close','关闭')+button(s.example?'new':'history',s.example?'新建会话':'版本历史',true));
       return;
     }
@@ -49,7 +50,7 @@ window.MineShare=({$,btn,esc,field,note,txt,option,modal,close,call,run,toast,st
     const render=()=>{
       const [a,b]=direction();
       $('shareDirection').innerHTML=arrow(a,b)+
-        (paired(a,b)?note('跨模型核对 196 条共用轴线。仅通风网含 3 条虚拟边界。'):'');
+        (linked(a,b)?note('同一来源与补充表。只传递共用实体轴线和断面，外部支路留在通风方案内。'):paired(a,b)?note('跨模型核对 196 条共用轴线。仅通风网含 3 条虚拟边界。'):'');
     };
     $('sharePeer').onchange=e=>{sheet.i=Number(e.target.value);sheet.name=sheet.reason='';render();};
     render();

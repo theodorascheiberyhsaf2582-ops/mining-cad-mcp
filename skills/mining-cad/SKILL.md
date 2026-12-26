@@ -11,6 +11,12 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 已有地下中心线时用 design_sections_preview 查询路线与基线，按有出处的逐项输入再预览。保存时加 preview_sha256 用 design_sections_save，拿返回的 next 和新目标再预检。缺依据停在已完成阶段，报告 reached、complete、urgent、路径、各份摘要和未完成项。既有井巷仅改摩擦条件需另建批次。不能把 VSM 初始文件当成原厂解算。
 
+## 补充风网与重算回件
+
+从已有报告会话补回风井、联络巷和计算边界时，读[通风补充表和复测](references/report-air.md)。先用 sync_status 和 sync_air_preview 确认来源、坐标、端点与适用范围。用 sync_air_template 取表，默认空白，真实项目不得套用教学条件。预览通过并核对摘要后用 sync_air_fork 分开建立实体和通风方案。共用几何只传经核对的部分，接收方保留通风参数。外部支路不计实体进尺。
+
+已明确要从通风会话实测，按 sync_f5_prepare、原生 F5 和 F12、切换后重开、sync_f5_check 的顺序。明确接收回件后才用 sync_f5_accept 再查版本。仅看软件读数或文件时分开报告原生观察与文件校验，不把独立计算或历史存档冒充本轮实测。只练林溪增阻与加宽时，调用 open_mining_desk 传 example="linxi_air"，可选 airway_id 1 至 17，默认 6。
+
 ## 在对话中打开工作台
 
 用户要看云岫铜矿、完整地下系统、工业广场和道路的联合示范时，用 `open_mining_desk` 传 `{"example":"yunxiu"}`。可加 `airway_id:88` 定位 V088。只读原图含 5 个中段、25 个采场和 199 条风路的基准实算对照。只看原图时不建会话。
@@ -54,6 +60,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 74 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 80 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

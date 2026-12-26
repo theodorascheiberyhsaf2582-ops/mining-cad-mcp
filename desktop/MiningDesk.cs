@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.4.0")]
-[assembly: AssemblyFileVersion("2.9.4.0")]
+[assembly: AssemblyVersion("2.9.5.0")]
+[assembly: AssemblyFileVersion("2.9.5.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";
@@ -164,6 +164,22 @@ internal sealed class MiningDesk : Form {
         };
         if(showCase)html=html.Replace("<body>","<body data-yunxiu='1'>");
         if(showReports)html=html.Replace("<body>","<body data-reports='1'>");
+        // Load the pinned, packaged graphics runtime only in our top-level blank document.
+        // NavigateToString keeps its 2 MiB budget for the UI. No network origin or file URL is enabled.
+        if(html.Contains("data-bundled-graphics=\"preload\"")){
+            string vendor=Path.Combine(Path.GetDirectoryName(script),@"vendor\three.min.js");
+            byte[] payload=File.ReadAllBytes(vendor);
+            using(var sha=System.Security.Cryptography.SHA256.Create()){
+                string hash=BitConverter.ToString(sha.ComputeHash(payload)).Replace("-","").ToLowerInvariant();
+                if(hash!="33f62d508b1aab0b5ddb0195afea19903f31a050894a55e26f5812074dec8f0e")
+                    throw new ApplicationException("三维引擎与软件包版本不符，请重新完整解压。");
+            }
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===window.top && location.href==='about:blank'){\n"+
+                utf8.GetString(payload)+"\n}");
+            if(closing)return;
+        }
+        if(Encoding.Unicode.GetByteCount(html)>=2*1024*1024)
+            throw new ApplicationException("页面超过桌面版上限。");
         core.NavigateToString(html);
         while(!closing){
             string response=await worker.StandardOutput.ReadLineAsync();

@@ -40,7 +40,8 @@ window.MineClassroom=({$,btn,esc,field,note,txt,option,pathRow,modal,call,run,na
     const footer=(offset>0?basic('studyPrev','上一页'):'')+(offset+r.items.length<r.total?basic('studyNext','下一页'):'');
     const quick=basic('studyStart','青岚综合题','data-code="D01"');
     const range=r.total?'第 '+(offset+1)+'–'+(offset+r.items.length)+' 题，共 '+r.total+' 题。点击题目开始或继续上次练习。':'没有符合条件的练习，请调整关键词。';
-    show('练习中心',group+note(range)+body,quick+footer+close);
+    show('练习中心',group+'<div class="study-nav">'+basic('wind-lab','林溪 · 增阻与加宽')+
+      '<small>对照 3 组存档，另练 5 题</small></div>'+note(range)+body,quick+footer+close);
     $('studySearch').value=filters.query||'';
     $('studySearch').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();run('查找练习',()=>catalog(0,filter()));}};
   }

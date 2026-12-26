@@ -46,7 +46,8 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     show('报告建模',latest+
       '<div class="rp-intro"><small>地质报告　/　方案复核</small><h2>从一份报告开始</h2>'+
       '<p>整理条件、核对矿量，再按已有资料生成 3DMine 工程、井巷实体和初始风路。</p>'+
-      '<div class="rp-row">'+action('blank','新建项目','plus')+button('example','生成林溪练习资料','book')+'</div></div>'+
+      '<div class="rp-row">'+action('blank','新建项目','plus')+button('example','生成林溪练习资料','book')+
+      btn('wind-lab','增阻与加宽','wind','framed')+'</div></div>'+
       '<div class="rp-open">'+entry('project','','输入已有报告项目名')+button('review','复查项目','search')+'</div>'+
       (recent?'<h3>最近生成</h3><div class="rp-recent-list">'+recent+'</div>':'')+
       info('工作区 · 文件在本机处理')+pathRow(home().workspace)+
@@ -205,7 +206,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
       section('风路条件与注意事项',[...(vent.missing||[]),...(vent.review||[]),...(vent.warnings||[])].map(s=>note(s)).join('')):'')+
       (b.cad?line('CAD','DXF 已核对'):'')+(b.gis?line('GIS','已生成交换文件'):''):'';
     const nav=s?'<div class="rp-job rp-good"><span><b>'+esc(s.session)+'</b>　·　第 '+esc(s.no)+' 版</span>'+
-      action('open','进入井巷联动','sync')+'</div>':'';
+      action('open','进入井巷联动','sync')+action('air','补充风网','wind')+'</div>':'';
     show('报告成果',tabs(3)+headline+watch+(metrics.length?cards(metrics):'')+
       (data.notes||[]).filter(t=>!vent||!t.includes('未执行 Ventsim')).map(t=>note(t)).join('')+
       route+nav+sectionAction+section('各阶段状态',(r.step_status||[]).map(v=>line(v.step,v.status)).join(''))+
@@ -351,9 +352,9 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     if(k==='focus')return view.focus();
     if(k==='result')return result(last);
     if(k==='back')return edit();
-    if(k==='open'){
+    if(k==='open'||k==='air'){
       guard();
-      return run('复查并载入井巷联动',()=>open(last.session.session));
+      return run('复查并载入井巷联动',()=>open(last.session.session,k==='air'));
     }
   }
   return {

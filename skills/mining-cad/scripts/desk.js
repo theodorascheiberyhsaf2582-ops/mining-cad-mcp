@@ -88,7 +88,21 @@ function context(ctx){
 }
 let caseRequested=!!document.body.dataset.yunxiu||(!snapshot&&!child&&location.hash==='#yunxiu');
 let initialAxis=null,reportRequested=null;
+function windLesson(axis=6){
+  if(snapshot||draft)return;
+  modal('林溪 · 增阻与加宽','<div class="lxw" id="windPanel"></div>',
+    btn('rep-home','报告建模','doc','framed')+btn('classroom','练习中心','','framed')+btn('close','关闭','','primary'));
+  $('dialog').classList.add('lw-wide');
+  window.LinxiWind($('windPanel'),axis);
+}
+let studyRequested=null;
 function applyTarget(t){
+  if(t?.example==='linxi_air'&&!snapshot){
+    if(!appReady){studyRequested=t;return;}
+    if(busy){target=t;return;}
+    if(!$('yxCase')?.open&&!$('dialog').open&&!draft)windLesson(t.airway_id);
+    return;
+  }
   if(t?.project&&!snapshot){
     if(!appReady){reportRequested=t;return;}
     if(busy){target=t;return;}
@@ -147,8 +161,13 @@ const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,clos
     try{home=await call('home');bar();}catch{statusNote();}
   }});
 const classroom=window.MineClassroom({$,btn,esc,field,note,txt,option,pathRow,modal,call,run,native,tag});
+const openSession=async name=>{await loadHome({session:name});close();view.fit();};
+const f5=window.MineF5({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,
+  state:()=>({session,latest}),guard:draftGuard,native,number,pathRow,open:openSession,toast});
+const air=window.MineAir({$,btn,esc,field,note,txt,tag,modal,close,call,run,native,number,pathRow,
+  guard:draftGuard,state:()=>({session,latest}),home:()=>home,open:openSession});
 const studies=window.MineStudies({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,
-  home:()=>home,guard:draftGuard,fail,open:async name=>{await loadHome({session:name});close();view.fit();}});
+  home:()=>home,guard:draftGuard,fail,open:async(name,addAir=false)=>{await openSession(name);if(addAir)await air.start();}});
 const view=new View($('render'),id=>{
   if(busy||$('dialog').open)return;
   if(kind==='mine')selectSegment(id);else setStation(id);
@@ -183,7 +202,7 @@ async function run(label,fn){
 }
 function modal(title,content,actions=''){
   plans.release();studies.release();
-  $('dialog').classList.remove('study-wide');
+  $('dialog').classList.remove('study-wide','av-wide','lw-wide');
   $('dialogTitle').textContent=title;$('dcontent').innerHTML=content;$('dactions').innerHTML=actions;
   $('derror').hidden=true;
   if(!$('dialog').open)$('dialog').showModal();
@@ -269,14 +288,16 @@ function showState(data,keep=false){
   view.mine(model,selected,same);
   bar();statusNote();mineTree();mineDetails();shortcuts();$('detail').scrollTop=0;
   titleText(model.name,model.crs+'  ·  m');
-  $('legend').innerHTML=legend('solid','#5ac7b8','实体')+legend('axis','#d8effb','轴线')+legend('flow','#ffe3a9','风向')+legend('nodes','#c1bfef','节点');
+  $('legend').innerHTML=legend('solid','#5ac7b8','实体')+legend('axis','#d8effb','轴线')+legend('flow','#ffe3a9','风向')+legend('nodes','#c1bfef','节点')+
+    (model.metrics.external_airways?legend('external','#f49b70','外部'):'');
   footer();
 }
 function footer(){
   const m=session?.monitor;
   if(kind==='mine'&&model){
     const a=model.metrics;
-    $('footerText').textContent=(m?.elsewhere?'其他窗口监听':m?phase[m.phase]||'本机会话':snapshot?'离线模型':'预览')+'    ·    '+a.airways+' 条风路  /  '+a.nodes+' 个节点    ·    总长 '+number(a.total_length_m,2)+' m    ·    '+(model.teaching?'教学数据':'待工程复核');
+    $('footerText').textContent=(m?.elsewhere?'其他窗口监听':m?phase[m.phase]||'本机会话':snapshot?'离线模型':'预览')+'    ·    '+a.airways+' 条风路  /  '+a.nodes+' 个节点    ·    '+
+      (a.external_airways?'实体 '+number(a.physical_length_m,2)+' m　外部 '+number(a.external_length_m,2):'总长 '+number(a.total_length_m,2))+' m    ·    '+(model.teaching?'教学数据':'待工程复核');
   }else if(currentRoad){
     const a=currentRoad.check;
     $('footerText').textContent='原始东、北、高坐标  ·  m    /    '+count(a.shared_vertices)+' 个顶点    ·    '+count(a.triangles)+' 个三角面    ·    开放曲面';
@@ -287,16 +308,19 @@ function mineTree(){
   const parts=model.components||{};
   const bottom=['3dmine','ventsim','solidcraft'].map(k=>'<div class="row"><span>'+({['3dmine']:'3DMine',ventsim:'Ventsim',solidcraft:'SolidCraft'})[k]+'</span>'+
     tag(parts[k]?({'3dmine':'3DP · 3DS',ventsim:'VSM',solidcraft:'SC · STEP'})[k]:session?'待配置':'预览',parts[k]?'ok':'')+'</div>').join('');
-  $('tree').innerHTML=heading('井巷列表',tag(model.segments.length))+
+  $('tree').innerHTML=heading(model.metrics.external_airways?'风路与边界':'井巷列表',tag(model.segments.length))+
     '<label class="search">'+icon('search')+'<input id="filter" value="'+esc(query)+'" aria-label="搜索风路、井巷或实体" placeholder="搜索井巷、编号"></label>'+
     '<div class="grow" id="segments"></div>'+block('软件文件',bottom,'topline')+
     '<div class="block topline">'+check('grid','参考网格')+'</div>';
   segmentList();
 }
+function airRole(s){
+  return s.role==='external'?'外部':s.role==='added'?'新增':s.role==='retained'?s.source_route+' / '+s.source_segment:'';
+}
 function segmentList(){
   const token=query.trim().toLowerCase();
-  const list=model.segments.filter(x=>[x.route,x.airway_name,x.start_node,x.end_node,x.body,x.axis_layer,'V'+x.airway_id,'V'+String(x.airway_id).padStart(3,'0')].join(' ').toLowerCase().includes(token));
-  $('segments').innerHTML=list.map(x=>btn('segment',sw(tint(x))+'<span>'+esc(x.route)+(x.segment>1?' / '+x.segment:'')+'</span>'+
+  const list=model.segments.filter(x=>[x.route,x.airway_name,x.start_node,x.end_node,x.body,x.source_route,airRole(x),x.axis_layer,'V'+x.airway_id,'V'+String(x.airway_id).padStart(3,'0')].join(' ').toLowerCase().includes(token));
+  $('segments').innerHTML=list.map(x=>btn('segment',sw(tint(x))+'<span>'+esc(x.route)+(x.segment>1?' / '+x.segment:'')+(x.role?' · '+esc(airRole(x)):'')+'</span>'+
     '<small>'+number(x.length_m,1)+' m</small>','','treeItem '+(selected===x.airway_id?'active':''),
     x.airway_name+'  /  '+x.start_node+' → '+x.end_node,'data-segment="'+x.airway_id+'"')).join('')||note('没有匹配的井巷。');
 }
@@ -327,6 +351,10 @@ function adjacent(s){
   const body=group(s.start_node,'起点')+group(s.end_node,'终点');
   return body?block('相邻井巷',body):'';
 }
+function mayTest(){
+  return kind==='mine'&&session&&model.kind==='network'&&model.components?.ventsim&&
+    model.metrics.cycles&&model.metrics.fixed_branches&&model.flow_source!=='none';
+}
 function mineDetails(){
   const s=activeRow();if(!s)return;
   const canEdit=!snapshot&&session&&!session.pending?.length&&session.state==='clean'&&!latest;
@@ -337,6 +365,10 @@ function mineDetails(){
     block('','<div class="row"><div class="big cut" title="'+esc(s.route)+'">'+esc(s.route)+'</div>'+ic('focus','aim','定位到这段井巷','framed')+'</div>'+
     '<p class="muted">'+esc(s.start_node)+' → '+esc(s.end_node)+'　'+esc(s.airway_name)+'</p>'+
       '<div class="pills">'+tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':'')+tag(s.equivalent?'等效通风断面':rect?'矩形断面':s.profile||'报告断面')+'</div>'+
+      (model.report_air&&model.report_air.surface_elevation_m==null?note('地表未声明，不能沿用模板环境。','warnbox'):'')+
+      (s.role==='external'?note('外部计算边界 · 仅作示意，不计入实体长度和体积。','warnbox'):
+        s.role?note((s.role==='added'?'补充实体井巷':'源井巷　'+airRole(s))+'　·　'+(model.report_air.variant==='air'?'通风方案':'实体井巷版')):'')+
+      (canEdit&&model.kind==='report'?'<div class="gap"></div>'+btn('air-start','补充风网','wind','framed full'):'')+
       (!snapshot?examples.reverse(session,s):'')+
       (canEdit&&home?.sessions?.some(t=>plans.canShare(session,t))?
         '<div class="gap"></div>'+btn('share','共用几何','sync','framed full','核对其他会话的节点与断面') :''))+
@@ -353,10 +385,12 @@ function mineDetails(){
        '<div class="row"><div class="big">'+(Number.isFinite(value)?number(value,2):'—')+'<small>m³/s</small></div>'+
        (s.fixed_flow_m3s!=null?tag('固定风量'):'')+'</div>'+
        (saved&&Number.isFinite(s.independent_m3s)?row('独立试算',number(s.independent_m3s,3)+' m³/s')+
-        row('存档与试算绝对差',number(Math.abs(value-s.independent_m3s),4)+' m³/s'):'')+
-       '<p class="muted">'+(Number.isFinite(value)?(saved?'文件读数，未验证本次 F5 解算。':'工作台试算，原厂 F5 结果待核对。'):'暂无风量结果。')+'</p>','dataStop')+
+        row('存档与试算绝对差',(Math.abs(value-s.independent_m3s)>0&&Math.abs(value-s.independent_m3s)<.0001?
+          Math.abs(value-s.independent_m3s).toExponential(3):number(Math.abs(value-s.independent_m3s),6))+' m³/s'):'')+
+       '<p class="muted">'+(Number.isFinite(value)?(saved?'文件读数，未验证本次 F5 解算。':'工作台试算，原厂 F5 结果待核对。'):'暂无风量结果。')+'</p>'+
+       (canEdit&&mayTest()?btn('f5-start','复测 F5 · 核对存档','wind','framed full'):''),'dataStop')+
     block('三端对应',row('3DMine',s.axis_layer)+row('Ventsim','ID '+s.airway_id)+row('SolidCraft',s.body)+row('断面积',number(s.mesh_area_m2,2)+' m²')+
-      (s.prism_m3!=null?row('单段体积',number(s.prism_m3,2)+' m³'):'')+
+      (s.role!=='external'&&s.prism_m3!=null?row('单段体积',number(s.prism_m3,2)+' m³'):'')+
       (s.length_editable?row('长度参数',s.length_parameter):''),'props')+
     block('起止点 · 东 / 北 / 高','<div class="mono">'+esc(val(s.start_m))+'<br>'+esc(val(s.end_m))+'</div><p class="muted">'+esc(model.z_datum)+'</p>')+
     adjacent(s);
@@ -564,7 +598,10 @@ function history(){
     const changes=Object.values(x.fields||{}).map(a=>'<p>'+esc(a.label)+'　'+esc(val(a.before))+' → '+esc(val(a.after))+'</p>').join('');
     return '<div class="record"><div class="row"><b>第 '+x.no+' 版　'+esc(names[x.source]||x.source)+'</b>'+
       (x.no===session.no?tag('当前','ok'):btn('restore','取回此版','history','framed','发布为新版本','data-no="'+x.no+'"'))+'</div>'+
-      '<p>'+esc(x.reason)+'</p>'+handoff+changes+'<small>'+esc(x.at.slice(0,19).replace('T',' '))+'　·　'+number(x.total_m,2)+' m　·　'+
+      '<p>'+esc(x.reason)+'</p>'+handoff+
+      (x.air_receipt?note('通风复测存档 · '+x.air_receipt.run_id+' · 接收摘要 '+short(x.air_receipt.return_sha256)+
+       '。仅核对文件，未证明本次实机解算。'):'')+changes+'<small>'+esc(x.at.slice(0,19).replace('T',' '))+'　·　'+
+      (x.external_m?'实体 '+number(x.physical_m,2)+' m　外部 '+number(x.external_m,2):number(x.total_m,2))+' m　·　'+
       short(x.sha256)+'</small><div class="plan-tools">'+
       (x.no===session.no?'':btn('compareHistory','与当前版对比','','link','与当前版对比','data-no="'+x.no+'"'))+
       btn('forkVersion','按此版另建方案','','link','按此版另建方案','data-no="'+x.no+'"')+'</div></div>';
@@ -711,7 +748,9 @@ function more(){
   const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
   const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
   const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
-    option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件'):'';
+    option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
+    (mayTest()?option('f5-start','wind','Ventsim 复测','准备会话初值、核对 F5.vsm、将存档读数接收为新版'):'')+
+    (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
   modal('工作区与工具',option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用会话')+planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
     option('selfCheck','check','非道路自检','用内置教学数据检查练习、3DP、实体映射与风网')+
     option('help','help','联用说明','支持的文件、方向与限制')+
@@ -778,7 +817,8 @@ function act(el){
     track=!track;$('track').classList.toggle('active',track);if(track)view.focus();return;
   }
   if(snapshot)return;
-  if(studies.handle(el,action)||plans.handle(el,action)||classroom.handle(el,action))return;
+  if(action==='wind-lab'){draftGuard();return windLesson();}
+  if(f5.handle(el,action)||air.handle(el,action)||studies.handle(el,action)||plans.handle(el,action)||classroom.handle(el,action))return;
   if(action==='cancelEdit'){draft=false;if(latest)return run('读取最新版本',refresh);mineDetails();return;}
   if(action==='commit')return run('重新建模并逐项检查',()=>commit('edit',{changes:captureChanges(),reason:$('reason').value.trim()}));
   if(action==='refresh'||action==='discard'){
@@ -917,7 +957,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.4'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.5'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){
@@ -941,6 +981,7 @@ async function boot(){
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
     if(!snapshot)setInterval(poll,child?3200:1650);
     if(!snapshot&&reportRequested){const t=reportRequested;reportRequested=null;queueMicrotask(()=>applyTarget(t));}
+    if(!snapshot&&studyRequested){const t=studyRequested;studyRequested=null;queueMicrotask(()=>applyTarget(t));}
     if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase(null,initialAxis).catch(fail);}
   }catch(err){
     $('empty').hidden=false;

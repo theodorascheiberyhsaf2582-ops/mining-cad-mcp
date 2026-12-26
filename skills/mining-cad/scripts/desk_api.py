@@ -22,7 +22,7 @@ import sync_scenarios as C
 import sync_geometry as G
 import sync_roads as R
 
-VERSION="2.9.4"
+VERSION="2.9.5"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -55,16 +55,23 @@ def _case_html(script,desktop):
 
 
 def html(*,snapshot=None,desktop=False):
-    # Always inline the exact local dependencies. A saved standalone view does not use IPC.
+    # Snapshots and MCP Apps are standalone. The desktop preloads the pinned graphics bundle.
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+    for name in ["desk.css","compare.css","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+        if desktop and name=="vendor/three.min.js" and snapshot is None:
+            page=page.replace('<script>{{vendor/three.min.js}}</script>',
+                              '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
+            continue
         src=(HERE/name).read_text("utf8")
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     case="" if snapshot is not None else _case_html(script,desktop)
-    return page.replace("{{YUNXIU}}",case).replace("{{SNAPSHOT}}",payload)
+    import wind_lab
+    design,lab=wind_lab.parts() if snapshot is None else ("","")
+    return (page.replace("{{WIND_STYLE}}",design).replace("{{WIND_LAB}}",lab)
+            .replace("{{YUNXIU}}",case).replace("{{SNAPSHOT}}",payload))
 
 @functools.lru_cache(maxsize=1)
 def resource():
@@ -201,6 +208,18 @@ class Desk:
             finally:window.destroy()
             if not selected:return dict(cancelled=True)
             return R.build(self.work,args['name'],Path(selected))
+        if action=="air_choose":
+            need(self.desktop and not args,"请在桌面版选择通风表，或填写相对路径。")
+            import desk_studies
+            return desk_studies.choose(self.work,"air_word")
+        if action=="air_folder":
+            need(self.desktop and set(args)=={"file"},"仅支持在桌面版查看补充表所在文件夹。")
+            import sync_air
+            sync_air._file(self.work,args["file"])
+            p=L.api().document(self.work,args["file"],(".docx",))
+            need(p.parent.is_relative_to(self.work),"补充表须在工作区内。")
+            os.startfile(p.parent,"explore")
+            return dict(ok=True)
         if action=="open_h":
             need(self.desktop and set(args)=={"session","revision","open_in_3dmine"},"请在独立软件内确认打开当前 3DMine 副本。")
             return S.open_h(self.work,**args)
@@ -230,6 +249,36 @@ class Desk:
                 creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return dict(ok=True)
         name=L.single(args["session"]).name
+        if action in ("f5_prepare","f5_check","f5_accept","f5_folder","f5_recent"):
+            import sync_f5 as f5
+            required={"session","revision"}
+            extra=set()
+            if action not in ("f5_prepare","f5_recent"):required.update(("run_id","task_sha256"))
+            if action in ("f5_check","f5_accept"):extra.add("observation")
+            if action=="f5_accept":
+                required.add("review_sha256")
+                extra.add("reason")
+            need(required<=args.keys()<=required|extra,"请核对会话、复测编号及回执。")
+            if action=="f5_prepare":return f5.prepare(self.work,**args)
+            if action=="f5_recent":return f5.recent(self.work,**args)
+            if action=="f5_check":return f5.check(self.work,**args)
+            if action=="f5_folder":
+                need(self.desktop,"仅桌面版可打开本轮目录。")
+                data=f5.check(self.work,**args)
+                p=S.local(Path(data["folder"]))
+                need(p.is_dir() and p.is_relative_to(self.work),"复测目录不在当前项目内。")
+                os.startfile(p,"explore")
+                return dict(ok=True)
+            return self.attach(f5.accept(self.work,**args))
+        if action in ("air_template","air_preview","air_fork"):
+            import sync_air
+            required={"session","revision"}
+            if action=="air_fork":required.update(("file","new_session","preview_sha256","variant"))
+            optional={"air_template":{"example"},"air_preview":{"file"},"air_fork":set()}[action]
+            need(required<=args.keys()<=required|optional,"请核对报告会话、版本及补充表参数。")
+            if action=="air_template":return sync_air.template(self.work,**args)
+            if action=="air_preview":return sync_air.preview(self.work,**args)
+            return self.attach(sync_air.fork(self.work,**args))
         if action in ("share_preview","share_fork"):
             required={"session","revision","target_session","target_revision"}
             optional={"decisions"}

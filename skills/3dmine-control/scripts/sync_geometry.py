@@ -20,6 +20,16 @@ def _aligned(a, b):
         def origin(spec):
             return M.digest({k: v for k, v in spec.items() if k != "forked_from"})
         need(origin(a) == origin(b), "同源会话的封存基准不同，不能套用几何。")
+    elif "report_air" in a or "report_air" in b:
+        import sync_air
+        sync_air.aligned(a, b)
+        # The declared flow constraint exists in the air projection only.
+        ax, ay = ({i: {k: v for k, v in e.items() if k != "fixed_flow_m3s"} for i, e in ways.items()}
+                  for ways in (ax, ay))
+        px, py = a["placement"], b["placement"]
+        need(all(px[k] == py[k] for k in ("units", "crs", "axes", "z_datum", "axis_position", "up"))
+             and all(px["up_by_id"][str(i)] == py["up_by_id"][str(i)] for i in ids),
+             "同组井巷的坐标或断面基准不同。")
     else:
         def identity(base):
             key = M.training_id(dict(base, source_sha256=base["pin"]))

@@ -28,6 +28,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 - 联合观察优先 overview，算量复核回到设计全图、原始网格与计算表。先 `native_inspect` 取实际层名和范围，再 `native_view` 筛层、切剖面或按品位和高程选块。需要实机时实际打开独立副本。复查运行编号、视口和对象。另存在包外，用 `native_compare` 按相同范围核对，需要重看回件时用 `native_reopen`。报告时分列文件、启动、解包、实际显示、原生另存与重开证据。
 - 用户想自己选文件时运行 `scripts/project_workbench.py gui`。原始项目及报告工作台见[我的地质报告](references/project-workbench.md)。两轮资料与任务变化用 compare 核实。矿量复算和专业判断单列。
 
+- 报告井巷进入通风复测时，先读[通风补充表和原生回件](../mining-cad/references/report-air.md)。用 sync_air_preview 核验原段和新条件，按同一版 Word 建实体、通风两套会话。外部计算支路单列。原生复测用 sync_f5_prepare 准备副本，sync_f5_check 核对精确来源，再按意图接收为新版。只读教学对照用 open_mining_desk 的 linxi_air。
+
 ## 便携运行环境
 
 Windows x64 发行包和由其安装的技能内置 Python、Tk、报告与图册依赖。仅下载 GitHub 源码时，请用同版本 Release 的便携包补齐 runtime 后运行。即使机器已安装其他 Python，也用本技能所在目录的 runtime\python.exe 调用脚本。以下各参考中的 python、py、C:\Python314 或旧 Python 路径均按这个解释器替换。无需另装依赖。启动练习窗口用同目录 runtime\pythonw.exe 调用 scripts\practice.py gui P12。支持离线选题与生成青岚教学方案。

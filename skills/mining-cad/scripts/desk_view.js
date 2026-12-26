@@ -12,7 +12,7 @@ const station=v=>(v<0?'−':'')+'K'+Math.floor(Math.round(Math.abs(v)*1000)/1000
 const paint=g=>'#'+g.rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
 const shade=(hex,ratio)=>'#'+[1,3,5].map(i=>clamp(Math.floor(parseInt(hex.slice(i,i+2),16)*ratio),0,255).toString(16).padStart(2,'0')).join('');
 const flow=s=>Number.isFinite(s.saved_m3s)?s.saved_m3s:s.independent_m3s;
-const tint=s=>Math.abs(s.start_m[2]-s.end_m[2])>.92*s.length_m?'#a19de8':
+const tint=s=>s.role==='external'?'#f49b70':s.role==='added'?'#70b8e7':Math.abs(s.start_m[2]-s.end_m[2])>.92*s.length_m?'#a19de8':
    Math.abs(s.start_m[2]-s.end_m[2])>.01?'#6babde':'#46c2b6';
 const nearest=(rows,v)=>{
   let lo=0,hi=rows.length-1;
@@ -218,8 +218,10 @@ class View{
       const piece=rings(s,this.origin);
       piece.row=s;piece.color=tint(s);
       for(const v of piece.points)pts.push(v);
-      piece.mesh=this.mesh(piece.points,piece.faces,piece.color,'solid');
-      this.line(piece.edges,'#cbeaff',.38,'solid');
+      if(s.role!=='external'){
+        piece.mesh=this.mesh(piece.points,piece.faces,piece.color,'solid');
+        this.line(piece.edges,'#cbeaff',.38,'solid');
+      }
       this.pieces.push(piece);
     }
     this.bounds=bounds(pts);this.verts=pts;
@@ -327,7 +329,10 @@ class View{
       const d=Math.hypot(a[0]+t*dx-x,a[1]+t*dy-y);
       if(d<best&&d<=limit){best=d;id=typeof k==='function'?k(t):k;}
     };
-    if(this.kind==='mine')for(const p of this.pieces)test(this.at(p.a),this.at(p.b),p.row.airway_id,Math.max(12,this.s*p.row.width_m*.65));
+    if(this.kind==='mine'){
+      for(const p of this.pieces)if(p.row.role!=='external'||this.layers.external!==false)
+        test(this.at(p.a),this.at(p.b),p.row.airway_id,Math.max(12,this.s*p.row.width_m*.65));
+    }
     else{
       let a=this.at(this.trace[0]);
       for(let i=1;i<this.trace.length;i++){
@@ -391,7 +396,7 @@ class View{
       }
     };
     if(this.kind==='mine'){
-      if(this.layers.solid)for(const p of this.pieces)triangles(p.points,p.faces,p.row.airway_id===this.id?'#ffbd55':p.color);
+      if(this.layers.solid)for(const p of this.pieces)if(p.row.role!=='external')triangles(p.points,p.faces,p.row.airway_id===this.id?'#ffbd55':p.color);
     }else if(this.s<.7||this.drag.size>0){
       g.beginPath();g.lineWidth=Math.max(3,this.s*6);g.strokeStyle='#70a9bf';
       if(this.layers.surface!==false)for(const p of this.trace){const [x,y]=this.at(p);g.lineTo(x,y);}g.stroke();
@@ -416,10 +421,15 @@ class View{
     g.lineCap='round';
     for(const p of this.pieces){
       const a=this.at(p.a),b=this.at(p.b),v=p.row,active=v.airway_id===this.id;
+      const ext=v.role==='external';
+      if(ext&&this.layers.external===false)continue;
       nodes.set(v.start_node,a);nodes.set(v.end_node,b);
       let dx=b[0]-a[0],dy=b[1]-a[1],size=Math.hypot(dx,dy);
       const m=mid(a,b),q=flow(v);
-      if(this.layers.axis){
+      if(ext){
+        g.save();g.setLineDash([7,6]);g.lineWidth=active?4:2.5;g.strokeStyle=active?'#ffd391':p.color;
+        g.beginPath();g.moveTo(...a.slice(0,2));g.lineTo(...b.slice(0,2));g.stroke();g.restore();
+      }else if(this.layers.axis){
         g.strokeStyle=active?'#fff6be':'#dcf7f6aa';g.lineWidth=active?1.7:1.1;
         if(!this.layers.solid){g.strokeStyle=active?'#ffc76f':p.color;g.lineWidth=3;}
         g.beginPath();g.moveTo(...a.slice(0,2));g.lineTo(...b.slice(0,2));g.stroke();
@@ -431,7 +441,7 @@ class View{
         g.lineTo(x-ex*8,y-ey*8);g.lineTo(x-ex*11+ey*4.4,y-ey*11-ex*4.4);g.closePath();
         g.fillStyle='#fffbea';g.fill();g.lineWidth=.8;g.strokeStyle='#16272b88';g.stroke();
       }
-      if(active)labels.push([m[0],m[1]-Math.max(21,Math.min(45,this.s*v.height_m*.82)),v.route+'  ·  '+number(v.length_m,2)+' m',true]);
+      if(active)labels.push([m[0],m[1]-Math.max(21,Math.min(45,this.s*v.height_m*.82)),v.route+(ext?'  ·  外部边界  ·  ':'  ·  ')+number(v.length_m,2)+' m',true]);
     }
     if(this.layers.nodes){
       const taken=[];

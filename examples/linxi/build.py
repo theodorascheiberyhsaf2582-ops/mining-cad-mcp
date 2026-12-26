@@ -22,6 +22,7 @@ for package in ("ventsim-control", "solidcraft-control", "3dmine-control", "mini
 
 import desk_linxi
 import desk_studies
+import wind_lab
 import report_chain
 from docx import Document
 
@@ -107,9 +108,10 @@ def build(dest):
             html = html.replace(tag, source.read_text("utf8").replace("</script", "<\\/script"))
         need(html.count("{{payload}}") == 1 and str(root) not in html, "模板或工作区检查失败")
         (bundle/"index.html").write_text(html.replace("{{payload}}",payload), "utf8", newline="\n")
+        (bundle/"风量对照.html").write_text(wind_lab.standalone(), "utf8", newline="\n")
         shutil.copyfile(HERE/"说明.txt", bundle/"说明.txt")
         manifest = {p.relative_to(bundle).as_posix():digest(p) for p in sorted(bundle.rglob("*")) if p.is_file()}
-        need(len(manifest) == 10, "文件数量不符")
+        need(len(manifest) == 11, "文件数量不符")
         (bundle/"SHA256SUMS.txt").write_text("".join(f"{h}  {k}\n" for k,h in manifest.items()),"utf8",newline="\n")
         need(not os.path.lexists(dest), "目的目录已存在")
         bundle.rename(dest)

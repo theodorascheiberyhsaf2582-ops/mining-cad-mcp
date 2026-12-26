@@ -361,6 +361,26 @@ def check_observation(spec,values):
          f"节点 {worst} 的风量不平衡量为 {abs(balance[worst]):.6g} m³/s，超过联用核对限值 0.05 m³/s。")
 
 
+def mark_air(base, rows, metrics):
+    link = base.get("report_air")
+    if not link:
+        return
+    virtual = set(link["external_ids"])
+    for r in rows:
+        i = r["airway_id"]
+        original = link["original"].get(str(i))
+        r["role"] = "external" if i in virtual else "retained" if original else "added"
+        if original:
+            r["source_route"], r["source_segment"] = original
+    for role in ("retained", "added", "external", "physical"):
+        group = [r for r in rows if (r["role"] != "external" if role == "physical" else r["role"] == role)]
+        metrics[role+"_airways"] = len(group)
+        metrics[role+"_length_m"] = math.fsum(r["length_m"] for r in group)
+    need(metrics["retained_airways"] == len(link["original"]) and
+         metrics["external_airways"] == (0 if link["variant"] == "physical" else len(virtual)),
+         "原井巷或外部边界段数和补充表不符。")
+
+
 def make(seed,base,spec,out,*,last=None,observation=None):
     """Materialize a fresh revision. No CAD document supplied by the editor is ever executed."""
     vent=L.mod("vent_bridge")
@@ -444,6 +464,16 @@ def make(seed,base,spec,out,*,last=None,observation=None):
              segments=rows,spec=spec,generation=generation,metrics=metrics,components=components,files=files,verified=all(components.values()),
              flow_source="saved" if saved else "independent" if flow else "none",native_solver_verified=False,
              production_approval=False,warnings=note)
+    if "report_air" in base:
+        doc["report_air"]=base["report_air"]
+        doc["source_kind"]="supplemented_report"
+        mark_air(base,rows,metrics)
+        if spec.get("surface_elevation_m") is None:
+            note.append("未注明地表标高，VSM 模板环境不能用于项目。请回原会话补表再准备 F5。")
+        if base["report_air"]["variant"]=="air":
+            note.append("通风方案含计算条件，外部支路仅作示意。核对掘进长度请使用同组实体井巷。")
+        else:
+            note.append("实体井巷版排除外部支路及指定风量，不用于判断通风效果。")
     if saved:doc["saved_axes"]=dict(flow_axis="source",reversed_airways=flips,
                                     max_endpoint_error_m=returned["max_endpoint_error_m"])
     L.save(out/"model.json",doc)

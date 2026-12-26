@@ -35,7 +35,7 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     const current=catalog.sessions.find(t=>t.session===s.session);
     if(current?.revision!==s.revision)throw Error('当前版有更新，请刷新后再对比。');
     const alternatives=catalog.sessions.filter(t=>t.session!==s.session&&s.teaching===t.teaching&&s.kind===t.kind&&
-      !(s.example&&t.example&&s.example!==t.example));
+      !(s.example&&t.example&&s.example!==t.example)&&s.air_variant===t.air_variant);
     const list=[current,...alternatives];
     const init=current.no===1&&list.length>1?1:0;
     const opts=list.map((t,i)=>option(i,(i?t.session:'当前会话')+' · 共 '+t.no+' 版',i===init)).join('');

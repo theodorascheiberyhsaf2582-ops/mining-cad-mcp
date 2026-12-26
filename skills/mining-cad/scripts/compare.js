@@ -27,7 +27,7 @@ function metrics(r){
   const delta=(label,row,units)=>tile(label,fmt(row.delta,3,true),units,fmt(row.before)+' → '+fmt(row.after));
   return '<div class="mc-stamps">'+stamp(r.base,'A')+'<span class="mc-arrow">→</span>'+stamp(r.target,'B')+'</div>'+
     '<div class="mc-metrics">'+tile('有变化的风路',s.changed,'/ '+s.airways,'几何 '+s.geometry+' 段 · 参数 '+s.parameters+' 段')+
-    delta('轴长合计变化',s.length_m,'m')+delta('直棱柱合计变化',s.prism_m3,'m³')+
+    delta(s.external_ids?'实体轴长变化':'轴长合计变化',s.length_m,'m')+delta(s.external_ids?'实体直棱柱变化':'直棱柱合计变化',s.prism_m3,'m³')+
     tile('最大试算风量差',fmt(s.max_independent_delta_m3s),'m³/s',s.max_independent_delta_m3s==null?'缺少可比试算':'独立试算变化 '+s.independent+' 段')+'</div>';
 }
 const planes={iso:'轴测',xy:'平面',xz:'正视',yz:'侧视'};

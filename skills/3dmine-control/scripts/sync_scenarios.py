@@ -100,8 +100,12 @@ def _pair(first,second,kind):
     changed=[]
     summary=dict(airways=len(a),changed=0,geometry=0,parameters=0,independent=0,saved=0,
                  max_move_m=0.,max_independent_delta_m3s=None,max_saved_delta_m3s=None)
+    external={i for i,r in a.items() if r.get("role")=="external"}
+    need(external=={i for i,r in b.items() if r.get("role")=="external"},
+         "两个方案中的外部计算支路不一致，不能混算实体量。")
+    if external:summary["external_ids"]=sorted(external)
     for field in ("length_m","prism_m3"):
-        x,y=(math.fsum(u[field] for u in rows.values()) for rows in (a,b))
+        x,y=(math.fsum(u[field] for i,u in rows.items() if i not in external) for rows in (a,b))
         summary[field]=dict(before=x,after=y,delta=y-x)
     for i in sorted(a):
         x,y=a[i],b[i]
@@ -148,6 +152,10 @@ def _pair(first,second,kind):
                 changes=changed,labels=FIELDS,notes=list(NOTES),native_solver_verified=False,
                 axes=[[i,a[i]["start_m"],a[i]["end_m"]] for i in sorted(a)],
                 production_approval=False)
+    if external:
+        report["notes"].insert(0,"轴长和直棱柱合计仅含实体。外部计算支路 "+ "、".join("V"+str(i) for i in sorted(external))+" 仅列参数和风量变化，几何为示意。")
+        for row in changed:
+            if row["airway_id"] in external:row["role"]="external"
     if old["spec"].get("surface_elevation_m")!=new["spec"].get("surface_elevation_m"):
         raise L.LinkError("两方案使用的地表标高条件不同，请先核实高程基准。")
     if left["source_sha256"]!=right["source_sha256"]:
@@ -185,6 +193,7 @@ def _draft(seed,base,spec):
         flow={a["id"]:a["flow_m3s"] for a in result["airways"]}
         check={k:result[k] for k in ("max_flow_residual_m3s","max_passive_cycle_residual_pa")}
     rows=M._segments(None,data,net,spec,assembly,{},flow,{})
+    M.mark_air(base,rows,metrics)
     return dict(kind=base['kind'],spec=spec,segments=rows,teaching=base["teaching"],
                 crs=data["crs"],z_datum=data["z_datum"],flow_source="independent" if flow else "none",
                 independent_check=check)

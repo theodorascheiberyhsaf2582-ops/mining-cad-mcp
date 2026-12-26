@@ -37,8 +37,8 @@ def configure(server,a,groups):
         tools.update(section_inputs.schemas(a))
         uri=server.ui_uri=app().resource()[0]
         axis=dict(type="integer",minimum=1,description="按风路 ID 定位一段井巷，V088 对应 88。")
-        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。打开不创建会话。",
-                           dict(session=name,road=name,project=name,airway_id=axis,example=a.string("只读案例，不能与 session 或 road 同传。",16,enum=["yunxiu"])))
+        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图，example=linxi_air 打开林溪三组风量对照与读图练习。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。打开不创建会话。",
+                           dict(session=name,road=name,project=name,airway_id=axis,example=a.string("只读案例，不能与 session、project 或 road 同传。",16,enum=["yunxiu","linxi_air"])))
         tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
             "openai/ui":{"entrypoints":[{"type":"global"},{"type":"thread"}]},"openai/outputTemplate":uri})
         tools[UI]=a.tool("工作台交互","仅用于工作台内部交互。",
@@ -68,6 +68,35 @@ def configure(server,a,groups):
         edits=dict(type="array",description="按风路号列出字段及新值。端点按东、北、高给出三维坐标。",minItems=1,maxItems=250,
                    items=dict(type="object",properties=fields,required=list(fields),additionalProperties=False))
         page=dict(offset=dict(type="integer",minimum=0,maximum=250),limit=dict(type="integer",minimum=1,maximum=50))
+        import sync_f5
+        ref=dict(pair,run_id=a.string("本轮会话复测编号。",28,pattern=sync_f5.X.RUN),task_sha256=sha)
+        observed=a.string("实机观察记录，默认 unknown。仅记录已观察的事实。",24,
+                          enum=["unknown","reopened",*sync_f5.STOPS])
+        tools["sync_f5_prepare"]=a.tool("从联用会话准备 F5 复测",
+            "仅对当前干净版本的闭合风网复制零初值与显式地表条件。无软件启动或按键。保存返回的 run_id 和 task_sha256。",
+            pair,list(pair),writes=True)
+        tools["sync_f5_check"]=a.tool("核对会话复测存档",
+            "读取本轮独立文件夹中的 F5.vsm，复核风路标识、坐标、轴向、风量和压力。"
+            "返回文件证据及通过时的 review_sha256。不能证明已在原软件重算。",
+            dict(ref,observation=observed,**page),list(ref))
+        tools["sync_f5_accept"]=a.tool("接收已核对的 VSM 存档读数",
+            "明确接收后用同一组复测参数和 review_sha256 建立当前会话新版本，更新工作副本。"
+            "几何不变，保留旧版和独立试算。只标为文件读数。实际项目需要注明依据。",
+            dict(ref,observation=observed,review_sha256=sha,reason=reason),[*ref,"review_sha256"],writes=True)
+        airfile=a.string("当前工作区相对路径，指向按来源版本填写并保存的 .docx。",512)
+        tools["sync_air_template"]=a.tool("导出通风补充表",
+            "从精确矩形的报告会话新建一份 Word 空表及原模型对照表。只有明确选用林溪教学 B 时提供 example=linxi。",
+            dict(pair,example=a.string("林溪教学补充条件。",12,enum=["linxi"])),list(pair),writes=True)
+        tools["sync_air_preview"]=a.tool("预览报告井巷的补充风网",
+            "不传 file 时列出端点和是否可用林溪练习。传表时只读核对边界、方向、长度和独立试算。"
+            "按 offset、limit 查看风路。通过后取得 preview_sha256，不代表 Ventsim 已重算。",
+            dict(pair,file=airfile,**page),list(pair))
+        inputs=dict(pair,file=airfile,new_session=name,preview_sha256=sha,
+                    variant=a.string("physical 仅保留实体，air 含外部计算边界。每次创建一个新会话。",8,
+                                     enum=["physical","air"]))
+        tools["sync_air_fork"]=a.tool("按通风补充表另建方案",
+            "新建实体井巷或通风方案。相同来源版本与补充表可分别派生并传递共用几何。旧会话和原报告保持不变。",
+            inputs,list(inputs),writes=True)
         comparison=dict(pair,from_no=version,to_no=version,other_session=name,other_revision=sha)
         share=dict(pair,target_session=name,target_revision=sha)
         rule=dict(key=a.string("预览返回的冲突字段 key。",256),
@@ -75,7 +104,7 @@ def configure(server,a,groups):
         decisions=dict(type="array",minItems=0,maxItems=750,
             items=dict(type="object",properties=rule,required=list(rule),additionalProperties=False))
         tools["sync_share_preview"]=a.tool("核对共用几何",
-            "从 session 向 target_session 传递几何的只读预览。限同一封存来源，或云岫实体与通风。"
+            "从 session 向 target_session 传递几何的只读预览。限同一封存来源、同组通风补充表派生方案或云岫实体与通风。"
             "两边均用当前版本。冲突逐项给 decisions 后重新预览。只在 ready 时返回 preview_sha256。",
             dict(share,decisions=decisions,offset=dict(type="integer",minimum=0,maximum=749),limit=page["limit"]),list(share))
         tools["sync_share_fork"]=a.tool("按共用几何另建方案",
@@ -151,6 +180,10 @@ def invoke(server,a,action,/,**kw):
                 _,status=L._source(server.work,kw["project"])
                 return dict(ok=True,title=TITLE,project=kw["project"],baseline_sha256=status["baseline_sha256"])
             if "example" in kw:
+                if kw["example"]=="linxi_air":
+                    a.need(number is None or number<=17,"林溪通风练习仅有 V001 至 V017。")
+                    return dict(ok=True,title=TITLE,example="linxi_air",read_only=True,teaching=True,
+                                airway_id=number or 6,archive_only=True)
                 a.need(kw["example"]=="yunxiu","不支持此案例。")
                 a.need(number is None or number<=238,"云岫场景只含 V001 至 V238 实体轴线。")
                 return dict(ok=True,title=TITLE,example="yunxiu",read_only=True,
@@ -188,6 +221,30 @@ def invoke(server,a,action,/,**kw):
             if "example" in kw:data.pop("model",None)
             return data
         if action=="sync_watch":return engine.request("watch",kw)
+        if action=="sync_f5_prepare":return engine.request("f5_prepare",kw)
+        if action=="sync_f5_check":
+            start=kw.pop("offset",0)
+            size=kw.pop("limit",15)
+            data=engine.request("f5_check",kw)
+            rows=data.get("flows",[])
+            a.need(start<len(rows) or start==0,"起始位置超出存档核对范围。")
+            data["row_count"]=len(rows)
+            data["flows"]=rows[start:start+size]
+            data["next_offset"]=start+size if start+size<len(rows) else None
+            return data
+        if action=="sync_air_template":return engine.request("air_template",kw)
+        if action=="sync_air_preview":
+            start=kw.pop("offset",0)
+            size=kw.pop("limit",15)
+            data=engine.request("air_preview",kw)
+            key="segments" if "segments" in data else "terminals"
+            rows=data[key]
+            a.need(start<len(rows) or start==0,"起始位置超出预览范围。")
+            if key=="segments":data.pop("terminals",None)
+            data["row_count"]=len(rows)
+            data[key]=rows[start:start+size]
+            data["next_offset"]=start+size if start+size<len(rows) else None
+            return data
         if action=="sync_share_preview":
             start=kw.pop("offset",0)
             size=kw.pop("limit",15)
@@ -218,7 +275,8 @@ def invoke(server,a,action,/,**kw):
         if action=="sync_apply":
             a.need(("choice" in kw)==(kw["mode"]=="resolve"),"只有解决冲突时需要指定来源。")
             a.need(("ticket" in kw)==(kw["mode"]!="recover"),"请先核对工作副本和 ticket，中断恢复不需要票据。")
-        verb={"sync_fork":"fork","sync_share_fork":"share_fork"}.get(action,"apply")
+        verb={"sync_fork":"fork","sync_share_fork":"share_fork","sync_air_fork":"air_fork",
+              "sync_f5_accept":"f5_accept"}.get(action,"apply")
         data=engine.request(verb,kw)
         data.pop("model",None)
         data['history']=data['history'][-1:]

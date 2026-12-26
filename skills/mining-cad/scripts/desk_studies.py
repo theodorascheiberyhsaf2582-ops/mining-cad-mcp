@@ -142,7 +142,7 @@ def _model(work, project, baseline_sha256, native_sha256, scene):
 def _copy_selected(work, role, selected):
     many = role in project_inputs.MANY
     need(1 <= len(selected) <= (12 if many else 1), "所选文件数不符合该用途。")
-    exts = (".json",) if role in (*project_inputs.SPECIAL, "vent_settings") else project_inputs.READABLE
+    exts = (".docx",) if role == "air_word" else (".json",) if role in (*project_inputs.SPECIAL, "vent_settings") else project_inputs.READABLE
     originals = []
     for selected_file in selected:
         p = api.regular(api.fixed(selected_file))
@@ -165,7 +165,7 @@ def _copy_selected(work, role, selected):
 
 
 def choose(work, role):
-    need(role in (*project_inputs.ROLES,"vent_settings"), "请选择资料用途。")
+    need(role in (*project_inputs.ROLES,"vent_settings","air_word"), "请选择资料用途。")
     import tkinter as tk
     from tkinter import filedialog
     json_file = role in (*project_inputs.SPECIAL,"vent_settings")
@@ -174,8 +174,8 @@ def choose(work, role):
         parent.withdraw()
         many = role in project_inputs.MANY
         selector = filedialog.askopenfilenames if many else filedialog.askopenfilename
-        chosen = selector(parent=parent,title="导入"+project_inputs.ROLES.get(role,"风路条件")+" · 外部资料将复制到工作台资料",
-                          filetypes=[("JSON 条件","*.json") if json_file else
+        chosen = selector(parent=parent,title="导入"+project_inputs.ROLES.get(role,"通风补充表" if role=="air_word" else "风路条件")+" · 外部资料将复制到工作台资料",
+                          filetypes=[("Word 通风补充表","*.docx") if role=="air_word" else ("JSON 条件","*.json") if json_file else
                                      ("报告与附表","*.docx *.xlsx *.pdf *.txt *.csv *.tsv")])
     finally:
         parent.destroy()
