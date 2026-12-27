@@ -28,7 +28,7 @@ import sync_native_files as F
 import sync_live_resume as C
 import sync_live_flows as Q
 
-MODES = ("start", "stop", "resume", "review", "reconnect", "compare", "flows", "mark_flow", "clear_flow", "export_flows", "grade_flow", "flow_map", "export_map", "keep_draft", "keep_3dmine", "keep_ventsim")
+MODES = ("start", "start_sites", "stop", "resume", "review", "reconnect", "compare", "flows", "mark_flow", "clear_flow", "export_flows", "grade_flow", "flow_map", "export_map", "keep_draft", "keep_3dmine", "keep_ventsim")
 MAX_EDITIONS = C.MAX_EDITIONS
 IDLE = .35
 STABLE = .45
@@ -38,6 +38,7 @@ LIMIT = C.LIMIT
 def schemas(a, pin, sha, axis):
     return {"sync_live_files": a.tool("后台双向同步原生副本",
             "start 为本轮建立独立 3DS、VSM 可编辑副本和 3DP 查看件。保存后自动归并并产生下一组，"
+            "start_sites 创建专用设施定位组，只能移动 Sites 的 POS 末点或 Icons 的同风路图标，保留发出时的 Notes 字段。"
             "不写入厂商窗口、不运行 F5、不覆盖旧件。仅本机已核对的 Ventsim 模板。"
             "同一连接用 sync_live_state 查看 files 和续期，120 秒无查询会暂停。其他连接仅能旁观进度。"
             "启动可加 airway_id 和 endpoint 在 3DS 高亮共点。resume 在同连接续接，stop 断开。"
@@ -163,7 +164,10 @@ def _merge(spec, submissions, policy=None):
     current = M.fields(spec)
     for c, _, incoming in submissions:
         previous = M.fields(c.spec)
-        for k, value in M.diff(c.spec, incoming).items():
+        edits = M.diff(c.spec, incoming)
+        if getattr(c, "sites", False):
+            F.P.check_target(c, spec, edits)
+        for k, value in edits.items():
             choices[k].append(dict(app=c.app, token=c.token, base=previous[k], value=value))
     patch, conflicts = {}, []
     allowed = set(F.APPS)
@@ -200,8 +204,8 @@ def _compare(pair, target, version, offset):
         counts[c.app] = 0
         for key,value in M.diff(c.spec, target).items():
             node = key.startswith("node:")
-            if c.app == F.MINE and not node:
-                # The editable 3DS contains axes only, with no sections or controls.
+            if c.app == F.MINE and not node and not (c.sites and key.endswith(":control")):
+                # Positions in Sites are editable. Ordinary Axis contains no control layers.
                 continue
             kind = "node" if node else key.split(":")[-1]
             counts[c.app] += 1
@@ -233,7 +237,8 @@ class ReviewChanged(L.LinkError):
 
 
 class Pair:
-    def __init__(self, room, pin, focus=()):
+    def __init__(self, room, pin, focus=(), *, sites=False):
+        self.sites = sites
         self.room = room
         self.focus = tuple(focus)
         self.pin = pin
@@ -273,7 +278,7 @@ class Pair:
         ticket = M.digest(["review", self.checkpoint.pin, self.pin, hashes])
         current = M.fields(spec)
         values = [dict(field=M.describe(k), before=current[k], after=v) for k,v in list(delta.items())[:8]]
-        return dict(ticket=ticket, group=self.home.name, editions=self.issued, received=self.accepted,
+        return dict(ticket=ticket, group=self.home.name, editions=self.issued, received=self.accepted, sites=self.sites,
                     live_revision=self.pin, last_time=self.last["time"], pending=len(submissions),
                     saves=changes[:8], fields=len(delta), changed=R.changed_ids(spec, delta), values=values,
                     conflicts=conflicts[:6], conflict_count=len(conflicts), choices=choices if conflicts else [],
@@ -289,7 +294,7 @@ class Pair:
         return tuple(c.digest() for c in self.copies)
 
     def _brief(self, phase, **kw):
-        return dict(phase=phase, editions=self.issued, received=self.accepted, latest=self.latest,
+        return dict(phase=phase, editions=self.issued, received=self.accepted, latest=self.latest, sites=self.sites,
                     last=self.last, max_editions=MAX_EDITIONS, vent_editions=Q.editions(self),
                     latest_saved_inputs=[c.app for c in self.copies[-2:] if self.latest and
                                          self.latest["digests"][c.app] != c.sha], **kw)
@@ -366,7 +371,7 @@ class Pair:
             if issue:
                 stage = S.local(Path(tmp)/"data")
                 stage.mkdir()
-                copies, receipt = F.build(room, candidate, stage, focus=self.focus)
+                copies, receipt = F.build(room, candidate, stage, focus=self.focus, **({"sites":True} if self.sites else {}))
                 volume = sum(f.stat().st_size for f in stage.iterdir())
                 need(self.volume + volume <= LIMIT, "本轮副本达到空间上限，请重新连接。")
                 target = S.local(self.home/f"{self.issued+1:03d}-{receipt['token']}")
@@ -424,9 +429,9 @@ def _message(exc):
 
 class Service:
     """Connection-scoped worker, renewed only by explicit status calls."""
-    def __init__(self, room, pin, lease=120, focus=()):
+    def __init__(self, room, pin, lease=120, focus=(), *, sites=False):
         self.room, self.pin, self.lease = room, pin, lease
-        self.pair = Pair(room, pin, focus)
+        self.pair = Pair(room, pin, focus, sites=sites)
         self.pair.checkpoint = C.Checkpoint(room)
         self.gate = threading.RLock()
         self.cycle = threading.Lock()

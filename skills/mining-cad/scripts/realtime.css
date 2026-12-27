@@ -77,6 +77,17 @@
 #rt #rtFilePhase[data-alert=true]{color:#b85619;font-weight:600}
 #rtFileList,#rtFileProblem{font-size:12px;line-height:1.65;user-select:text;overflow-wrap:anywhere}
 #rtFileList div{margin-top:4px;color:var(--ink)}
+#rt .rt-files .rt-site{background:var(--tint);border:1px solid var(--border);border-radius:7px;margin:11px 0 0;padding:9px 10px;font-size:12px;line-height:1.55}
+#rt .rt-site-fields{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:7px 0}
+#rt .rt-site-fields label{display:flex;align-items:center;gap:4px}
+#rtSitePick{flex:1 1 124px;max-width:100%;min-width:108px}
+#rt #rtSitePct{width:77px}
+#rt #rtSiteSlide{width:100%;accent-color:var(--brand);height:18px;margin:4px 0 6px;padding:0}
+#rtSiteLabel,#rtSitePoint{display:block;white-space:pre-line;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:text}
+#rtSiteLabel{color:var(--brand)}
+#rtSiteFocus{margin:4px 0}
+#rtSiteCoincide{margin:6px 0;padding:6px 8px;color:#773008;background:#fff2d9;border-left:3px solid #cb6c15;border-radius:3px;overflow-wrap:anywhere}
+#rtSitePoint[data-error=true]{color:#b85619}
 #rtFileProblem{border-inline-start:3px solid #d48a3e;padding-inline-start:9px;margin-top:10px}
 #rtFileDiff b{display:block;margin-top:5px}
 #rtStored .rt-actions{justify-content:flex-start}

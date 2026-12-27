@@ -1,0 +1,225 @@
+{
+  "version": "2.9.15",
+  "tested_local": "2026-12-28",
+  "platform": "Windows x64",
+  "scope": "Teaching and isolated simulation files. Course verification, saved-file observation and native UI tests are separate. No field systems.",
+  "regression": {
+    "passed": 437,
+    "excluded_road": 25,
+    "skipped": 0,
+    "failed": 0,
+    "seconds": 479.138,
+    "node_tests": 46,
+    "node_files": [
+      "test_native_readback.mjs",
+      "test_live_follow.js",
+      "test_desk_transport.mjs",
+      "test_live_files_ui.mjs"
+    ],
+    "reconnect_cases": 10,
+    "site_cases": 10
+  },
+  "fresh_profiles": {
+    "portable": true,
+    "complete": true,
+    "second_physical_computer": false,
+    "practice_questions": 128,
+    "nonroad_practice": 118,
+    "route_lessons": 8,
+    "facility_lessons": 3,
+    "report_blocks": 168,
+    "report_scenes": 10,
+    "tool_counts": {
+      "mine3d": 71,
+      "ventsim": 14,
+      "mining-cad": 95
+    },
+    "saved_flow_lessons": 1
+  },
+  "guide": {
+    "pages": 210,
+    "links": 3036,
+    "external": 243,
+    "outline": 231,
+    "original_pages_matched": 208,
+    "source_hashes_unchanged": true,
+    "files": {
+      "3DMine 矿山建模与设计教程（合订本）.docx": "659afc2a5c7845e68dd27566ef24e15d2e2d3683dd66cc5b763faa4329e8a9f9",
+      "3DMine 矿山建模与设计教程（合订本）.pdf": "f463dcf583e7453b6d8e4159a5add3c151a2c6d3ea5f2dbc280e423d260fd485"
+    },
+    "external_control": "Link targets compared with the Word document. External sites were not all opened."
+  },
+  "desktop": {
+    "checked_launches": 9,
+    "scenarios": {
+      "V01": {
+        "rows": 199,
+        "engine": "webgl2",
+        "overflow": false,
+        "panelOverflow": false,
+        "exercise": "V01",
+        "targets": 4,
+        "grade": "review",
+        "facilityLinks": 0,
+        "facilityRows": 0
+      },
+      "V02": {
+        "rows": 199,
+        "engine": "webgl2",
+        "overflow": false,
+        "panelOverflow": false,
+        "exercise": "V02",
+        "targets": 8,
+        "grade": "passed",
+        "facilityLinks": 0,
+        "facilityRows": 8
+      },
+      "V03": {
+        "rows": 199,
+        "engine": "webgl2",
+        "overflow": false,
+        "panelOverflow": false,
+        "exercise": "V03",
+        "targets": 8,
+        "grade": "review",
+        "facilityLinks": 0,
+        "facilityRows": 8
+      },
+      "mine": {
+        "rows": 199,
+        "engine": "webgl2",
+        "overflow": false,
+        "panelOverflow": false,
+        "targets": 0,
+        "facilityLinks": 8,
+        "facilityRows": 0,
+        "projectedFacilities": "8"
+      }
+    }
+  },
+  "installed_stdio": {
+    "services": [
+      "mining-cad",
+      "mine3d"
+    ],
+    "emitted_copy_sets": 7,
+    "workspace": "isolated west teaching copy",
+    "draft_restored": true,
+    "original_files_unchanged": 51,
+    "other_connection_stop_denied": true,
+    "obsolete_preview_rejected": true,
+    "unattended_vendor_window_edits": false,
+    "ventsim_tool_count": 14
+  },
+  "ventilation_reader": {
+    "webview_checks": {
+      "case": 50,
+      "standalone": 47
+    },
+    "table_rows": 199,
+    "table_columns": 32,
+    "reading_questions": 9,
+    "minimum_width_px": 310,
+    "table_sha256": "e89ef3364831220226e94b1dc4e88ec323ed2edc0bc32e5b9fd46bea182ca1d4",
+    "archive_sha256": "e88e200b1027fc5066118dc80bdcecd03c1c0b1cab0b3c56899e8227bd4b09b4"
+  },
+  "teaching_records": [
+    "west-native-2.9.10.json",
+    "west-controls-2.9.10.json",
+    "west-controls-eight-2.9.10.json",
+    "west-door-2.9.11.json",
+    "west-reconnect-2.9.12.json",
+    "west-flows-2.9.13.json",
+    "west-map-2.9.14.json",
+    "west-sites-2.9.15.json"
+  ],
+  "reconnect": {
+    "saved_files": true,
+    "offline_review": true,
+    "restore_after_restart": true,
+    "compare_older_inputs": true,
+    "original_native_replay": true,
+    "unattended_unsaved_vendor_window_writes": false,
+    "local_practice_score": "5/5"
+  },
+  "sites": {
+    "native_records": "west-sites-2.9.15.json",
+    "mode": "start_sites",
+    "restored": true,
+    "auto_stable_saves": 5,
+    "site_lesson": {
+      "version": "2.9.15",
+      "restored": true,
+      "passed": 8,
+      "controls": 8,
+      "seed_files": 63,
+      "commands": [
+        "next",
+        "check"
+      ],
+      "negative_checks": 5,
+      "servers": [
+        "mining-cad",
+        "mine3d"
+      ],
+      "verified_saved_group": 2,
+      "readback_count": 199
+    },
+    "webview": {
+      "screens": [
+        "cleared",
+        "curtain",
+        "done",
+        "fresh",
+        "phone",
+        "replace",
+        "restored37",
+        "restored60",
+        "resume",
+        "ruler",
+        "stopping",
+        "tablet"
+      ],
+      "widths": [
+        377,
+        820,
+        1344
+      ],
+      "overlap_appeared_and_cleared": true,
+      "selection_matched": true,
+      "native_writes": false,
+      "flow_replay_frames": 25
+    },
+    "offline_checks": {
+      "sitesLocal": 10,
+      "sitesSource": 9
+    }
+  },
+  "saved_flows": {
+    "native_captures": 5,
+    "branches": 199,
+    "workbench_views": 25,
+    "grades": [
+      2,
+      6,
+      6,
+      6,
+      2
+    ],
+    "export_csv_columns": 24,
+    "two_save_reports": 2,
+    "checked_comparison_only": true
+  },
+  "flow_map": {
+    "same_window": true,
+    "saved_copies": true,
+    "independent_3dmine_test": "2.9.14, identical Flow.3dp digest",
+    "physical": 196,
+    "controls": 8,
+    "unplotted_boundaries": 3,
+    "verified_drawings": 3,
+    "verified_originals": 51,
+    "initial_and_restored_geometry_equal": true,
+    "vendor_hot_write": false
+  }
+}

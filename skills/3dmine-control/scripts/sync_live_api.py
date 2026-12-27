@@ -130,7 +130,7 @@ class Hub:
                 self.files.stop()
         else:
             need(room.snapshot(verify=True)[0]["live_revision"]==pin, "草稿已更新，请先核对。")
-            if mode in ("start","resume","review","reconnect"):
+            if mode in ("start","start_sites","resume","review","reconnect"):
                 need(not (self.files and self.files.active()), "已有后台同步。")
                 if mode == "reconnect":
                     R._require_pin(ticket)
@@ -138,7 +138,10 @@ class Hub:
                 else:
                     need(ticket is None, "此操作不接收核对摘要。")
                 if mode != "resume":
-                    service = B.Service(room,pin,lease=180 if self.desktop else 120,focus=focus)
+                    if mode=="start_sites":
+                        need(B.F.P.available(room.snapshot()[1]), "尚无通风设施。请在联动中先预览并应用风门、密闭、风窗或风帘。")
+                    service = B.Service(room,pin,lease=180 if self.desktop else 120,focus=focus,
+                                        sites=mode=="start_sites")
                     if mode in ("review","reconnect"):
                         review = service.review()
                         if mode == "review":
@@ -226,7 +229,7 @@ class Hub:
                 if action=="live_files" and {"airway_id","endpoint"} & args.keys():
                     args=args.copy()
                     i,endpoint=args.pop("airway_id",None),args.pop("endpoint",None)
-                    need(args.get("mode")=="start" and type(i) is int and i in room.index and endpoint in ("start","end"),
+                    need(args.get("mode") in ("start","start_sites") and type(i) is int and i in room.index and endpoint in ("start","end"),
                          "仅启动时可同时指定高亮风路和端点。")
                     node=room.index[i][endpoint+"_node"]
                     focus=[n for n,s in room.index.items() if node in (s["start_node"],s["end_node"])]

@@ -18,6 +18,7 @@ import mine_link as L
 from mine_link import need
 import native_geometry as G
 import sync_model as M
+import sync_sites as P
 import sync_store as S
 
 MINE, VENT = "3dmine", "ventsim"
@@ -43,7 +44,12 @@ def _axis_label(i, token):
     return f"AX_V{i}_{token}"
 
 
-def axes(spec, token, external=(), focus=()):
+def names(token, sites=False):
+    return {MINE:("Sites_" if sites else "Axis_")+token+".3ds",
+            VENT:("Icons_" if sites else "Network_")+token+".vsm", "view":f"View_{token}.3dp"}
+
+
+def axes(spec, token, external=(), focus=(), *, sites=False):
     """One labelled two-point line per airway. The H string format stores N,E,H."""
     points = M.xyz(spec)
     lines, layers = [], {}
@@ -54,17 +60,22 @@ def axes(spec, token, external=(), focus=()):
                          (183, 140, 241) if i in external else (56, 196, 202))
         ends = tuple(tuple(points[edge[k]]) for k in ("from", "to"))
         lines.append(G.String(label, ends))
+    if sites:
+        P.leaders(spec, token, lines, layers)
     data = G._write_strings(G.Model(lines, [], layers, [])).replace(
-        G.cab.STRINGS.encode("ascii") + b", ", f"Axis_{token}.3ds, ".encode("ascii"), 1)
+        G.cab.STRINGS.encode("ascii") + b", ", names(token, sites)[MINE].encode("ascii")+b", ", 1)
     need(G._read_strings(data) == lines, "3DS 轴线往返核对失败。")
     return data
 
 
-def _mine_records(raw, token, original):
+def _mine_records(raw, token, original, marks=None):
     by_label = {_axis_label(e["id"], token): e for e in original["airways"]}
     points = M.xyz(original)
     group = defaultdict(list)
     for obj in G._read_strings(raw):
+        if marks is not None and obj.layer.startswith(P.PREFIX):
+            marks.append(obj)
+            continue
         edge = by_label.pop(obj.layer, None)
         need(edge and len(obj.vertices) == 2, "轴线副本批号、图层或点数不符，不能增删线。")
         a, b = obj.vertices
@@ -97,7 +108,7 @@ def _coordinates(app, group, original, *, initial=False):
     return patch
 
 
-def _vent_records(vent, info, rows, original, initial, issued_controls=None):
+def _vent_records(vent, info, rows, original, initial, issued_controls=None, *, sites=False):
     """Recover design direction after native saves. Ignore cached flow values."""
     net = M.ways(original)
     keys = ("Entry Node", "Exit Node")
@@ -135,13 +146,20 @@ def _vent_records(vent, info, rows, original, initial, issued_controls=None):
             eps = 1e-8 if kind == "k" else 5e-6
             if not math.isclose(value, e[kind], rel_tol=1e-8, abs_tol=eps):
                 patch[f"edge:{uid}:{kind}"] = value
-        item = vent.VC.saved_control(e, info, r, issued=(issued_controls or {}).get(uid))
+        issued = (issued_controls or {}).get(uid)
+        if sites and "control" in e:
+            need(issued, f"V{uid:03d} 缺少设施定位依据。")
+            item = vent.VC.at_position(e["control"], issued, float(r.get("iconpos","nan")), f"V{uid:03d}")
+        else:
+            item = vent.VC.saved_control(e, info, r, issued=issued)
         if item != e.get("control"):
             patch[f"edge:{uid}:control"] = item
             e = dict(e, control=item)
-        vent.VC.check_saved_loss(e, info, r)
+        vent.VC.check_saved_loss(e, info, r, issued_at=issued if sites else None)
         aligned.append(r)
     patch.update(_coordinates(VENT, group, original, initial=initial))
+    need(not sites or all(k.endswith(':control') for k in patch),
+         '设施定位组只接收原风路上的位置。请使用普通组编辑几何和断面。')
     return patch, aligned
 
 
@@ -156,6 +174,7 @@ class Copy:
     identity: object = None
     tables: str = ""
     issued_controls: dict | None = None
+    sites: bool = False
 
     def digest(self):
         return L.sha(S.file(self.path, MAX_BYTES[self.app]))
@@ -165,8 +184,12 @@ class Copy:
         if self.app == MINE:
             raw = path.read_bytes()
             need(_hash(raw) == digest, "正在保存 3DS。")
-            delta = _coordinates(MINE, _mine_records(raw, self.token, self.spec),
+            marks = [] if self.sites else None
+            delta = _coordinates(MINE, _mine_records(raw, self.token, self.spec, marks),
                                  self.spec, initial=initial)
+            if self.sites:
+                need(not delta, "设施定位组的 AX 轴线只供对照，请只移动 POS 定位线末点。")
+                delta = P.changed(self.spec, self.token, marks, self.issued_controls or {})
             candidate = room.patch(self.spec, delta)
         else:
             vent = L.mod("vent_bridge")
@@ -174,9 +197,11 @@ class Copy:
             need(info["sha256"] == digest, "正在保存 VSM。")
             need(self.tables == info["table_sha256"] and self.identity == vent._model_identity(rows),
                  "VSM 风路 GUID 或表结束标记与本批副本不符。")
-            delta, aligned = _vent_records(vent, info, rows, self.spec, initial, self.issued_controls)
+            delta, aligned = _vent_records(vent, info, rows, self.spec, initial, self.issued_controls,
+                                           sites=self.sites)
             candidate = room.patch(self.spec, delta)
-            vent._geometry_rows(candidate, info, aligned, exact=initial)
+            vent._geometry_rows(candidate, info, aligned, exact=initial,
+                                site_origins=self.issued_controls if self.sites else None)
         need(self.digest() == digest, "读取期间副本已变化。")
         need(not initial or not delta, "新副本与联动草稿不一致。")
         return candidate
@@ -263,28 +288,35 @@ def _model(room, spec, out, external):
     return len(bodies), _hash(payload)
 
 
-def build(room, spec, folder, *, focus=()):
+def build(room, spec, folder, *, focus=(), sites=False):
     """Only in a new, caller-owned staging folder. Never overwrite an input."""
     vent = L.mod("vent_bridge")
     token = uuid.uuid4().hex[:12].upper()
     folder = S.local(folder)
     external = room.external
-    h = S.local(folder/f"Axis_{token}.3ds")
-    v = S.local(folder/f"Network_{token}.vsm")
-    body = S.local(folder/f"View_{token}.3dp")
-    _write(h, axes(spec, token, external, focus))
+    paths = names(token, sites)
+    h, v, body = (S.local(folder/paths[k]) for k in (MINE, VENT, "view"))
+    _write(h, axes(spec, token, external, focus, sites=sites))
     vent._script("build-model").build(spec, vent.template(), v)
     info, rows = vent.read(S.file(v, MAX_BYTES[VENT]), complete=True)
     copies = [Copy(MINE, h, token, L.sha(h), spec),
               Copy(VENT, v, token, info["sha256"], spec, vent._model_identity(rows), info["table_sha256"],
                    {e["id"]: dict(e["control"]) for e in spec["airways"] if "control" in e})]
     for item in copies:
+        if sites:
+            item.sites = True
+            item.issued_controls = copies[1].issued_controls
         item.read(room, item.sha, initial=True)
     count, sha = _model(room, spec, body, external)
     points = M.xyz(spec)
     controls = [dict(vent.VC.summary(e,points[e["from"]],points[e["to"]]),
                      native_name=vent.VC.native_name(e)) for e in spec["airways"] if "control" in e]
+    if sites:
+        indexed = M.ways(spec)
+        for item in controls:
+            item["layer"] = P.label(indexed[item["airway_id"]], token)
     return copies, dict(token=token, airways=len(rows), solids=count, boundaries=sorted(external), focus=sorted(focus),
+                        **({"sites":True} if sites else {}),
                         control_count=len(controls),controls=controls,
                         digests={**{c.app:c.sha for c in copies}, "view":sha},
                         files={**{c.app:c.path.name for c in copies}, "view":body.name})

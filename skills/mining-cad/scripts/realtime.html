@@ -39,9 +39,26 @@
         <p id="rtFileNote">在任一软件保存专用副本后，后台合并改动并生成下一组文件。</p>
         <div class="rt-actions">
           <button type="button" data-rt="files_toggle" id="rtFiles" class="rt-major" hidden>开启后台同步</button>
+          <button type="button" data-rt="files_start_sites" id="rtSites" title="生成可移动风门、密闭、风窗和风帘位置的专用副本" hidden>设施定位</button>
           <button type="button" data-rt="files_resume" id="rtFilesResume" hidden>续接</button>
           <button type="button" data-rt="files_review" id="rtFilesReview" hidden>复核上组</button>
           <button type="button" data-rt="files_folder" id="rtFilesFolder" hidden>打开本组</button>
+        </div>
+        <div role="group" class="rt-site" id="rtSiteCard" hidden aria-label="定位副本坐标换算">
+          <div class="rt-line"><strong id="rtSiteGroup">设施定位</strong><button type="button" id="rtSiteBack">回到当前值</button></div>
+          <div class="rt-site-fields">
+            <select id="rtSitePick" aria-label="定位的设施"></select>
+            <label>目标 <input id="rtSitePct" type="number" step="any" min="0" max="100" aria-label="自设计起点量取的目标百分比"> %</label>
+          </div>
+          <div id="rtSiteBase"></div>
+          <button type="button" id="rtSiteFocus">定位到这条风路</button>
+          <div id="rtSiteCoincide" role="status" hidden></div>
+          <input type="range" id="rtSiteSlide" min="0" max="100" step="0.1" aria-label="沿风路试算位置">
+          <code id="rtSiteLabel"></code><output id="rtSitePoint" aria-live="polite"></output>
+          <details><summary>只试算坐标，如何移动设施？</summary>
+            <p>在本组 Sites 的 POS 定位线只改第 2 点，保留首点和 AX 轴线。也可在 Icons 内沿同一风路移动图标，按实际起点选百分比。请保留 Notes、状态和风阻。</p>
+            <p>选一端按 Ctrl+S 保存，等下一组生成再核对。原窗口保留旧组，调滑条不会改模型。新 VSM 需要重算。</p>
+          </details>
         </div>
         <div id="rtFileProblem" hidden>
           <div id="rtFileDiff"></div>

@@ -584,7 +584,7 @@ class Server:
             caps=dict(tools=dict(listChanged=False))
             if self.ui_uri:caps["resources"]=dict(listChanged=False,subscribe=False)
             result = dict(protocolVersion=self.version, capabilities=caps,
-                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.9.14"),
+                          serverInfo=dict(name="3dmine" if self.service=="mine3d" else self.service, version="2.9.15"),
                           instructions=f"项目工作区 {self.work}。只使用相对路径和明确指定的资料。"+self.instructions)
         elif not self.ready:
             return error(uid, -32002, "请先完成 initialize 和 notifications/initialized。")

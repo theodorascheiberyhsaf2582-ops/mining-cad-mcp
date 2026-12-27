@@ -23,6 +23,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 ## 选择入口
 
+跨软件移动风门、密闭等设施时，按[后台同步](../mining-cad/references/background.md)用 `sync_live_files` 的 `start_sites`。在 Sites 的 POS 线只改第 2 点。首点和 AX 不动。俯视重叠先核对批号、图层、风路号、高程。原路径保存后核对下一组 Icons，View 用于查看。
+
 用户要全矿实时跟随或西翼调坡加宽时，读[全矿跟随](../mining-cad/references/live.md)。对云岫井巷教学会话核对 `sync_status`，用当前完整摘要作为 `follow_revision`，由 `open_mining_desk` 打开。只跟随已发布的版本。工作副本监听、跨会话交接和原生 F5 各自核对。
 
 看整矿三维示例时，统一工作台的 `open_mining_desk(example="yunxiu")` 可直接打开五中段、井口、工业广场、场内外道路和风量对照。仅用作离线教学。保存联用按独立的实体井巷、通风教学两份工况核对，虚拟边界不能当作开挖巷道。

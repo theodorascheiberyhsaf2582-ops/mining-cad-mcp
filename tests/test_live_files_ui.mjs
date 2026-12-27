@@ -124,7 +124,10 @@ function harness(native=true,overlay=false){
         {version:2,token:'22345',app:'ventsim',changed:[64],fields:1}],
       values:[{field:'风路 64 的宽度',before:5.2,after:5.4}],conflicts:[{field:'节点 H11 的坐标'}]}};
     const active=args.mode!=='stop';
-    state.files={active,can_resume:!active,phase:active?'following':'stopped',latest,
+    if(args.mode==='start_sites'){
+      Object.assign(latest,{sites:true,controls:[{...state.model.segments[0].control,layer:'POS_D_V64_TOKEN1'}]});
+    }
+    state.files={active,sites:!!latest.sites,can_resume:!active,phase:active?'following':'stopped',latest,
       last:{reads:0,sources:['draft'],changed:[]}};
     return {files:structuredClone(state.files)};
   }
@@ -237,6 +240,91 @@ test('start, route only by token, stop, resume and disconnect both adapters',asy
   await click('yes');
   assert.equal($('rt').open,false);
   assert.deepEqual(requests.slice(-2).map(x=>[x.method,x.mode]),[['live_files','stop'],['live_solidcraft','stop']]);
+});
+
+function doorForRuler(h){
+  h.state.model.controls_available=true;
+  h.state.model.segments[0].control={kind:'door',state:'closed',position:.37,resistance_ns2_m8:.08,
+    basis:'教学',point_m:[-175.8,350,970],label:'风门',airway_id:64};
+}
+test('choose an explicit positioning pair and calculate the 3D tip without writing either file',async()=>{
+  const h=harness(),{open,$,click,requests,state,poll}=h;
+  doorForRuler(h);
+  state.files.can_review=true;
+  await open();
+  assert.equal($('rtSites').hidden,false);
+  await click('files_start_sites');
+  assert.match($('rtQuestion').textContent,/替换上组接续记录/);
+  assert.equal(requests.filter(x=>x.method==='live_files').length,0);
+  await click('yes');
+  assert.deepEqual(requests.at(-1),{method:'live_files',...ref,live_revision:state.live_revision,
+    mode:'start_sites',airway_id:64,endpoint:'start'});
+  assert.ok($('rtSites').hidden&&!$('rtSiteCard').hidden);
+  assert.equal($('rtSiteLabel').textContent,'POS_D_V64_TOKEN1');
+  assert.equal($('rtSitePct').value,'37');
+  const count=requests.length;
+  $('rtSiteSlide').value='60';$('rtSiteSlide').events.input();
+  const desc=$('rtSitePoint').textContent;
+  assert.match(desc,/东 -139.00000.*北 350.00000.*高 970.00000/);
+  assert.match(desc,/H11 量 60%，从 H12 量 40%/);
+  assert.equal(requests.length,count);
+  assert.equal(state.model.segments[0].control.position,.37);
+  await poll();
+  assert.equal($('rtSitePct').value,'60');
+  $('rtSitePct').value='100';$('rtSitePct').events.input();
+  assert.equal($('rtSitePoint').dataset.error,'true');
+  assert.doesNotMatch($('rtSitePoint').textContent,/东/);
+  $('rtSiteBack').events.click();assert.equal($('rtSitePct').value,'37');
+  state.files.phase='blocked';
+  await poll();assert.ok($('rtSiteCard').hidden);
+  state.files.phase='following';await poll();
+  assert.ok(!$('rtSiteCard').hidden);
+  await click('files_toggle');assert.ok($('rtSiteCard').hidden);
+});
+test('the ruler flags coincident XY by level and tag and clears when the new group separates',async()=>{
+  const h=harness(),{open,$,click,poll,latest}=h;
+  doorForRuler(h);
+  await open();await click('files_start_sites');await click('yes');
+  assert.ok($('rtSiteCoincide').hidden);
+  latest.token='TWO';
+  latest.controls.push({...latest.controls[0],airway_id:132,point_m:[-175.8,350,810]});
+  await poll();
+  assert.ok(!$('rtSiteCoincide').hidden);
+  assert.match($('rtSiteCoincide').textContent,/V064.*970.*V132.*810.*俯视图重叠.*POS/);
+  $('rtSiteFocus').events.click();
+  latest.token='THREE';latest.controls[1].point_m[0]=165;
+  await poll();
+  assert.ok($('rtSiteCoincide').hidden);
+  assert.equal($('rtSiteCoincide').textContent,'');
+});
+test('the ruler and its confirmation cannot outlive the reviewed version or delegate control to another owner',async()=>{
+  const h=harness(),{open,$,click,requests,state,poll}=h;
+  doorForRuler(h);
+  await open();await click('files_start_sites');
+  state.live_revision='c'.repeat(64);state.seq++;
+  await poll();assert.ok($('rtConfirm').hidden);
+  await click('files_start_sites');
+  state.files={elsewhere:true,observer:true,active:false,phase:'following'};
+  await poll();assert.ok($('rtSites').hidden);
+  if(!$('rtConfirm').hidden)await click('yes');
+  assert.equal(requests.filter(x=>x.method==='live_files').length,0);
+  const a=harness(false);doorForRuler(a);await a.open();assert.ok(a.$('rtSites').hidden);
+  const b=harness();await b.open();assert.ok(b.$('rtSites').hidden);
+});
+test('a fresh positioning token resets preview, handles a sloping shaft and hides on a stale pin',async()=>{
+  const h=harness(),{open,$,click,state,poll,latest}=h;
+  doorForRuler(h);
+  state.model.segments[0].end_m=[-235,350,870];
+  await open();await click('files_start_sites');await click('yes');
+  $('rtSitePct').value='44.25';$('rtSitePct').events.input();
+  assert.match($('rtSitePoint').textContent,/高 925.75000/);
+  latest.token='TOKEN2';latest.controls[0].position=.65;
+  latest.controls[0].layer='POS_D_V64_TOKEN2';
+  await poll();assert.equal($('rtSitePct').value,'65');
+  assert.match($('rtSitePoint').textContent,/高 905.00000/);
+  latest.live_revision='e'.repeat(64);
+  await poll();assert.ok($('rtSiteCard').hidden);
+  assert.equal($('rtSitePoint').textContent,'');
 });
 
 test('a stale ticket cannot authorize the next conflict',async()=>{

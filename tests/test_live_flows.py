@@ -14,6 +14,7 @@ def store(path, vent, spec, *, zero=False, pressure=False, total=False, imbalanc
     """Encode a *synthetic* stationary result to exercise the untrusted file path."""
     solution = vent._script("solve-network").solve(spec)
     wanted = {r["id"]:r["flow_m3s"] for r in solution["airways"]}
+    sealed = {e["id"] for e in spec["airways"] if vent.VC.blocked(e)}
     text = gzip.decompress(path.read_bytes()).decode("utf8").splitlines()
     start = next(i for i,s in enumerate(text) if s.startswith("MAIN\t"))
     cols = {key:i for i,key in enumerate(text[start].split("\t")) if key}
@@ -24,6 +25,9 @@ def store(path, vent, spec, *, zero=False, pressure=False, total=False, imbalanc
         if imbalance and i==3:
             rate+=.25
         r = float(row[cols["Resistance"]])
+        if i in sealed:
+            r = vent.VC.SAVED_BLOCK
+            row[cols["Resistance"]] = str(r)
         row[cols["Quantity"]] = str(rate)
         row[cols["Pressure Branch"]] = str(0 if pressure and i==3 else -r*rate*abs(rate))
         row[cols["Resistance Total"]] = str(0 if zero or total and i==3 else r)

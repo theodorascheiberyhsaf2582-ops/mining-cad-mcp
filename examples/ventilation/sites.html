@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>西翼实训 · 设施定位往返</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#eef3f3;color:#143042;font:15px/1.65 "Microsoft YaHei",system-ui,sans-serif}
+header{background:#103645;color:#f5ffff;border-top:5px solid #48c0a8} .wrap{max-width:1120px;margin:auto;padding:25px 24px}
+header p{color:#c7dede;margin:4px 0}header small{letter-spacing:.14em;font-weight:600;color:#a0e8d7}
+h1,h2,h3{line-height:1.35;margin:.35em 0}h1{font-size:clamp(25px,3vw,35px)}h2{font-size:20px}h3{font-size:16px}p{margin:7px 0}
+a{color:#066768;text-decoration-thickness:1px;text-underline-offset:3px}
+nav{display:grid;gap:6px;grid-template-columns:repeat(6,1fr)}
+button{cursor:pointer;border-radius:8px;border:1px solid #bdd0d3;font:inherit;font-weight:600;background:white;color:inherit;padding:.6em .8em}
+button:hover{border-color:#086960}button:focus-visible,a:focus-visible{outline:3px solid #e5a735;outline-offset:3px}
+[aria-pressed=true]{background:#006856;color:white;border-color:#006856}
+article,section,aside{background:white;border:1px solid #d5e0e1;border-radius:12px;padding:18px 21px;margin-top:14px;min-width:0}
+main{padding-top:18px!important}.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px}
+.eyebrow{color:#137164;font-size:13px;font-weight:600}.caption,footer,small{color:#506879;font-size:13px}
+#story{border-left:5px solid #00806f}#story p{max-width:65em}#what{font-weight:bold;font-size:19px}
+#rail{display:grid;gap:4px;margin:14px 0 6px}
+#rail button{display:grid;grid-template-columns:52px 1fr 62px 52px;gap:9px;align-items:center;text-align:left;padding:8px 10px;font-variant-numeric:tabular-nums}
+#rail span:last-child{text-align:right}#rail em{font-style:normal;font-size:13px;color:#9e4a00}
+#rail button[aria-pressed=true] em{color:#fff1b6}
+.track{position:relative;display:block;height:15px;background:linear-gradient(transparent 6px,#9ab6bc 6px,#9ab6bc 9px,transparent 9px)}
+.track:before,.track:after{content:"";position:absolute;top:2px;width:11px;height:11px;transform:translateX(-50%);border-radius:50%}
+.track:before{left:var(--from);background:white;border:1px solid #557281;box-sizing:border-box}.track:after{left:var(--to);background:#00937f}
+[aria-pressed=true] .track:after{background:#ffcc70}#details{min-width:0}
+#details p{font-variant-numeric:tabular-nums}code{font:14px/1.7 Consolas,monospace;overflow-wrap:anywhere}
+svg{width:100%;max-height:216px;display:block;margin-top:6px;background:#f1f6f6;border-radius:8px}
+#notice{background:#fff3de;padding:10px 13px;color:#763901;border-radius:6px}
+ol{padding-left:1.5em;margin:.6em 0}li+li{margin-top:6px}.actions{display:flex;gap:8px;flex-wrap:wrap}.answer{min-height:2em;color:#085c56;font-weight:600}
+.media{display:flex;align-items:start;gap:12px;flex-wrap:wrap}.media img{width:100%;max-width:318px;border:1px solid #ccd8db;border-radius:7px}
+summary{font-weight:600;cursor:pointer}footer{padding:14px 0}
+@media(max-width:808px){.grid{display:block}nav{grid-template-columns:repeat(3,1fr)}.wrap{padding:16px 14px}section,article,aside{padding:15px}}
+@media(max-width:440px){nav{grid-template-columns:repeat(2,1fr)}#rail button{grid-template-columns:44px 1fr 45px 34px;gap:6px;padding:7px 6px} #rail em{font-size:12px}body{font-size:14px}}
+@media print{article,section,aside{break-inside:avoid}nav{display:none}}
+</style>
+<header><div class="wrap"><small>云岫铜矿　/　西翼教学风网　　2.9.15</small><h1>风门和密闭移到了哪里？</h1>
+<p>沿 199 条风路核对八处设施。点一次保存，再选风路，查看同一位置在两款软件中的表示。</p></div></header>
+<main class="wrap">
+<nav id="steps" aria-label="实机保存步骤"></nav>
+<article id="story" aria-live="polite"><div class="eyebrow" id="label"></div><div id="what"></div><p id="desc"></p></article>
+<div class="grid">
+<section><h2>沿设计轴的位置</h2><div class="caption">左端为起点，右端为终点。空心点表示前一步，实心点表示当前。点击一行看坐标。</div>
+<div id="rail" aria-label="选择设施"></div><p class="caption" id="count"></p></section>
+<aside id="details" aria-live="polite">
+<div class="eyebrow" id="type"></div><h2 id="name"></h2><code id="layer"></code>
+<svg viewBox="0 0 360 192" role="img" aria-label="密闭与风帘沿轴线的纵向位置和标高示意">
+<g font-size="13" fill="#234356"><text x="16" y="24">V074　密闭</text><text x="340" y="24" text-anchor="end">高 970 m</text>
+<text x="16" y="130">V132　风帘</text><text x="340" y="130" text-anchor="end">高 810 m</text>
+<path d="M25 44H335 M25 148H335" stroke="#9bb4bb" stroke-width="5" fill="none"/>
+<path d="M180 36V159" stroke="#849eaa" stroke-width="1.5" stroke-dasharray="3 5"/>
+<g id="seal"><path d="M-6 -11H6V11H-6Z" fill="#c14030"/><text text-anchor="middle" y="34" fill="#842315"></text></g>
+<g id="curtain"><path d="M-10 -8H10V11L5 8L0 11L-5 8L-10 11Z" fill="#086b68"/><text text-anchor="middle" y="33"></text></g>
+</g></svg>
+<p id="notice" hidden></p><p id="pos"></p><p id="xyz"></p>
+<p class="caption">示意图固定比较 V074 与 V132，按各自轴长归一化。坐标和 POS 图层对应所选风路。</p>
+</aside></div>
+<section><h2>不用打开原厂程序也能核对</h2>
+<p>第三次保存后，V074 密闭和 V132 风帘在俯视图重合。哪一个读数能帮你分清它们？</p>
+<div class="actions" id="quiz"><button>东坐标</button><button>北坐标</button><button>高程和图层</button></div>
+<p id="answer" class="answer" aria-live="polite"></p>
+<p>中文版 Ventsim 实测 F5 后在原文件保存，另存、切换、重开后再另存。199 条风路的注释和图标位置一致，最大风量差约 1.35 × 10⁻¹¹ m³/s。V074 完全密闭，存档风量为 0。单靠风量无法判断设施是否归位。</p></section>
+
+<footer>仅供教学。数据来自本轮实机保存的副本。页面不会读取当前项目、移动图标或启动模拟。原厂窗口保留原来打开的组，工作台在专用文件保存后自动接收。</footer>
+</main>
+<script type="application/json" id="data">[{"rows":[{"id":58,"label":"风门（开启）","ratio":0.24,"layer":"POS_D_V58_A27BE47E410C","point":[-235.0,260.857282,970.0],"from":"U11","to":"H11"},{"id":64,"label":"风门（关闭有漏风）","ratio":0.37,"layer":"POS_D_V64_A27BE47E410C","point":[-175.8,350.0,970.0],"from":"H11","to":"H12"},{"id":71,"label":"密闭（有漏风）","ratio":0.45,"layer":"POS_S_V71_A27BE47E410C","point":[245.0,124.9265875,920.0],"from":"T14","to":"B14"},{"id":72,"label":"调节风窗（全开）","ratio":0.51,"layer":"POS_R_V72_A27BE47E410C","point":[245.0,234.97325,945.5],"from":"B14","to":"U14"},{"id":74,"label":"密闭（完全密闭）","ratio":0.27,"layer":"POS_S_V74_A27BE47E410C","point":[128.2,350.0,970.0],"from":"H13","to":"H14"},{"id":88,"label":"调节风窗（调节中）","ratio":0.31,"layer":"POS_R_V88_A27BE47E410C","point":[-217.36,40.0,841.8396],"from":"T21","to":"J2"},{"id":120,"label":"风帘（掀起）","ratio":0.77,"layer":"POS_C_V120_A27BE47E410C","point":[-75.0,199.7633,798.5],"from":"B32","to":"U32"},{"id":132,"label":"风帘（放下）","ratio":0.61,"layer":"POS_C_V132_A27BE47E410C","point":[182.6,350.0,810.0],"from":"H33","to":"H34"}],"edition":1,"ms":0},{"rows":[{"id":58,"label":"风门（开启）","ratio":0.24,"layer":"POS_D_V58_1A5E326B86B1","point":[-235.0,260.857282,970.0],"from":"U11","to":"H11"},{"id":64,"label":"风门（关闭有漏风）","ratio":0.6,"layer":"POS_D_V64_1A5E326B86B1","point":[-139.0,350.0,970.0],"from":"H11","to":"H12"},{"id":71,"label":"密闭（有漏风）","ratio":0.45,"layer":"POS_S_V71_1A5E326B86B1","point":[245.0,124.9265875,920.0],"from":"T14","to":"B14"},{"id":72,"label":"调节风窗（全开）","ratio":0.51,"layer":"POS_R_V72_1A5E326B86B1","point":[245.0,234.97325,945.5],"from":"B14","to":"U14"},{"id":74,"label":"密闭（完全密闭）","ratio":0.27,"layer":"POS_S_V74_1A5E326B86B1","point":[128.2,350.0,970.0],"from":"H13","to":"H14"},{"id":88,"label":"调节风窗（调节中）","ratio":0.31,"layer":"POS_R_V88_1A5E326B86B1","point":[-217.36,40.0,841.8396],"from":"T21","to":"J2"},{"id":120,"label":"风帘（掀起）","ratio":0.77,"layer":"POS_C_V120_1A5E326B86B1","point":[-75.0,199.7633,798.5],"from":"B32","to":"U32"},{"id":132,"label":"风帘（放下）","ratio":0.61,"layer":"POS_C_V132_1A5E326B86B1","point":[182.6,350.0,810.0],"from":"H33","to":"H34"}],"edition":2,"ms":1938.9},{"rows":[{"id":58,"label":"风门（开启）","ratio":0.24,"layer":"POS_D_V58_1A5E326B86B1","point":[-235.0,260.857282,970.0],"from":"U11","to":"H11"},{"id":64,"label":"风门（关闭有漏风）","ratio":0.6,"layer":"POS_D_V64_1A5E326B86B1","point":[-139.0,350.0,970.0],"from":"H11","to":"H12"},{"id":71,"label":"密闭（有漏风）","ratio":0.45,"layer":"POS_S_V71_1A5E326B86B1","point":[245.0,124.9265875,920.0],"from":"T14","to":"B14"},{"id":72,"label":"调节风窗（全开）","ratio":0.51,"layer":"POS_R_V72_1A5E326B86B1","point":[245.0,234.97325,945.5],"from":"B14","to":"U14"},{"id":74,"label":"密闭（完全密闭）","ratio":0.27,"layer":"POS_S_V74_1A5E326B86B1","point":[128.2,350.0,970.0],"from":"H13","to":"H14"},{"id":88,"label":"调节风窗（调节中）","ratio":0.31,"layer":"POS_R_V88_1A5E326B86B1","point":[-217.36,40.0,841.8396],"from":"T21","to":"J2"},{"id":120,"label":"风帘（掀起）","ratio":0.77,"layer":"POS_C_V120_1A5E326B86B1","point":[-75.0,199.7633,798.5],"from":"B32","to":"U32"},{"id":132,"label":"风帘（放下）","ratio":0.61,"layer":"POS_C_V132_1A5E326B86B1","point":[182.6,350.0,810.0],"from":"H33","to":"H34"}],"edition":2,"ms":870.6},{"rows":[{"id":58,"label":"风门（开启）","ratio":0.24,"layer":"POS_D_V58_071FA2EEA471","point":[-235.0,260.857282,970.0],"from":"U11","to":"H11"},{"id":64,"label":"风门（关闭有漏风）","ratio":0.5,"layer":"POS_D_V64_071FA2EEA471","point":[-155.0,350.0,970.0],"from":"H11","to":"H12"},{"id":71,"label":"密闭（有漏风）","ratio":0.5,"layer":"POS_S_V71_071FA2EEA471","point":[245.0,134.362875,920.0],"from":"T14","to":"B14"},{"id":72,"label":"调节风窗（全开）","ratio":0.51,"layer":"POS_R_V72_071FA2EEA471","point":[245.0,234.97325,945.5],"from":"B14","to":"U14"},{"id":74,"label":"密闭（完全密闭）","ratio":0.5,"layer":"POS_S_V74_071FA2EEA471","point":[165.0,350.0,970.0],"from":"H13","to":"H14"},{"id":88,"label":"调节风窗（调节中）","ratio":0.5,"layer":"POS_R_V88_071FA2EEA471","point":[-209.0,40.0,841.965],"from":"T21","to":"J2"},{"id":120,"label":"风帘（掀起）","ratio":0.77,"layer":"POS_C_V120_071FA2EEA471","point":[-75.0,199.7633,798.5],"from":"B32","to":"U32"},{"id":132,"label":"风帘（放下）","ratio":0.5,"layer":"POS_C_V132_071FA2EEA471","point":[165.0,350.0,810.0],"from":"H33","to":"H34"}],"edition":3,"ms":1988.0},{"rows":[{"id":58,"label":"风门（开启）","ratio":0.24,"layer":"POS_D_V58_7F00760A32B0","point":[-235.0,260.857282,970.0],"from":"U11","to":"H11"},{"id":64,"label":"风门（关闭有漏风）","ratio":0.6,"layer":"POS_D_V64_7F00760A32B0","point":[-139.0,350.0,970.0],"from":"H11","to":"H12"},{"id":71,"label":"密闭（有漏风）","ratio":0.45,"layer":"POS_S_V71_7F00760A32B0","point":[245.0,124.9265875,920.0],"from":"T14","to":"B14"},{"id":72,"label":"调节风窗（全开）","ratio":0.51,"layer":"POS_R_V72_7F00760A32B0","point":[245.0,234.97325,945.5],"from":"B14","to":"U14"},{"id":74,"label":"密闭（完全密闭）","ratio":0.27,"layer":"POS_S_V74_7F00760A32B0","point":[128.2,350.0,970.0],"from":"H13","to":"H14"},{"id":88,"label":"调节风窗（调节中）","ratio":0.31,"layer":"POS_R_V88_7F00760A32B0","point":[-217.36,40.0,841.8396],"from":"T21","to":"J2"},{"id":120,"label":"风帘（掀起）","ratio":0.77,"layer":"POS_C_V120_7F00760A32B0","point":[-75.0,199.7633,798.5],"from":"B32","to":"U32"},{"id":132,"label":"风帘（放下）","ratio":0.61,"layer":"POS_C_V132_7F00760A32B0","point":[182.6,350.0,810.0],"from":"H33","to":"H34"}],"edition":4,"ms":2004.8},{"rows":[{"id":58,"label":"风门（开启）","ratio":0.24,"layer":"POS_D_V58_903F1E95C00E","point":[-235.0,260.857282,970.0],"from":"U11","to":"H11"},{"id":64,"label":"风门（关闭有漏风）","ratio":0.37,"layer":"POS_D_V64_903F1E95C00E","point":[-175.8,350.0,970.0],"from":"H11","to":"H12"},{"id":71,"label":"密闭（有漏风）","ratio":0.45,"layer":"POS_S_V71_903F1E95C00E","point":[245.0,124.9265875,920.0],"from":"T14","to":"B14"},{"id":72,"label":"调节风窗（全开）","ratio":0.51,"layer":"POS_R_V72_903F1E95C00E","point":[245.0,234.97325,945.5],"from":"B14","to":"U14"},{"id":74,"label":"密闭（完全密闭）","ratio":0.27,"layer":"POS_S_V74_903F1E95C00E","point":[128.2,350.0,970.0],"from":"H13","to":"H14"},{"id":88,"label":"调节风窗（调节中）","ratio":0.31,"layer":"POS_R_V88_903F1E95C00E","point":[-217.36,40.0,841.8396],"from":"T21","to":"J2"},{"id":120,"label":"风帘（掀起）","ratio":0.77,"layer":"POS_C_V120_903F1E95C00E","point":[-75.0,199.7633,798.5],"from":"B32","to":"U32"},{"id":132,"label":"风帘（放下）","ratio":0.61,"layer":"POS_C_V132_903F1E95C00E","point":[182.6,350.0,810.0],"from":"H33","to":"H34"}],"edition":5,"ms":1344.1}]</script>
+<script>
+'use strict';
+const $=x=>document.getElementById(x),records=JSON.parse($('data').textContent);
+const titles=['原始八态','风门移位','旧组保存','图标归中','恢复备份','撤销改点'];
+const stories=[
+['第 1 组从八态开始','风门 V064 在 H11 到 H12 的 37% 处。V074 密闭在 27% 处，V132 风帘在 61% 处。'],
+['3DMine 把 V064 从 37% 移到 60%','H 版只改 POS 定位线的第 2 点。东坐标从 −175.8 改到 −139 米，北 350、高 970 米保持原值。下一组 Icons 接收 60%。'],
+['工作台收到旧组存档，保持 60%','第 1 组 Ventsim 按 F5、Ctrl+S。V064 在这个旧文件里仍是原来的 37%，没有新的位置修改，因此本步没有生成下一组。'],
+['Ventsim 把五处风阻图标移到中点','在第 2 组已备份的教学副本执行批量归中、F5、保存。第 3 组的密闭与风帘在俯视图重叠。这里使用保存记录，不必再做不可撤销的批量操作。'],
+['恢复第 2 组的 Ventsim 备份','风门回到 60%，V074 和 V132 分开。第 4 组 View 工程与第 2 组的文件摘要一致。'],
+['3DMine 撤销，八处位置全部归位','在原来的第 1 组 Sites 撤销改点并保存。第 5 组 View 与第 1 组的文件摘要一致，风门回到 37%，八态练习 8/8。']];
+let step=3,uid=74;
+const mark=i=>'V'+String(i).padStart(3,'0'),pct=p=>Number((p*100).toFixed(6))+'%';
+const txt=(id,s)=>{$(id).textContent=s};
+const span=(s,tag='span')=>{const v=document.createElement(tag);v.textContent=s;return v};
+for(let i=0;i<titles.length;i++){
+ const b=document.createElement('button');b.textContent=(i?i+' · ':'')+titles[i];b.onclick=()=>{step=i;uid=i===3?74:64;paint()};$('steps').append(b);
+}
+function paint(){
+ const rec=records[step],rows=rec.rows,prev=records[Math.max(0,step-1)].rows,r=rows.find(e=>e.id===uid);
+ [...$('steps').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(step===i)));
+ txt('label','已接收 '+step+' 次　·　第 '+rec.edition+' 组　·　'+(step?'接收用时 '+rec.ms+' 毫秒':'初始副本'));
+ txt('what',stories[step][0]);txt('desc',stories[step][1]);
+ let n=0;
+ for(let j=0;j<rows.length;j++){
+  const x=rows[j],p=prev.find(a=>a.id===x.id).ratio;
+  let b=$('rail').children[j];
+  if(!b){b=document.createElement('button');$('rail').append(b)}
+  const track=span('');track.className='track';track.style.setProperty('--from',pct(p));track.style.setProperty('--to',pct(x.ratio));
+  b.replaceChildren(span(mark(x.id)),track,span(pct(x.ratio)),span(x.ratio===p?'':'变动','em'));
+  b.setAttribute('aria-pressed',String(uid===x.id));b.setAttribute('aria-label',mark(x.id)+' '+x.label+' '+pct(x.ratio));
+  b.onclick=()=>{uid=x.id;paint()};if(x.ratio!==p)n++;
+ }
+ txt('count','本步位置改变 '+n+' 处，保持 '+(8-n)+' 处。所有比例均从设计起点计。');
+ txt('type',mark(r.id)+'　·　'+r.from+' → '+r.to);txt('name',r.label);txt('layer',r.layer);
+ txt('pos','从 '+r.from+' 量 '+pct(r.ratio)+'，从 '+r.to+' 量 '+pct(1-r.ratio)+'。');
+ txt('xyz','第 2 点（米）　东 '+r.point[0]+'　北 '+r.point[1]+'　高 '+r.point[2]);
+ const a=rows.find(e=>e.id===74),b=rows.find(e=>e.id===132);
+ for(const [id,t,y]of [['seal',a,44],['curtain',b,148]]){
+  $(id).setAttribute('transform','translate('+(25+310*t.ratio)+' '+y+')');$(id).lastElementChild.textContent=pct(t.ratio);
+ }
+ $('notice').hidden=a.point[0]!==b.point[0]||a.point[1]!==b.point[1];
+ txt('notice','东 165 米、北 350 米相同，两者高程差 160 米。先核对 POS_S 和 POS_C 图层。');
+}
+[...$('quiz').children].forEach((b,i)=>b.onclick=()=>{txt('answer',i===2?'正确。POS_S_V74 在 970 米，POS_C_V132 在 810 米。':'这两个点的东、北坐标一样。请看上、下水平的标高，再试一次。')});
+paint();
+</script>
+</html>

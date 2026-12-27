@@ -190,10 +190,26 @@ def note(edge):
     return f"MC {native_name(edge)} {item['state']} at {item['position']:.8g} from {edge['from']}"
 
 
-def check_saved_loss(edge, info, row):
+def at_position(item, issued, ratio, tag):
+    """Keep both reviewed inputs and exact undo values across display rounding."""
+    _need(_number(ratio) and 0 < ratio < 1, tag+" 设施位置必须在风路两端之间。")
+    _need(valid(item) and item and valid(issued) and issued and
+          all(item[k] == issued[k] for k in PROPERTIES if k != "position"),
+          tag+" 设施类型、状态或取值与定位副本不符。")
+    for candidate in (item,issued):
+        if math.isclose(ratio,candidate["position"],rel_tol=1.e-6,abs_tol=1.e-7):
+            return dict(candidate)
+    # Icon positions are decimal fractions. Use the same resolution in both
+    # editors to avoid reporting a conflict on one rounded, shared position.
+    pos=round(ratio,7)
+    _need(0 < pos < 1, tag+" 设施离端点太近，不能在两端可靠还原。")
+    return validate(dict(item,position=pos))
+
+
+def check_saved_loss(edge, info, row, *, issued_at=None):
     """Edits can change the dimensions. Compare against the actual file values."""
     candidate=dict(edge, width=float(row["Width"]), height=float(row["Height"]), k=float(row["kFactor"]))
-    verify_native(candidate,info,row)
+    verify_native(candidate,info,row,issued_at=issued_at)
     if not blocked(candidate):
         area=float(row["Area"])
         _need(area>0 and math.isclose(float(row["Resistance"]), float(row["kFactor"])*
@@ -238,12 +254,18 @@ def reverse_position(edge, row):
         row["iconpos"]=str(1-position)
 
 
-def verify_native(edge, info, row):
+def verify_native(edge, info, row, *, issued_at=None):
     """Require the matching preset, not just a coincident saved total."""
     key = int(row.get("Resistance Type", "0"))
     tag = f"V{edge['id']:03d}"
     if "control" in edge:
-        _need(row.get("Notes")==note(edge), tag+" 设施类型、状态或位置标记与方案不符。")
+        # In an explicit positioning group the note is an immutable issuance
+        # marker. Compare that note to the issued device, iconpos to the live one.
+        original=edge
+        if issued_at is not None:
+            at_position(edge["control"],issued_at,edge["control"]["position"],tag)
+            original=dict(edge,control=issued_at)
+        _need(row.get("Notes")==note(original), tag+" 设施类型、状态或位置标记与方案不符。")
         _need("iconpos" in row and math.isclose(float(row["iconpos"]),edge["control"]["position"],
               rel_tol=1.e-6,abs_tol=1.e-7), tag+" 设施位置偏离设计，请在工作台复核。")
     if blocked(edge):

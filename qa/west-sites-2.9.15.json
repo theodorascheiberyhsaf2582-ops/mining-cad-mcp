@@ -1,0 +1,234 @@
+{
+  "version": "2.9.15",
+  "local_date": "2026-12-28",
+  "scope": "Isolated teaching copies on Windows x64. Dedicated stable saves only, no vendor process injection or control of equipment.",
+  "source_files_matched": 51,
+  "original_ventsim_sha256": "007b1d7465bba7db0c89da8b7862ee2532c5cb401b18de6a69564f19d82d86e7",
+  "restored": true,
+  "production_approval": false,
+  "unattended_vendor_window_writes": false,
+  "background": {
+    "steps": [
+      {
+        "step": 0,
+        "group": 1,
+        "seq": 0,
+        "inputs_changed": false,
+        "sources": [
+          "draft"
+        ],
+        "edited": [],
+        "elapsed_ms": 0,
+        "geometry": "d1a1b2f677298f97f310d64d8337aeb1b2f961769afb7c402d472adc9a73aef2"
+      },
+      {
+        "step": 1,
+        "group": 2,
+        "seq": 1,
+        "inputs_changed": true,
+        "sources": [
+          "3dmine"
+        ],
+        "edited": [
+          64
+        ],
+        "elapsed_ms": 1938.9,
+        "geometry": "e0a6e1c562d249d5eae8c55e69464259c4806a618965815d518e0f1af832c1ba"
+      },
+      {
+        "step": 2,
+        "group": 2,
+        "seq": 1,
+        "inputs_changed": true,
+        "sources": [
+          "ventsim"
+        ],
+        "edited": [],
+        "elapsed_ms": 870.6,
+        "geometry": "e0a6e1c562d249d5eae8c55e69464259c4806a618965815d518e0f1af832c1ba"
+      },
+      {
+        "step": 3,
+        "group": 3,
+        "seq": 2,
+        "inputs_changed": true,
+        "sources": [
+          "ventsim"
+        ],
+        "edited": [
+          64,
+          71,
+          74,
+          88,
+          132
+        ],
+        "elapsed_ms": 1988.0,
+        "geometry": "f3acec9baa6638d957a9603e5a08f6c7f0a7f62feca909629904dda315c5b5c1"
+      },
+      {
+        "step": 4,
+        "group": 4,
+        "seq": 3,
+        "inputs_changed": true,
+        "sources": [
+          "ventsim"
+        ],
+        "edited": [
+          64,
+          71,
+          74,
+          88,
+          132
+        ],
+        "elapsed_ms": 2004.8,
+        "geometry": "e0a6e1c562d249d5eae8c55e69464259c4806a618965815d518e0f1af832c1ba"
+      },
+      {
+        "step": 5,
+        "group": 5,
+        "seq": 4,
+        "inputs_changed": false,
+        "sources": [
+          "3dmine"
+        ],
+        "edited": [
+          64
+        ],
+        "elapsed_ms": 1344.1,
+        "geometry": "d1a1b2f677298f97f310d64d8337aeb1b2f961769afb7c402d472adc9a73aef2"
+      }
+    ],
+    "same_draft_at_end": true,
+    "same_view_digest_at_end": true,
+    "model_editions": 5,
+    "airways": 199,
+    "physical": 196,
+    "unplotted": [
+      239,
+      240,
+      241
+    ],
+    "merge_control_fields": [
+      "position"
+    ],
+    "guarded": [
+      "identity",
+      "notes",
+      "type",
+      "state",
+      "resistance",
+      "anchor",
+      "network",
+      "design direction"
+    ]
+  },
+  "native_3dmine": {
+    "test": "H edition, Edit line, POS_D_V64 second vertex only. Ctrl+S. Undo then Ctrl+S on original teaching window to restore.",
+    "original": [
+      -175.8,
+      350,
+      970
+    ],
+    "target": [
+      -139,
+      350,
+      970
+    ],
+    "ratio": [
+      0.37,
+      0.6
+    ],
+    "verified_new_vsm": true,
+    "reverse_readback": "V132 in returned full drawing. V074 in isolated two-line extract of the same drawing, with original vertices and layers.",
+    "V132": [
+      165,
+      350,
+      810
+    ],
+    "V074": [
+      165,
+      350,
+      970
+    ],
+    "full_sha256": "23c8d507590b8ca641a8e5c3762748a3f8f10c79265c9f7b59cb9ec143845853",
+    "extract_sha256": "e82f8be3fcaa2aaab9124e17bdb0e63fcaf8440be09bdc70e38eedb69d40666d"
+  },
+  "native_ventsim": {
+    "test": "Chinese Ventsim DESIGN 6. Existing functional window. A new blank instance did not expose the same commands.",
+    "method": "Reset resistance icon positions on a backed-up disposable edition 2 file. Manual F5, Ctrl+S, F12, switch, reopen, F12. Restored edition 2 from its untouched backup with file closed.",
+    "individual_drag_verified": false,
+    "attempts_cancelled": 3,
+    "airflow_simulation_observed": true,
+    "iterations": 4,
+    "saved_as": true,
+    "reopened": true,
+    "notes_positions_match": 199,
+    "unchanged_ids": [
+      58,
+      72,
+      120
+    ],
+    "centered_ids": [
+      64,
+      71,
+      74,
+      88,
+      132
+    ],
+    "input_sha256": "d0312b29b415a2b256777278f466d6c68e2976af591ae88eda6ab1080ddba8f2",
+    "first_save": "0fb7d45311564e469da7441fa8944636b25ce4a5d5151ffeeaf241ab52b7254a",
+    "reopened_save": "633e5d8d1654d9c98e64084c4362371f964255ab8393bf78eb62d972d96df61d",
+    "max_saved_difference_m3s": 1.3500311979441904e-11,
+    "independent_comparison": {
+      "total": 199,
+      "reversed_count": 10,
+      "sealed_count": 1,
+      "max_abs_delta_m3s": 6.233611902217717e-06,
+      "max_loop_residual_pa": 3.88808908491356e-06,
+      "max_node_residual_m3s": 2.504663143554353e-12
+    }
+  },
+  "replay": {
+    "version": "2.9.15",
+    "restored": true,
+    "passed": 8,
+    "controls": 8,
+    "seed_files": 63,
+    "commands": [
+      "next",
+      "check"
+    ],
+    "negative_checks": 5,
+    "servers": [
+      "mining-cad",
+      "mine3d"
+    ],
+    "verified_saved_group": 2,
+    "readback_count": 199
+  },
+  "desktop": {
+    "screens": [
+      "cleared",
+      "curtain",
+      "done",
+      "fresh",
+      "phone",
+      "replace",
+      "restored37",
+      "restored60",
+      "resume",
+      "ruler",
+      "stopping",
+      "tablet"
+    ],
+    "widths": [
+      377,
+      820,
+      1344
+    ],
+    "overlap_appeared_and_cleared": true,
+    "selection_matched": true,
+    "native_writes": false,
+    "flow_replay_frames": 25
+  }
+}

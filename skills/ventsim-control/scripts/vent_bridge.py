@@ -280,7 +280,7 @@ def check_selection(edge,row):
     return expected
 
 
-def _geometry_rows(spec,info,rows,*,exact=False):
+def _geometry_rows(spec,info,rows,*,exact=False,site_origins=None):
     validate(spec)
     if "surface_elevation_m" in spec:
         require(abs(info.get("stored_surface_m",math.inf)-spec["surface_elevation_m"])<=.001,
@@ -312,7 +312,7 @@ def _geometry_rows(spec,info,rows,*,exact=False):
                 "回件支路状态或定风量标志变化，请逐项复核。")
         require(all(float(r.get(k,0))==0 for k in ("Orifice","regulatorType","regulatorOpening","regulatortargetflow")),
                 "存在当前方案未描述的原生孔口或调节曲线。")
-        try:VC.verify_native(edge,info,r)
+        try:VC.verify_native(edge,info,r,issued_at=(site_origins or {}).get(edge["id"]))
         except (KeyError,ValueError) as exc:raise VError(str(exc)) from exc
         if exact:
             require(float(r["Quantity"])==0,
@@ -660,7 +660,7 @@ def f5_compare(spec, initial, returned):
     return result
 
 
-def editor_values(spec, path, *, digest, tables, identity):
+def editor_values(spec, path, *, digest, tables, identity, site_origins=None):
     """Read one acknowledged live VSM. No zero file, F5 run or convergence is implied."""
     info,rows=read(path,complete=True)
     require(info["sha256"]==digest and info["table_sha256"]==tables and _model_identity(rows)==identity,
@@ -671,11 +671,11 @@ def editor_values(spec, path, *, digest, tables, identity):
     aligned,flips=_align_axes(spec,rows)
     return _saved_values(spec,path,info,rows,aligned,flips,dict(
         scope="saved_editor",native_solver_verified=False,convergence_verified=False,
-        return_sha256=digest))
+        return_sha256=digest),site_origins=site_origins)
 
 
-def _saved_values(spec, returned, after, rows, canonical, reversed_ids, out):
-    geo = _geometry_rows(spec, after, canonical)
+def _saved_values(spec, returned, after, rows, canonical, reversed_ids, out, *, site_origins=None):
+    geo = _geometry_rows(spec, after, canonical, site_origins=site_origins)
     geo["reversed_airways"] = reversed_ids
     proof = _check_rows(spec, returned, after, canonical, geo, True)
     require(after["sha256"] == proof["geometry"]["model_sha256"], "保存件在复查期间发生变化。")

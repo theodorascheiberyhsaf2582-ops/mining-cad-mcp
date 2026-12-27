@@ -26,7 +26,8 @@ def editions(pair):
 def _diagnostic(spec, editor):
     vent = L.mod("vent_bridge")
     result = vent.editor_values(spec, editor.path, digest=editor.sha,
-                                tables=editor.tables, identity=editor.identity)
+                                tables=editor.tables, identity=editor.identity,
+                                **({"site_origins":editor.issued_controls} if editor.sites else {}))
     if not result["file_checks_passed"]:
         messages = {
             "zero_flow":"只有零风量初值。请在对应 VSM 计算后保存。",

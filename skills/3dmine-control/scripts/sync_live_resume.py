@@ -57,7 +57,10 @@ def _read_receipt(pair, row, number, last_seq, state):
     src = S.file(folder/"核对.json", MAX_RECEIPT)
     need(L.sha(src) == row["receipt"], "上组核对单发生变化，请检查原文件。")
     rec = L.data(src, MAX_RECEIPT)
-    names = {F.MINE:f"Axis_{token}.3ds", F.VENT:f"Network_{token}.vsm", "view":f"View_{token}.3dp"}
+    sites = rec.get("sites", False)
+    need(type(sites) is bool and (number==1 or sites==pair.sites), INVALID)
+    pair.sites = sites
+    names = F.names(token, sites)
     paths = {k:S.local(folder/name) for k,name in names.items()}
     expected = {k:p.relative_to(room.work).as_posix() for k,p in paths.items()}
     need(L.sha(src) == row["receipt"] and rec.get("session") == room.name
@@ -176,7 +179,12 @@ class Checkpoint:
                     need(type(d) is dict and d.keys() == {"sha","delta"} and _hex(d["sha"]), INVALID)
                     sha, ancestor = d["sha"], spec(d["delta"])
                     saved += 1
-                c = F.Copy(app, paths[app], row["token"], sha, ancestor)
+                c = F.Copy(app, paths[app], row["token"], sha, ancestor, sites=pair.sites)
+                if pair.sites:
+                    c.issued_controls = controls
+                    # A position editor never certifies an altered centre line or a new device.
+                    delta = M.diff(issued, ancestor)
+                    F.P.check_target(c, issued, delta)
                 if app == F.VENT:
                     c.identity = {uuid.UUID(hex=x):i for x,i in zip(row["ids"], uids)}
                     c.tables, c.issued_controls = row["tables"], controls

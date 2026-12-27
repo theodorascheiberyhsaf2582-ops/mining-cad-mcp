@@ -78,6 +78,9 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     $('rtFiles').disabled=writing||ask()||(!filesActive()&&gate);
     $('rtFilesResume').disabled=$('rtFilesReview').disabled=gate||filesActive();
     $('rtFilesFolder').disabled=writing||ask();
+    $('rtSites').disabled=gate||filesActive()||!!data.files?.elsewhere;
+    for(const key of ['rtSitePick','rtSiteSlide','rtSitePct','rtSiteBack','rtSiteFocus'])$(key).disabled=gate;
+    sitePanel();
     const pending=gate||filesBusy()||!filesActive();
     stored.update(data.files,id,native&&data.can_connect&&filesActive(),pending);
     for(const k of ['rtEdition','rtReadVersion','rtPrevVersion','rtNextVersion'])$(k).disabled=pending;
@@ -146,6 +149,70 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       '等本轮保存、复核和冲突处理完成后再对照。';
   }
   $('rtEdition').addEventListener('change',()=>{showDifference(null);controls();});
+  // The ruler is local guidance. Only an accepted save can move a marker.
+  function sitePanel(){
+    const f=data?.files,l=f?.latest,s=$('rtSiteCard'),list=$('rtSitePick');
+    const valid=native&&data.can_connect&&f?.active&&!f.observer&&!f.elsewhere&&f.sites&&l?.sites&&
+      f.phase==='following'&&!stale&&l.live_revision===data.live_revision&&Array.isArray(l.controls)&&l.controls.length;
+    s.hidden=!valid;
+    if(!valid){
+      s.dataset.token='';$('rtSitePoint').textContent='';return;
+    }
+    const next=l.controls.some(c=>c.airway_id===id)?id:
+      l.controls.some(c=>c.airway_id===Number(list.value))?Number(list.value):l.controls[0].airway_id;
+    if(s.dataset.token!==l.token){
+      list.replaceChildren(...l.controls.map(c=>new Option(tag(c.airway_id)+'　'+c.label,c.airway_id)));
+      s.dataset.token=l.token;s.dataset.axis='';
+    }
+    if(s.dataset.axis!==String(next)){
+      s.dataset.axis=list.value=String(next);
+      const c=l.controls.find(x=>x.airway_id===next);
+      $('rtSitePct').value=String(+(100*c.position).toFixed(7));
+      drawSite();
+    }
+  }
+  function drawSite(){
+    const s=$('rtSiteCard'),l=data?.files?.latest;
+    if(!l||s.hidden||s.dataset.token!==l.token)return;
+    const axis=Number(s.dataset.axis),r=items.get(axis),c=l.controls.find(x=>x.airway_id===axis);
+    const pct=$('rtSitePct').valueAsNumber,out=$('rtSitePoint'),slider=$('rtSiteSlide');
+    if(!r||!c||!c.layer){s.hidden=true;s.dataset.token='';return;}
+    const display=n=>String(+n.toFixed(7))+'%';
+    $('rtSiteGroup').textContent='第 '+l.version+' 组 · 设施定位';
+    $('rtSiteLabel').textContent=c.layer;
+    const warn=$('rtSiteCoincide'),point=c.point_m;
+    const same=point?.length===3?l.controls.filter(t=>t.airway_id!==axis&&t.point_m?.length===3&&
+      Math.hypot(t.point_m[0]-point[0],t.point_m[1]-point[1])<=.00001):[];
+    const info=t=>tag(t.airway_id)+'（高 '+t.point_m[2]+' 米）';
+    warn.hidden=!same.length;
+    warn.textContent=same.length?info(c)+' 与 '+same.map(info).join('、')+' 在俯视图重叠。请按本组 POS 图层和高程核对后再改第 2 点。':'';
+    $('rtSiteBase').textContent=r.start_node+' → '+r.end_node+'　当前 '+display(c.position*100);
+    const a=r.start_m,b=r.end_m,length=Math.hypot(...b.map((v,i)=>v-a[i]));
+    const p=pct/100;
+    out.dataset.error=String(!Number.isFinite(p)||Math.min(p,1-p)*length<=.00002||Math.min(p,1-p)<1e-7);
+    if(out.dataset.error==='true'){
+      out.textContent='请填 0 和 100 之间的百分数，避开端点。';return;
+    }
+    slider.value=String(pct);
+    const xyz=a.map((v,i)=>(v+(b[i]-v)*p).toFixed(5));
+    out.textContent='第 2 点（米）\n东 '+xyz[0]+'　北 '+xyz[1]+'　高 '+xyz[2]+'\n从 '+r.start_node+' 量 '+display(pct)+'，从 '+r.end_node+' 量 '+display(100-pct)+'。';
+  }
+  function focusSite(){
+    const s=$('rtSiteCard'),list=$('rtSitePick');
+    if(s.hidden||list.disabled)return;
+    const n=Number(list.value);pick(n);
+    if(id===n)view.focus();
+    else list.value=s.dataset.axis;
+  }
+  $('rtSitePick').addEventListener('change',focusSite);
+  $('rtSiteFocus').addEventListener('click',focusSite);
+  $('rtSiteSlide').addEventListener('input',()=>{
+    $('rtSitePct').value=$('rtSiteSlide').value;drawSite();
+  });
+  $('rtSitePct').addEventListener('input',drawSite);
+  $('rtSiteBack').addEventListener('click',()=>{
+    $('rtSiteCard').dataset.axis='';sitePanel();
+  });
   function fileStatus(){
     const f=data.files||{phase:'off'},last=f.last,latest=f.latest;
     const ok=!stale&&f.phase==='following'&&!filesBusy(),can=native&&data.can_connect&&!f.elsewhere;
@@ -157,13 +224,14 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     badge.dataset.ok=String(ok);
     badge.dataset.alert=String(['blocked','conflict','error','unreadable','disconnected'].includes(f.phase));
     badge.textContent=stale?'等待核对':state[f.phase]||'请检查';
+    $('rtSites').hidden=!can||filesActive()||!model?.segments.some(r=>r.control);
     action.hidden=!can;resume.hidden=!can||filesActive()||!f.can_resume;
     $('rtFilesReview').hidden=!can||filesActive()||!f.can_review;
     action.textContent=filesActive()?'停止同步':f.can_resume||f.can_review?'新建一组':'开启后台同步';
     $('rtFilesFolder').hidden=!can||!latest;
     let note=can?'在两边保存指定副本后自动合并。启动时高亮当前风路的共点。':
       '请在同一工作区的桌面端开启后台同步。此处跟随草稿变化。';
-    if(filesActive())note='保存 Axis 的 3DS 或 Network 的 VSM 后自动生成下一组。原窗口不会自动切换。';
+    if(filesActive())note=f.sites?'只接收本组设施位移。Sites 改 POS 末点，Icons 移同风路图标。':'保存 Axis 的 3DS 或 Network 的 VSM 后自动生成下一组。原窗口不会自动切换。';
     if(ok&&latest&&last){
       const from=last.sources.map(x=>labels[x]||x).join('、');
       const edits=last.changed.length?last.changed.slice(0,5).map(tag).join('、')+(last.changed.length>5?' 等 '+last.changed.length+' 条':''):'';
@@ -184,7 +252,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(ok&&last?.reconnected)note='已接回 '+f.editions+' 组副本。请在原路径继续保存，已接收 '+f.received+' 次。';
     if(ok&&f.latest_saved_inputs?.length)
       note+=' 本组已有保存，清单摘要为生成时的值。';
-    $('rtFileNote').textContent=f.message||note;
+    $('rtFileNote').textContent=(f.sites?'定位组 · ':'')+(f.message||note);
     const section=$('rtFilePaths'),list=$('rtFileList');
     section.hidden=!latest;
     if(latest&&list.dataset.token!==latest.token){
@@ -193,7 +261,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       const names=latest.files;
       list.append(el('p',names['3dmine'].split('/').slice(0,-1).join('/')));
       for(const [key,label] of [['3dmine','轴线'],['ventsim','风网'],['view','实体查看']]){
-        list.append(el('div',label+'　'+names[key].split('/').pop()));
+        list.append(el('div',(latest.sites?({'3dmine':'定位线',ventsim:'图标'})[key]||label:label)+'　'+names[key].split('/').pop()));
       }
       if(latest.focus?.length)list.append(el('p','高亮 '+latest.focus.map(tag).join('、')));
       list.append(el('p','每组保留原文件。新生成的 VSM 需重新计算，3DP 仅供查看。'));
@@ -413,7 +481,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     }finally{if(epoch===round){reading=false;schedule();}}
   }
   function reviewStep(r){
-    const intro='本轮 '+r.group+' · 已生成 '+r.editions+' 组副本，已接收 '+r.received+' 次保存。';
+    const intro=(r.sites?'设施定位 · 只收位置。':'')+'本轮 '+r.group+' · 已生成 '+r.editions+' 组副本，已接收 '+r.received+' 次保存。';
     const edits=r.pending?'待接收 '+r.pending+' 个副本，可合并 '+r.fields+' 项。':'没有待接收的保存。';
     const warning=r.conflict_count?'另有 '+r.conflict_count+' 项冲突，接回后先暂停，核对取值后再合并。':
       '接回后继续监听原副本，保留两端窗口。';
@@ -476,7 +544,12 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
         dismiss();flash('草稿或冲突已变化，请核对后再操作。',true);return;
       }
       dismiss();
+      if(act==='files_start_sites'&&($('rtSites').hidden||$('rtSites').disabled))return;
       if(act==='close'&&!connected())return done();
+    }else if(act==='files_start_sites'){
+      if($('rtSites').hidden||$('rtSites').disabled)return;
+      const replace=data.files?.can_resume||data.files?.can_review?'新建会替换上组接续记录，保留原文件。':'';
+      return confirmStep(act,replace+'生成 Sites 和 Icons 副本，只接收原风路上的设施位移。断面、坐标和风阻请在普通组修改。','新建设施定位组');
     }else if(act==='files_toggle'&&!filesActive()&&(data.files?.can_resume||data.files?.can_review)){
       const how=data.files.can_review?'复核上组':'续接';
       return confirmStep(act,'新建会替换上组接续记录，保留原文件。继续使用原副本请取消并选择「'+how+'」。','新建一组');
@@ -528,7 +601,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       if(act.startsWith('files_')||act==='close'&&filesActive()){
         const mode=act==='close'||act==='files_toggle'&&filesActive()?'stop':
           act==='files_toggle'?'start':act.slice(6);
-        const focus=mode==='start'?{airway_id:id,endpoint:$('rtEndpoint').value}:{};
+        const focus=mode==='start'||mode==='start_sites'?{airway_id:id,endpoint:$('rtEndpoint').value}:{};
         const r=await call('live_files',{...current,mode,...focus,...(ticket?{ticket}:{})});
         data.files=r.files;nativeStatus();
         if(mode==='review')return reviewStep(r.review);
