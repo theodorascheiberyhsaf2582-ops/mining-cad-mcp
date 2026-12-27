@@ -33,6 +33,24 @@
       <details class="rt-log"><summary id="rtLast">最近更改</summary><div id="rtEvents"></div></details>
     </div>
     <div class="rt-panel">
+      <section class="rt-files">
+        <div class="rt-line"><h3>3DMine · Ventsim</h3><span id="rtFilePhase" role="status">未连接</span></div>
+        <p id="rtFileNote">在任一软件保存专用副本后，后台合并改动并生成下一组文件。</p>
+        <div class="rt-actions">
+          <button type="button" data-rt="files_toggle" id="rtFiles" class="rt-major" hidden>开启后台同步</button>
+          <button type="button" data-rt="files_resume" id="rtFilesResume" hidden>续接</button>
+          <button type="button" data-rt="files_folder" id="rtFilesFolder" hidden>打开本组</button>
+        </div>
+        <div id="rtFileProblem" hidden>
+          <div id="rtFileDiff"></div>
+          <div id="rtFileChoices" class="rt-actions"></div>
+        </div>
+        <details id="rtFilePaths" hidden><summary id="rtFileCount">本组文件</summary><div id="rtFileList"></div></details>
+        <details><summary>在两端继续编辑</summary>
+          <p>开一次 Axis 的 3DS 和 Network 的 VSM。修改后按 Ctrl+S 保存在原路径。3DMine 需改齐共点，Ventsim 需应用、清空选择并关闭属性栏。每批副本的轴线图层和风路编号用于匹配，请勿换名或串用。</p>
+          <p>可以在旧窗口继续编辑。查看合并结果请看工作台或打开新组。后台不改写已打开的窗口。3DP 只供查看，VSM 从零风量开始，需另做 F5。最小化到托盘继续，退出联动会停止同步。</p>
+        </details>
+      </section>
       <section class="rt-link">
         <div class="rt-line"><h3>SolidCraft</h3><span id="rtStatus"></span><button data-rt="connect" id="rtConnect">连接副本</button></div>
         <p id="rtInfo"></p>
@@ -59,8 +77,8 @@
         </div>
       </section>
       <section class="rt-extra">
-        <div class="rt-line"><h3>3DMine · Ventsim</h3><span>选中对象辅助往返</span></div>
-        <p>可以在原窗口核对端点和断面。原生编辑后请复读，整模换版仍需要载入新副本。风量需另做 F5 重算。</p>
+        <div class="rt-line"><h3>原窗口辅助复读</h3><span>MCP</span></div>
+        <p id="rtJoint">可在原窗口逐项核对端点和断面。复读回执不代表后台已收到保存的文件。</p>
         <details id="rtGuide"><summary>查看原生核对清单</summary>
           <div class="rt-line"><label for="rtEndpoint">共用节点</label>
             <select id="rtEndpoint"><option value="start">起点</option><option value="end">终点</option></select>

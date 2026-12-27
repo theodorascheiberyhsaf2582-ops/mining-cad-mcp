@@ -23,7 +23,7 @@ import sync_store as S
 import sync_scenarios as C
 
 SCHEMA = "mine-live/1"
-ACTORS = {"desk":"工作台","mcp":"MCP","solidcraft":"SolidCraft","ventsim":"Ventsim",
+ACTORS = {"desk":"工作台","mcp":"MCP","solidcraft":"SolidCraft","ventsim":"Ventsim","paired":"原生副本合并",
           "3dmine":"3DMine","undo":"撤回","reset":"恢复基准"}
 MAX_BYTES = 4*1024*1024
 MAX_TRAIL = 24
@@ -75,6 +75,9 @@ class Room:
         self.cache = None
         self.states = deque(maxlen=4)
         self.index = {s["airway_id"]:s for s in self.doc["segments"]}
+        yunxiu_air = self.doc["teaching"] and self.base.get("pin")==M.YUNXIU["yunxiu_air"][0]
+        self.external = frozenset(i for i,s in self.index.items() if
+                                  (yunxiu_air and i in (239,240,241)) or s.get("role")=="external")
         self.spec = self.doc["spec"]
         self.fields = M.fields(self.spec)
         self.labels = {M.describe(k) for k in self.fields}
@@ -278,9 +281,8 @@ class Room:
                  "未能生成完整模型。")
         # A boundary in the pinned training network is not an excavated roadway.
         # Keep its calculation prism in the parameter document but draw it as an axis.
-        yunxiu_air = doc["teaching"] and self.base.get("pin")==M.YUNXIU["yunxiu_air"][0]
         rows = [dict(s,display_route=f"V{s['airway_id']:03d}",
-                     role="external" if yunxiu_air and s["airway_id"] in (239,240,241)
+                     role="external" if s["airway_id"] in self.external
                      else s.get("role","physical")) for s in rows]
         result = dict(segments=rows,flow_source=flow,independent_check=check,crs=doc["crs"],
                       z_datum=doc["z_datum"],teaching=doc["teaching"],kind=doc["kind"],

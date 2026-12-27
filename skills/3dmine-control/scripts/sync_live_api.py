@@ -1,13 +1,17 @@
 """Live desk and stdio API. All caller input is typed mine data, never a CAD command."""
 from __future__ import annotations
 
+import os
 import threading
+from contextlib import nullcontext
 
 import mine_link as L
 from mine_link import need
 import sync_live as R
 import sync_native_live as N
 import sync_live_selection as X
+import sync_live_joint as J
+import sync_live_files as B
 
 
 def schemas(a,pair,sha,axis,edits,reason):
@@ -18,6 +22,8 @@ def schemas(a,pair,sha,axis,edits,reason):
         fields,field=dict(fields["field"],enum=names))))
     return {
         **X.schemas(a,pin,sha,axis),
+        **J.schemas(a,pin,sha,axis),
+        **B.schemas(a,pin,sha,axis),
         "sync_live_state":a.tool("查看即时联动草稿",
             "核对会话与发布版，返回共享草稿、最近变动和本连接的原生状态。带 airway_id 看单段。"
             "可用 since=live_revision 只查更新。改动后不沿用存档风量。",
@@ -45,44 +51,98 @@ class Hub:
     def __init__(self,work,desktop=False):
         self.work,self.desktop = work,desktop
         self.gate = threading.RLock()
-        self.room = self.solid = None
+        self.room = self.solid = self.files = None
         self.selections = X.Selections()
+        self.joint = J.Joint()
 
     def active(self):
+        return self.solid_active() or bool(self.files and self.files.active())
+
+    def solid_active(self):
         return bool(self.solid and self.solid.worker.is_alive())
 
     def close(self):
         with self.gate:
-            if self.solid:
-                self.solid.stop()
+            try:
+                if self.files:
+                    self.files.stop()
+            finally:
+                if self.solid:
+                    self.solid.stop()
 
     def select(self, session, revision):
         if not self.room or (self.room.name,self.room.revision)!=(session,revision):
             need(not self.active(),"请先断开本窗口其他会话的原生联动。")
             self.room = R.Room(self.work,session,revision)
-            self.solid = None
+            self.solid = self.files = None
             self.selections = X.Selections()
+            self.joint = J.Joint()
         return self.room
 
     def native(self):
         return self.solid.info() if self.solid else {"phase":"off"}
 
+    def file_status(self):
+        if self.files and self.files.active():
+            return self.files.info()
+        peer=B.observe(self.room)
+        if peer and (peer["elsewhere"] or not self.files):
+            return peer
+        return self.files.info() if self.files else {"phase":"off","active":False}
+
+    def open_files(self, room, args):
+        # The client supplies only a generation token, never a filesystem path.
+        need(self.desktop and self.files and args.keys()=={"session","revision","token"},
+             "仅本机桌面版能打开本轮同步目录。")
+        latest=self.file_status().get("latest")
+        need(latest and args["token"]==latest["token"],"同步批次已更新，请重新查看。")
+        folder=R.S.local(room.work/latest["files"]["3dmine"]).parent
+        need(folder.is_dir() and folder.parent==self.files.pair.home and
+             folder.is_relative_to(room.folder) and folder.is_relative_to(room.work),
+             "批次目录发生变化。")
+        os.startfile(folder,"explore")
+        return dict(ok=True)
+
+    def connect_files(self, room, pin, mode, ticket, focus=()):
+        R._require_pin(pin)
+        need(mode in B.MODES, "后台联动方式无效。")
+        need(not self.file_status().get("elsewhere"),"本会话的后台同步正在其他连接运行，请在原连接控制。")
+        if mode=="stop":
+            need(ticket is None, "停止时不传冲突摘要。")
+            if self.files:
+                self.files.stop()
+        else:
+            need(room.snapshot(verify=True)[0]["live_revision"]==pin, "草稿已更新，请先核对。")
+            if mode in ("start","resume"):
+                need(ticket is None and not (self.files and self.files.active()), "已有后台同步或参数不符。")
+                if mode=="start":
+                    L.mod("vent_bridge").template()
+                    self.files = B.Service(room,pin,lease=180 if self.desktop else 120,focus=focus)
+                need(self.files, "同一连接没有可续接的后台同步。")
+                self.files.start(resume=mode=="resume")
+            else:
+                R._require_pin(ticket)
+                need(self.files, "没有待处理的冲突。")
+                self.files.resolve(ticket,mode[5:])
+        return dict(ok=True,files=self.file_status())
+
     def connect(self, room, pin, mode, ticket):
         R._require_pin(pin)
         if mode=="stop":
             need(ticket is None,"停止联动无需冲突摘要。")
-            self.close()
+            if self.solid:
+                self.solid.stop()
         else:
             need(room.snapshot(verify=True)[0]["live_revision"]==pin,"草稿已更新，请先核对。")
             if mode=="start":
-                need(ticket is None and not self.active(),"此窗口已经有连接，或请求参数不符。")
+                need(ticket is None and not self.solid_active(),"此窗口已经有连接，或请求参数不符。")
                 self.solid = N.Solid(room,pin,lease=180 if self.desktop else 120)
                 self.solid.start()
             elif mode=="resume":
-                need(ticket is None and self.solid and not self.active(),"没有可续接的原窗口，或连接仍在运行。")
+                need(ticket is None and self.solid and not self.solid_active(),"没有可续接的原窗口，或连接仍在运行。")
                 self.solid.resume(pin)
             else:
-                need(mode in ("keep_draft","keep_native") and self.active(),"没有可处理的联动冲突。")
+                need(mode in ("keep_draft","keep_native") and self.solid_active(),"没有可处理的联动冲突。")
                 self.solid.resolve(ticket,mode[5:])
         return dict(ok=True,solidcraft=self.native())
 
@@ -92,26 +152,51 @@ class Hub:
             need(req<=args.keys(),"请先指定会话与发布版本。")
             room=self.select(args["session"],args["revision"])
             pin=args.get("live_revision")
+            if action=="live_files_folder":
+                need(not tool, "仅从桌面版打开本轮目录。")
+                return self.open_files(room,args)
             if action=="live_guide":
                 need(args.keys()==req|{"live_revision","airway_id","endpoint"},"请选择目标风路与端点。")
                 pair=room.snapshot(verify=True)
                 need(pin==pair[0]["live_revision"],"联动草稿已变化，请重新核对。")
-                return X.guide(room,pair,args["airway_id"],args["endpoint"])
+                guide = X.guide(room,pair,args["airway_id"],args["endpoint"])
+                node = guide["mine"]["node"]
+                guide["joint"] = J.capability(room.project(*pair)["segments"],node,R.M.xyz(pair[1])[node])
+                return guide
+            if action=="live_joint":
+                need(tool, "共点实读只通过本机 MCP 工具提交。")
+                return self.joint.exchange(room,args)
             if action=="live_selection":
                 need(tool,"原生读数只从明确的 MCP 核对工具接入。")
                 return self.selections.exchange(room,args)
-            if action=="live_solidcraft":
+            if action in ("live_solidcraft","live_files"):
+                focus=[]
+                if action=="live_files" and {"airway_id","endpoint"} & args.keys():
+                    args=args.copy()
+                    i,endpoint=args.pop("airway_id",None),args.pop("endpoint",None)
+                    need(args.get("mode")=="start" and type(i) is int and i in room.index and endpoint in ("start","end"),
+                         "仅启动时可同时指定高亮风路和端点。")
+                    node=room.index[i][endpoint+"_node"]
+                    focus=[n for n,s in room.index.items() if node in (s["start_node"],s["end_node"])]
                 need((tool or self.desktop) and req|{"live_revision","mode"}<=args.keys()
                      <=req|{"live_revision","mode","ticket"},"请在桌面工作台或本机 MCP 工具连接原生软件。")
+                if action=="live_files":
+                    return self.connect_files(room,pin,args["mode"],args.get("ticket"),focus)
                 return self.connect(room,pin,args["mode"],args.get("ticket"))
             if action=="live_publish":
                 need(req|{"live_revision","new_session"}<=args.keys()<=req|{"live_revision","new_session","reason"},
                      "请给出另建方案的名称。")
-                if self.active():
+                if self.solid_active():
                     status=self.native()
                     need(status["phase"]=="following" and status["live_revision"]==pin,
                          "原生副本还未跟上当前草稿，请先核对。")
-                result=room.publish(pin,args["new_session"],args.get("reason",""))
+                peer=self.file_status()
+                if peer.get("elsewhere"):
+                    need(peer["phase"]=="following" and peer["live_revision"]==pin,
+                         "另一连接的后台同步正在处理保存或冲突，请稍后核对。")
+                guard=self.files.publishing(pin) if self.files and self.files.active() else nullcontext()
+                with guard:
+                    result=room.publish(pin,args["new_session"],args.get("reason",""))
                 result.pop("model",None)
                 return result
             if action=="live_state":
@@ -127,5 +212,6 @@ class Hub:
                     need(action in ("live_undo","live_reset") and args.keys()==allowed,"不支持的草稿操作。")
                     pair=room.edit(pin,actor=action[5:])
                 out=room.describe(pair,include=not tool)
-            out.update(solidcraft=self.native(),can_connect=bool(self.desktop or tool))
+            out.update(solidcraft=self.native(),files=self.file_status(),can_connect=bool(self.desktop or tool),
+                       joint=self.joint.status(room,out["live_revision"]))
             return out

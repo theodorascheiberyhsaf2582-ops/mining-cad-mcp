@@ -25,7 +25,7 @@ EXPECTED = {"suite_plan", "suite_build", "practice_search", "practice_start", "p
             "sync_share_preview","sync_share_fork","design_chain_preview","design_chain_build",
             "sync_air_preview","sync_air_template","sync_air_fork",
             "sync_f5_prepare","sync_f5_check","sync_f5_accept",
-            "sync_live_guide","sync_live_selection","sync_live_state","sync_live_edit","sync_live_undo","sync_live_publish","sync_live_solidcraft",
+            "sync_live_guide","sync_live_selection","sync_live_joint","sync_live_state","sync_live_edit","sync_live_undo","sync_live_publish","sync_live_solidcraft","sync_live_files",
             "sync_quantities","sync_quantity_report",
             "sync_route","sync_route_preview","sync_route_lesson",
             "design_sections_preview","design_sections_save"}
@@ -66,7 +66,7 @@ def probe(root=ROOT,server=SERVER):
         "name":"vent_status" if server=="ventsim" else "hint_status","arguments":{}}
     req = [
         {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-         "clientInfo": {"name": "mine3d-check", "version": "2.9.9"}}},
+         "clientInfo": {"name": "mine3d-check", "version": "2.9.10"}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list", "params": {}},
         {"id": 3, "method": "tools/call", "params": call},
@@ -88,7 +88,7 @@ def probe(root=ROOT,server=SERVER):
     needle={COMBINED:"P12","mine3d":"P12","ventsim":"Ventsim DESIGN 6","hintcad":"AutoCAD 2014"}[server]
     require(PROFILES[server]==tools and len(tools)==len(answers[2]["tools"]) and not answers[3].get("isError",False)
             and needle in json.dumps(answers[3]["content"],ensure_ascii=False)
-            and answers[1]["serverInfo"]["version"]=="2.9.9",server+" 接口检查未通过。")
+            and answers[1]["serverInfo"]["version"]=="2.9.10",server+" 接口检查未通过。")
     return server+" MCP 本机连接通过，协议 "+answers[1]["protocolVersion"]+f"，{len(tools)} 个工具，已查询 {needle}。"
 
 

@@ -31,7 +31,7 @@ class LinkServices(unittest.TestCase):
             self.assertEqual(set(svc.handlers),set(svc.catalog))
             self.assertFalse(set(svc.catalog)&keys)
             keys.update(svc.catalog)
-        self.assertEqual(len(keys),92)
+        self.assertEqual(len(keys),94)
         self.assertTrue(self.servers['ventsim'].call('hint_status',{})['isError'])
         self.assertTrue(self.servers['hintcad'].call('hint_status',{'extra':1})['isError'])
     def test_reserved_names_and_seals(self):

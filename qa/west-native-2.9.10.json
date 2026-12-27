@@ -1,0 +1,298 @@
+{
+  "schema": "mining-cad-verification/1",
+  "version": "2.9.10",
+  "date": "2026-12-27",
+  "scenario": "西翼调坡加宽风网 · 教学",
+  "production_approval": false,
+  "platform": {
+    "os": "Windows x64",
+    "mine": "3DMine Plus H",
+    "ventsim": "DESIGN 中文版 6.0.1.8"
+  },
+  "assisted": {
+    "method": "sync_live_joint",
+    "same_window_pair": true,
+    "document_reloads_during_exchange": 0,
+    "automatic_window_write": false,
+    "observations": [
+      {
+        "source": "bind",
+        "phase": "aligned",
+        "points": {
+          "3dmine": [
+            -235,
+            350,
+            970
+          ],
+          "ventsim": [
+            -235,
+            350,
+            970
+          ]
+        },
+        "target_m": [
+          -235,
+          350,
+          970
+        ],
+        "affected": [],
+        "changed": false,
+        "node": "H11"
+      },
+      {
+        "source": "ventsim",
+        "phase": "pending",
+        "points": {
+          "3dmine": [
+            -235,
+            350,
+            970
+          ],
+          "ventsim": [
+            -235,
+            350,
+            979
+          ]
+        },
+        "target_m": [
+          -235,
+          350,
+          979
+        ],
+        "affected": [
+          58,
+          64
+        ],
+        "changed": true,
+        "node": "H11"
+      },
+      {
+        "source": "ventsim",
+        "phase": "aligned",
+        "points": {
+          "3dmine": [
+            -235,
+            350,
+            979
+          ],
+          "ventsim": [
+            -235,
+            350,
+            979
+          ]
+        },
+        "target_m": [
+          -235,
+          350,
+          979
+        ],
+        "affected": [],
+        "changed": false,
+        "node": "H11"
+      },
+      {
+        "source": "3dmine",
+        "phase": "pending",
+        "points": {
+          "3dmine": [
+            -235,
+            350,
+            970
+          ],
+          "ventsim": [
+            -235,
+            350,
+            979
+          ]
+        },
+        "target_m": [
+          -235,
+          350,
+          970
+        ],
+        "affected": [
+          58,
+          64
+        ],
+        "changed": true,
+        "node": "H11"
+      },
+      {
+        "source": "3dmine",
+        "phase": "aligned",
+        "points": {
+          "3dmine": [
+            -235,
+            350,
+            970
+          ],
+          "ventsim": [
+            -235,
+            350,
+            970
+          ]
+        },
+        "target_m": [
+          -235,
+          350,
+          970
+        ],
+        "affected": [],
+        "changed": false,
+        "node": "H11"
+      },
+      {
+        "source": "3dmine",
+        "phase": "released",
+        "points": {
+          "3dmine": [
+            -235,
+            350,
+            970
+          ],
+          "ventsim": [
+            -235,
+            350,
+            970
+          ]
+        },
+        "target_m": [
+          -235,
+          350,
+          970
+        ],
+        "affected": [],
+        "changed": false,
+        "node": "H11"
+      }
+    ],
+    "checks_per_app_per_reading": 2,
+    "base_length_m_slope_pct": {
+      "58": [
+        117.3,
+        0
+      ],
+      "64": [
+        160,
+        0
+      ]
+    },
+    "at_979_length_m_slope_pct": {
+      "58": [
+        117.6,
+        7.7
+      ],
+      "64": [
+        160.3,
+        -5.6
+      ]
+    },
+    "restored_saved_airways": 199,
+    "restored_max_input_delta": 0,
+    "restored_max_abs_flow_delta_m3s": 3.2102320801641326e-11
+  },
+  "background": {
+    "method": "sync_live_files",
+    "source": "native_saves",
+    "requires_save": true,
+    "window_injection": false,
+    "automatic_f5": false,
+    "observed_unsaved_width_reached_worker": false,
+    "airways": 199,
+    "nodes": 170,
+    "solid_count": 196,
+    "axis_only": [
+      239,
+      240,
+      241
+    ],
+    "initial_view_sha256": "383f14d02f7a9ea01c16e6ea38c8389e7cdbdb6ab138854c322d9e1afbf4d702",
+    "edits": [
+      {
+        "edition": 2,
+        "source": "ventsim",
+        "changed": [
+          64
+        ],
+        "H11_z_m": 970,
+        "V064_width_m": 5.4,
+        "detected_to_recheck_ms": 1879.3,
+        "view_sha256": "5ced8fb96d19163bf182b3d1e75e31ed0d4f6e1571a5ab19146395f520b10a82"
+      },
+      {
+        "edition": 3,
+        "source": "3dmine",
+        "changed": [
+          58,
+          64
+        ],
+        "H11_z_m": 976,
+        "V064_width_m": 5.4,
+        "detected_to_recheck_ms": 2363.1,
+        "view_sha256": "ebdec687b7e414bec53f8fda2eb803a850b7fe52fa4793f8bdaa21350b0dfdde"
+      },
+      {
+        "edition": 4,
+        "source": "3dmine",
+        "changed": [
+          58,
+          64
+        ],
+        "H11_z_m": 970,
+        "V064_width_m": 5.4,
+        "detected_to_recheck_ms": 2195.5,
+        "view_sha256": "5ced8fb96d19163bf182b3d1e75e31ed0d4f6e1571a5ab19146395f520b10a82"
+      },
+      {
+        "edition": 5,
+        "source": "ventsim",
+        "changed": [
+          64
+        ],
+        "H11_z_m": 970,
+        "V064_width_m": 5.2,
+        "detected_to_recheck_ms": 1275.3,
+        "view_sha256": "383f14d02f7a9ea01c16e6ea38c8389e7cdbdb6ab138854c322d9e1afbf4d702"
+      }
+    ],
+    "received": 4,
+    "editions": 5,
+    "changed_h11_coordinates_read_per_edition": 6,
+    "all_outputs_initial_flow_zero": true,
+    "separate_native_review": {
+      "mine_3dp": "opened_and_rotated",
+      "ventsim_vsm": "opened_F5_F12",
+      "f5_iterations": 4,
+      "uid64_flow_m3s": 7.93606461460586,
+      "max_abs_vs_independent_m3s": 6.350972512336739e-06,
+      "checked_airways": 199,
+      "file_check": "saved_values_match"
+    },
+    "restored": {
+      "flow_comparison": "prior_native_saved_case",
+      "max_saved_input_delta": 0,
+      "max_abs_flow_delta_m3s": 5.300648808770347e-12,
+      "normalized_passive_reversals": [
+        88,
+        117,
+        146,
+        175
+      ],
+      "restored_3dp_byte_identical": true,
+      "restored_axes": 199,
+      "dirty": false,
+      "active": false
+    }
+  },
+  "isolated_host_test": {
+    "no_page_queries_s": 192.01,
+    "lease_s": 180,
+    "host_heartbeats": 24,
+    "late_save_affected": [
+      58,
+      64
+    ],
+    "restored": true
+  },
+  "original_project_files_sha256_matched": 51
+}

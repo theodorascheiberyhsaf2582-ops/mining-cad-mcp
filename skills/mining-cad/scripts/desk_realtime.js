@@ -3,7 +3,7 @@
 // The published view underneath this dialog is never a staging buffer.
 window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const box=$('rt'),form=$('rtForm'),fields=['rtW','rtH','rtK','rtSE','rtSN','rtSZ','rtEE','rtEN','rtEZ'];
-  const labels={desk:'工作台',mcp:'MCP',solidcraft:'SolidCraft',ventsim:'Ventsim','3dmine':'3DMine',undo:'撤回',reset:'恢复基准'};
+  const labels={desk:'工作台',draft:'工作台',paired:'两端合并',mcp:'MCP',solidcraft:'SolidCraft',ventsim:'Ventsim','3dmine':'3DMine',undo:'撤回',reset:'恢复基准'};
   const phases={off:'未连接',building:'准备参数',opening:'打开副本',following:'双向跟随',conflict:'冲突暂停',
                 waiting:'等待提交',resuming:'重核原窗口',resolving:'核对取值',paused:'已暂停',stopping:'断开中',stopped:'已断开'};
   const tag=i=>'V'+String(i).padStart(3,'0');
@@ -12,6 +12,10 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   let editPin,editBase,decision,branchPin,stale=false,created=false;
   const input=name=>$(name).valueAsNumber,selected=()=>items.get(id);
   const active=()=>['building','opening','resuming','following','conflict','resolving','waiting','stopping'].includes(data?.solidcraft?.phase);
+  const filesActive=()=>!!data?.files?.active;
+  const filePin=()=>data.files?.observer?data.files.live_revision:data.files?.latest?.live_revision;
+  const filesBusy=()=>(filesActive()||data.files?.elsewhere)&&(data.files.phase!=='following'||filePin()!==data.live_revision);
+  const connected=()=>active()||filesActive();
   const editing=()=>!!editPin,ask=()=>!$('rtConfirm').hidden;
   const pin=()=>({...ref,live_revision:data.live_revision});
   const busyLink=()=>['building','opening','resuming','conflict','resolving','waiting','stopping'].includes(data?.solidcraft?.phase);
@@ -55,7 +59,11 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   };
   function controls(){
     if(!data)return;
-    const gate=editing()||!!branchPin||ask()||writing||stale,lock=gate||busyLink();
+    const gate=editing()||!!branchPin||ask()||writing||stale,lock=gate||busyLink()||filesBusy();
+    $('rtFiles').disabled=writing||ask()||(!filesActive()&&gate);
+    $('rtFilesResume').disabled=gate||filesActive();
+    $('rtFilesFolder').disabled=writing||ask();
+    for(const n of box.querySelectorAll('#rtFileChoices button'))n.disabled=gate;
     $('rtWhole').hidden=!caseReady();$('rtWhole').disabled=gate;
     $('rtUndo').disabled=lock||!data.can_undo;
     $('rtReset').disabled=lock||!data.dirty;
@@ -65,13 +73,81 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     $('rtResume').disabled=gate||active()||!data.solidcraft.can_resume;
     form.inert=!!branchPin||writing||ask();
     $('rtRevert').disabled=!editing();
-    $('rtApply').disabled=writing||!editing()||busyLink()||stale||data.live_revision!==editPin;
+    $('rtApply').disabled=writing||!editing()||busyLink()||filesBusy()||stale||data.live_revision!==editPin;
     for(const n of box.querySelectorAll('#rtConflict button'))n.disabled=writing||ask()||stale;
     $('rtYes').disabled=writing;
-    box.querySelector('[data-rt=publish]').disabled=writing||stale||data.live_revision!==branchPin||busyLink();
+    box.querySelector('[data-rt=publish]').disabled=writing||stale||data.live_revision!==branchPin||busyLink()||filesBusy();
     box.querySelector('[data-rt=close]').disabled=writing;
   }
+  function fileStatus(){
+    const f=data.files||{phase:'off'},last=f.last,latest=f.latest;
+    const ok=!stale&&f.phase==='following'&&!filesBusy(),can=native&&data.can_connect&&!f.elsewhere;
+    const badge=$('rtFilePhase'),action=$('rtFiles'),resume=$('rtFilesResume');
+    const state={off:'未连接',starting:'生成中',checking:'正在复核',saving:'等待保存完成',
+      following:ok?'保存后同步':'正在传递',conflict:'冲突暂停',blocked:'等待修正',
+      paused:'连接超时',stopped:'已停止',error:'未连接',unreadable:'记录无效',disconnected:'已离线'};
+    badge.dataset.ok=String(ok);
+    badge.dataset.alert=String(['blocked','conflict','error','unreadable','disconnected'].includes(f.phase));
+    badge.textContent=stale?'等待核对':state[f.phase]||'请检查';
+    action.hidden=!can;resume.hidden=!can||filesActive()||!f.can_resume;
+    action.textContent=filesActive()?'停止同步':f.can_resume?'新建一组':'开启后台同步';
+    $('rtFilesFolder').hidden=!can||!latest;
+    let note=can?'在两边保存指定副本后自动合并。启动时高亮当前风路的共点。':
+      '请在同一工作区的桌面端开启后台同步。此处跟随草稿变化。';
+    if(filesActive())note='保存 Axis 的 3DS 或 Network 的 VSM 后自动生成下一组。原窗口不会自动切换。';
+    if(ok&&latest&&last){
+      const from=last.sources.map(x=>labels[x]||x).join('、');
+      const edits=last.changed.length?last.changed.slice(0,5).map(tag).join('、')+(last.changed.length>5?' 等 '+last.changed.length+' 条':''):'';
+      note=last.reads?'已接收 '+f.received+' 次保存。最近来自 '+from+(edits?'，更新 '+edits:'，几何未变')+'。':
+        '第 '+latest.version+' 组已生成。请打开本组的 3DS 和 VSM，用 Ctrl+S 保存修改。';
+    }
+    if(f.phase==='conflict')note='同一项出现不同取值。暂停期间保留双方文件，选择依据后再继续。';
+    if(f.phase==='stopped'||f.phase==='paused')note='已停止读取文件。本组文件和修改均保留，可在原连接续接。';
+    if(f.observer){
+      const who=f.elsewhere?'另一连接正在同步。':'上次连接已结束。';
+      const how=f.elsewhere?'请在原连接控制。':'保留上次保存的副本。';
+      const detail=f.editions?'第 '+f.editions+' 组，已接收 '+f.received+' 次保存。':'';
+      note=f.phase==='unreadable'?'无法核实其他连接的进度，请在原窗口查看。':who+detail+how;
+      if(f.phase==='conflict'||f.phase==='blocked')note='另一连接的同步暂停。'+detail+'请在原连接核对。';
+    }
+    if(ok&&f.latest_saved_inputs?.length)
+      note+=' 本组已有保存，清单摘要为生成时的值。';
+    $('rtFileNote').textContent=f.message||note;
+    const section=$('rtFilePaths'),list=$('rtFileList');
+    section.hidden=!latest;
+    if(latest&&list.dataset.token!==latest.token){
+      list.replaceChildren();list.dataset.token=latest.token;
+      $('rtFileCount').textContent='第 '+latest.version+' 组 · '+latest.airways+' 条风路 · '+latest.solids+' 个实体';
+      const names=latest.files;
+      list.append(el('p',names['3dmine'].split('/').slice(0,-1).join('/')));
+      for(const [key,label] of [['3dmine','轴线'],['ventsim','风网'],['view','实体查看']]){
+        list.append(el('div',label+'　'+names[key].split('/').pop()));
+      }
+      if(latest.focus?.length)list.append(el('p','高亮 '+latest.focus.map(tag).join('、')));
+      list.append(el('p','每组保留原文件。新生成的 VSM 需重新计算，3DP 仅供查看。'));
+    }
+    const problem=$('rtFileProblem'),diff=$('rtFileDiff'),choices=$('rtFileChoices');
+    problem.hidden=f.phase!=='conflict'||!!f.observer;
+    if(!problem.hidden&&diff.dataset.ticket!==f.ticket){
+      diff.replaceChildren();choices.replaceChildren();diff.dataset.ticket=f.ticket;
+      for(const row of f.conflicts){
+        diff.append(el('b',row.field),el('div','工作台 '+str(row.draft)));
+        for(const p of row.proposals)diff.append(el('div',labels[p.app]+' · '+p.token.slice(-5)+'　'+str(p.value)));
+      }
+      if(f.conflict_count>f.conflicts.length)diff.append(el('p','共 '+f.conflict_count+' 项，取值方式对全部冲突生效。'));
+      for(const key of f.choices){
+        const b=el('button','用'+labels[key]);b.type='button';b.dataset.rt='files_keep_'+key;choices.append(b);
+      }
+    }
+    const j=data.joint||{phase:'off'};
+    const jState={aligned:'上次两端一致',pending:'等待另一端复读',conflict:'共点冲突',stale:'此前回执已过期',released:'已解除绑定',unreadable:'回执校验失败'};
+    $('rtJoint').textContent=jState[j.phase]?
+      (j.node?j.node+' · ':'')+jState[j.phase]+(j.points?'。3DMine '+str(j.points['3dmine'])+' m，Ventsim '+str(j.points.ventsim)+' m。':'')+
+      (j.time?'记录于 '+new Date(j.time).toLocaleString('zh-CN')+'。':''):
+      '在原窗口逐项核对端点和断面。复读回执与后台保存记录分开。';
+  }
   function nativeStatus(){
+    fileStatus();
     const s=data.solidcraft,phase=s.phase,match=s.live_revision===data.live_revision;
     $('rtStatus').textContent=stale?'等待核对':phase==='following'&&!match?'正在传递':phases[phase]||'待核对';
     $('rtStatus').dataset.ok=String(!stale&&phase==='following'&&match);
@@ -229,10 +305,10 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   }
   function schedule(){
     clearTimeout(timer);if(!box.open)return;
-    timer=setTimeout(refresh,child?1400:active()?570:930);
+    timer=setTimeout(refresh,child?1400:connected()?570:930);
   }
   async function refresh(){
-    if(!box.open||writing||reading||document.hidden&&!active())return schedule();
+    if(!box.open||writing||reading||document.hidden&&!connected())return schedule();
     const ticket=serial,round=epoch;
     reading=true;
     try{
@@ -248,7 +324,8 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     }finally{if(epoch===round){reading=false;schedule();}}
   }
   function confirmStep(act,message,label){
-    decision={act,pin:data.live_revision,ticket:act.startsWith('keep_')?data.solidcraft.conflict?.ticket:null};
+    decision={act,pin:data.live_revision,ticket:act.startsWith('files_keep_')?data.files.ticket:
+      act.startsWith('keep_')?data.solidcraft.conflict?.ticket:null};
     $('rtQuestion').textContent=message;$('rtYes').textContent=label;$('rtConfirm').hidden=false;
     controls();
   }
@@ -263,9 +340,9 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   function requestClose(){
     if(writing)return;
     if(ask()||branchPin){dismiss();return;}
-    if(editing()||active()){
+    if(editing()||connected()){
       const a=editing()?'未提交的输入会丢弃。':'';
-      const b=active()?'停止当前原生跟随，保留 SolidCraft 窗口。':'';
+      const b=(active()?'停止当前原生跟随，保留 SolidCraft 窗口。':'')+(filesActive()?'停止后台同步，保留两端副本。':'');
       confirmStep('close',a+b+'已更新的草稿仍保留。','退出联动');
     }else done();
   }
@@ -282,11 +359,18 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(act==='yes'){
       if(!decision)return;
       ({act,ticket}=decision);
-      if(act!=='close'&&(decision.pin!==data.live_revision||ticket&&ticket!==data.solidcraft.conflict?.ticket)){
+      const newest=act.startsWith('files_keep_')?data.files?.ticket:data.solidcraft.conflict?.ticket;
+      if(act!=='close'&&(decision.pin!==data.live_revision||ticket&&ticket!==newest)){
         dismiss();flash('草稿或冲突已变化，请核对后再操作。',true);return;
       }
       dismiss();
-      if(act==='close'&&!active())return done();
+      if(act==='close'&&!connected())return done();
+    }else if(act==='files_toggle'&&!filesActive()&&data.files?.can_resume){
+      return confirmStep(act,'将另建一组，原副本不再被监听。继续原来的副本请取消并选择「续接」。','新建一组');
+    }else if(act.startsWith('files_keep_')){
+      const choice=act.slice(11);
+      if(data.files?.phase!=='conflict'||!data.files.choices.includes(choice))return;
+      return confirmStep(act,'本次 '+data.files.conflict_count+' 项冲突使用'+labels[choice]+'的值，保留其余改动。','确认取值');
     }else if(act==='connect'&&!active()&&data.solidcraft.can_resume){
       return confirmStep(act,'将从草稿新建另一份模型。要保留原标签中的改动，请取消后选择「续接原窗口」。','新建副本');
     }else if(act==='reset')return confirmStep(act,'恢复到第 '+data.no+' 版，其他正在跟随的窗口也会更新。可撤回此步。','恢复基准');
@@ -299,6 +383,18 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     }
     writing=true;++serial;controls();flash();
     try{
+      if(act==='files_folder'){
+        await call('live_files_folder',{...ref,token:data.files.latest.token});return;
+      }
+      if(act.startsWith('files_')||act==='close'&&filesActive()){
+        const mode=act==='close'||act==='files_toggle'&&filesActive()?'stop':
+          act==='files_toggle'?'start':act.slice(6);
+        const focus=mode==='start'?{airway_id:id,endpoint:$('rtEndpoint').value}:{};
+        const r=await call('live_files',{...current,mode,...focus,...(ticket?{ticket}:{})});
+        data.files=r.files;nativeStatus();
+        if(act!=='close')return;
+        if(!active())return done();
+      }
       if(act==='publish'){
         const name=$('rtName').value.trim(),reason=$('rtReason').value.trim();
         if(!name)throw Error('请填写新方案名。');

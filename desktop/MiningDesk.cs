@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.9.0")]
-[assembly: AssemblyFileVersion("2.9.9.0")]
+[assembly: AssemblyVersion("2.9.10.0")]
+[assembly: AssemblyFileVersion("2.9.10.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";
@@ -35,6 +35,7 @@ internal sealed class MiningDesk : Form {
     private readonly int followAxis;
     private readonly bool showLive;
     private NotifyIcon tray;
+    private readonly System.Windows.Forms.Timer trayCheck=new System.Windows.Forms.Timer { Interval=8000 };
     private bool Testing {get {return diagnosis!=null;}}
     protected override bool ShowWithoutActivation {get {return Testing;}}
     protected override CreateParams CreateParams {
@@ -73,9 +74,11 @@ internal sealed class MiningDesk : Form {
             menu.Items.Add("显示工作台",null,(s,e)=>RestoreDesk());
             menu.Items.Add("退出并停止监听",null,(s,e)=>Close());
             tray.ContextMenuStrip=menu;
+            trayCheck.Tick+=async (s,e)=>await CheckTray();
             Resize+=delegate{
                 if(ready && !closing && WindowState==FormWindowState.Minimized){
                     tray.Visible=true;
+                    trayCheck.Start();
                     Hide();
                 }
             };
@@ -93,8 +96,35 @@ internal sealed class MiningDesk : Form {
     }
     private void RestoreDesk(){
         if(closing)return;
+        trayCheck.Stop();
         Show();WindowState=FormWindowState.Normal;Activate();
         if(tray!=null)tray.Visible=false;
+    }
+
+    // WebView timers may be suspended while hidden. This host-only ping can
+    // renew an already running file listener, never start or resume one.
+    private async Task CheckTray(){
+        if(closing || !ready || tray==null || !tray.Visible || input==null || !outgoing.Wait(0))return;
+        try{
+            var ping=utf8.GetBytes("FILES\n");
+            await input.WriteAsync(ping,0,ping.Length);
+            await input.FlushAsync();
+        }catch(Exception ex){if(!closing)Failure(ex);}
+        finally{outgoing.Release();}
+    }
+    private void UpdateTray(string phase){
+        if(tray==null || !tray.Visible)return;
+        string hint;
+        switch(phase){
+            case "following":hint="保存后自动同步";break;
+            case "starting":case "checking":case "saving":hint="正在核对副本";break;
+            case "conflict":hint="数值冲突，双击选择";break;
+            case "blocked":case "error":hint="同步受阻，双击查看";break;
+            case "paused":hint="同步已暂停";break;
+            case "stopped":hint="同步已停止";break;
+            default:hint="双击打开";break;
+        }
+        tray.Text=Title+" · "+hint;
     }
     private async Task StartDesk(){
         string python=Path.Combine(root,@"skills\3dmine-control\runtime\python.exe");
@@ -193,6 +223,7 @@ internal sealed class MiningDesk : Form {
             string response=await worker.StandardOutput.ReadLineAsync();
             if(closing)break;
             if(response==null)throw new ApplicationException("工作台进程已退出，请重新启动并检查工作副本。");
+            if(response.StartsWith("FILES ",StringComparison.Ordinal)){UpdateTray(response.Substring(6));continue;}
             if(core.Source=="about:blank"){returned++;core.PostWebMessageAsJson(response);}
         }
     }
@@ -274,6 +305,7 @@ internal sealed class MiningDesk : Form {
         e.Cancel=true;
         if(closing)return;
         closing=true;
+        trayCheck.Stop();trayCheck.Dispose();
         if(tray!=null){tray.Visible=false;tray.Dispose();}
         loading.Text="正在结束监听并等待当前交接完成…";
         loading.Visible=true;loading.BringToFront();

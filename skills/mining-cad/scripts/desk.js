@@ -42,8 +42,13 @@ const names={'3dmine':'3DMine 工程',strings:'3DMine 点线',solidcraft:'SolidC
 const phase={review:'待确认附加改动',paused:'监听关闭',watching:'保存监听中',settling:'等待保存完成',writing:'正在建立新版本',failed:'监听暂停处理',blocked:'保存内容待核对',conflict:'字段冲突',no_change:'未检测到参数变化',interrupted:'交接中断',ready:'已核对'};
 const snapshot=JSON.parse($('snapshot').textContent);
 $('snapshot').remove();
-const child=!snapshot&&parent!==window, native=!snapshot&&!child&&!!window.chrome?.webview;
-const side=!snapshot&&!child&&!native&&location.hostname==='127.0.0.1'?window.MiningPanel:null;
+// An embedded browser may expose chrome.webview without the desktop message handler.
+// MiningDesk only accepts messages from its own top-level about:blank document.
+const child=!snapshot&&parent!==window;
+const side=!snapshot&&!child&&location.protocol==='http:'&&location.hostname==='127.0.0.1'&&
+  typeof window.MiningPanel?.connect==='function'&&typeof window.MiningPanel?.call==='function'
+  ?window.MiningPanel:null;
+const native=!snapshot&&!child&&!side&&location.href==='about:blank'&&!!window.chrome?.webview;
 let hostContext={},target=null,hostOrigin='',canExpand=false;
 let appReady=false,busy=false,toastTimer,seq=0;
 const queue=new Map();
@@ -1109,7 +1114,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.9'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.10'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

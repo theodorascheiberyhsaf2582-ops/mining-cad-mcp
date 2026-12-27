@@ -17,6 +17,13 @@ def serve(inside,outside,work):
         outside.flush()
         while line:=inside.readline(1048577):
             if len(line)>1048576:break
+            # Private WinForms heartbeat. WebView messages are always JSON.
+            # Renew only an existing listener while the owner is in the tray.
+            if line==b"FILES\n":
+                phase=engine.live.file_status()["phase"]
+                outside.write(b"FILES "+phase.encode("ascii")+b"\n")
+                outside.flush()
+                continue
             ident=None
             try:
                 packet=A.decode(line)

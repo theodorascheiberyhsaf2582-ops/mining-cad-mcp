@@ -31,6 +31,17 @@
 #rtEvents div{padding:7px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}#rtEvents small{display:block;font-size:12px;line-height:1.6}
 #rt .rt-panel{min-width:0;overflow-y:auto;overscroll-behavior:contain}#rt .rt-panel section{border-bottom:1px solid var(--border);padding:var(--gap);display:block}
 #rt .rt-panel section:last-child{border-bottom:none}
+#rt .rt-files .rt-actions{margin:9px 0 0;flex-wrap:wrap;gap:6px}
+#rt .rt-files button{padding:5px 9px;font-size:12px}
+#rt .rt-files details{font-size:12px;margin-top:9px}
+#rt .rt-files summary{color:var(--brand);cursor:pointer}
+#rt #rtFilePhase[data-ok=true]{color:var(--brand);font-weight:600}
+#rt #rtFilePhase[data-alert=true]{color:#b85619;font-weight:600}
+#rtFileList,#rtFileProblem{font-size:12px;line-height:1.65;user-select:text;overflow-wrap:anywhere}
+#rtFileList div{margin-top:4px;color:var(--ink)}
+#rtFileProblem{border-inline-start:3px solid #d48a3e;padding-inline-start:9px;margin-top:10px}
+#rtFileDiff b{display:block;margin-top:5px}
+#rt #rtJoint{user-select:text}
 #rt .rt-line{font-size:13px;justify-content:space-between}
 #rt .rt-panel p,#rtAttr{font-size:12px;color:var(--muted);line-height:1.6;margin:7px 0 0;white-space:normal;overflow-wrap:anywhere}
 #rt .rt-line>span{font-size:12px;color:var(--muted)}#rt #rtStatus[data-ok=true]{color:var(--brand);font-weight:600}
