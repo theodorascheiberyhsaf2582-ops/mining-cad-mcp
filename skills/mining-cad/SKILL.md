@@ -1,9 +1,14 @@
 ---
 name: mining-cad
-description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、全矿跟随、西翼调坡加宽、保存同步、纬地转三维、整套建模、井巷交叠与合并体积、三软件共用、联动设计或按项目出一套成果时优先使用。"
+description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、全矿跟随、西翼调坡加宽、风门和密闭布置、风窗调节、双向后台同步、保存同步、纬地转三维、整套建模、井巷交叠与合并体积、三软件共用、联动设计或按项目出一套成果时优先使用。"
 ---
 
 # 矿山设计统一入口
+
+## 原生副本同步与通风设施
+
+- 用户要自动双向同步时，读[后台同步](references/background.md)。核对专用副本和当前双摘要，按需用 `sync_live_files` 运行和停止。后台合并已保存的修改。共点免重载复读用 `sync_live_joint`，目标原厂窗口需要应用后复读。区分已收到保存、已出新组和打开的模型已显示更改。
+- 用户要做风门、密闭、风帘或调节风窗时，读[通风设施](references/ventilation-controls.md)。检查风网、风路和边界，用 `sync_live_controls` 先试算，核对影响后按预览摘要应用到草稿。区分模拟参数、原生回件与现场资料。
 
 ## 即时联动优先入口
 
@@ -76,6 +81,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 92 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 95 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

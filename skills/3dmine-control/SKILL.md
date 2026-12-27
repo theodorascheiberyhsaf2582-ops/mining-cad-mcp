@@ -5,6 +5,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 # 3DMine 操作与矿山方案设计 · 2.9
 
+用户要跨软件自动同步时，先读[后台保存与共点往返](../mining-cad/references/background.md)。`sync_live_files` 创建可编辑的 Axis 3DS 与 Network VSM，合并保存并生成下一组。核实同节点全部端点。带[通风设施](../mining-cad/references/ventilation-controls.md)的 View 3DP 用于核对断面和图层，不接收图层编辑。原窗口的共点两次实读用 `sync_live_joint`。
+
 用户希望不重载就调整巷道时，按[即时联动](../mining-cad/references/realtime.md)核对共享草稿。H 版在「工具 → 编辑线条」选中副本轴线，逐格读两端 XYZ，按 `sync_live_guide` 检查同投影中段和共点清单。全部相邻线重选复读后，才可用 `sync_live_selection` 接收一组共点。修改一根线不保证其他线或实体跟随。整模换版仍需重建与重新载入。
 
 用户要在 GPT 中打开井巷或道路面板时，调用 `open_mining_desk`。需要保存联动时查 `sync_status`，再按[工作台指南](../mining-cad/references/workbench.md)处理。接收本会话已映射的 3DP 或 3DS 轴线。H 版 `editp` 只移动了一个可唯一识别的节点标记时，先看 `marker_moves` 的坐标和所有受影响段，再明确接收。标记、轴线或版本不一致时保留双方。在工作副本中修改，保留来源批次和原始报告。

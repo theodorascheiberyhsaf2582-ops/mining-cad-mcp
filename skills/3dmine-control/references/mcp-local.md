@@ -1,10 +1,10 @@
 # 用 mining-cad 连接 Codex
 
-即时草稿工具为 `sync_live_state`、`sync_live_edit`、`sync_live_undo`、`sync_live_publish`、`sync_live_solidcraft`、`sync_live_guide` 和 `sync_live_selection`。详见[即时联动](../../mining-cad/references/realtime.md)。
+即时草稿工具为 `sync_live_state`、`sync_live_edit`、`sync_live_undo`、`sync_live_publish`、`sync_live_solidcraft`、`sync_live_guide`、`sync_live_selection`、`sync_live_joint`、`sync_live_files` 和 `sync_live_controls`。详见[即时联动](../../mining-cad/references/realtime.md)。
 
-2.9 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。92 个登记接口中有 91 个可供模型调用，另 1 个仅供面板使用。
+2.9 的[矿山模型工作台](../../mining-cad/references/workbench.md)支持对话内打开、保存联动、版本核对及纬地道路转三维。95 个登记接口中有 94 个可供模型调用，另 1 个仅供面板使用。
 
-新机默认通过一个标准输入输出接口调用 92 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
+新机默认通过一个标准输入输出接口调用 95 个工具。原来的 mine3d、ventsim、hintcad 仍能分别使用，三者工具并集与统一服务相同。不重复登记。见[统一技能](../../mining-cad/SKILL.md)。
 
 MCP 是本地调用入口。练习窗口、对话与本机工具调用同一套校验脚本。选择能满足任务的入口即可。同一提交只记一次，写入后先查现有记录，再决定是否需要重试。
 
@@ -26,7 +26,7 @@ $s = Join-Path $home23 'skills\3dmine-control'
 
 若资源管理器中找不到 Codex CLI，可在能运行 codex 的终端执行上面两条命令。其他支持本机 stdio 的客户端也可直接指定上述解释器，参数依次为 -I、-B、-X、utf8 和 scripts\mine_mcp.py 的绝对路径。无须监听端口、网络转发或密钥。
 
-## 兼容服务 mine3d 的 68 个工具
+## 兼容服务 mine3d 的 71 个工具
 
 其他两个服务共享项目目录和解释器。ventsim 的 14 个工具、hintcad 的 10 个工具和参数示例见[联合建模](joint-modeling.md)。只登记一个时，把 all 换为对应服务名。查看现状用 status 代替 check。
 
@@ -79,6 +79,9 @@ $s = Join-Path $home23 'skills\3dmine-control'
 | link_solid_check | 核对工作区内另存的 SC 总装副本，识别毫米长度调整与节点冲突。 |
 | link_solid_build | 对已核过的自由末端长度另建三软件复核稿。 |
 | link_verify | 复核批次摘要、文件清单及移交基线。 |
+
+- [后台读写与原窗口共点](../../mining-cad/references/background.md) 使用 sync_live_files 和 sync_live_joint。
+- [设施试算](../../mining-cad/references/ventilation-controls.md) 使用 sync_live_controls。
 
 ## 联用副本与方案
 
