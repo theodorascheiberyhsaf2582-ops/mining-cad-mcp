@@ -54,6 +54,11 @@
             <select id="rtFlowGroup" aria-label="已接收的 VSM 组号"></select>
             <button type="button" id="rtFlowRead">重新核对</button>
           </div>
+          <div class="rt-actions rt-map-choice">
+            <button id="rtMapEnabled" type="button" aria-pressed="true" title="核对通过后，将同组全部风路的存档风量用于联动图和全矿跟随">存档上图 · 开</button>
+            <button id="rtMapExport" type="button" disabled>导出 3DMine 流向图</button>
+          </div>
+          <p id="rtMapState" role="status" hidden></p>
           <div id="rtFlowCard" role="status"></div>
           <div id="rtFlowRef" hidden></div>
           <div id="rtRefActions" class="rt-actions" hidden>

@@ -124,7 +124,7 @@ readGLB();
 const ref=M.reference;
 const qval=m=>projected?.air?(projected.entries.has(m.id)?liveQ(projected.entries.get(m.id)):null):
   (ref&&st.source==='native'&&m.q!=null)?ref.stored_flow[m.axis]:m.q;
-const sourceName=()=>projected?.air?(projected.source==='native'?(projected.entry?'会话存档':'Ventsim F5'):'独立试算'):
+const sourceName=()=>projected?.air?(projected.source==='native'?(projected.entry?.editor?'VSM 存档':projected.entry?'会话存档':'Ventsim F5'):'独立试算'):
   st.source==='native'?'Ventsim F5':'独立计算';
 st.source=ref?'native':'independent';
 const roads=items.filter(a=>a.profile),axis=items.filter(a=>a.axis),levels=M.mine.levels;
@@ -232,6 +232,12 @@ function projectionPlan(rows,air){
   if(air&&(!saved&&!independent||!saved&&values.some(r=>r.saved!=null)))throw Error('缺少完整的同一组风量读数。');
   return {entries,edited,saved,independent,air,nodes};
 }
+// A temporarily missing save must never recolour the scene against a different baseline.
+function heatBasis(payload,source){
+  if(source!=='native'||!payload?.editor)return source;
+  const e=payload.editor;
+  return 'save/'+e.token+'/'+(e.referenceHash||'original');
+}
 function projectCase(code,payload=null,refresh=false){
   const prior=refresh?projected:null;
   const y=prior?$('side').scrollTop:0;
@@ -248,9 +254,12 @@ function projectCase(code,payload=null,refresh=false){
     }
   }catch(e){toast('未切换模型。'+e.message);return false;}
   const activeId=prior?st.id:plan.entries.has(st.id)?st.id:plan.entries.has('V088')?'V088':plan.edited[0];
-  const prefer=prior&&prior.saved?prior.source==='native':payload||!plan.independent||(projected?.source??st.source)==='native';
-  const source=plan.saved&&prefer?'native':'independent';
-  const heat=!!(projected?.heat&&code!=='base'&&air),outline=projected?.outline??true;
+  const prefer=payload?.editor||!plan.independent||(prior?.saved?prior.source==='native':payload||(projected?.source??st.source)==='native');
+  const preferred=prior?.preferred||'';
+  const source=plan.saved&&(preferred?preferred==='native':prefer)?'native':'independent';
+  const heatFor=payload?.draft?prior?.heatFor||'':'';
+  const heat=!!(code!=='base'&&air&&(payload?.draft?heatFor===heatBasis(payload,source):projected?.heat&&!projected.entry?.draft));
+  const outline=projected?.outline??true;
   const temp=[],reused=new Set(),previous=new Map(prior?.rebuilt.map(x=>[x.original.id,x]));
   try{
     for(const id of plan.edited){
@@ -275,7 +284,7 @@ function projectCase(code,payload=null,refresh=false){
   const targetMode=prior?st.mode:payload?.follow?'joint':air?'air':'ug';
   if(!prior&&(st.mode!==targetMode||st.path))enter(targetMode);
   clearGroup(flows);comparison=null;
-  projected={...plan,code,rebuilt:temp,source,heat,outline,entry:payload,follow:!!payload?.follow,
+  projected={...plan,code,rebuilt:temp,source,preferred,heat,heatFor,outline,entry:payload,follow:!!payload?.follow,
              ties,transition,issue:'',waiting:false,watch:payload?.watch??'off',newer:0,
              lastAxis:prior?.lastAxis||payload?.id||activeId};
   for(const item of temp){
@@ -318,14 +327,21 @@ function studyFit(){
 function liveQ(r){
   return projected.source==='native'?r.saved:r.independent;
 }
+function savedReference(){
+  return projected?.source==='native'&&!!projected.entry?.editor?.reference;
+}
+function changeVisible(n){
+  return Number.isFinite(n)&&(savedReference()?Math.abs(n)>projected.entry.editor.threshold:Math.abs(n)>=1e-5);
+}
 function airDelta(r){
-  const old=projected.source==='native'?ref?.stored_flow?.[r.id]:r.old.q;
+  const old=savedReference()?r.reference:projected.source==='native'?ref?.stored_flow?.[r.id]:r.old.q;
   if(!Number.isFinite(old)||!Number.isFinite(liveQ(r)))return null;
   return Math.abs(liveQ(r))-Math.abs(old);
 }
 function heatColour(r){
+  if(projected.entry?.editor&&r.control?.state==='sealed')return 0xf35e5c;
   const d=airDelta(r);
-  return d==null||Math.abs(d)<1e-5?0x496877:d>0?0xff9970:0x29c6ff;
+  return !changeVisible(d)?(projected.entry?.editor?0x5d7d92:0x496877):d>0?0xff9970:0x29c6ff;
 }
 function studyName(){
   if(!projected)return '';
@@ -340,6 +356,9 @@ function caseControl(){
     '<p>原线 → T21 东移 4 m → V088 加宽至 5.60 m</p></div>';
 }
 // Published and draft streams have distinct pins. A held view keeps its last complete geometry.
+function heatButton(p){
+  return jump('data-op="heat"',p.heat?'还原井巷配色':savedReference()?'较参照风量增减':'较原线风量增减',p.heat?'退出':'对比');
+}
 function liveCard(p,r){
   const e=p.entry;
   if(!e?.revision||!embedded?.back)return '';
@@ -349,7 +368,18 @@ function liveCard(p,r){
   const title=p.issue||(d?
     (!p.follow?(p.newer?'已锁定，草稿已到第 '+p.newer+' 步':'已锁定视图'):p.waiting?'正在核对草稿':'跟随即时草稿 · 第 '+d.seq+' 步'):
     (!p.follow?(p.newer?'已锁定，现有第 '+p.newer+' 版':'已锁定视图'):p.waiting?'正在核对新版本':'跟随已发布版本'));
-  const delta=t?'<p>'+(d?'草稿第 '+t.prevSeq+' → '+d.seq+' 步':'第 '+t.from+' → '+t.to+' 版')+'　'+t.nodes+' 个节点 · '+t.geometry.length+' 条几何 · '+
+  const saving=e.editor;
+  const saved=saving&&p.source==='native';
+  const diff=saved&&r&&savedReference()?airDelta(r):null;
+  const lead=saved&&r?'<span class="yx-reading">'+safe(r.old.id)+'　'+fixed(r.saved,6)+' m³/s</span>'+
+    (diff==null?'':'<span class="yx-change">较参照 Δ|Q|　'+(diff>0?'+':'')+fixed(diff,6)+' m³/s</span>'):'';
+  const readings=saving?'<div class="yx-saved"><strong>VSM 第 '+saving.version+' 组 · 接收 '+saving.received+
+    ' 次</strong>'+lead+'<span>'+(saved?p.entries.size+' 条实体风路 · '+
+    (saving.reference?'参照第 '+saving.reference+' 次':'未标记参照'):'当前选用独立试算。')+'</span>'+
+    (st.mode==='air'&&p.heat?'<span class="yx-legend"><span>'+dot('#ff9970')+'增大</span><span>'+dot('#29c6ff')+
+      '减小</span><span>'+dot('#5d7d92')+'近似不变</span><span>'+dot('#f35e5c')+'密闭</span></span>':'')+
+    (st.mode==='air'&&ref?heatButton(p):'')+'</div>':'';
+  const delta=t&&(!d||t.prevSeq!==d.seq)?'<p>'+(d?'草稿第 '+t.prevSeq+' → '+d.seq+' 步':'第 '+t.from+' → '+t.to+' 版')+'　'+t.nodes+' 个节点 · '+t.geometry.length+' 条几何 · '+
     t.materials+' 处摩阻'+(t.controls?' · '+t.controls+' 处设施变化':'')+(t.peak?'。最大位移 '+fixed(t.peak,3)+' m':'')+
     (p.air?'。共用段中 '+t.q+' 条独立试算风量变化':'')+
     (t.reset?'，'+t.reset+' 条存档已失效':t.accepted?'，'+t.accepted+' 条有新存档':'')+'。</p>':'';
@@ -369,7 +399,7 @@ function liveCard(p,r){
   return '<section class="yx-live" aria-label="'+(d?'草稿联动':'已发布版本联动')+'"><div class="yx-pin"><strong>'+safe(e.session)+
     '</strong><span>发布 #'+e.no+' · '+safe(e.revision.slice(0,8))+(d?'<br>草稿 · '+safe(d.hash.slice(0,8)):'')+'</span></div>'+
     '<div class="yx-led'+(p.issue?' warn':p.follow?'':' hold')+'" role="status">'+safe(title)+'</div>'+
-    control+'<div class="yx-pair"><button data-live="toggle">'+(p.follow?(d?'锁定草稿':'锁定版本'):'恢复跟随')+
+    readings+control+'<div class="yx-pair"><button data-live="toggle">'+(p.follow?(d?'锁定草稿':'锁定版本'):'恢复跟随')+
     '</button><button data-live="context">'+(joint?(p.air?'风流视图':'井下视图'):'井上下同屏')+'</button></div>'+
     (d?(r?'<button class="yx-f5" data-live="select"'+(inactive?' disabled':'')+'>回到联动 · 编辑 '+r.old.id+'</button>':''):
     (r?'<div class="yx-pair"><button data-live="select"'+(inactive?' disabled':'')+'>定位到工作台</button>'+
@@ -388,6 +418,8 @@ function liveStamp(){
   if(p.entry.draft)Object.assign(anchor.dataset,{draftSeq:String(p.entry.draft.seq),draftPin:p.entry.draft.hash});
   Object.assign(anchor.dataset,{follow:p.follow?'yes':'no',edition:String(p.entry.no),
     watcher:p.watch,newer:String(p.newer),liveView:st.mode,selection:st.id||'',
+    saveHash:p.entry.editor?.hash||'',saveCount:String(p.entry.editor?.received??0),
+    qSource:p.source,saveRef:String(p.entry.editor?.reference??0),heat:p.heat?'yes':'no',
     version:p.entry.revision,modelState:p.issue?'blocked':p.waiting?'waiting':p.follow?'current':'held',
     joint:st.mode==='joint'?'yes':'no',ties:String(p.ties.warnings.length),unmatched:String(p.ties.gap.length),
     lastGeometry:String(p.transition?.geometry.length||0),lastReadings:String(p.transition?.q||0)});
@@ -405,7 +437,9 @@ function pulseDraft(next){
   const status=MineLive.inspectDraft(p.entry,next);
   if(status.issue)return liveNotice(p,status.issue);
   if(status.same)return liveNotice(p);
-  if(!p.follow)return liveNotice(p,'','off',next.draft.seq);
+  if(!p.follow)return status.readings?
+    liveNotice(p,'视图已锁定，存档已更新。点「恢复跟随」查看。'):
+    liveNotice(p,'','off',next.draft.seq);
   try{
     if(!projectCase('session',next,true))return liveNotice(p,'草稿几何未通过复核。');
   }catch{return liveNotice(p,'草稿更新未通过检查，保留先前显示。');}
@@ -520,19 +554,21 @@ function studySide(){
       }
       h+=block(sourceName(),row('流向',q===0?'零风量':q<0?r.to+' → '+r.from:r.from+' → '+r.to)+
         row('沿轴风量 / m³/s',fixed(q,7))+row('断面平均风速 / m/s',fixed(Math.abs(q)/(r.width*r.height),5))+
-        (delta!=null?row('较原线 |Q| 变化',(delta>0?'+':'')+fixed(delta,7)):'')+
+        (savedReference()?row('参照风量 / m³/s',fixed(r.reference,7)):'')+
+        (delta!=null?row(savedReference()?'较参照 |Q| 变化':'较原线 |Q| 变化',(delta>0?'+':'')+fixed(delta,7)):'')+
         (hasRead?row('存档减试算 / m³/s',(r.saved-r.independent).toExponential(3)):''));
     }
   }
   h+='<div class="opts study-actions">'+(p.edited.length?optB('studyFit','联动区域'):'')+
        optB('studyAll','全网')+(p.edited.length?optB('wire',p.outline?'隐藏原框':'显示原框'):'')+'</div>';
   if(air&&p.code!=='base'&&ref&&st.mode==='air'){
-    h+=jump('data-op="heat"',p.heat?'还原井巷配色':'查看风量增减',p.heat?'退出':'对比');
-    if(p.heat)h+='<p>'+dot('#ff9970')+' 增大　'+dot('#29c6ff')+' 减小　'+dot('#496877')+
-      ' 接近不变</p><p>按本版与原线的风量绝对值比较，变化小于 0.00001 m³/s 归为接近不变。箭头只表示方向。</p>';
+    if(!entry?.editor)h+=heatButton(p);
+    if(p.heat)h+=(entry?.editor?'':'<p>'+dot('#ff9970')+' 增大　'+dot('#29c6ff')+' 减小　'+dot('#496877')+
+      ' 接近不变</p>')+'<p>'+(savedReference()?'与参照存档比较风量大小，变化不超过 0.0001 m³/s':'与原线比较风量大小，变化小于 0.00001 m³/s')+
+      ' 归为接近不变。箭头只表示方向。</p>';
   }
   if(air&&hasRead)h+='<div class="opts study-actions"><button data-origin="native" class="'+(p.source==='native'?'active':'')+'">'+
-    (entry?'会话存档':'原生 F5')+'</button><button data-origin="independent" class="'+(p.source==='independent'?'active':'')+'">独立试算</button></div>';
+    (entry?.editor?'VSM 存档':entry?'会话存档':'原生 F5')+'</button><button data-origin="independent" class="'+(p.source==='independent'?'active':'')+'">独立试算</button></div>';
   if(entry?.draft){
     h+=jump('data-op="session"','返回即时联动','草稿')+
       '<p>跟随共享草稿，保留相机、图层和当前位置。锁定只暂停此处显示。风量以当前草稿标注的来源为准，未自动执行 F5。</p>';
@@ -550,9 +586,9 @@ function studySide(){
       (p.outline?'<p>'+dot('#ffbe72')+' 原线轮廓，实色为本版井巷。</p>':''));
   }
   if(air&&ref&&p.code!=='base'){
-    const biggest=Array.from(p.entries.values()).filter(z=>Math.abs(airDelta(z)??0)>=1e-5)
+    const biggest=Array.from(p.entries.values()).filter(z=>changeVisible(airDelta(z)))
       .sort((a,b)=>Math.abs(airDelta(b))-Math.abs(airDelta(a))).slice(0,5);
-    if(biggest.length)h+=block('风量变化较大的实体段 · Δ|Q| / m³/s',
+    if(biggest.length)h+=block((savedReference()?'较参照':'较原线')+'变化较大的实体段 · Δ|Q| / m³/s',
       biggest.map(z=>goto(z.old.id,z.old.id,(airDelta(z)>0?'+':'')+fixed(airDelta(z),6))).join(''));
   }
   if(r)h+=block('节点 · 东 / 北 / 高（m）',
@@ -577,14 +613,19 @@ function studyClick(d){
     discardProjection();embedded.compare(payload);return true;
   }
   if(d.op==='wire'){projected.outline=!projected.outline;updateAll();return true;}
-  if(d.op==='heat'){projected.heat=!projected.heat;updateAll();return true;}
+  if(d.op==='heat'){
+    projected.heat=!projected.heat;
+    projected.heatFor=projected.heat?heatBasis(projected.entry,projected.source):'';
+    updateAll();return true;
+  }
   if(d.op==='studyFit'){studyFit();return true;}
   if(d.op==='studyAll'){
     st.level=0;st.clip=st.ghost=st.solo=false;st.filter=selectionDefaults(st.mode);updateAll();fit();return true;
   }
   if(d.origin){
     if(d.origin==='native'?projected.saved:projected.independent){
-      projected.source=d.origin;clearGroup(flows);updateAll();
+      if(projected.entry?.draft&&projected.source!==d.origin){projected.heat=false;projected.heatFor='';}
+      projected.source=d.origin;projected.preferred=d.origin;clearGroup(flows);updateAll();
     }
     return true;
   }

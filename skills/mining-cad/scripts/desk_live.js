@@ -134,13 +134,60 @@ window.MineLive=(()=>{
     }
     return {warnings,gap};
   }
-  function draft(s,n,rt,model){
+  // The editor save is a disposable view. Never mutate publication or draft data.
+  function mapModel(rt,model,m){
+    const f=rt?.files;
+    const validGroup=v=>typeof v==='string'&&/^[A-F0-9]{12}$/.test(v);
+    if(!m||m.schema!=='mine-saved-flow-map/1'||m.flow_axis!=='design'||
+       !f?.active||f.observer||f.phase!=='following'||m.session!==rt.session||m.revision!==rt.revision||
+       m.head!==f.latest?.token||!validGroup(m.head)||!validGroup(m.token)||f.latest?.live_revision!==rt.live_revision||
+       m.live_revision!==rt.live_revision||model?.live_revision!==rt.live_revision||
+       !digest(m.flow_sha256)||!digest(m.sha256)||m.received!==f.received||
+       !Number.isSafeInteger(m.received)||m.received<1||!Number.isSafeInteger(m.version)||
+       !Number.isSafeInteger(f.latest.version)||!Array.isArray(f.vent_editions)||
+       !f.vent_editions.includes(m.version)||m.version<1||m.version>f.latest.version||
+       m.version===f.latest.version&&m.head!==m.token||
+       m.threshold_m3s!==.0001||m.native_window_write!==false||m.native_solver_verified!==false||m.production_approval!==false||
+       !Array.isArray(m.values)||!m.values.length||m.values.length!==model.segments?.length||
+       m.values.length>250||m.reference!==null&&(!digest(m.reference?.sha256)||
+       !validGroup(m.reference.token)||!Number.isSafeInteger(m.reference.received)||m.reference.received<1||
+       m.reference.received>m.received||!f.vent_editions.includes(m.reference.version)||
+       !Number.isSafeInteger(m.reference.version)||m.reference.version<1||m.reference.version>f.latest.version||
+       m.reference.version===m.version&&m.reference.token!==m.token||
+       m.reference.version===f.latest.version&&m.reference.token!==m.head))
+      throw Error('存档和当前联动版本不一致，已撤下流向图。');
+    const values=new Map();
+    for(const item of m.values){
+      if(!Array.isArray(item)||item.length!==5||!Number.isSafeInteger(item[0])||item[0]<1||
+         values.has(item[0])||!Number.isFinite(item[3])||Math.abs(item[3])>1e9||
+         (m.reference?!Number.isFinite(item[4])||Math.abs(item[4])>1e9:item[4]!==null))
+        throw Error('风路编号或风量异常，已撤下流向图。');
+      values.set(item[0],item);
+    }
+    const segments=model.segments.map(x=>{
+      const item=values.get(x.airway_id);
+      if(!item||item[1]!==x.start_node||item[2]!==x.end_node||
+         !Number.isFinite(x.independent_m3s)||x.control?.state==='sealed'&&item[3]!==0)
+        throw Error('风路端点或密闭值不一致，已撤下流向图。');
+      values.delete(x.airway_id);
+      return {...x,saved_m3s:item[3],reference_m3s:item[4]};
+    });
+    return {...model,segments,flow_source:'saved'};
+  }
+  function draft(s,n,rt,model,map=null){
     const k=key(s);
     if(!rt||rt.session!==k.session||rt.revision!==k.revision||rt.no!==k.no||rt.source_sha256!==k.source||
        !Number.isSafeInteger(rt.seq)||rt.seq<0||!digest(rt.live_revision)||model?.live_revision!==rt.live_revision||
        model?.kind!=='network'||model?.teaching!==true||rt.dirty&&model.flow_source==='saved')
       throw Error('草稿来源、版号或风量依据不匹配。');
-    const row=entry({...s,model,flow_source:model.flow_source},n,true);
+    const display=map?mapModel(rt,model,map):model;
+    const row=entry({...s,model:display,flow_source:display.flow_source},n,true);
+    if(map){
+      const refs=new Map(display.segments.map(z=>[z.airway_id,z.reference_m3s]));
+      for(const x of row.rows)x.reference=refs.get(x.id);
+      row.editor={version:map.version,token:map.token,received:map.received,hash:map.flow_sha256,
+        reference:map.reference?.received??null,referenceHash:map.reference?.sha256??'',threshold:map.threshold_m3s};
+    }
     const affected=Array.isArray(rt.affected)?rt.affected.length:0;
     return {...row,draft:{seq:rt.seq,hash:rt.live_revision,dirty:rt.dirty,affected},canTest:false,watch:'off'};
   }
@@ -150,7 +197,12 @@ window.MineLive=(()=>{
        prev.key!==next.key||prev.source!==next.source||prev.session!==next.session||
        prev.no!==next.no||prev.revision!==next.revision)
       return {issue:'草稿来源变化。保留当前显示，请返回联动核对。'};
-    if(p.seq===d.seq&&p.hash===d.hash)return {same:true};
+    if(p.seq===d.seq&&p.hash===d.hash){
+      if(prev.editor?.hash===next.editor?.hash)return {same:true};
+      if(next.editor&&(!digest(next.editor.hash)||prev.editor?.token===next.editor.token&&
+         next.editor.received<prev.editor.received))return {issue:'副本保存次序异常，已停止跟随。'};
+      return {advanced:true,readings:true};
+    }
     if(d.seq<=p.seq||d.hash===p.hash)return {issue:'草稿倒退或分叉，保留当前显示。'};
     return {advanced:true};
   }
@@ -160,5 +212,5 @@ window.MineLive=(()=>{
       length:pick.length,width:pick.width,height:pick.height,k:pick.k,
       flow:pick.saved??pick.independent??null,saved:Number.isFinite(pick.saved)};
   }
-  return {entry,inspect,capable,delta,message,anchors,watcher,single,draft,inspectDraft};
+  return {entry,inspect,capable,delta,message,anchors,watcher,single,draft,inspectDraft,mapModel};
 })();

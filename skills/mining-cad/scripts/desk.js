@@ -1123,7 +1123,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.13'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.14'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

@@ -28,7 +28,7 @@ import sync_native_files as F
 import sync_live_resume as C
 import sync_live_flows as Q
 
-MODES = ("start", "stop", "resume", "review", "reconnect", "compare", "flows", "mark_flow", "clear_flow", "export_flows", "grade_flow", "keep_draft", "keep_3dmine", "keep_ventsim")
+MODES = ("start", "stop", "resume", "review", "reconnect", "compare", "flows", "mark_flow", "clear_flow", "export_flows", "grade_flow", "flow_map", "export_map", "keep_draft", "keep_3dmine", "keep_ventsim")
 MAX_EDITIONS = C.MAX_EDITIONS
 IDLE = .35
 STABLE = .45
@@ -43,6 +43,8 @@ def schemas(a, pin, sha, axis):
             "启动可加 airway_id 和 endpoint 在 3DS 高亮共点。resume 在同连接续接，stop 断开。"
             "flows 带已接收 VSM 的组号 edition，按草稿方向对照存档风量与独立试算，可选 airway_id 定位、offset 分页。"
             "在相同参数上改用 mark_flow 并传 ticket=flows.sha256 标记本连接参照。clear_flow 用参照 SHA 清除。"
+            "flow_map 带 edition 和 ticket=flows.flow_sha256 读取完整的同向风量图，values 每行是风路号、起终点、存档值、参照值。"
+            "明确要生成独立 3DMine 流向图时同样传入 edition、ticket，选 export_map。输出只供查看。"
             "明确需要导出时，以 export_flows、edition 和 ticket=flows.flow_sha256 生成本地整网核对表。"
             "在西翼练习用相同导出参数改为 grade_flow 可只读核对 V04 的两次保存。"
             "compare 带 edition 和可选 offset 分页核对任一组已保存输入与草稿的差异。"
@@ -510,7 +512,7 @@ class Service:
             need(state["live_revision"] == pin, C.STALE)
             pair = self.pair
             import sync_flow_report as report
-            full = mode in ("export_flows","grade_flow")
+            full = mode in ("export_flows","grade_flow","flow_map","export_map")
             result = Q.page(pair, spec, version, offset, axis, full=full)
             reference = Q.reference(pair, spec, result, "flows" if full else mode,
                                     None if full else ticket)
@@ -528,6 +530,16 @@ class Service:
                     grade = sync_controls.grade_saves(self.room,spec,reference,result)
                     guard()
                     return grade
+                if mode in ("flow_map","export_map"):
+                    import sync_flow_map as chart
+                    if mode=="flow_map":
+                        layer = chart.overlay(pair,spec,result)
+                        guard()
+                        return layer
+                    parts,index = chart.drawing(pair,spec,result)
+                    saved = report.export(self.room.work,report.report(pair,spec,result),guard,drawing=parts)
+                    return dict(saved,physical=index["physical"],controls=index["controls"],
+                                boundaries=index["excluded_boundaries"],native_window_write=False)
                 return report.export(self.room.work, report.report(pair, spec, result), guard)
             result["west_practice"] = self.room.control_lesson
             guard()

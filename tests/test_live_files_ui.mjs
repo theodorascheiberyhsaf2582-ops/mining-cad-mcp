@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const load=name=>readFileSync(new URL('../skills/mining-cad/scripts/'+name,import.meta.url),'utf8');
 const html=load('realtime.html'),script=new vm.Script(load('desk_controls.js')+'\n'+load('desk_saved_flows.js')+'\n'+load('desk_realtime.js'));
 const ref={session:'教学',revision:'a'.repeat(64)};
-function harness(native=true){
+function harness(native=true,overlay=false){
   const elements=new Map(),requests=[],buttons=new Map(),window={};
   let timer,updates=0,hold,baseline;
   const $=id=>{assert.ok(elements.has(id),id);return elements.get(id);};
@@ -34,6 +34,7 @@ function harness(native=true){
   elements.set('yxCase',new Element());
   const document={hidden:false,createElement:()=>new Element()};
   script.runInNewContext({window,document,Option:Element,clearTimeout:()=>{timer=null;},setTimeout:f=>timer=f});
+  if(overlay)new vm.Script(load('desk_live.js')).runInNewContext({window});
   const live='b'.repeat(64);
   const latest={token:'TOKEN1',files:{'3dmine':'set/Axis.3ds',ventsim:'set/Net.vsm',view:'set/View.3dp'},
    version:1,solids:196,airways:199,focus:[58,64],live_revision:live};
@@ -72,6 +73,18 @@ function harness(native=true){
       return {solidcraft:state.solidcraft={phase:'stopped'}};
     }
     assert.equal(method,'live_files');
+    if(args.mode==='flow_map'&&overlay){
+      const files=structuredClone(state.files);
+      const m={...ref,version:1,schema:'mine-saved-flow-map/1',flow_axis:'design',live_revision:state.live_revision,
+        head:latest.token,token:latest.token,received:files.received,flow_sha256:args.ticket,
+        sha256:(files.received===1?'a':'b').repeat(64),reference:baseline||null,threshold_m3s:.0001,
+        native_solver_verified:false,native_window_write:false,production_approval:false,
+        values:state.model.segments.map(r=>[r.airway_id,r.start_node,r.end_node,
+           r.airway_id===64?(files.received===1?2.836303:2.465397):r.airway_id===74?0:-.478588,baseline?2.836303:null])};
+      if(overlay.delay)await overlay.delay;
+      if(overlay.fault)overlay.fault(m);
+      return {files,map:m};
+    }
     if(args.mode==='grade_flow')return {files:structuredClone(state.files),lesson:{flow_sha256:args.ticket,
       passed:true,correct:6,total:6,rows:[{label:'保存件一致',passed:true}],note:'只核对存档'}};
     if(args.mode==='export_flows')return {exported:{flow_sha256:args.ticket,airways:199,folder:'工作台导出/编号'}};
@@ -89,6 +102,7 @@ function harness(native=true){
         max_node_residual_m3s:3e-9,max_loop_residual_pa:1e-6,flow_axis:'design',file_checks_passed:true,
         status:'compared',message:'无法据此确认 F5 运行或收敛。'};
       Object.assign(flows,{reference:baseline,west_practice:true,flow_sha256:'f'.repeat(64),sha256:(files.received===1?'a':'b').repeat(64)});
+      if(overlay)Object.assign(flows,{token:latest.token,flow_sha256:(files.received===1?'c':'d').repeat(64)});
       if(baseline){
         for(const r of rows)Object.assign(r,{reference_kind:r.kind,reference_state:r.state,
           reference_resistance_ns2_m8:.08,resistance_ns2_m8:files.received===1?.08:.12,
@@ -114,8 +128,8 @@ function harness(native=true){
       last:{reads:0,sources:['draft'],changed:[]}};
     return {files:structuredClone(state.files)};
   }
-  class View{mine(){}focus(){}clear(){}fit(){}select(){}followMine(){updates++;return [64];}}
-  const ui=window.MineRealtime({$,call,View,flow:()=>0,child:false,native,onBranch(){}});
+  class View{mine(){}focus(){}clear(){}fit(){}select(){}followMine(){updates++;return overlay?[]:[64];}}
+  const ui=window.MineRealtime({$,call,View,flow:r=>overlay?r.saved_m3s??r.independent_m3s:0,child:false,native,onBranch(){}});
   const click=async k=>{
     const e=buttons.get(k)||$('rtFileChoices').children.find(x=>x.dataset.rt===k);
     assert.ok(e&&!e.hidden&&!e.disabled,'action '+k);
@@ -473,7 +487,7 @@ test('a saved VSM updates without a draft change, no repeated checks on idle pol
   assert.equal(reads().length,1);
   assert.deepEqual(reads()[0],{method:'live_files',...ref,live_revision:state.live_revision,edition:1,mode:'flows',airway_id:64});
   assert.match(flowCard($),/V064.*风门.*2\.836303/);
-  assert.match($('rtFlowNote').textContent,/换向 10.*收敛/);
+  assert.match($('rtFlowNote').textContent,/文件首尾调换 10.*收敛/);
   assert.equal($('rtFlow').textContent,'0.000000 m³/s');
   await poll();await poll();
   assert.equal(reads().length,1);
@@ -492,6 +506,69 @@ test('a saved VSM updates without a draft change, no repeated checks on idle pol
   assert.equal($('rtPick').value,'88');
   $('rtFlowRows').children[1].events.click();await settleFlow();
   assert.equal($('rtPick').value,'64');
+});
+
+function mapHarness(){
+  const gate={},t=harness(true,gate);
+  beginFlows(t);
+  t.latest.token='0123456789AB';
+  t.state.model.live_revision=t.state.live_revision;
+  t.state.model.flow_source='independent';
+  for(const s of t.state.model.segments)s.independent_m3s=s.airway_id===64?2.836299:0;
+  return {...t,gate};
+}
+
+test('one overlay per saving event and no writes or redraws on idle polls',async()=>{
+  const {open,$,state,requests,poll,updates}=mapHarness();
+  await open();await settleFlow();
+  assert.equal($('rtView').dataset.received,'1');
+  assert.match($('rtFlow').textContent,/2\.836303/);
+  const count=updates();
+  await poll();await poll();await $('rtFlowNext').events.click();await settleFlow();
+  assert.equal(updates(),count);
+  state.files.received=2;
+  await poll();await settleFlow();
+  assert.equal($('rtView').dataset.received,'2');
+  assert.match($('rtFlow').textContent,/2\.465397/);
+  assert.equal(requests.filter(r=>r.mode==='flow_map').length,2);
+  assert.equal(state.model.segments[0].saved_m3s,undefined);
+  assert.ok(requests.every(r=>r.method==='live_state'||['flows','flow_map'].includes(r.mode)));
+});
+
+test('late flow overlay cannot repaint after disable, lock or a new save',async()=>{
+  for(const why of ['disable','lock','new']){
+    const {open,$,gate,state,poll}=mapHarness();
+    let finish;
+    gate.delay=new Promise(r=>{finish=r;});
+    await open();await settleFlow();
+    assert.doesNotMatch($('rtSource').textContent,/VSM/);
+    gate.delay=null;
+    if(why==='disable')$('rtMapEnabled').events.click();
+    else{
+      if(why==='lock')state.files.phase='waiting';
+      else state.files.received=2;
+      await poll();await settleFlow();
+    }
+    finish();await settleFlow();
+    if(why==='new'){
+      assert.equal($('rtView').dataset.received,'2');
+      assert.match($('rtFlow').textContent,/2\.465397/);
+    }else{
+      assert.equal($('rtView').dataset.received,'');
+      assert.match($('rtFlow').textContent,/2\.836299/);
+    }
+  }
+});
+test('reject wrong map pins, stale reference and failed solver before drawing',async()=>{
+  for(const fault of [m=>{m.version++;},m=>{m.reference={sha256:'x'};},m=>{m.head=m.token='ABCDEF123456';},
+     m=>{m.values[0][2]='NEW';},m=>{m.native_solver_verified=true;},m=>{m.received++;}]){
+    const {open,$,gate}=mapHarness();
+    gate.fault=fault;
+    await open();await settleFlow();
+    assert.equal($('rtView').dataset.received,'');
+    assert.equal($('rtMapState').dataset.alert,'true');
+    assert.match($('rtFlow').textContent,/2\.836299/);
+  }
 });
 
 test('V04 ties temporary reference, grade and export to the displayed SHA',async()=>{
@@ -586,4 +663,112 @@ test('peer state is visible but cannot be mistaken for a local control panel',as
   Object.assign(state.files,{phase:'stopped',elsewhere:false});
   await poll();
   assert.equal($('rtFiles').hidden,false);
+});
+
+// These are replayed with no commercial software, I/O, or solver mock on the view path.
+function demoOverlay(){
+  const scope={window:{}};
+  new vm.Script(load('desk_live.js')).runInNewContext(scope);
+  const api=scope.window.MineLive;
+  const ids=Array.from({length:196},(_,i)=>i+1).concat([239,240,241]);
+  const h=c=>c.repeat(64),group='398A2F1D00B5';
+  const publisher={session:'西翼',example:'yunxiu_air',kind:'network',teaching:true,revision:h('a'),
+    no:2,source_sha256:h('3'),state:'clean',pending:[],components:{ventsim:true}};
+  const model={kind:'network',teaching:true,live_revision:h('b'),flow_source:'independent',
+    segments:ids.map(i=>({airway_id:i,start_node:'A'+i,end_node:'B'+i,start_m:[0,i,100],end_m:[50,i,100],
+      width_m:5,height_m:4,length_m:50,k_kg_m3:.018,independent_m3s:i===74?0:i===88?-.478589:2.465397,saved_m3s:null,
+      control:i===74?{kind:'stopping',state:'sealed',position:.45,resistance_ns2_m8:0,basis:'测试'}:null}))};
+  const live={...publisher,seq:1,dirty:true,live_revision:model.live_revision,files:{active:true,phase:'following',
+    latest:{token:'112233445566',version:2,live_revision:model.live_revision},received:2,vent_editions:[1]}};
+  const map={schema:'mine-saved-flow-map/1',flow_axis:'design',live_revision:live.live_revision,
+    session:live.session,revision:live.revision,head:live.files.latest.token,token:group,received:2,
+    version:1,flow_sha256:h('c'),sha256:h('d'),reference:{version:1,token:group,received:1,sha256:h('e')},
+    values:ids.map(i=>[i,'A'+i,'B'+i,i===74?0:i===88?-.478588:2.465396,i===74?0:i===88?-.481793:2.836303]),
+    threshold_m3s:.0001,native_window_write:false,native_solver_verified:false,production_approval:false};
+  const show=(overlay=map)=>api.draft(publisher,88,live,model,overlay);
+  return {api,map,live,model,publisher,show};
+}
+test('saved flow drawn on 196 physical entries preserves all 199 inputs and draft isolation',()=>{
+  const {api,map,model,show}=demoOverlay();
+  const old=JSON.stringify(model),base=show(null),a=show();
+  assert.equal(base.flow,-.478589);
+  assert.equal(a.flow,-.478588);
+  assert.equal(a.rows[87].reference,-.481793);
+  assert.equal(a.rows[73].saved,0);
+  assert.equal(a.rows.length,196);
+  assert.equal(a.canTest,false);
+  assert.equal(a.editor.reference,1);
+  assert.equal(a.editor.referenceHash,map.reference.sha256);
+  assert.equal(JSON.stringify(model),old);
+  assert.equal(api.inspectDraft(base,a).readings,true);
+  assert.equal(api.inspectDraft(a,show()).same,true);
+  assert.equal(api.inspectDraft(a,show(null)).advanced,true);
+  assert.equal(api.delta(base,a).geometry.length,0);
+  assert.equal(api.delta(base,a).accepted,196);
+  assert.equal(api.delta(a,base).reset,196);
+  assert.equal(map.values.length,199);
+});
+test('same draft and same wind values refresh when a different save or reference arrives',()=>{
+  const {api,map,live,show}=demoOverlay();
+  const one=show();
+  map.received=live.files.received=3;
+  map.flow_sha256='8'.repeat(64);
+  const two=show();
+  assert.equal(api.inspectDraft(one,two).advanced,true);
+  assert.equal(api.inspectDraft(two,one).issue!=null,true);
+  map.reference=null;
+  for(const v of map.values)v[4]=null;
+  map.flow_sha256='7'.repeat(64);
+  const clear=show();
+  assert.equal(clear.editor.reference,null);
+  assert.equal(clear.editor.referenceHash,'');
+  assert.equal(api.inspectDraft(two,clear).readings,true);
+  assert.equal(clear.rows[87].reference,null);
+});
+test('malformed edition lists or inconsistent reference tokens cannot colour a view',()=>{
+  for(const edit of [f=>{f.vent_editions='1';}, f=>{delete f.latest.version;},f=>{f.latest.version=2.5;},
+    f=>{f.latest.version='2';},f=>{f.vent_editions=[2];},f=>{f.latest.version=1;}]){
+    const {live,show}=demoOverlay();
+    edit(live.files);
+    assert.throws(()=>show(),/版本/);
+  }
+  for(const edit of [m=>{m.native_window_write=true;},m=>{m.reference.token='AACCDD112233';},
+    m=>{delete m.native_window_write;},m=>{m.reference.version=3;},m=>{m.reference.version=2;}]){
+    const {map,live,show}=demoOverlay();
+    live.files.vent_editions=[1,2,3];
+    edit(map);
+    assert.throws(()=>show(),/版本/);
+  }
+});
+test('rejected map cannot cross a project, edition, group or solver boundary',()=>{
+  const {map,show}=demoOverlay();
+  for(const edit of [{version:2},{token:'not a token'},{head:'FE6543210BA0'},{received:0},{received:1},{session:'其他'},
+      {revision:'0'.repeat(64)},{live_revision:'0'.repeat(64)},{native_solver_verified:true},
+      {production_approval:true},{threshold_m3s:1e-9},{flow_sha256:'missing'},{schema:'other'},{flow_axis:'file'},
+      {reference:null},{reference:{...map.reference,received:3}},{reference:{...map.reference,sha256:''}}]){
+    assert.throws(()=>show({...map,...edit}),/存档|风量/);
+  }
+  for(const state of [{active:false},{phase:'blocked'},{phase:'conflict'},{phase:'saving'},{observer:true},
+                      {vent_editions:[]},{latest:null}]){
+    const other=demoOverlay();
+    Object.assign(other.live.files,state);
+    assert.throws(()=>other.show(),/存档/);
+  }
+});
+test('one bad direction, seal, duplicate, partial or non-finite record blocks the entire saved layer',()=>{
+  for(const corrupt of [x=>x.pop(),x=>x[82]=x[58],x=>x[73][3]=.01,
+      x=>x[87][1]='T21',x=>x[197][4]=NaN,x=>x[11][3]='1.2',x=>x[23][0]=240,
+      x=>x[0][3]=Infinity,x=>x[10].pop(),x=>x[18]=null]){
+    const {map,model,show}=demoOverlay();
+    corrupt(map.values);
+    assert.throws(()=>show(),/存档|风量|密闭/);
+    assert.ok(model.segments.every(r=>r.saved_m3s===null));
+  }
+});
+test('adding live readings cannot make an old accepted save valid on a dirty draft',()=>{
+  const {model,show}=demoOverlay();
+  model.flow_source='saved';
+  for(const row of model.segments)row.saved_m3s=row.independent_m3s;
+  assert.throws(()=>show(),/草稿来源/);
+  assert.throws(()=>show(null),/草稿来源/);
 });

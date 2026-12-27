@@ -155,13 +155,17 @@ def render(data):
         sort='<option value="change">变化从大到小</option>' if change else "").encode("utf8")
 
 
-def export(work, data, guard):
+def export(work, data, guard, *, drawing=None):
     out=S.local(L.folder(work)/"工作台导出")
     out.mkdir(exist_ok=True,parents=True)
     stamp=datetime.now().astimezone()
-    title="风量核对-"+stamp.strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8]
+    title=("流向图-" if drawing else "风量核对-")+stamp.strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8]
     dest=S.local(out/title)
     parts={"index.html":render(data),"逐路风量.csv":table(data),"风量数据.json":_json(data)}
+    if drawing is not None:
+        need(set(drawing)=={"Flow.3dp","Flow.3ds","流向索引.csv","流向索引.json","流向图说明.txt"}
+             and all(isinstance(v,bytes) and v for v in drawing.values()),"流向图文件不完整。")
+        parts.update(drawing)
     hashes={name:sha256(raw).hexdigest() for name,raw in parts.items()}
     parts["校验清单.json"]=_json(dict(schema="mine-live-airflow-bundle/1",files=hashes,
         at=stamp.isoformat(timespec="seconds"),flow_sha256=data["flow_sha256"],production_approval=False,

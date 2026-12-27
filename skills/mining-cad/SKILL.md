@@ -8,8 +8,9 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 ## 原生副本同步与通风设施
 
 - 用户要自动双向同步时，读[后台同步](references/background.md)。核对专用副本和当前双摘要，按需用 `sync_live_files` 运行和停止。后台合并已保存的修改。重启后先查 `files.can_review`，在同连接 `review` 再按该次摘要 `reconnect`。旧组差异用 `compare` 和 `edition`。要接回旧组时不要先 `start`。共点免重载复读用 `sync_live_joint`，目标原厂窗口需要应用后复读。区分已收到保存、已出新组和打开的模型已显示更改。
-- 用户要做风门、密闭、风帘或调节风窗时，读[通风设施](references/ventilation-controls.md)。检查风网、风路和边界，用 `sync_live_controls` 先试算，核对影响后按预览摘要应用到草稿。区分模拟参数、原生回件与现场资料。西翼教学题用同一工具的 `mode="lesson"` 和 `lesson="V01"`、`"V02"` 或 `"V03"` 核对最新草稿。V03 以 V02 八态为起点，仅调 Door064，先核对 7/8 再看 8/8。旧版带设施副本编辑预设可能引入自动局损，另发 2.9.13 专用副本。练习核对不代替原生 F5。
+- 用户要做风门、密闭、风帘或调节风窗时，读[通风设施](references/ventilation-controls.md)。检查风网、风路和边界，用 `sync_live_controls` 先试算，核对影响后按预览摘要应用到草稿。区分模拟参数、原生回件与现场资料。西翼教学题用同一工具的 `mode="lesson"` 和 `lesson="V01"`、`"V02"` 或 `"V03"` 核对最新草稿。V03 以 V02 八态为起点，仅调 Door064，先核对 7/8 再看 8/8。旧版带设施副本编辑预设可能引入自动局损，另发 2.9.14 专用副本。练习核对不代替原生 F5。
 
+- 用户要看全矿流向、把 Ventsim 结果上图或交给 3DMine 时，按[后台同步](references/background.md)先核对 `flows`，用 `flow_map` 读完整风量，用 `export_map` 出独立图。区分工作台保存后更新与手动打开的静态线图。
 - 用户要看保存后的风量或核对 V04 时，读[后台同步](references/background.md)。用 `sync_live_files` 在同一连接先 `flows`，区分文件原值、设计方向、试算值与参照值。标记参照后再改工况。只有明确需要时才导出全表。原生 F5 另存与重开按[复测步骤](references/live.md)核对同轮文件。
 
 ## 即时联动优先入口

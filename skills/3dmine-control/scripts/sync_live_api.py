@@ -200,13 +200,14 @@ class Hub:
                 return self.selections.exchange(room,args)
             if action in ("live_solidcraft","live_files"):
                 focus=[]
-                if action=="live_files" and args.get("mode") in ("flows","mark_flow","clear_flow","export_flows","grade_flow"):
+                if action=="live_files" and args.get("mode") in ("flows","mark_flow","clear_flow","export_flows","grade_flow","flow_map","export_map"):
                     required=req|{"live_revision","mode","edition"}
                     if args["mode"]!="flows":
                         required=required|{"ticket"}
                         R._require_pin(args.get("ticket"))
                     R._require_pin(pin)
-                    complete={"export_flows":"exported","grade_flow":"lesson"}
+                    complete={"export_flows":"exported","grade_flow":"lesson",
+                              "flow_map":"map","export_map":"exported"}
                     allowed=required if args["mode"] in complete else required|{"offset","airway_id"}
                     need((tool or self.desktop) and required<=args.keys()<=allowed
                          and all(v is not None for v in args.values()) and self.files and self.files.active(),

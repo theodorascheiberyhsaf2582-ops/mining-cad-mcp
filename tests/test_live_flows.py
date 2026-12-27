@@ -213,6 +213,117 @@ class Flow(unittest.TestCase):
         self.assertEqual(q["selected"]["saved_m3s"],x["saved_m3s"])
         self.assertEqual(self.flows()["reference"]["sha256"],a["sha256"])
 
+    def test_map_atomic_signed_values_reference_and_no_write(self):
+        self.save()
+        f=self.flows()
+        def on_map(s):
+            return self.run_files("flow_map",edition=1,ticket=s["flow_sha256"])["map"]
+        source=self.v.read_bytes()
+        a=on_map(f)
+        self.assertEqual(a["schema"],"mine-saved-flow-map/1")
+        self.assertEqual(a["session"],self.ref["session"])
+        self.assertEqual(a["flow_sha256"],f["flow_sha256"])
+        self.assertEqual(a["values"],[[r["id"],r["start"],r["end"],r["saved_m3s"],None] for r in f["rows"]])
+        self.assertFalse(a["native_solver_verified"] or a["native_window_write"])
+        self.assertIsNone(a["reference"])
+        marked=self.run_files("mark_flow",edition=1,ticket=f["sha256"])["flows"]
+        with self.assertRaises(L.LinkError):on_map(f)
+        b=on_map(marked)
+        self.assertEqual([r[-1]for r in b["values"]],[r[-2]for r in b["values"]])
+        self.assertEqual(b["received"],1)
+        self.assertEqual(source,self.v.read_bytes())
+        self.assertFalse((self.root/"工作台导出").exists())
+        self.save()
+        with self.assertRaises(L.LinkError):on_map(marked)
+        self.assertEqual(on_map(self.flows())["received"],2)
+
+    def test_map_requires_checked_save_and_refuses_unverified_edges(self):
+        import sync_flow_map as chart
+        from copy import deepcopy
+        self.save()
+        f=self.flows()
+        for mode in ("flow_map","export_map"):
+            for args in ({},{"ticket":f["flow_sha256"],"offset":0},{"ticket":"b"*64}):
+                with self.assertRaises(L.LinkError):self.run_files(mode,edition=1,**args)
+        for k,value in (("status","difference"),("rows",f["rows"][:-1]),("file_checks_passed",False)):
+            with self.assertRaises(L.LinkError):chart.overlay(self.svc.pair,self.room.spec,dict(f,**{k:value}))
+        for key,value in (("saved_m3s",float("nan")),("start","foreign"),("id",99999)):
+            bad=deepcopy(f)
+            bad["rows"][0][key]=value
+            with self.assertRaises(L.LinkError):chart.overlay(self.svc.pair,self.room.spec,bad)
+        self.save(zero=True)
+        with self.assertRaises(L.LinkError):self.run_files("export_map",edition=1,ticket=f["flow_sha256"])
+        self.assertFalse((self.root/"工作台导出").exists())
+
+    def test_flow_drawing_matches_unpacked_strings_and_direction(self):
+        import json,hashlib,csv,math
+        import native_geometry as G
+        self.save()
+        f=self.flows()
+        marked=self.run_files("mark_flow",edition=1,ticket=f["sha256"])["flows"]
+        saved={p:p.read_bytes()for p in self.group.rglob('*')if p.is_file()}
+        r=self.run_files("export_map",edition=1,ticket=marked["flow_sha256"])["exported"]
+        base=self.root/r["folder"]
+        self.assertEqual(base.parent,self.root/"工作台导出")
+        self.assertEqual(len(r["files"]),9)
+        self.assertEqual(len(r["boundaries"])+r["physical"],12)
+        self.assertFalse(r["native_window_write"] or r["native_solver_verified"])
+        self.assertEqual({p:p.read_bytes()for p in self.group.rglob('*')if p.is_file()},saved)
+        for k,h in r["files"].items():self.assertEqual(hashlib.sha256((base/k).read_bytes()).hexdigest(),h)
+        data=json.loads((base/"流向索引.json").read_bytes())
+        self.assertEqual(data["flow_sha256"],r["flow_sha256"])
+        parts=G.cab.unpack((base/"Flow.3dp").read_bytes())
+        self.assertNotIn(G.cab.MESHES,parts)
+        self.assertEqual(parts[G.cab.STRINGS],(base/"Flow.3ds").read_bytes())
+        lines=G._read_strings(parts[G.cab.STRINGS])
+        self.assertEqual(len(lines),3*r["physical"])
+        self.assertEqual(len(list(csv.reader((base/"流向索引.csv").read_text("utf-8-sig").splitlines()))),13)
+        for e in data["records"]:
+            if e["id"] in r["boundaries"]:
+                self.assertIsNone(e["layer"])
+                continue
+            self.assertEqual(e["color"],"EQ")
+            axis,a,b=[s.vertices for s in lines if s.layer==e["layer"]]
+            self.assertEqual([list(p)for p in axis],[e["start_m"],e["end_m"]])
+            if abs(e["saved_m3s"])<=data["zero_tolerance_m3s"]:
+                self.assertTrue(a[0]==a[-1] and b[0]==b[-1])
+                continue
+            self.assertEqual(a[1],b[1])
+            for tip in (a,b):
+                for tail in (tip[0],tip[-1]):
+                    dot=math.fsum((u-v)*(y-x) for u,v,x,y in zip(tip[1],tail,*axis))
+                    self.assertGreater(dot*e["saved_m3s"],0)
+
+    def test_airmap_presentation_uses_magnitude_and_keeps_vertical_sign(self):
+        import sync_flow_map as chart
+        self.assertEqual(chart._symbol(-2,-3,False),("REV","DN"))
+        self.assertEqual(chart._symbol(3,-2,False),("FWD","UP"))
+        self.assertEqual(chart._symbol(-1,1,False),("REV","EQ"))
+        self.assertEqual(chart._symbol(0,3,True),("SEALED","SEALED"))
+        self.assertEqual(chart._symbol(0,None,False),("ZERO","ZERO"))
+        with self.assertRaises(L.LinkError):chart._symbol(1,None,True)
+        for kind,sign in (("FWD",1),("REV",-1)):
+            for a,t,b in chart._glyph((10,15,-45),(10,15,115),(1,0,0),(0,1,0),5,kind,.77):
+                self.assertEqual(t[:2],(10,15))
+                self.assertGreater((t[2]-a[2])*sign,0)
+        with self.assertRaises(L.LinkError):
+            list(chart._glyph((0,0,0),(0,0,0),(1,0,0),(0,1,0),3,"FWD",.23))
+
+    def test_flow_map_guard_detects_concurrent_input_change(self):
+        import sync_flow_map as chart
+        self.save()
+        a=self.flows()
+        drawing=chart.drawing
+        def save_during_render(*args):
+            ppt=drawing(*args)
+            fx.put_d(self.svc.pair.copies[0].path,112)
+            return ppt
+        with patch.object(chart,"drawing",side_effect=save_during_render), self.assertRaisesRegex(L.LinkError,"核对期间"):
+            self.run_files("export_map",edition=1,ticket=a["flow_sha256"])
+        self.assertEqual(list((self.root/"工作台导出").iterdir()),[])
+        self.wait(self.svc,"following",2)
+        self.assertEqual(self.flows()["status"],"inputs_changed")
+
     def test_report_requires_last_read_and_contains_every_airway(self):
         import csv
         import hashlib

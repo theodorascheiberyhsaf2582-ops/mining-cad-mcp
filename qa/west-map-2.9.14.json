@@ -1,0 +1,296 @@
+{
+  "version": "2.9.14",
+  "local_date": "2026-12-28",
+  "platform": "Windows x64",
+  "teaching_only": true,
+  "scope": "Fresh native 3DMine Plus H viewing test. Previous Ventsim teaching saves replayed through MCP and WebView2. No new Ventsim run inferred from files.",
+  "original_source": "west-door-2.9.11.json",
+  "original_hashes_verified": 51,
+  "restored": true,
+  "native_3dmine": {
+    "independent_instance": true,
+    "opened": "West_Q012_Wind.3dp",
+    "sha256": "bccfd52c9dcc0a46f4eaeb287b87ae81d78a397c0a5a04c81a51bfb5b042b950",
+    "observations": [
+      "New empty main layer. Opened the independent teaching copy. 3DMine showed geometry.3ds.",
+      "Rotated the full mine to separate levels. Layer list showed eight CTRL entries, including doors, stoppings, regulators and curtains, then Q_V flow entries.",
+      "Hover showed V074, SEALED and zero. Window zoom showed a red barrier, a red diamond, and arrowheads on adjacent branches."
+    ],
+    "original_vendor_windows_retained": true,
+    "test_instance_closed": true,
+    "saved_original": false,
+    "screen_record": "Local evidence only"
+  },
+  "saved_copy_replay": {
+    "version": "2.9.14",
+    "rows": [
+      {
+        "step": 1,
+        "received": 1,
+        "editions": 1,
+        "correct": 2,
+        "saved64": 2.83630287080701,
+        "changed": 0,
+        "max_delta": 6.233611902217717e-06
+      },
+      {
+        "step": 2,
+        "received": 2,
+        "editions": 2,
+        "correct": 6,
+        "saved64": 2.46539680965099,
+        "changed": 195,
+        "max_delta": 6.231124491051787e-06
+      },
+      {
+        "step": 3,
+        "received": 3,
+        "editions": 2,
+        "correct": 6,
+        "saved64": 2.46539680965099,
+        "changed": 195,
+        "max_delta": 6.231124491051787e-06
+      },
+      {
+        "step": 4,
+        "received": 4,
+        "editions": 2,
+        "correct": 6,
+        "saved64": 2.46539680965001,
+        "changed": 195,
+        "max_delta": 6.23114310371875e-06
+      },
+      {
+        "step": 5,
+        "received": 5,
+        "editions": 3,
+        "correct": 2,
+        "saved64": 2.83630287080736,
+        "changed": 0,
+        "max_delta": 6.233614104900198e-06
+      }
+    ],
+    "seed": 53,
+    "restored": true,
+    "source_unchanged": 51,
+    "blocked_interrupted_file": true,
+    "first_attempt_unchanged": true,
+    "export_verified": true,
+    "second_client": true,
+    "application_ran_in_test": false,
+    "cmd_launchers_tested": [
+      "next",
+      "check"
+    ]
+  },
+  "comparison_drawings": [
+    {
+      "received": 1,
+      "project": "c5fe9c2bfb0d98d916dc7a4f69ffef3eec9638ef14082e5e0e980ab269847419",
+      "strings": "6c35c1cf0a67453f353f3069deafab5234c1b8ae8fd45747d0e6ec8075f71d28",
+      "flow_entries": 199,
+      "source_vsm": "1c255a9ba7045acc10da72e798b40897baf086b25ed23740316ddecaf14a695d",
+      "control_count": 8,
+      "plot_entries": 196,
+      "layers": 204,
+      "change": {
+        "threshold_m3s": 0.0001,
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "larger": 0,
+        "smaller": 0,
+        "reversals": 0,
+        "max_id": 1,
+        "max_abs_m3s": 0.0,
+        "largest_magnitude_id": 1,
+        "input_changes": 0,
+        "fields": []
+      },
+      "selected": [
+        {
+          "id": 64,
+          "layer": "Q_V064_FWD_2p836303_EQ",
+          "direction": "FWD",
+          "color": "EQ",
+          "fraction": 0.77,
+          "saved_m3s": 2.83630287080701,
+          "reference_m3s": 2.83630287080701
+        },
+        {
+          "id": 74,
+          "layer": "Q_V074_SEALED_0p000000",
+          "direction": "SEALED",
+          "color": "SEALED",
+          "fraction": 0.5,
+          "saved_m3s": 0.0,
+          "reference_m3s": 0.0
+        },
+        {
+          "id": 88,
+          "layer": "Q_V088_REV_0p481793_EQ",
+          "direction": "REV",
+          "color": "EQ",
+          "fraction": 0.5,
+          "saved_m3s": -0.481793204983232,
+          "reference_m3s": -0.481793204983232
+        }
+      ]
+    },
+    {
+      "received": 2,
+      "project": "bccfd52c9dcc0a46f4eaeb287b87ae81d78a397c0a5a04c81a51bfb5b042b950",
+      "strings": "7ce4d4ef067b489879c34ae65f396add7f4ce46962907187386d92ab70cf676a",
+      "flow_entries": 199,
+      "source_vsm": "95f580817137e97e3d628b98ab6d33a2f1291be1a4b0292fdfa367c3ad01e2a8",
+      "control_count": 8,
+      "plot_entries": 196,
+      "layers": 204,
+      "change": {
+        "threshold_m3s": 0.0001,
+        "count": 195,
+        "positive": 162,
+        "negative": 33,
+        "larger": 161,
+        "smaller": 34,
+        "reversals": 0,
+        "max_id": 58,
+        "max_abs_m3s": 0.3709060611560302,
+        "largest_magnitude_id": 58,
+        "input_changes": 1,
+        "fields": [
+          "风路 64 的通风设施"
+        ]
+      },
+      "selected": [
+        {
+          "id": 64,
+          "layer": "Q_V064_FWD_2p465397_DN",
+          "direction": "FWD",
+          "color": "DN",
+          "fraction": 0.77,
+          "saved_m3s": 2.46539680965099,
+          "reference_m3s": 2.83630287080701
+        },
+        {
+          "id": 74,
+          "layer": "Q_V074_SEALED_0p000000",
+          "direction": "SEALED",
+          "color": "SEALED",
+          "fraction": 0.5,
+          "saved_m3s": 0.0,
+          "reference_m3s": 0.0
+        },
+        {
+          "id": 88,
+          "layer": "Q_V088_REV_0p478588_DN",
+          "direction": "REV",
+          "color": "DN",
+          "fraction": 0.5,
+          "saved_m3s": -0.478587616372701,
+          "reference_m3s": -0.481793204983232
+        }
+      ]
+    },
+    {
+      "received": 5,
+      "project": "c5fe9c2bfb0d98d916dc7a4f69ffef3eec9638ef14082e5e0e980ab269847419",
+      "strings": "6c35c1cf0a67453f353f3069deafab5234c1b8ae8fd45747d0e6ec8075f71d28",
+      "flow_entries": 199,
+      "source_vsm": "ad53b6695738f874e277c7e8862f7f736b5ad81b6a91c0899b2f4210fd152881",
+      "control_count": 8,
+      "plot_entries": 196,
+      "layers": 204,
+      "change": {
+        "threshold_m3s": 0.0001,
+        "count": 0,
+        "positive": 0,
+        "negative": 0,
+        "larger": 0,
+        "smaller": 0,
+        "reversals": 0,
+        "max_id": 53,
+        "max_abs_m3s": 1.269029326067539e-11,
+        "largest_magnitude_id": 53,
+        "input_changes": 0,
+        "fields": []
+      },
+      "selected": [
+        {
+          "id": 64,
+          "layer": "Q_V064_FWD_2p836303_EQ",
+          "direction": "FWD",
+          "color": "EQ",
+          "fraction": 0.77,
+          "saved_m3s": 2.83630287080736,
+          "reference_m3s": 2.83630287080701
+        },
+        {
+          "id": 74,
+          "layer": "Q_V074_SEALED_0p000000",
+          "direction": "SEALED",
+          "color": "SEALED",
+          "fraction": 0.5,
+          "saved_m3s": 0.0,
+          "reference_m3s": 0.0
+        },
+        {
+          "id": 88,
+          "layer": "Q_V088_REV_0p481793_EQ",
+          "direction": "REV",
+          "color": "EQ",
+          "fraction": 0.5,
+          "saved_m3s": -0.481793204983342,
+          "reference_m3s": -0.481793204983232
+        }
+      ]
+    }
+  ],
+  "excluded_from_geometry": [
+    239,
+    240,
+    241
+  ],
+  "arrow_geometry_checked": true,
+  "output_geometry_identical_on_restore": true,
+  "desktop": {
+    "snapshots": [
+      "Back008",
+      "Open012",
+      "Save012",
+      "afterHeat",
+      "beforeGrade",
+      "beforeHeat",
+      "closed",
+      "compact",
+      "disabled",
+      "door",
+      "exports",
+      "flowDrawing",
+      "follow3",
+      "follow4",
+      "follow5",
+      "held",
+      "heldAfter",
+      "initial",
+      "joined",
+      "marked",
+      "reverse",
+      "score",
+      "seal",
+      "tablet",
+      "try"
+    ],
+    "same_window": true,
+    "save_receipts": 5,
+    "output_editions": 3,
+    "heat_disabled_on_independent_trial": true,
+    "held_until_resume": true,
+    "observed_selected_duct": "V064",
+    "fresh_f5_run": false,
+    "paired_comparison": "V01 saved and reopened teaching files, 199 entries, 5.301e-12 m3/s maximum, reader only"
+  },
+  "native_window_write": false,
+  "automatic_background": "Dedicated files on stable save. No automatic writes to an open vendor window.",
+  "production_approval": false
+}

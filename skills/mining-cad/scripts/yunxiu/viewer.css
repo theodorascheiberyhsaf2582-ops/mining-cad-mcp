@@ -310,6 +310,14 @@ footer {display:flex;gap:12px;border-top:1px solid var(--line2);padding:0 var(--
 .yx-live .yx-led:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
 .yx-live .yx-led.hold{color:#b4d1e6}.yx-live .yx-led.warn,.yx-live .yx-alert p{color:#ffcd89}
 .yx-live .yx-alert{background:#473727;border-radius:6px;padding:1px 9px;margin:8px 0}
+.yx-saved{display:grid;gap:3px;padding:8px 10px;border-radius:8px;margin:6px 0 10px;background:#0e2531;color:#b7d1da;font-size:12px;line-height:1.5}
+.yx-saved strong{font-size:12px;color:#94e5ce}
+.yx-saved .yx-reading{font-size:15px;color:#f0fdff;font-weight:600}
+.yx-saved .yx-change{color:#deeff5}
+.yx-saved .jump{margin:3px 0 0;font-size:12px;padding:6px 8px}
+.yx-saved .yx-legend>span{white-space:nowrap;display:flex;align-items:center;gap:3px}
+.yx-saved .yx-legend .swatch{width:7px;height:7px}
+.yx-saved .yx-legend{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 6px;border-top:1px solid #2f515e;padding-top:5px;margin-top:2px;font-size:11px;line-height:1.8}
 .yx-live p{font-size:12px;line-height:1.6;margin:8px 0 2px}
 .yx-watch{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;margin-bottom:8px;color:#aec9d3;font-size:12px}
 .yx-watch button{color:#9ce6db;line-height:1.6;min-height:28px;border:1px solid #397075;background:#183a43;border-radius:6px;padding:3px 7px;font-size:12px;white-space:normal}

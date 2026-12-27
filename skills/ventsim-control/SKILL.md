@@ -21,6 +21,8 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 优先使用本地 `ventsim` MCP。服务通过同包 Python 和本机文件适配器执行，未连接现场设备。缺少本会话工具时，使用相邻 3dmine-control 技能的 runtime/python.exe，加 -I -B -X utf8 运行对应脚本，或使用便携包联合建模窗口。旧版单机脚本从本技能目录执行。
 
+存档上图走统一服务或 mine3d 的 [sync_live_files](../mining-cad/references/background.md)。先按已接收的组取 `flows`，核对通过后用 `flow_map`。申请 3DMine 线图用 `export_map`。两者都传同一 `edition` 和 `ticket=flows.flow_sha256`。首尾对调按设计轴换号一次，方向与风量大小分开报告。
+
 ## 跨软件联用
 
 读[同一井巷联用三个软件](../3dmine-control/references/shared-model.md)。通过 mine3d 的 link_shared 和 link_segments 核对风路与井巷。独立矩形风网须给出坐标基准、断面方向和轴线位置。使用既有回件时须核对任务与源批次，不能把独立解算值标为原厂结果。几何变更后重新审查工况。

@@ -82,6 +82,10 @@
 #rtStored .rt-actions{justify-content:flex-start}
 #rtFlowGroup{flex:1 1 105px;min-width:95px;height:29px;font-size:12px;max-width:100%}
 #rtFlowCard,#rtFlowRows,#rtFlowRange{user-select:text;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#rtStored .rt-map-choice{flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:7px}
+#rtMapEnabled[aria-pressed=true]{background:var(--brand);color:white}
+#rtMapState{color:var(--brand);line-height:1.5;overflow-wrap:anywhere}
+#rtMapState[data-alert=true]{color:#a85b21}
 #rtFlowCard{display:grid;gap:4px;line-height:1.5;background:var(--tint);margin-top:9px;padding:8px 9px;border-inline-start:3px solid var(--brand)}
 #rtFlowCard[data-alert=true]{border-color:#c27a32}
 #rtFlowRef{margin-top:6px;display:grid;gap:3px;border-inline-start:3px solid #cb9034;padding:5px 9px;color:var(--ink);line-height:1.45;overflow-wrap:anywhere;user-select:text;font-variant-numeric:tabular-nums}

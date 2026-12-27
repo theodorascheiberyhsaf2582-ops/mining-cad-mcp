@@ -1,6 +1,10 @@
 # 西翼通风设施与风量对照
 
-打开同版发行附件 **MiningCAD-2.9.13-Ventilation.zip**，完整解压后双击 `index.html`。无需启动商业软件，浏览器不联网。随附的 `风量对照.csv` 有 199 条风路。编号、位置、坐标、附加风阻、设计方向风量、风量大小变化和存档流向共 32 列。
+打开同版发行附件 **MiningCAD-2.9.14-Ventilation.zip**，完整解压后双击 `index.html`。无需启动商业软件，浏览器不联网。随附的 `风量对照.csv` 有 199 条风路。编号、位置、坐标、附加风阻、设计方向风量、风量大小变化和存档流向共 32 列。
+
+## 3DMine 流向图
+
+离线网页展示固定教学记录。若要查看实际保存的风网，在工作台按[后台同步](../../skills/mining-cad/references/background.md)接收同输入的存档。展开「存档」，选「导出 3DMine 流向图」。按 V064、V074、V088 三处核对[方向和设施](../../skills/mining-cad/references/ventilation-controls.md)。原厂文件仅在本地独立案例包中使用。
 
 ## V04 与原生存档
 

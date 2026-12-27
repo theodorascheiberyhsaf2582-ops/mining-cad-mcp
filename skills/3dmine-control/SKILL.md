@@ -19,6 +19,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 用户要求图上改线、移动中段、拉坡、按端点定高、统一断面或交图评分时，读[图上改线](../mining-cad/references/alignment.md)。先用 `sync_route` 核对点序与版本，再用 `sync_route_preview` 只读预演。`open_mining_desk` 可接收原样的 `open_args`。G01–G08 的核对用 `sync_route_lesson`。几何改变后旧存档风量不沿用。
 
+从 Ventsim 存档画风向时，按[后台同步](../mining-cad/references/background.md)在同一连接核对 `flows`。只读图层数据用 `flow_map`，要出独立线图时用 `export_map`。单独打开 Flow.3dp，按 Q_V 和 CTRL 子层、流向索引核对实际流向及设施。保留设计起终点，不把流向图当编辑副本或实体模型。
+
 ## 选择入口
 
 用户要全矿实时跟随或西翼调坡加宽时，读[全矿跟随](../mining-cad/references/live.md)。对云岫井巷教学会话核对 `sync_status`，用当前完整摘要作为 `follow_revision`，由 `open_mining_desk` 打开。只跟随已发布的版本。工作副本监听、跨会话交接和原生 F5 各自核对。

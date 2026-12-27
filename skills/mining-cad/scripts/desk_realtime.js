@@ -22,7 +22,18 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const fieldValues=r=>[r.width_m,r.height_m,r.k_kg_m3,...r.start_m,...r.end_m];
   const el=(what,txt)=>{const n=document.createElement(what);n.textContent=txt;return n;};
   const vent=window.MineFacilities({$,box,call,el,tag,select:pick,focus:()=>view.focus(),onChange:controls});
-  const stored=window.MineSavedFlows({$,call,el,tag,pin,choose:axis=>{
+  let overlay=null;
+  function showMap(next){
+    if(!box.open||!model||!data||!view){overlay=null;return;}
+    if(!next&&!overlay)return;
+    const rendered=next?window.MineLive.mapModel(data,model,next):model;
+    const changed=view.followMine(rendered,id);
+    if(changed?.length)throw Error('上图时几何发生变化，请重新核对。');
+    overlay=next?{packet:next,segments:new Map(rendered.segments.map(r=>[r.airway_id,r]))}:null;
+    presentFlow();
+    sendCase();
+  }
+  const stored=window.MineSavedFlows({$,call,el,tag,pin,showMap:window.MineLive?.mapModel?showMap:null,choose:axis=>{
     pick(axis);if(id===axis)view.focus();
   }});
   function flash(msg='',error=false){
@@ -32,7 +43,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const caseReady=()=>!!(published&&Number.isInteger(id)&&id>=1&&id<=238&&window.MiningShowcase);
   function wholeEntry(){
     if(!caseReady()||!box.open||stale)throw Error('草稿范围或来源已变化。');
-    return MineLive.draft(published,id,data,model);
+    return MineLive.draft(published,id,data,model,overlay?.packet);
   }
   function sendCase(){
     if(!scene||!$('yxCase')?.open)return;
@@ -313,16 +324,24 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   }
   $('rtGuide').addEventListener('toggle',guide);
   $('rtEndpoint').addEventListener('change',guide);
-  function readout(){
-    const r=selected(),q=flow(r),source=model.flow_source;
-    guide();
-    vent.show(model,r,data.live_revision);
+  function presentFlow(){
+    const r=overlay?.segments.get(id)||selected(),q=flow(r),source=model.flow_source;
+    const layer=overlay?.packet;
+    $('rtView').dataset.flowMap=layer?.flow_sha256||'';
+    $('rtView').dataset.received=layer?String(layer.received):'';
     $('rtBadge').textContent=tag(id);
     $('rtFlow').textContent=Number.isFinite(q)?q.toFixed(6)+' m³/s':'风量待算';
-    $('rtSource').textContent=source==='saved'?'Ventsim 存档':source==='independent'?'工作台独立计算':'仅几何';
+    $('rtSource').textContent=layer?'VSM 存档 · 第 '+layer.version+' 组 · 接收 '+layer.received+' 次':
+      source==='saved'?'发布版存档':source==='independent'?'工作台独立计算':'仅几何';
     if(r.control)$('rtSource').textContent+=' · '+r.control.label;
-    const dir=!Number.isFinite(q)||Math.abs(q)<1e-7?'':q<0?r.end_node+' → '+r.start_node:r.start_node+' → '+r.end_node;
+    const dir=!Number.isFinite(q)||Math.abs(q)<=1e-7?'':q<0?r.end_node+' → '+r.start_node:r.start_node+' → '+r.end_node;
     $('rtAttr').textContent='长 '+r.length_m.toFixed(3)+' m · 断面 '+r.vent_area_m2.toFixed(2)+' m²'+(dir?' · 风向 '+dir:'');
+  }
+  function readout(){
+    const r=selected();
+    guide();
+    vent.show(model,r,data.live_revision);
+    presentFlow();
     $('rtA').textContent='起点 '+r.start_node;$('rtB').textContent='终点 '+r.end_node;
     $('rtMap').textContent='SolidCraft 参数以米为单位。宽 W_'+tag(id)+'，高 H_'+tag(id)+'。节点高程 Z_'+alias.get(r.start_node)+'、Z_'+alias.get(r.end_node)+'。';
     $('rtHint').textContent=data.invalidates_saved?'输入已变化，原生存档风量暂不适用。':'节点坐标用米，摩擦系数用 kg/m³。';
@@ -341,7 +360,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(r.session!==ref.session||r.revision!==ref.revision||!initial&&r.seq<data.seq)
       throw Error('工作区或版本已改变，请退出联动后重新核对。');
     if(!r.same){
-      model=r.model;
+      overlay=null;model=r.model;
       items=new Map(model.segments.map(s=>[s.airway_id,s]));
       if(initial){
         id=items.has(id)?id:items.keys().next().value;
@@ -366,6 +385,8 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
         dismiss();flash('草稿已变化，已取消本次确认。请重新核对。',true);
       }
     }else data={...data,...r};
+    if(overlay&&(filesBusy()||!filesActive()||data.files.received!==overlay.packet.received||
+        data.files.latest?.token!==overlay.packet.head))showMap(null);
     if(decision?.act==='files_reconnect'&&(!data.files?.can_review||data.files.elsewhere)){
       dismiss();flash('上组的连接状态已变化，请先查看其他窗口。',true);
     }
@@ -387,7 +408,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       stale=false;adopt(r);
     }catch(e){
       if(ticket===serial&&round===epoch&&box.open){
-        stale=true;guide();sendCase();flash(e.message||'读取暂停，请核对工作区。',true);nativeStatus();
+        stale=true;showMap(null);guide();sendCase();flash(e.message||'读取暂停，请核对工作区。',true);nativeStatus();
       }
     }finally{if(epoch===round){reading=false;schedule();}}
   }
@@ -423,7 +444,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     decision=null;branchPin=null;$('rtConfirm').hidden=$('rtFork').hidden=true;controls();
   }
   function done(){
-    ++epoch;++serial;++checkSeq;clearTimeout(timer);stored.clear();view.clear();box.close();
+    ++epoch;++serial;++checkSeq;clearTimeout(timer);overlay=null;stored.clear();view.clear();box.close();
     items=null;model=null;data=null;published=null;scene=false;
     if(created)onBranch();
   }
@@ -594,7 +615,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     ++epoch;++serial;
     reading=writing=stale=created=false;
     published=window.MineLive?.capable(source)&&!MineLive.message(source)?source:null;
-    scene=false;
+    scene=false;overlay=null;
     showDifference(null);$('rtVersions').open=false;$('rtEdition').dataset.count='';$('rtEdition').value='1';
     ref=selectedRef;id=axis;editPin=decision=branchPin=null;vent.reset();flash();
     $('rtConfirm').hidden=$('rtFork').hidden=true;$('rtName').value=$('rtReason').value='';
