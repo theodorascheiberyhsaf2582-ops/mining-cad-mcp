@@ -34,6 +34,7 @@ internal sealed class MiningDesk : Form {
     private readonly string followSession;
     private readonly int followAxis;
     private readonly bool showLive,showFacilities;
+    private readonly string exercise;
     private NotifyIcon tray;
     private readonly System.Windows.Forms.Timer trayCheck=new System.Windows.Forms.Timer { Interval=8000 };
     private bool Testing {get {return diagnosis!=null;}}
@@ -46,9 +47,9 @@ internal sealed class MiningDesk : Form {
         }
     }
 
-    private MiningDesk(string workspace,string report,bool roads,bool yunxiu,bool reports,string follow,int axis,bool live,bool facilities){
+    private MiningDesk(string workspace,string report,bool roads,bool yunxiu,bool reports,string follow,int axis,bool live,bool facilities,string lesson){
         showCase=yunxiu;showReports=reports;
-        followSession=follow;followAxis=axis;showLive=live;showFacilities=facilities;
+        followSession=follow;followAxis=axis;showLive=live;showFacilities=facilities;exercise=lesson;
         work=workspace;diagnosis=report;roadTest=roads;
         AutoScaleMode=AutoScaleMode.Dpi;
         Text=Title;
@@ -200,7 +201,7 @@ internal sealed class MiningDesk : Form {
         if(showReports)html=html.Replace("<body>","<body data-reports='1'>");
         if(followSession!=null){
             var name=Convert.ToBase64String(utf8.GetBytes(followSession));
-            html=html.Replace("<body>","<body data-follow='"+name+"' data-airway='"+followAxis.ToString(System.Globalization.CultureInfo.InvariantCulture)+"'"+(showLive?" data-live='1'":"")+(showFacilities?" data-facilities='1'":"")+">");
+            html=html.Replace("<body>","<body data-follow='"+name+"' data-airway='"+followAxis.ToString(System.Globalization.CultureInfo.InvariantCulture)+"'"+(showLive?" data-live='1'":"")+(showFacilities?" data-facilities='1'":"")+(exercise==null?"":" data-exercise='"+exercise+"'")+">");
         }
         // Load the pinned, packaged graphics runtime only in our top-level blank document.
         // NavigateToString keeps its 2 MiB budget for the UI. No network origin or file URL is enabled.
@@ -258,6 +259,9 @@ internal sealed class MiningDesk : Form {
                 exampleDrawn:document.getElementById('yxHost')?.dataset.drawn||'',
                 realtime:document.getElementById('rt')?.open&&document.getElementById('rtView')?.dataset.painted==='mine'?document.getElementById('rtBadge').textContent:'',
                 facilities:document.getElementById('rt')?.open&&!document.getElementById('rtVent')?.hidden,
+                exercise:document.getElementById('vcScore')?.dataset.exercise||'',
+                grade:document.getElementById('vcScore')?.dataset.grade||'',
+                targets:document.querySelectorAll('#vcGoals button').length,
                 facilityRows:document.querySelectorAll('#vcList button').length,
                 projectedFacilities:document.getElementById('yxHost')?.dataset.facilities||'',
                 facilityLinks:document.getElementById('yxHost')?.shadowRoot?.querySelectorAll('.yx-facilities button[data-find]').length||0,
@@ -279,6 +283,7 @@ internal sealed class MiningDesk : Form {
             if(showReports&&!result.Contains("\"reports\":true"))continue;
             if(showLive&&!result.Contains("\"realtime\":\"V"+followAxis.ToString("000",System.Globalization.CultureInfo.InvariantCulture)+"\""))continue;
             if(showFacilities&&!result.Contains("\"facilities\":true"))continue;
+            if(exercise!=null&&!result.Contains("\"exercise\":\""+exercise+"\""))continue;
             if(!showLive&&followSession!=null&&(!result.Contains("\"follow\":\"current\"")||
                 !result.Contains("\"axis\":\"V"+followAxis.ToString("000",System.Globalization.CultureInfo.InvariantCulture)+"\"")||
                 !result.Contains("\"exampleDrawn\":\"true\"")))continue;
@@ -333,7 +338,7 @@ internal sealed class MiningDesk : Form {
     private static int Main(string[] args){
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        string work=null,report=null,follow=null;
+        string work=null,report=null,follow=null,lesson=null;
         int axis=88;
         bool axisSet=false,live=false,facilities=false;
         bool road=false,yunxiu=false,reports=false;
@@ -350,6 +355,10 @@ internal sealed class MiningDesk : Form {
                     if(String.IsNullOrWhiteSpace(follow)||follow.Length>128||follow!=Path.GetFileName(follow)||
                        follow.StartsWith(".")||follow.IndexOfAny(Path.GetInvalidFileNameChars())>=0)return 2;
                 }
+                else if(args[i]=="--exercise"&&i+1<args.Length&&lesson==null){
+                    lesson=args[++i];
+                    if(lesson!="V01"&&lesson!="V02")return 2;
+                }
                 else if(args[i]=="--airway"&&i+1<args.Length&&!axisSet){
                     if(!Int32.TryParse(args[++i],System.Globalization.NumberStyles.None,
                         System.Globalization.CultureInfo.InvariantCulture,out axis)||axis<1||axis>238)return 2;
@@ -358,6 +367,7 @@ internal sealed class MiningDesk : Form {
                 else if(args[i]=="--reports")reports=true;
                 else return 2;
             }
+            if(lesson!=null&&!facilities)return 2;
             if((axisSet&&follow==null)||(follow!=null&&(work==null||road||yunxiu||reports)))return 2;
             if(report!=null){
                 if(report.StartsWith(@"\\")||Directory.Exists(report)||File.Exists(report))return 2;
@@ -366,7 +376,7 @@ internal sealed class MiningDesk : Form {
             }
             if(work!=null&&(work.Length<3||work.Contains("\"")||work.StartsWith(@"\\")))return 2;
             if((road&&yunxiu)||(reports&&(road||yunxiu)))return 2;
-            Application.Run(new MiningDesk(work,report,road,yunxiu,reports,follow,axis,live,facilities));
+            Application.Run(new MiningDesk(work,report,road,yunxiu,reports,follow,axis,live,facilities,lesson));
             return Environment.ExitCode;
         }catch(Exception ex){
             if(report==null)MessageBox.Show(ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);

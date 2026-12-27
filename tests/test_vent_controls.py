@@ -196,6 +196,68 @@ class Draft(unittest.TestCase):
         self.assertEqual(list(conflict),["edge:3:control"])
 
 
+class WestLessons(unittest.TestCase):
+    def setUp(self):
+        import test_example_sessions as examples
+        examples.BuiltInModels.setUp(self)
+        self.call=lambda *a,**k:examples.BuiltInModels.call(self,*a,**k)
+        made=self.call("sync_create",session="核对设施",example="yunxiu_west")
+        self.pin=dict(session="核对设施",revision=made["revision"])
+        self.head=self.call("sync_live_state",**self.pin)["live_revision"]
+
+    def lesson(self,key="V01",success=True,**extra):
+        out=self.call("sync_live_controls",success,service="mine3d",
+                      **{**self.pin,"mode":"lesson","lesson":key,"live_revision":self.head,**extra})
+        if not success:return
+        self.assertFalse(out["applied"] or out["native_solver_verified"] or out["production_approval"])
+        self.assertEqual(self.head,out["live_revision"])
+        return out["lesson"]
+
+    def apply(self,changes):
+        args=dict(self.pin,changes=changes,live_revision=self.head)
+        p=self.call("sync_live_controls",mode="preview",**args)
+        self.head=self.call("sync_live_controls",mode="apply",preview_sha256=p["preview_sha256"],**args)["live_revision"]
+
+    def test_west_two_reference_sets_do_not_cross_or_alter_student_work(self):
+        for i,key in enumerate(("V01","V02"),1):
+            old=self.head
+            start=self.lesson(key)
+            self.assertEqual((start["correct"],start["total"],start["airways"]),(0,4*i,199))
+            self.assertFalse(start["passed"])
+            self.assertTrue(all(r["issues"]==["未布置"] for r in start["rows"]))
+            self.apply([dict(r["target"],basis="本地教学练习") for r in start["rows"]])
+            self.lesson(key,False,live_revision=old)
+            graded=self.lesson(key)
+            self.assertTrue(graded["passed"])
+            self.assertEqual(graded["correct"],graded["total"])
+            self.assertLess(graded["max_delta_m3s"],7e-6)
+            self.assertFalse(self.lesson("V02" if i==1 else "V01")["passed"])
+            done=self.call("sync_live_state",**self.pin)
+            self.assertEqual(done["live_revision"],self.head)
+            self.head=self.call("sync_live_undo",live_revision=self.head,**self.pin)["live_revision"]
+
+    def test_extra_or_shifted_control_fails_even_when_all_flows_match(self):
+        rows=[x["target"] for x in self.lesson()["rows"]]
+        rows[0]["position"]=.3
+        rows.append(dict(airway_id=58,**control("door","open",0)))
+        self.apply(rows)
+        graded=self.lesson()
+        self.assertEqual(graded["rows"][0]["issues"],["位置"])
+        self.assertEqual(graded["extra"],[58])
+        self.assertLess(graded["max_delta_m3s"],7e-6)
+        self.assertFalse(graded["passed"])
+
+    def test_lesson_checks_scope_references_and_unchanged_baseline(self):
+        import sync_controls
+        self.lesson(success=False,changes=[])
+        self.lesson("V03",False)
+        with patch.object(sync_controls,"LESSON_DIGEST","0"*64):
+            self.lesson(success=False)
+        self.head=self.call("sync_live_edit",live_revision=self.head,**self.pin,
+                            changes=[dict(airway_id=64,field="width_m",value=5.4)])["live_revision"]
+        self.lesson(success=False)
+
+
 class ControlFiles(unittest.TestCase):
     setUp=files.LocalTemplate.setUp
     call=fixture.WorkingCopy.call

@@ -1,6 +1,10 @@
 """Typed, reversible changes to passive controls on the shared ventilation graph."""
 from __future__ import annotations
 
+from copy import deepcopy
+import json
+from pathlib import Path
+
 import mine_link as L
 from mine_link import need
 import sync_model as M
@@ -24,9 +28,11 @@ def schemas(a,pin,sha,axis):
         "先用 preview 试算一批设施，全网按同一边界对照。apply 须带同一组 changes 和返回的 preview_sha256。"
         "每条实际风路一处。风门 door 用 open/closed，密闭 stopping 用 sealed/leaky，"
         "调节风窗 regulator 用 open/throttled，风帘 curtain 用 raised/lowered。"
-        "设置时给齐六个字段，拆除只给 airway_id 和 kind=remove。仅修改草稿，不控制现场设备或执行 F5。",
-        dict(pin,mode=a.string("先预览再写入",7,enum=["preview","apply"]),
-             changes=changes,preview_sha256=sha),list(pin)+["mode","changes"],writes=True)}
+        "设置时给齐六个字段，拆除只给 airway_id 和 kind=remove。仅修改草稿，不控制现场设备或执行 F5。"
+        "西翼教学练习用 mode=lesson 和 lesson=V01 或 V02，只读核对当前草稿，省略 changes 与预览摘要。",
+        dict(pin,mode=a.string("核对练习或先预览再写入",7,enum=["lesson","preview","apply"]),
+             lesson=a.string("西翼设施练习",3,enum=["V01","V02"]),
+             changes=changes,preview_sha256=sha),list(pin)+["mode"],writes=True)}
 
 
 def _solution(vent,spec):
@@ -84,7 +90,68 @@ def _preview(room,spec,changes):
                             "风窗仅计等效附加风阻。实施与实际选型须另行复核。")
 
 
+# Native references are sanitized, signed by design direction and indexed by airway UID.
+# Compute the student's answers independently. Never fill their Q fields from the reference.
+LESSON_DIGEST = "bd49f2f67c929c5cc03c63737314bfb157657fba191e55e1b2b5aa1c4cbd0579"
+
+
+def _lesson(room,args):
+    need(args.keys()=={"session","revision","live_revision","mode","lesson"} and
+         args["lesson"] in ("V01","V02") and room.control_lesson,
+         "设施练习须在西翼调坡加宽教学会话选 V01 或 V02。")
+    state,spec=room.snapshot(verify=True)
+    head=state["live_revision"]
+    need(args["live_revision"]==head,"草稿已更新，请重新核对本题。")
+    data=json.loads(Path(__file__).with_name("west_controls.json").read_bytes())
+    need(M.digest(data)==LESSON_DIGEST,"风路练习参照已变化，请核对软件版本。")
+    base=M.training("yunxiu_air")
+    west=M.patch(base,base["spec"],{"node:T21":[-231,40,841.635],"node:J2":[-187,40,842.295],
+                                    "edge:88:width":5.6})
+    need(M.digest(west)==data["baseline_sha256"],"西翼练习基准已更新，请核对软件版本。")
+    # Permit harmless integer/float differences. No edited dimensions, k, coordinates or drivers.
+    neutral=deepcopy(spec)
+    for e in neutral["airways"]:
+        e.pop("control",None)
+    need(neutral==west,"请另开「云岫 · 西翼调坡加宽」教学风网。练习只改设施，需保留原始几何、摩擦和边界。")
+    sample=data["lessons"][args["lesson"]]
+    targets={c["airway_id"]:c for c in sample["expected"]}
+    actual={e["id"]:e["control"] for e in spec["airways"] if "control" in e}
+    vent=L.mod("vent_bridge")
+    q,metrics=_solution(vent,spec)
+    reference={int(k):v for k,v in sample["native_m3s"].items()}
+    need(q.keys()==reference.keys() and len(q)==199,"全网练习的风路编号不完整。")
+    errors={i:abs(value-reference[i]) for i,value in q.items()}
+    worst=max(errors,key=errors.get)
+    rows=[]
+    for i,c in targets.items():
+        found=actual.get(i)
+        diff=[]
+        if found is None:
+            diff.append("未布置")
+        else:
+            if found["kind"]!=c["kind"]:diff.append("设施")
+            if found["state"]!=c["state"]:diff.append("状态")
+            if not M.same(found["position"],c["position"]):diff.append("位置")
+            if not M.same(found["resistance_ns2_m8"],c["resistance_ns2_m8"]):diff.append("附加风阻")
+        rows.append(dict(airway_id=i,target=c,label=vent.VC.caption(c),issues=diff,
+                         flow_m3s=q[i],reference_m3s=reference[i]))
+    extra=sorted(actual.keys()-targets.keys())
+    count=sum(not x["issues"] for x in rows)
+    tolerance=1.e-4
+    passed=count==len(rows) and not extra and errors[worst]<=tolerance and q[74]==0
+    need(room.snapshot()[0]["live_revision"]==head,"核对期间草稿已变化，请重试。")
+    return dict(ok=True,applied=False,session=room.name,revision=room.revision,live_revision=head,
+                seq=state["seq"],native_solver_verified=False,production_approval=False,
+                lesson=dict(id=args["lesson"],title=sample["title"],passed=passed,rows=rows,
+                            correct=count,total=len(rows),extra=extra,airways=len(q),metrics=metrics,
+                            source_sha256=sample["source_sha256"],worst_id=worst,
+                            max_delta_m3s=errors[worst],tolerance_m3s=tolerance,
+                            basis="当前草稿独立试算与本题原生教学存档对照。本次没有执行 F5。"))
+
+
 def exchange(room,args,*,tool):
+    if args.get("mode")=="lesson":
+        return _lesson(room,args)
     keys={"session","revision","live_revision","mode","changes"}
     mode=args.get("mode")
     need(mode in ("preview","apply") and args.keys()==(keys if mode=="preview" else keys|{"preview_sha256"}),

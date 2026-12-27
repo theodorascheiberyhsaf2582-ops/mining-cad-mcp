@@ -584,7 +584,7 @@ async function loadSession(name,keep=false){
 async function loadHome(t,first=false){
   home=await call('home');channel();
   const launch=first&&!t&&(native&&document.body.dataset.follow?
-    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway),live:document.body.dataset.live==='1',facilities:document.body.dataset.facilities==='1'}:
+    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway),live:document.body.dataset.live==='1',facilities:document.body.dataset.facilities==='1',exercise:document.body.dataset.exercise}:
     side&&home.initial_follow);
   if(launch)t={session:launch.session};
   // Host notifications can arrive while the initial directory request is in flight.
@@ -603,7 +603,7 @@ async function loadHome(t,first=false){
       if(req.live_revision&&(req.revision!==session.revision||req.source_sha256!==session.source_sha256||req.version_no!==session.no))
         throw Error('发布版已变化，不能直接定位旧草稿。');
       selectSegment(n);view.focus();
-      await realtime.open(session,n,req.live_revision,!!req.facilities);
+      await realtime.open(session,n,req.live_revision,!!req.facilities,req.exercise);
     }else if(launch&&launch.session===t?.session){
       const id=launch.airway_id;
       if(session?.session===launch.session&&MineLive.capable(session)&&!MineLive.message(session)&&

@@ -5,7 +5,7 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 # Ventsim DESIGN 后台建模与分析 · 2.9
 
-布置风门、密闭、调节风窗或风帘时，读[通风设施](../mining-cad/references/ventilation-controls.md)。使用统一服务或 mine3d 的 `sync_live_controls` 预览、核对并按摘要应用。位置从设计起点量取。阻断单独约束零通流，有限值填写有依据的附加风阻。重核 F5 回件的节点方向、位置和预设，不沿用旧风量。没有设计参数时不套用教学值。
+布置风门、密闭、调节风窗或风帘时，读[通风设施](../mining-cad/references/ventilation-controls.md)。使用统一服务或 mine3d 的 `sync_live_controls` 预览、核对并按摘要应用。位置从设计起点量取。阻断单独约束零通流，有限值填写有依据的附加风阻。重核 F5 回件的节点方向、位置和预设，不沿用旧风量。没有设计参数时不套用教学值。V01 四设施和 V02 八态练习使用西翼教学会话，以 `sync_live_controls` 的 lesson 模式检查布局和 199 条风路的风量。
 
 要求自动往返时读[后台同步](../mining-cad/references/background.md)。在 `sync_live_files` 本轮专用 VSM 上应用修改、关闭编辑、取消选择并在原路径保存。检查回执和新组。未保存的共点实读另走 `sync_live_joint`，原生 F5 单独验证。
 

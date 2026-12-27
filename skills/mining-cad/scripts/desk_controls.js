@@ -13,6 +13,43 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
               (enabled(c.state)?' · R '+c.resistance_ns2_m8:'')+' · '+c.basis):'无设施';
   }
   let on=false,row,model,head,editing,preview,locked=false,kept='';
+  let lesson=null,graded=null;
+  function lessonBox(){
+    $('vcLessons').hidden=!model.control_lesson;
+    $('vcV01').setAttribute('aria-pressed',String(lesson?.id==='V01'));
+    $('vcV02').setAttribute('aria-pressed',String(lesson?.id==='V02'));
+    $('vcGrade').hidden=!lesson;
+    const score=$('vcScore'),goals=$('vcGoals');
+    goals.replaceChildren();score.hidden=!lesson;
+    score.dataset.exercise=lesson?.id||'';
+    score.dataset.grade=lesson&&graded===head?(lesson.passed?'passed':'review'):'';
+    $('vcExample').hidden=!lesson||graded!==head||model.segments.some(x=>x.control);
+    if(!lesson){
+      $('vcGuide').textContent='在西翼调坡加宽教学风网选题。按要求逐段布置，点「核对本题」读取草稿。';
+      return;
+    }
+    const active=graded===head,l=lesson;
+    $('vcGuide').textContent='点目标定位。按设计方向填位置和附加风阻，注明教学假设。核对使用本题原生存档，本次不执行 F5。';
+    score.textContent=active?(l.id+' · '+(l.passed?'通过':'待核对')+'　'+l.correct+'/'+l.total+' 处符合\n'+
+      l.airways+' 条风路最大差 '+Number(l.max_delta_m3s.toPrecision(4))+' m³/s'+
+      (l.extra.length?' · 额外布置 '+l.extra.map(tag).join('、'):'')):'草稿已更新，点「核对本题」重新检查。';
+    for(const v of l.rows){
+      const c=v.target,b=el('button','');
+      b.type='button';
+      b.setAttribute('aria-current',String(v.airway_id===row.airway_id));
+      b.append(el('span',tag(v.airway_id)+'　'+v.label),
+        el('small',num(c.position*100)+'% · '+(c.state==='sealed'?'阻断':'R '+c.resistance_ns2_m8)+
+          (active?'　'+(v.issues.join('、')||'符合'):'')));
+      b.addEventListener('click',()=>{
+        if(locked||editing)return;
+        select(v.airway_id);focus();
+        $('vcSelection').scrollIntoView?.({block:'nearest'});
+      });
+      goals.append(b);
+    }
+    const activeGoal=Array.from(goals.children).find(b=>b.getAttribute?.('aria-current')==='true');
+    if(activeGoal)goals.scrollTop=Math.max(0,activeGoal.offsetTop-(goals.clientHeight-activeGoal.offsetHeight)/2);
+  }
   const has=()=>!!row&&row.role!=='external'&&row.fixed_flow_m3s==null;
   function buttons(){
     $('vcActions').hidden=!editing;
@@ -21,6 +58,8 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     $('vcPreview').disabled=locked||!has()||!!editing&&editing!==head;
     $('vcRemove').disabled=locked||!!editing;
     $('vcDemo').disabled=locked||!!editing;
+    for(const b of [$('vcV01'),$('vcV02'),$('vcGrade'),$('vcExample'),...$('vcGoals').children])
+      b.disabled=locked||!!editing;
     $('vcForm').inert=locked||!!editing&&editing!==head;
     $('vcCancel').textContent=preview?'取消预览':'取消输入';
     for(const b of $('vcList').children)b.disabled=locked||!!editing;
@@ -68,6 +107,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     $('vcForm').hidden=!has();
     $('vcDemo').hidden=!model.control_lesson||list.length>0;
     $('vcRemove').hidden=!row.control;
+    lessonBox();
     const dest=$('vcList');
     dest.hidden=!list.length;dest.replaceChildren();
     if(list.length){
@@ -100,7 +140,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   }
   function render(summary,demo){
     const dst=$('vcResult');dst.replaceChildren();dst.hidden=false;
-    dst.append(el('b',demo?'西翼四设施 · 教学假设':'全网试算 · 待应用'));
+    dst.append(el('b',demo?demo+' · 教学假设':'全网试算 · 待应用'));
     dst.append(el('p','改前 → 改后 · m³/s · '+summary.airways+' 条风路'));
     for(const v of summary.rows){
       const x=el('div','');x.className='vc-row';
@@ -118,6 +158,8 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     $('vcApply').textContent='应用 '+summary.rows.length+' 处到草稿';
   }
   function changes(act){
+    if(act==='vent_example'&&lesson&&graded===head&&model.control_lesson&&!model.segments.some(x=>x.control))
+      return lesson.rows.map(x=>({...x.target}));
     if(act==='vent_demo'&&model.control_lesson&&!model.segments.some(x=>x.control)){
       return [[64,'door','closed',.08],[74,'stopping','sealed',0],
               [88,'regulator','throttled',.15],[120,'curtain','lowered',.04]]
@@ -145,6 +187,18 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
       editing=null;invalidate();display();return;
     }
     if(!on||pin.live_revision!==head||editing&&editing!==head)throw Error('请重新核对设施与草稿版本。');
+    if(['vent_v01','vent_v02','vent_grade'].includes(act)){
+      if(editing||!model.control_lesson)throw Error('请先结束输入，确认当前教学风网。');
+      const id=act==='vent_grade'?lesson?.id:act.slice(-3).toUpperCase();
+      if(!id)throw Error('请先选题。');
+      graded=null;lessonBox();buttons();
+      const out=await call('live_controls',{...pin,mode:'lesson',lesson:id});
+      if(out.applied||out.live_revision!==head||out.lesson?.id!==id)
+        throw Error('核对结果与草稿不符，请重新选题。');
+      lesson=out.lesson;graded=head;lessonBox();buttons();
+      $('vcScore').scrollIntoView?.({block:'nearest'});
+      return;
+    }
     if(act==='vent_apply'){
       if(!preview)throw Error('请先预览本次设施变化。');
       const out=await call('live_controls',{...pin,mode:'apply',changes:preview.changes,preview_sha256:preview.sha});
@@ -155,11 +209,11 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     invalidate();editing=head;
     const p=await call('live_controls',{...pin,mode:'preview',changes:batch});
     if(p.applied||p.live_revision!==head||!p.preview_sha256)throw Error('草稿已有变化，请重新预览。');
-    preview={sha:p.preview_sha256,changes:batch};render(p.preview,act==='vent_demo');
+    preview={sha:p.preview_sha256,changes:batch};render(p.preview,act==='vent_demo'?'西翼四设施':act==='vent_example'?lesson.title:'');
     buttons();$('vcActions').scrollIntoView?.({block:'nearest'});
   }
   return {send,caption,dirty:()=>!!editing,active:()=>on,
-    reset(){on=false;editing=null;model=row=head=null;invalidate();display();},
+    reset(){on=false;lesson=graded=null;$('vcLessons').open=false;editing=null;model=row=head=null;invalidate();display();},
     show(m,r,rev){model=m;row=r;head=rev;display();},
     lock(disabled,writing){
       locked=disabled;

@@ -45,6 +45,15 @@ function harness(native=true){
     requests.push({method,...args});
     if(method==='live_state')return structuredClone({...state,same:args.since===state.live_revision});
     if(method==='live_controls'){
+      if(args.mode==='lesson'){
+        assert.deepEqual(Object.keys(args).sort(),['lesson','live_revision','mode','revision','session']);
+        const target={airway_id:64,kind:'door',state:'closed',position:.37,resistance_ns2_m8:.08,basis:'教学'};
+        const issues=state.model.segments[0].control?[]:['未布置'];
+        return {applied:false,live_revision:state.live_revision,lesson:{
+          id:args.lesson,title:'教学核对',passed:!issues.length,correct:+!issues.length,total:1,
+          extra:[],airways:199,max_delta_m3s:issues.length?2.5:6e-6,
+          rows:[{airway_id:64,label:'风门',target,issues}]}};
+      }
       const preview={airways:199,rows:args.changes.map(c=>({airway_id:c.airway_id,
          before:state.model.segments[0].control||null,
          after:c.kind==='remove'?null:{...c,flow_m3s:2.96,label:c.kind==='door'?'风门':'设施'},
@@ -223,6 +232,33 @@ test('west scenario is opt-in, and a fixed driver cannot receive an individual c
   assert.equal(requests.at(-1).mode,'preview');
   await click('vent_cancel');
   assert.equal(requests.length,2);
+});
+
+test('lesson selection reads only, example needs a preview and check becomes stale after applying',async()=>{
+  const {open,click,state,$,requests}=harness();
+  Object.assign(state.model,{controls_available:true,control_lesson:true});
+  await open();await click('vent_toggle');
+  assert.ok(!$('vcLessons').hidden);
+  await click('vent_v02');
+  assert.equal(requests.at(-1).mode,'lesson');
+  assert.equal(requests.at(-1).lesson,'V02');
+  assert.equal($('vcScore').dataset.grade,'review');
+  assert.equal($('vcGoals').children.length,1);
+  assert.equal(requests.filter(x=>x.mode==='apply').length,0);
+  await click('vent_example');
+  assert.equal(requests.at(-1).mode,'preview');
+  assert.equal(requests.at(-1).changes[0].position,.37);
+  assert.ok($('vcGrade').disabled&&$('vcV01').disabled);
+  await click('vent_apply');
+  assert.equal($('vcScore').dataset.grade,'');
+  assert.match($('vcScore').textContent,/更新/);
+  assert.ok($('vcExample').hidden);
+  await click('vent_grade');
+  assert.equal($('vcScore').dataset.grade,'passed');
+  assert.equal(requests.filter(x=>x.mode==='apply').length,1);
+  assert.equal(requests.at(-1).lesson,'V02');
+  await click('vent_v01');
+  assert.equal(requests.at(-1).lesson,'V01');
 });
 
 test('peer state is visible but cannot be mistaken for a local control panel',async()=>{

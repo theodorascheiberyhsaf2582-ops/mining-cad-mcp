@@ -482,7 +482,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(e.key!=='Enter'||e.isComposing||e.target.tagName!=='INPUT')return;
     e.preventDefault();if(!$('rtApply').disabled)$('rtApply').click();
   });
-  return {async open(source,axis,expected,facilities=false){
+  return {async open(source,axis,expected,facilities=false,exercise=null){
     if(box.open)return;
     const selectedRef={session:source.session,revision:source.revision};
     const initial=await call('live_state',{...selectedRef,include:true});
@@ -501,6 +501,10 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       view.fixedScale=true;
       $('rtView').dataset.updated='';adopt(initial,true);
       if(facilities&&model.controls_available)await send('vent_toggle');
+      if(facilities&&model.control_lesson&&['V01','V02'].includes(exercise)){
+        $('vcLessons').open=true;await send('vent_'+exercise.toLowerCase());
+        $('rtVent').scrollIntoView?.({block:'start'});
+      }
       if(facilities&&model.segments.some(r=>r.control))view.fit();
       else if(items.has(axis))view.focus();
       schedule();

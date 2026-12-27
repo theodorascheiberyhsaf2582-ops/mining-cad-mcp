@@ -1,0 +1,83 @@
+{
+  "version": "2.9.10",
+  "tested_local": "2026-12-27",
+  "platform": "Windows x64",
+  "scope": "Isolated teaching workspaces and native desktop observations. No live mine systems.",
+  "regression": {
+    "passed": 390,
+    "excluded_road": 25,
+    "skipped": 0,
+    "failed": 0,
+    "seconds": 260.409,
+    "node_tests": 23,
+    "node_files": [
+      "test_native_readback.mjs",
+      "test_live_follow.js",
+      "test_desk_transport.mjs",
+      "test_live_files_ui.mjs"
+    ]
+  },
+  "fresh_profiles": {
+    "portable": true,
+    "complete": true,
+    "second_physical_computer": false,
+    "practice_questions": 128,
+    "nonroad_practice": 118,
+    "route_lessons": 8,
+    "facility_lessons": 2,
+    "report_blocks": 168,
+    "report_scenes": 10,
+    "tool_counts": {
+      "mine3d": 71,
+      "ventsim": 14,
+      "mining-cad": 95
+    }
+  },
+  "guide": {
+    "pages": 196,
+    "links": 2839,
+    "external": 241,
+    "outline": 217,
+    "original_pages_matched": 188,
+    "source_hashes_unchanged": true,
+    "files": {
+      "3DMine 矿山建模与设计教程（合订本）.docx": "d247e374eac72b68eb7bbd43bd89baf3b9067d6d8d495681ef37ae5b35b7b1ab",
+      "3DMine 矿山建模与设计教程（合订本）.pdf": "a41e9cf50d4d48aac4a68b9f05282f6e70ead26bb7aa5422efd390b42552a7ee"
+    }
+  },
+  "desktop": {
+    "V02": {
+      "rows": 199,
+      "engine": "webgl2",
+      "panelOverflow": false,
+      "overflow": false,
+      "realtime": "V088",
+      "targets": 8,
+      "grade": "passed",
+      "facilityLinks": 0
+    },
+    "V01": {
+      "rows": 199,
+      "engine": "webgl2",
+      "panelOverflow": false,
+      "overflow": false,
+      "realtime": "V064",
+      "targets": 4,
+      "grade": "passed",
+      "facilityLinks": 0
+    },
+    "full_mine": {
+      "rows": 199,
+      "engine": "webgl2",
+      "panelOverflow": false,
+      "overflow": false,
+      "projectedFacilities": "8",
+      "facilityLinks": 8
+    }
+  },
+  "teaching_records": [
+    "west-native-2.9.10.json",
+    "west-controls-2.9.10.json",
+    "west-controls-eight-2.9.10.json"
+  ]
+}
