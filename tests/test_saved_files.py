@@ -119,6 +119,61 @@ class SavedFiles(unittest.TestCase):
         r=S.status(self.work,self.name,revision_no=1)
         (Path(r["folder"])/"model.json").write_bytes(b"bad")
         with self.assertRaises(ValueError):S.audit(self.work,self.name)
+    def test_idle_polls_do_not_keep_reopening_unchanged_siblings(self):
+        watch=S.Watcher(self.work)
+        self.addCleanup(watch.close)
+        with patch.object(S.time,"monotonic",return_value=20) as clock:
+            start=watch.poll(self.name)
+            self.assertEqual(start["state"],"clean")
+            payload=move_end(self.three,"AX_V11",36)
+            fixture=move_end(self.lines,"AX_V11",39)
+            opened=[]
+            original=Path.open
+            def record(p,*args,**kwargs):
+                if p.parent==self.wd:opened.append(p.name)
+                return original(p,*args,**kwargs)
+            with patch.object(Path,'open',record):
+                self.assertEqual(watch.poll(self.name)['ticket'],start['ticket'])
+                self.assertEqual(opened,[])
+                tmp=self.wd/'first.tmp'
+                tmp.write_bytes(payload)
+                os.replace(tmp,self.three)
+                opened.clear()
+                self.assertEqual(watch.poll(self.name)['pending'],['3dmine'])
+                self.assertTrue(watch.poll(self.name)['settling'])
+                self.assertEqual(opened,[])
+                tmp.write_bytes(fixture)
+                os.replace(tmp,self.lines)
+                opened.clear()
+                clock.return_value=20.21
+                self.assertEqual(set(watch.poll(self.name)['pending']),{'3dmine','strings'})
+                clock.return_value=20.37
+                self.assertTrue(watch.poll(self.name)['settling'])
+                self.assertEqual(opened,[])
+                clock.return_value=21
+                fresh=watch.poll(self.name)
+                self.assertFalse(fresh.get('settling'))
+                self.assertIn(self.lines.name,opened)
+                self.assertEqual(fresh['ticket'],self.state()['ticket'])
+        self.assertEqual(self.state()['state'],'conflict')
+        self.assertEqual(S._record(self.root_path)['history'][-1]['no'],1)
+
+    def test_poll_hints_expire_and_never_authorize_a_write(self):
+        watch=S.Watcher(self.work)
+        self.addCleanup(watch.close)
+        old=watch._stamps(self.root_path,S._record(self.root_path))
+        with patch.object(watch,'_stamps',return_value=old),patch.object(S.time,'monotonic',return_value=10) as clock:
+            initial=watch.poll(self.name)
+            unchanged_size=bytearray(self.lines.read_bytes())
+            unchanged_size[-1]^=1
+            self.lines.write_bytes(unchanged_size)
+            self.assertEqual(watch.poll(self.name)['ticket'],initial['ticket'])
+            with self.assertRaises(ValueError):self.edit("length_m",42)
+            self.assertEqual(self.state()['pending'],['strings'])
+            clock.return_value=16
+            self.assertEqual(watch.poll(self.name)['pending'],['strings'])
+        self.assertEqual(S._record(self.root_path)['history'][-1]['no'],1)
+
     def test_watch_prevents_two_writers_and_waits_for_stable_file(self):
         watch=S.Watcher(self.work,interval=.04,settle=.45)
         other=S.Watcher(self.work)

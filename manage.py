@@ -7,7 +7,7 @@ import hashlib, importlib.util, json, os, platform, shutil, sys, subprocess, tem
 ROOT=Path(__file__).resolve().parent
 ID='3dmine-control'
 SRC=ROOT/'skills'/ID
-RELEASE='2.9.7'
+RELEASE='2.9.8'
 IDS=(ID,'ventsim-control','solidcraft-control','hintcad-control','autocad-control','mining-cad')
 GROUP='3dmine-control-suite'
 def demand(flag,text):
@@ -49,12 +49,13 @@ def verify():
     required.add("scripts/shared_view.html")
     required.update("scripts/"+n+".py" for n in ("sync_store","sync_mcp","sync_model","sync_roads","sync_returns","sync_scenarios","sync_geometry"))
     demand(all("skills/mining-cad/scripts/"+f in needed for f in ("desk_api.py","desk_host.py","desk.html","desk.css","desk_view.js",
-               "desk.js","desk_check.py","desk_report.py","desk_plans.js","desk_classroom.py","desk_classroom.js","desk_examples.js","desk_share.js",
+               "desk.js","desk_live.js","desk_check.py","desk_report.py","desk_plans.js","desk_classroom.py","desk_classroom.js","desk_examples.js","desk_share.js",
                "compare.js","compare.css","compare.html","panel_host.py","panel_client.js","vendor/three.min.js","vendor/THREE-LICENSE.txt")),"缺少工作台资源。")
     demand(all("skills/hintcad-control/scripts/"+f in needed for f in ("hint_mesh.py","hint_surface.py")),"缺少道路建模工具。")
     demand({"矿山模型工作台.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll",
             "WebView2Loader.dll","WebView2-LICENSE.txt","工作台快速入门.txt","矿山非道路自检.cmd","工作台示例.html","工作台使用说明.html",
-            "skills/mining-cad/references/workbench.md"} <= set(needed),"缺少 Windows 桌面组件。")
+            "skills/mining-cad/references/workbench.md","skills/mining-cad/references/live.md",
+            "examples/yunxiu/west_check.py","西翼双算法复核.cmd"} <= set(needed),"缺少 Windows 桌面组件。")
     demand("skills/solidcraft-control/scripts/drift_assembly.py" in needed,"缺少井巷总装模块。")
     demand(required<=set(skill) and {'manage.py','start.pyw','我的地质报告.cmd','联合建模.cmd','打开练习.cmd','检查MCP.cmd',
            '连接Codex-MCP.cmd','安装到Codex.cmd','矿山设计.cmd','三软件联用.html','.codex-plugin/plugin.json'}<=set(needed),'技能或运行库清单不完整。')

@@ -116,7 +116,7 @@ function applyTarget(t){
     return;
   }
   if(!t?.session&&!t?.road)return;
-  if(!t.alignment&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
+  if(!t.alignment&&!t.follow_revision&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
   if(t.road&&t.road===roadItem?.name&&kind==='road')return;
   if(appReady&&(draft||$('dialog').open||$('yxCase')?.open)){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
@@ -133,7 +133,7 @@ if(child)on(window,'message',e=>{
     finish(m.id,!m.error,m.error?m.error.message:m.result);return;
   }
   // A pinned alignment is opened from the verified tool result, never from partial input.
-  if(m.method==='ui/notifications/tool-input'&&!m.params?.arguments?.alignment)applyTarget(m.params?.arguments);
+  if(m.method==='ui/notifications/tool-input'&&!m.params?.arguments?.alignment&&!m.params?.arguments?.follow_revision)applyTarget(m.params?.arguments);
   if(m.method==='ui/notifications/tool-result')applyTarget(m.params?.structuredContent||m.params?.result?.structuredContent);
   if(m.method==='ui/notifications/host-context-changed')context(m.params||{});
   if(m.method==='ui/resource-teardown'){
@@ -161,10 +161,45 @@ const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,clos
     if(id!=null){selectSegment(id);view.focus();}
     try{home=await call('home');bar();}catch{statusNote();}
   }});
+// Following an edition is read-only. Only the same explicit consent dialog as the main view starts a watcher.
+if(!snapshot&&(native||child||side))window.MiningCaseWatch=async(entry,oldState)=>{
+  if(draft||busy||kind!=='mine'||!appReady||!$('yxCase')?.open||$('dialog').open||
+     session?.session!==entry.session||session?.source_sha256!==entry.source||
+     MineLive.watcher(session)!==oldState||oldState==='elsewhere')throw Error('请在当前会话复核监听状态。');
+  if(oldState==='here'){
+    await run('暂停监听',()=>monitor(false));
+    return;
+  }
+  if(!MineLive.inspect(entry,session).same)throw Error('显示版本或副本已变化，先返回工作台核对。');
+  watchDialog();
+};
+// Re-read before jumping from the scene to a route editor. Never edit the displayed mesh directly.
+if(!snapshot&&(native||child||side))window.MiningCaseReturn=async(entry,id,edit,isCurrent)=>{
+  const before=session,available=()=>!draft&&!busy&&kind==='mine'&&appReady&&
+    session?.session===before?.session&&$('yxCase')?.open&&!$('dialog').open&&isCurrent();
+  if(!available()||!MineLive.inspect(entry,session).same)throw Error('显示的版本已变化，请恢复跟随后再定位。');
+  const data=await call('state',{session:before.session,verify:true,include:true,inspect:true});
+  if(!available())return;
+  const line=data.model?.segments?.find(s=>s.airway_id===id);
+  const old=entry.rows.find(x=>x.id===id);
+  if(!MineLive.inspect(entry,data).same||!MineLive.inspect(entry,session).same||!line||!old||
+     line.start_node!==old.from||line.end_node!==old.to)throw Error('副本或版号已变化。请先核对保存。');
+  if(edit==='f5'){
+    if(!entry.canTest||!mayTest())throw Error('本版没有可用的通风初值文件。');
+    showState(data,true);selectSegment(id);
+    return f5.handle(null,'f5-start');
+  }
+  $('yxCase').close();
+  showState(data,true);selectSegment(id);view.focus();
+  if(edit)plans.handle(null,'routeOpen');
+};
 const classroom=window.MineClassroom({$,btn,esc,field,note,txt,option,pathRow,modal,call,run,native,tag});
 const openSession=async name=>{await loadHome({session:name});close();view.fit();};
 const f5=window.MineF5({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,
-  state:()=>({session,latest}),guard:draftGuard,native,number,pathRow,open:openSession,toast});
+  state:()=>({session,latest,selected}),guard:draftGuard,native,number,pathRow,open:async name=>{
+    await openSession(name);
+    if($('yxCase')?.open)window.MiningCaseTick?.(session);
+  },toast});
 const air=window.MineAir({$,btn,esc,field,note,txt,tag,modal,close,call,run,native,number,pathRow,
   guard:draftGuard,state:()=>({session,latest}),home:()=>home,open:openSession});
 const studies=window.MineStudies({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,
@@ -277,8 +312,8 @@ function statusNote(){
   else if(state==='review')text=Object.keys(session.marker_moves||{}).length?
       '发现单独移动的 3DMine 节点标记。请核对坐标和关联风路后手动发布。':'部分保存含未映射的设置，自动交接已暂停，需核对后手动发布。';
   else if(state==='no_change')text='保存内容没有可同步的模型变化，原文件已保留。';
-  else if(session.pending?.length)text=session.pending.map(k=>names[k]).join('、')+' 有新保存。'+(m.enabled?(phase[m.phase]||'正在检查'):'');
   else if(m?.error){text=m.error;action='refresh';label='重新检查';}
+  else if(session.pending?.length)text=session.pending.map(k=>names[k]).join('、')+' 有新保存。'+(m.enabled?(phase[m.phase]||'正在检查'):'');
   if(text){notice.innerHTML='<span>'+esc(text)+'</span>'+btn(action,label);notice.hidden=false;}
 }
 function showState(data,keep=false){
@@ -524,8 +559,12 @@ async function loadSession(name,keep=false){
   const data=await call('state',{session:name,inspect:true,verify:true,include:true});
   showState(data,keep);
 }
-async function loadHome(t){
+async function loadHome(t,first=false){
   home=await call('home');channel();
+  const launch=first&&!t&&(native&&document.body.dataset.follow?
+    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway)}:
+    side&&home.initial_follow);
+  if(launch)t={session:launch.session};
   // Host notifications can arrive while the initial directory request is in flight.
   // Consume only the most recent target. A later request remains queued during state loading.
   if(target){t=target;target=null;}
@@ -535,7 +574,21 @@ async function loadHome(t){
     await loadRoad(item);
   }else if(t?.session||home.sessions.length){
     await loadSession(t?.session||home.monitored||home.sessions[0].session,true);
-    if(t?.session&&t.alignment&&!snapshot){
+    if(launch&&launch.session===t?.session){
+      const id=launch.airway_id;
+      if(session?.session===launch.session&&MineLive.capable(session)&&!MineLive.message(session)&&
+         Number.isInteger(id)&&id>0&&id<=238&&model.segments.some(r=>r.airway_id===id)){
+        selectSegment(id);view.focus();
+        await examples.locate(session,activeRow(),true);
+      }else toast('全矿跟随尚未开启。请核对指定会话、井巷编号和待处理的保存。',true);
+    }else if(t?.session&&t.follow_revision&&!snapshot){
+      if(t.follow_revision!==session?.revision||t.source_sha256!==session?.source_sha256||
+         t.version_no!==session.no||!Number.isInteger(t.airway_id)||t.airway_id>238||
+         !MineLive.capable(session)||MineLive.message(session))throw Error('会话或副本有变化，请复核后重新进入全矿跟随。');
+      if(!model.segments.some(s=>s.airway_id===t.airway_id))throw Error('没有对应的实体井巷。');
+      selectSegment(t.airway_id);view.focus();
+      await examples.locate(session,activeRow(),true);
+    }else if(t?.session&&t.alignment&&!snapshot){
       try{
         const line=await call('route_open',{session:t.session,alignment:t.alignment});
         if(line.session!==session.session||line.revision!==session.revision)throw Error('会话已变更，改线草案未打开。');
@@ -590,7 +643,11 @@ async function saveNew(){
       if(args.expected_sha256!==pinBatch.sha256)throw Error('输入的摘要与本批次不符。');
     }
     const data=await call('new',args);
-    home=await call('home');close();showState(data);toast('会话已创建。可在“文件位置”中查看副本。');
+    home=await call('home');close();showState(data);
+    if(key==='yunxiu_west'&&data.example==='yunxiu_air'&&!MineLive.message(data)){
+      selectSegment(88);view.focus();
+      await examples.locate(data,activeRow(),true);
+    }else toast('会话已创建。可在“文件位置”中查看副本。');
   }else{
     const result=await call(native?'choose_road':'build_road',{name,project:$('projectFile')?.value.trim()});
     if(result.cancelled){$('derror').hidden=true;return;}
@@ -697,24 +754,28 @@ function watchDialog(){
 async function monitor(enabled){
   const r=await call('watch',{session:session.session,enabled});
   session.monitor=r.monitor;home.monitored=enabled?session.session:null;
-  close();bar();footer();statusNote();toast(enabled?'已开启工作副本监听。':'监听已暂停。已开始的写入将完成或回退。');
+  close();bar();footer();statusNote();
+  if($('yxCase')?.open)window.MiningCaseTick?.(session);
+  toast(enabled?'已开启工作副本监听。':'监听已暂停。已开始的写入将完成或回退。');
 }
 async function poll(){
   if(!appReady||snapshot||busy||polling||$('dialog').open||!session||kind!=='mine'||document.hidden)return;
   polling=true;
   const before=session;
+  let pulse;
   try{
     const body={session:before.session,include:false,inspect:false};
     let data=await call('state',body);
     if(before!==session||busy||$('dialog').open||kind!=='mine')return;
+    pulse=true;
     if(data.revision!==before.revision){
       if(draft){latest=data;statusNote();return;}
       data=await call('state',{...body,include:true,inspect:true,verify:true});
       if(before!==session||busy||$('dialog').open||kind!=='mine'||draft)return;
       showState(data,true);toast(data.pending?.length?'版本已更新，另有一笔保存等待处理。':'已同步至第 '+data.no+' 版。其他软件可重新载入当前副本。');return;
     }
-    if(data.ticket!==before.ticket||data.state==='interrupted'&&before.state!=='interrupted'){
-      if(data.pending.length)data=await call('state',{...body,inspect:true});
+    if(data.ticket!==before.ticket||(data.state==='interrupted')!==(before.state==='interrupted')){
+      if(data.pending.length&&!data.settling)data=await call('state',{...body,inspect:true});
       if(before!==session||busy||$('dialog').open||kind!=='mine'||data.revision!==before.revision)return;
       const {model:md,history}=session;session={...data,model:md,history};
       if(!draft)mineDetails();
@@ -727,9 +788,14 @@ async function poll(){
     statusNote();footer();
   }catch(err){
     if(!busy&&session===before){
+      pulse=false;
       $('footerText').textContent='正在重新检查工作副本 · '+err.message;
     }
-  }finally{polling=false;}
+  }finally{
+    polling=false;
+    if(pulse!==undefined&&!busy&&!draft&&kind==='mine'&&session?.session===before.session&&$('yxCase')?.open)
+      window.MiningCaseTick?.(pulse?session:null);
+  }
 }
 async function changeWorkspace(useDefault){
   const data=await call('workspace',{default:useDefault});
@@ -898,6 +964,16 @@ function act(el){
     close();return window.MiningShowcase().catch(fail);
   }
   if(action==='yxBack')return $('yxCase')?.close();
+  if(action==='yxFollow'&&kind==='mine'&&!snapshot){
+    draftGuard();
+    const before=session,id=selected;
+    return run('核对云岫会话，打开全矿跟随',async()=>{
+      const data=await call('state',{session:before.session,include:true,verify:true,inspect:true});
+      if(session!==before||selected!==id||!MineLive.inspect(MineLive.entry(before,id),data).same)
+        throw Error('版本或副本有变化，请刷新后再进入全矿跟随。');
+      await examples.locate(data,data.model.segments.find(s=>s.airway_id===id),true);
+    });
+  }
   if(action==='yxLocate'&&kind==='mine'&&!snapshot){
     draftGuard();return examples.locate(session,activeRow());
   }
@@ -1009,7 +1085,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.7'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.8'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){
@@ -1019,7 +1095,7 @@ async function boot(){
         snapshot.road=null;showRoad({name:snapshot.name},data);
       }else showState({model:snapshot.model});
       document.title=snapshot.name+' · 矿山模型工作台';
-    }else await loadHome(target);
+    }else await loadHome(target,true);
     if(!snapshot&&reportRequested){
       $('task').textContent='复核指定报告的基线和原生件';
       const t=reportRequested;reportRequested=null;
@@ -1031,7 +1107,10 @@ async function boot(){
     }
     appReady=true;document.documentElement.dataset.ready='true';
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
-    if(!snapshot)setInterval(poll,child?3200:1650);
+    if(!snapshot){
+      setInterval(poll,child?3200:1650);
+      on(document,'visibilitychange',()=>{if(!document.hidden)poll();});
+    }
     if(!snapshot&&reportRequested){const t=reportRequested;reportRequested=null;queueMicrotask(()=>applyTarget(t));}
     if(!snapshot&&studyRequested){const t=studyRequested;studyRequested=null;queueMicrotask(()=>applyTarget(t));}
     if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase(null,initialAxis).catch(fail);}

@@ -150,7 +150,13 @@ def _saved_axes(vent,original,prior,path,records,rows,info):
     simple=all(_native_rounded(float(r[c+str(j)]),a) for r in records
                for j,name in enumerate((r["Entry Node"],r["Exit Node"]),1) for c,a in zip("XYZ",pts[name]))
     if not simple and not flip:return records,False
-    need(simple,"反向存档同时修改了坐标，不能按单纯回件写入。")
+    hint="请保留本次回件，在工作台另建方案，从该方案的新初始风网修改参数，再分开提交重算结果。"
+    need(simple,"反向存档同时修改了坐标，不能按单纯回件写入。"+hint)
+    for r in records:
+        row=rows[int(r["Unique No"])]
+        for key,field,tol in (("Width","width_m",5e-6),("Height","height_m",5e-6),("kFactor","k_kg_m3",1e-9)):
+            need(math.isclose(float(r[key]),row[field],rel_tol=1e-8,abs_tol=tol),
+                 "风向或坐标已归一的回件同时修改了断面或摩擦系数。"+hint)
     initial=prior/M.EXPORT["ventsim"]
     proof=vent.f5_compare(original,initial,path)
     need(proof['ok'] and proof['return_sha256']==info['sha256'],

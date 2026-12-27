@@ -37,8 +37,10 @@ def configure(server,a,groups):
         tools.update(section_inputs.schemas(a))
         uri=server.ui_uri=app().resource()[0]
         axis=dict(type="integer",minimum=1,description="按风路 ID 定位一段井巷，V088 对应 88。")
-        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图，example=linxi_air 打开林溪三组风量对照与读图练习。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。打开不创建会话。",
-                           dict(session=name,road=name,project=name,airway_id=axis,example=a.string("只读案例，不能与 session、project 或 road 同传。",16,enum=["yunxiu","linxi_air"])))
+        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图，example=linxi_air 打开林溪三组风量对照与读图练习。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。云岫会话可传 follow_revision 在全矿中跟随已发布版。打开不创建会话，也不开启保存监听。",
+                           dict(session=name,road=name,project=name,airway_id=axis,
+                                follow_revision=dict(sha,description="同一云岫教学会话的当前版本摘要，跟随已发布版本。可带实体风路号。"),
+                                example=a.string("只读案例，不能与 session、project 或 road 同传。",16,enum=["yunxiu","linxi_air"])))
         tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
             "openai/ui":{"entrypoints":[{"type":"global"},{"type":"thread"}]},"openai/outputTemplate":uri})
         tools[UI]=a.tool("工作台交互","仅用于工作台内部交互。",
@@ -54,8 +56,8 @@ def configure(server,a,groups):
             ["session","revision","open_in_3dmine"],writes=True)
         tools["sync_create"]=a.tool("建立联用会话","选 example 建云岫可编辑副本，或 demo=true 建星岚教学，或提供原联用批次与独立清单摘要。三者互斥。新建不继承存档风量。",
             dict(session=name,demo=a.flag("使用星岚教学风网。"),batch=name,expected_sha256=sha,
-                 example=a.string("yunxiu_physical 含 238 条实体轴线。yunxiu_air 含 196 条共用轴线与 3 条通风边界。",20,
-                                  enum=["yunxiu_physical","yunxiu_air"])),["session"],writes=True)
+                 example=a.string("yunxiu_physical 含 238 条实体轴线。yunxiu_air 含 196 条共用轴线与 3 条通风边界。yunxiu_west 是同源西翼调坡加宽预设，初值为零。",20,
+                                  enum=["yunxiu_physical","yunxiu_air","yunxiu_west"])),["session"],writes=True)
         tools["sync_watch"]=a.tool("启停保存监听","经用户明确选择后启停此 MCP 进程的保存监听。只处理本会话的约定副本。无心跳 120 秒后暂停，常驻请用桌面版。",
             dict(session=name,enabled=a.flag("true 开启，false 暂停。")),["session","enabled"],writes=True)
         tools["sync_edit"]=a.tool("修改联用模型","按风路号编辑一个字段，发布新版本。长度只限可调自由端。坐标按东、北、高，单位 m。旧存档风量失效。",
@@ -210,6 +212,19 @@ def invoke(server,a,action,/,**kw):
             return R.verify(server.work,**kw)
         engine=details(server)
         if action==OPEN:
+            if "follow_revision" in kw:
+                a.need(set(kw) in ({"session","follow_revision"},{"session","follow_revision","airway_id"}),
+                       "全矿跟随需要会话名和核对过的版本，可选实体井巷编号。")
+                data=S.status(server.work,kw["session"],verify=True,inspect=False)
+                a.need(data.get("example") in ("yunxiu_air","yunxiu_physical") and data.get("teaching") is True
+                       and data["kind"]=="network","全矿跟随只适用于云岫实体和通风教学会话。")
+                a.need(data["state"]=="clean" and not data["pending"] and data["revision"]==kw["follow_revision"],
+                       "版本已更新或存在未处理的保存，请先核对当前版。")
+                number=kw.pop("airway_id",88)
+                a.need(type(number) is int and 1<=number<=238,"外部计算边界没有对应的实体井巷。")
+                _selected(data,number)
+                return dict(ok=True,title=TITLE,read_only=True,teaching=True,airway_id=number,
+                            version_no=data["no"],source_sha256=data["source_sha256"],**kw)
             if "alignment" in kw:
                 import sync_alignment as AL
                 a.need(set(kw)=={"session","alignment"},"路线定位只接受会话和对应的 alignment。")

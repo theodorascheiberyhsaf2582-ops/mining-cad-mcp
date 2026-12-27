@@ -45,10 +45,11 @@ window.MiningShowcase=(()=>{
     const bytes=await unpack(data);
     const root=host.shadowRoot||host.attachShadow({mode:'open'});
     root.replaceChildren(document.getElementById('yxShell').content.cloneNode(true));
-    const p={info:data.info,bytes,active:()=>dialog.open,close:()=>dialog.close(),edit:window.MiningCaseEdit};
+    const p={info:data.info,bytes,active:()=>dialog.open,close:()=>dialog.close(),edit:window.MiningCaseEdit,back:window.MiningCaseReturn,watch:window.MiningCaseWatch};
     status.hidden=true;host.hidden=false;
     yunxiuViewer(root,p);
     panel=p;
+    window.MiningCaseTick=s=>{if(dialog.open&&panel===p)p.receive?.(s);};
   }
   dialog.addEventListener('close',()=>{
     if(!document.getElementById('dialog')?.open)document.getElementById('yxLaunch')?.focus({preventScroll:true});

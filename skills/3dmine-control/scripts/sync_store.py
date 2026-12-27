@@ -229,8 +229,18 @@ def create(work,session,*,demo=False,batch=None,expected_sha256=None,example=Non
     if example is not None:
         need(demo is False and batch is None and expected_sha256 is None,
              "云岫练习、星岚教学和工程批次只能选择一种来源。")
-        base=M.training(example)
+        west=example=="yunxiu_west"
+        base=M.training("yunxiu_air" if west else example)
         def start(seed):
+            if west:
+                # A reproducible edit of the pinned teaching network, never a solver result.
+                edits={"node:T21":[-231,40,841.635],"node:J2":[-187,40,842.295],"edge:88:width":5.6}
+                spec=M.patch(base,base["spec"],edits)
+                need(M.digest(spec)=="730f7b22aaa1206b24b85b3c12a4d67172fefa1fe4c026a5bc4da6840883e25b",
+                     "西翼教学参数与基准不符。")
+                before=M.fields(base["spec"])
+                delta={k:dict(label=M.describe(k),before=before[k],after=v) for k,v in edits.items()}
+                return base,spec,"open","云岫西翼调坡加宽 · R20 → T21 → J2 纵坡 +1.50%，V088 宽 5.60 m",delta
             return base,base["spec"],"open","内置教学 · "+base["name"],{}
         return new_session(work,session,start)
     need(type(demo)==bool and ((demo and not batch and not expected_sha256) or
@@ -377,7 +387,13 @@ def _commit(root,h,now,prepared):
     """Stage, compare, claim, publish, then advance the one atomic pointer."""
     new,out,doc=prepared
     entry=new["history"][-1]
-    txn=local(root/TX/entry['key'])
+    # A file-only ZIP can omit the empty journal of a first edition. Never
+    # reconstruct a missing non-empty journal, or follow a link in its place.
+    journal=local(root/TX)
+    if len(h["history"])==1 and not os.path.lexists(journal):
+        journal.mkdir()
+    need(local(journal).is_dir(),"缺少交接记录目录，请先找回原目录。")
+    txn=local(journal/entry['key'])
     txn.mkdir()
     for f in ("before","out","cancelled","changes"):(txn/f).mkdir()
     planned={k:v for k,v in new['copies'].items() if v!=now.get(k)}
@@ -536,6 +552,65 @@ class Watcher:
         self.handle=None
         self.lease=lease
         self.heartbeat=time.monotonic()
+        self.poll_lock=threading.Lock()
+        self.poll_cache={}
+
+    @staticmethod
+    def _stamps(root,h):
+        # FindFirstFile provides these fields without opening individual destinations on Windows.
+        names={M.NAMES[k].casefold():k for k in h['copies']}
+        stamps=dict.fromkeys(h['copies'])
+        with os.scandir(local(root/WORK)) as entries:
+            for item in entries:
+                tag=names.get(item.name.casefold())
+                if tag is None:continue
+                info=item.stat(follow_symlinks=False)
+                stamps[tag]=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,
+                             info.st_ctime_ns,getattr(info,'st_file_attributes',0))
+        return stamps
+
+    def poll(self,name):
+        """Background hints only. Inspections, writes and audits always use a fresh full scan."""
+        root=directory(self.work,ROOT,name)
+        with self.poll_lock:
+            h=_record(root)
+            last=version(root,h,verify=False)
+            key=(root,h['history'][-1]['sha256'])
+            marks=self._stamps(root,h)
+            at=time.monotonic()
+            prev=self.poll_cache.get(key)
+            if prev is not None:
+                changed={tag for tag in marks if marks[tag]!=prev['marks'][tag]}
+                if changed:
+                    prev['marks']=marks
+                    prev['dirty'].update(changed)
+                    prev['changed_at']=at
+                # A reader can block atomic replacement under Windows even with shared delete.
+                # Debounce the entire burst before touching any sibling, including the 3DS.
+                if prev['dirty'] and at-prev['changed_at']<min(.30,self.settle):
+                    tentative=dict(prev['hashes'])
+                    for tag in prev['dirty']:tentative[tag]='settling'
+                    result=_describe(root,h,last,tentative,False)
+                    result['settling']=True
+                    return result
+                if not prev['dirty'] and 0<=at-prev['checked_at']<5:
+                    return _describe(root,h,last,prev['hashes'],False)
+            # Expire hints even if an editor preserved the size and timestamps.
+            hashes={}
+            for tag,mark in marks.items():
+                if mark is None:
+                    hashes[tag]=None
+                    continue
+                path=editable(_work(root,tag))
+                with path.open("rb") as f:
+                    raw=f.read(min(mark[2],LIMIT)+1)
+                need(len(raw)==mark[2],"文件仍在保存，请等待写入完成。")
+                hashes[tag]=hashlib.sha256(raw).hexdigest()
+                del raw
+            need(marks==self._stamps(root,h),"工作副本在读取时变化，请等待保存完成。")
+            self.poll_cache[key]=dict(marks=marks,hashes=hashes,checked_at=at,changed_at=at,dirty=set())
+            if len(self.poll_cache)>4:del self.poll_cache[next(iter(self.poll_cache))]
+            return _describe(root,h,last,hashes,False)
 
     def info(self,name):
         with self.gate:
@@ -546,6 +621,7 @@ class Watcher:
     def start(self,name):
         h=status(self.work,name,verify=True,include=False)
         need(h['state']!="interrupted","上次写入被中断，请先恢复。")
+        self.poll(name)
         with self.gate:
             if not self.selected or self.selected[0]!=name:
                 stream=_watch_lock(directory(self.work,ROOT,name))
@@ -579,11 +655,13 @@ class Watcher:
             if not active:continue
             name=active[0]
             try:
-                snapshot=status(self.work,name,include=False)
+                snapshot=self.poll(name)
                 with self.gate:
                     if self.selected!=active:continue
                     if snapshot['state']=='interrupted':
                         self.phase='interrupted';continue
+                    if snapshot.get('settling'):
+                        self.phase='settling';self.memo=None;self.error='';continue
                     if not snapshot['pending']:
                         self.phase='watching';self.memo=None;self.error='';continue
                     ticket=snapshot['ticket']
@@ -604,6 +682,8 @@ class Watcher:
             except Exception as exc:
                 with self.gate:
                     if self.selected==active:
+                        # A transient lock during a read must not strand a pending save.
+                        if self.phase not in ('writing','failed'):self.memo=None
                         self.phase="failed";self.error=str(exc)[:280] or "读取或写入受阻。请核查文件后重试。"
 
 def _vent_history(root,h,info):

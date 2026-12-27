@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.7.0")]
-[assembly: AssemblyFileVersion("2.9.7.0")]
+[assembly: AssemblyVersion("2.9.8.0")]
+[assembly: AssemblyFileVersion("2.9.8.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";
@@ -31,6 +31,8 @@ internal sealed class MiningDesk : Form {
     private string origin="";
     private readonly bool roadTest;
     private readonly bool showCase,showReports;
+    private readonly string followSession;
+    private readonly int followAxis;
     private NotifyIcon tray;
     private bool Testing {get {return diagnosis!=null;}}
     protected override bool ShowWithoutActivation {get {return Testing;}}
@@ -42,8 +44,9 @@ internal sealed class MiningDesk : Form {
         }
     }
 
-    private MiningDesk(string workspace,string report,bool roads,bool yunxiu,bool reports){
+    private MiningDesk(string workspace,string report,bool roads,bool yunxiu,bool reports,string follow,int axis){
         showCase=yunxiu;showReports=reports;
+        followSession=follow;followAxis=axis;
         work=workspace;diagnosis=report;roadTest=roads;
         AutoScaleMode=AutoScaleMode.Dpi;
         Text=Title;
@@ -164,6 +167,10 @@ internal sealed class MiningDesk : Form {
         };
         if(showCase)html=html.Replace("<body>","<body data-yunxiu='1'>");
         if(showReports)html=html.Replace("<body>","<body data-reports='1'>");
+        if(followSession!=null){
+            var name=Convert.ToBase64String(utf8.GetBytes(followSession));
+            html=html.Replace("<body>","<body data-follow='"+name+"' data-airway='"+followAxis.ToString(System.Globalization.CultureInfo.InvariantCulture)+"'>");
+        }
         // Load the pinned, packaged graphics runtime only in our top-level blank document.
         // NavigateToString keeps its 2 MiB budget for the UI. No network origin or file URL is enabled.
         if(html.Contains("data-bundled-graphics=\"preload\"")){
@@ -217,6 +224,10 @@ internal sealed class MiningDesk : Form {
                 reports:!!document.querySelector('#dialog[open] .rp-intro'),
                 yunxiu:document.getElementById('yxHost')?.dataset.ready||'',
                 exampleDrawn:document.getElementById('yxHost')?.dataset.drawn||'',
+                follow:document.getElementById('yxHost')?.dataset.modelState||'',
+                axis:document.getElementById('yxHost')?.dataset.selection||'',
+                edition:document.getElementById('yxHost')?.dataset.edition||'',
+                watcher:document.getElementById('yxHost')?.dataset.watcher||'',
                 exampleError:document.getElementById('yxHost')?.dataset.error||'',
                 dialogs:document.querySelectorAll('dialog[open]').length, cards:document.querySelectorAll('.detail .block').length}))()";
         bool switched=false;
@@ -228,6 +239,9 @@ internal sealed class MiningDesk : Form {
             if(!result.Contains("\"ready\":\"true\"")||!result.Contains("\"painted\""))continue;
             if(showCase&&(!result.Contains("\"yunxiu\":\"406\"")||!result.Contains("\"exampleDrawn\":\"true\"")))continue;
             if(showReports&&!result.Contains("\"reports\":true"))continue;
+            if(followSession!=null&&(!result.Contains("\"follow\":\"current\"")||
+                !result.Contains("\"axis\":\"V"+followAxis.ToString("000",System.Globalization.CultureInfo.InvariantCulture)+"\"")||
+                !result.Contains("\"exampleDrawn\":\"true\"")))continue;
             if(roadTest&&!switched){
                 switched=true;
                 await core.ExecuteScriptAsync("document.getElementById('roadTab').click()");
@@ -278,7 +292,9 @@ internal sealed class MiningDesk : Form {
     private static int Main(string[] args){
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        string work=null,report=null;
+        string work=null,report=null,follow=null;
+        int axis=88;
+        bool axisSet=false;
         bool road=false,yunxiu=false,reports=false;
         try{
             for(int i=0;i<args.Length;i++){
@@ -286,9 +302,20 @@ internal sealed class MiningDesk : Form {
                 else if(args[i]=="--self-test"&&i+1<args.Length)report=Path.GetFullPath(args[++i]);
                 else if(args[i]=="--road-test")road=true;
                 else if(args[i]=="--yunxiu")yunxiu=true;
+                else if(args[i]=="--follow"&&i+1<args.Length&&follow==null){
+                    follow=args[++i];
+                    if(String.IsNullOrWhiteSpace(follow)||follow.Length>128||follow!=Path.GetFileName(follow)||
+                       follow.StartsWith(".")||follow.IndexOfAny(Path.GetInvalidFileNameChars())>=0)return 2;
+                }
+                else if(args[i]=="--airway"&&i+1<args.Length&&!axisSet){
+                    if(!Int32.TryParse(args[++i],System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,out axis)||axis<1||axis>238)return 2;
+                    axisSet=true;
+                }
                 else if(args[i]=="--reports")reports=true;
                 else return 2;
             }
+            if((axisSet&&follow==null)||(follow!=null&&(work==null||road||yunxiu||reports)))return 2;
             if(report!=null){
                 if(report.StartsWith(@"\\")||Directory.Exists(report)||File.Exists(report))return 2;
                 Directory.CreateDirectory(report);
@@ -296,7 +323,7 @@ internal sealed class MiningDesk : Form {
             }
             if(work!=null&&(work.Length<3||work.Contains("\"")||work.StartsWith(@"\\")))return 2;
             if((road&&yunxiu)||(reports&&(road||yunxiu)))return 2;
-            Application.Run(new MiningDesk(work,report,road,yunxiu,reports));
+            Application.Run(new MiningDesk(work,report,road,yunxiu,reports,follow,axis));
             return Environment.ExitCode;
         }catch(Exception ex){
             if(report==null)MessageBox.Show(ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);

@@ -35,11 +35,21 @@ def page():
     source=source.replace("<body>","<body><script>"+bridge+"</script>",1)
     return source.encode("utf8")
 
+def follow_target(name,axis):
+    if name is None and axis is None:return None
+    if axis is None:axis=88
+    A.need(type(axis) is int and 1<=axis<=238,"请选择对应的实体井巷编号。")
+    A.L.single(name)
+    A.need(not name.startswith("."),"请指定已有会话。")
+    return dict(session=name,airway_id=axis)
+
+
 class Panel(ThreadingHTTPServer):
     allow_reuse_address=False
     daemon_threads=False
 
-    def __init__(self,work):
+    def __init__(self,work,*,follow=None,airway=None):
+        self.initial=follow_target(follow,airway)
         self.engine=A.Desk(work)
         self.gate=threading.Lock()
         self.code=secrets.token_urlsafe(32)
@@ -102,6 +112,7 @@ class Panel(ThreadingHTTPServer):
             if action not in ACTIONS:return 403,None
             try:
                 data=self.engine.request(action,args)
+                if action=="home" and self.initial is not None:data["initial_follow"]=self.initial
                 return 200,data
             except (Exception,SystemExit) as exc:
                 return 422,dict(error=A.public_error(exc))
@@ -179,18 +190,23 @@ def main():
     opt=argparse.ArgumentParser(description="按需开启一个临时的 Codex 本机侧栏。不要分享打开链接。")
     opt.add_argument("--workspace",type=Path,default=A.DEFAULT)
     opt.add_argument("--detach",action="store_true",help="隐藏窗口，输出一次性本机链接后返回。")
+    opt.add_argument("--follow",help="只读定位指定的云岫教学会话，不自动开启监听。")
+    opt.add_argument("--airway",type=int,help="要定位的井巷编号，默认 88。")
     args=opt.parse_args()
+    try:initial=follow_target(args.follow,args.airway)
+    except (ValueError,TypeError):opt.error("请检查 --follow 会话名和 --airway 实体井巷号。")
     if args.detach:
         if os.name!="nt":opt.error("--detach 只用于 Windows")
         process=subprocess.Popen([sys.executable,"-I","-B","-X","utf8",str(Path(__file__).resolve()),
-             "--workspace",str(args.workspace.resolve())],cwd=HERE,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+             "--workspace",str(args.workspace.resolve())]+(["--follow="+initial["session"],"--airway",str(initial["airway_id"])] if initial else []),
+             cwd=HERE,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
              stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW,close_fds=True)
         with process.stdout as stream:link=stream.readline(256).decode("ascii").strip()
         if not re.fullmatch(r"http://127\.0\.0\.1:\d{1,5}/#[A-Za-z0-9_-]{43}",link):
             raise SystemExit("未能建立临时面板。请核对工作目录或改用桌面版。")
         print(link,flush=True)
         return
-    panel=Panel(args.workspace)
+    panel=Panel(args.workspace,follow=args.follow,airway=args.airway)
     print(panel.origin+"/#"+panel.code,flush=True)
     panel.run_panel()
 

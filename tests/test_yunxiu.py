@@ -26,6 +26,23 @@ class Underground(unittest.TestCase):
         doc=json.loads(raw[20:20+struct.unpack_from("<I",raw,12)[0]])
         cls.items={n["extras"]["id"]:n["extras"] for n in doc["nodes"]}
 
+    def test_west_flow_cross_check(self):
+        import sys
+        original=sys.path[:]
+        try:
+            s=spec_from_file_location("yx_west",EXAMPLE/"west_check.py")
+            west=module_from_spec(s)
+            s.loader.exec_module(west)
+            result=west.check()
+        finally:
+            sys.path[:]=original
+        self.assertEqual(result["branches"],199)
+        self.assertAlmostEqual(result["v088_cycle"],-1.945030963,places=6)
+        self.assertAlmostEqual(result["v088_nodal"],result["v088_cycle"],places=6)
+        self.assertLess(result["max_delta_m3s"],1e-4)
+        for step in ("solver","save","reopen"):
+            self.assertFalse(result[f"native_{step}_verified"])
+
     def test_physical_links_and_all_routes(self):
         d=checks.network(self.items,self.meta)
         self.assertEqual((d["nodes"],d["axes"],d["cycles"],d["linked_collars"],d["routes"]),(201,238,38,4,5))

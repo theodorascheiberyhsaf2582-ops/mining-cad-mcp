@@ -146,6 +146,16 @@ class SavedAxes(unittest.TestCase):
         self.write(self.returned,self.saved)
         with self.assertRaises(ValueError):R._vent(None,{"kind":"network","spec":self.spec},self.dir,self.doc,self.returned)
 
+    def test_mixed_new_section_and_native_orientation_needs_separate_fork(self):
+        data=self.initial.read_bytes()
+        self.saved[0]["Width"]=5.6
+        self.write(self.returned,self.saved)
+        copy=self.returned.read_bytes()
+        with self.assertRaisesRegex(ValueError,"另建方案"):
+            R._vent(None,{"kind":"network","spec":self.spec},self.dir,self.doc,self.returned)
+        self.assertEqual(self.initial.read_bytes(),data)
+        self.assertEqual(self.returned.read_bytes(),copy)
+
     def test_rounding_is_not_blanket_coordinate_tolerance(self):
         self.assertTrue(R._native_rounded(1002.54998779297,1002.55))
         self.assertTrue(R._native_rounded(-361.007999420166,-361.00813))

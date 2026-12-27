@@ -17,6 +17,8 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 ## 选择入口
 
+用户要全矿实时跟随或西翼调坡加宽时，读[全矿跟随](../mining-cad/references/live.md)。对云岫井巷教学会话核对 `sync_status`，用当前完整摘要作为 `follow_revision`，由 `open_mining_desk` 打开。只跟随已发布的版本。工作副本监听、跨会话交接和原生 F5 各自核对。
+
 看整矿三维示例时，统一工作台的 `open_mining_desk(example="yunxiu")` 可直接打开五中段、井口、工业广场、场内外道路和风量对照。仅用作离线教学。保存联用按独立的实体井巷、通风教学两份工况核对，虚拟边界不能当作开挖巷道。
 传 `airway_id=88` 可在云岫原图或指定 session 中定位 V088。核对单段时调用 `sync_status` 并传 session 和 airway_id，按需加 revision_no 查历史。要新建云岫副本时，`sync_create` 分别支持 `example="yunxiu_physical"` 和 `example="yunxiu_air"`，先核对会话名未被占用。新副本不带旧存档风量。原图和副本的[对照方法](../mining-cad/references/workbench.md#从井巷到会话再回原图)可用于教学。
 

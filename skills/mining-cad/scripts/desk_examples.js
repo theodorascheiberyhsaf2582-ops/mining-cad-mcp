@@ -4,6 +4,8 @@ window.MineExamples=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,r
   const cases={
     yunxiu_physical:{name:'云岫-实体井巷',title:'实体井巷 · 238 条轴线',
       note:'含溜井、硐室连接和采场等效通道。用于几何联用，不作为完整通风工况。'},
+    yunxiu_west:{name:'西翼调坡加宽风网',title:'西翼调坡加宽 · 全矿跟随',
+      note:'R20 → T21 → J2 按 +1.50% 调坡，V088 加宽至 5.60 m。另建 199 条风路，独立试算后定位 V088。原生 F5 需另行复测。'},
     yunxiu_air:{name:'云岫-通风教学',title:'通风教学 · 199 条风路',
       note:'196 条共用轴线和 3 条虚拟边界。新副本按零初值建网并独立试算，不继承原生 F5 存档。'}
   };
@@ -22,7 +24,7 @@ window.MineExamples=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,r
     return '';
   }
   function start({key,id=null,nodes=null}){
-    if(!known(key)||id!==null&&(!Number.isInteger(id)||id<1||id>238||
+    if(!known(key)||key==='yunxiu_west'||id!==null&&(!Number.isInteger(id)||id<1||id>238||
       !Array.isArray(nodes)||nodes.length!==2||!nodes.every(x=>typeof x==='string')))return '未找到对应的教学轴线。';
     const {busy,draft,ready}=state();
     if(!ready||busy||$('dialog').open)return '请稍候，工作台正在处理请求。';
@@ -71,19 +73,12 @@ window.MineExamples=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,r
   function reverse(session,row){
     if(!known(session?.example)||!session.teaching||!Number.isInteger(row?.airway_id))return '';
     if(row.airway_id>238)return note('通风虚拟边界，在全矿中没有实体井巷。');
-    return '<div class="gap"></div>'+btn('yxLocate','全矿对照 · '+code(row.airway_id),'aim','framed full');
+    return '<div class="gap"></div>'+btn('yxLocate','全矿对照 · '+code(row.airway_id),'aim','framed full')+
+      (MineLive.capable(session)?btn('yxFollow','全矿跟随 · '+code(row.airway_id),'sync','framed full'):'');
   }
-  function locate(session,row){
-    if(!known(session?.example)||!session.teaching||row.airway_id>238)return;
-    const rows=session.model?.segments?.filter(x=>x.airway_id<=238).map(x=>({
-      id:x.airway_id,from:x.start_node,to:x.end_node,a:x.start_m,b:x.end_m,width:x.width_m,height:x.height_m,
-      k:x.k_kg_m3,u:x.u_axis,v:x.v_axis,independent:x.independent_m3s,saved:x.saved_m3s
-    }));
-    return window.MiningShowcase({key:session.example,id:code(row.airway_id),no:session.no,
-      rows:rows?.length===(session.example==='yunxiu_air'?196:238)?rows:null,
-      from:row.start_node,to:row.end_node,a:row.start_m,b:row.end_m,width:row.width_m,height:row.height_m,
-      length:row.length_m,k:row.k_kg_m3,flow:row.saved_m3s??row.independent_m3s??null,
-      saved:Number.isFinite(row.saved_m3s)}).catch(e=>toast(e.message,true));
+  function locate(session,row,follow=false){
+    if(!known(session?.example)||!session.teaching||!row||row.airway_id>238)return;
+    return window.MiningShowcase(MineLive.entry(session,row.airway_id,follow)).catch(e=>toast(e.message,true));
   }
   return {known,options,description,start,connect,reverse,locate};
 };

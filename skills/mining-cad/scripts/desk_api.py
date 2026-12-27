@@ -22,7 +22,7 @@ import sync_scenarios as C
 import sync_geometry as G
 import sync_roads as R
 
-VERSION="2.9.7"
+VERSION="2.9.8"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -59,7 +59,7 @@ def html(*,snapshot=None,desktop=False):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+    for name in ["desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -323,6 +323,8 @@ class Desk:
             options={k:args[k] for k in ("from_no","changes","reason","preview_sha256") if k in args}
             return self.attach(C.fork(self.work,name,args["revision"],args["new_session"],**options))
         if action=="state":
+            if args.get('include') is False and args.get('inspect') is False and not args.get('verify'):
+                return self.attach(self.watch.poll(name))
             data=S.status(self.work,name,include=args.get('include',True) is True,
                           inspect=args.get('inspect',True) is True,verify=args.get('verify',False) is True)
             return self.attach(data)

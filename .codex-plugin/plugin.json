@@ -1,6 +1,6 @@
 {
   "name": "3dmine-control",
-  "version": "2.9.7",
+  "version": "2.9.8",
   "description": "矿山模型工作台、五个专项技能、85 个本机 MCP 接口、128 道原课程练习和 8 道图上实训。",
   "skills": "./skills/",
   "interface": {

@@ -100,6 +100,19 @@ class Sidebar(unittest.TestCase):
             self.assertEqual(self.ask(key,action)[0],403)
         self.assertFalse(self.work.exists())
 
+    def test_follow_is_visible_only_in_authenticated_home_and_does_not_start_watcher(self):
+        name = "测试全矿定位"
+        self.s.initial = P.follow_target(name, None)
+        self.assertNotIn(name.encode("utf8"), self.s.html)
+        self.assertEqual(self.ask(action="home")[0], 403)
+        data = self.ask(self.key(), "home")[1]
+        self.assertEqual(data["initial_follow"], dict(session=name, airway_id=88))
+        self.assertFalse(self.s.engine.watch.selected)
+        for s, n in ((None, 1), ("../bad", 8), (name, 239), (name, True), (name, 0)):
+            with self.assertRaises(ValueError):
+                P.follow_target(s, n)
+        self.assertFalse(self.work.exists())
+
     def test_inactive_panel_stops(self):
         with self.s.gate:self.s.last=time.monotonic()-P.TIMEOUT-1
         self.t.join(timeout=4)

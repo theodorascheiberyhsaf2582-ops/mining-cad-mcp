@@ -122,7 +122,7 @@ function readGLB(){
 }
 readGLB();
 const ref=M.reference;
-const qval=m=>projected?.air?liveQ(projected.entries.get(m.id)):
+const qval=m=>projected?.air?(projected.entries.has(m.id)?liveQ(projected.entries.get(m.id)):null):
   (ref&&st.source==='native'&&m.q!=null)?ref.stored_flow[m.axis]:m.q;
 const sourceName=()=>projected?.air?(projected.source==='native'?(projected.entry?'会话存档':'Ventsim F5'):'独立试算'):
   st.source==='native'?'Ventsim F5':'独立计算';
@@ -167,7 +167,8 @@ function discardProjection(){
     scene.remove(outline);outline.geometry.dispose();outline.material.dispose();
   }
   projected=null;
-  for(const k of ['projection','affected','mapped','readings','comparisonMode'])delete anchor.dataset[k];
+  for(const k of ['projection','affected','mapped','readings','comparisonMode','follow','version','edition','modelState',
+    'joint','ties','unmatched','lastGeometry','lastReadings','watcher','newer','liveView','selection'])delete anchor.dataset[k];
 }
 function trial(code){
   const study=M.experiments[code],original=code==='base';
@@ -228,17 +229,25 @@ function projectionPlan(rows,air){
   const saved=air&&values.every(r=>Number.isFinite(r.saved));
   const independent=air&&values.every(r=>Number.isFinite(r.independent));
   if(air&&(!saved&&!independent||!saved&&values.some(r=>r.saved!=null)))throw Error('缺少完整的同一组风量读数。');
-  return {entries,edited,saved,independent,air};
+  return {entries,edited,saved,independent,air,nodes};
 }
-function projectCase(code,payload=null){
+function projectCase(code,payload=null,refresh=false){
+  const prior=refresh?projected:null;
+  const y=prior?$('side').scrollTop:0;
   const plain=airCases.includes(code);
   const air=plain||payload?.key==='yunxiu_air';
   const switchFrom=projected?.code;
-  let plan;
-  try{plan=projectionPlan(plain?trial(code):payload.rows,air);}
-  catch(e){toast('未切换模型。'+e.message);return;}
-  const activeId=plan.entries.has(st.id)?st.id:plan.entries.has('V088')?'V088':plan.edited[0];
-  const source=plan.saved&&(payload||!plan.independent||(projected?.source??st.source)==='native')?'native':'independent';
+  let plan,transition=null,ties=null;
+  try{
+    plan=projectionPlan(plain?trial(code):payload.rows,air);
+    if(payload?.revision){
+      transition=MineLive.delta(prior?.entry,payload);
+      ties=MineLive.anchors(plan,M.nodes,axis);
+    }
+  }catch(e){toast('未切换模型。'+e.message);return false;}
+  const activeId=prior?st.id:plan.entries.has(st.id)?st.id:plan.entries.has('V088')?'V088':plan.edited[0];
+  const prefer=prior&&prior.saved?prior.source==='native':payload||!plan.independent||(projected?.source??st.source)==='native';
+  const source=plan.saved&&prefer?'native':'independent';
   const heat=!!(projected?.heat&&code!=='base'&&air),outline=projected?.outline??true;
   const temp=[];
   try{
@@ -257,10 +266,12 @@ function projectCase(code,payload=null){
   }
   if(task){task=null;scoreLabel();}
   discardProjection();
-  const targetMode=air?'air':'ug';
-  if(st.mode!==targetMode||st.path)enter(targetMode);
+  const targetMode=prior?st.mode:payload?.follow?'joint':air?'air':'ug';
+  if(!prior&&(st.mode!==targetMode||st.path))enter(targetMode);
   clearGroup(flows);comparison=null;
-  projected={...plan,code,rebuilt:temp,source,heat,outline,entry:payload};
+  projected={...plan,code,rebuilt:temp,source,heat,outline,entry:payload,follow:!!payload?.follow,
+             ties,transition,issue:'',waiting:false,watch:payload?.watch??'off',newer:0,
+             lastAxis:prior?.lastAxis||payload?.id||activeId};
   for(const item of temp){
     const {object,original:m,outline:wire,newPart}=item,r=plan.entries.get(m.id);
     object.geometry=newPart.geometry;
@@ -268,17 +279,28 @@ function projectCase(code,payload=null){
     scene.add(wire);
   }
   Object.assign(anchor.dataset,{projection:code,affected:plan.edited.length,mapped:plan.entries.size});
+  if(prior){
+    // Rebuild the path along the new axes without resetting the camera, layers or chainage fraction.
+    if(st.path?.kind==='ug'){
+      const fraction=st.progress;
+      installPath(st.path.id,st.playing);st.progress=fraction;locate();
+    }
+    updateAll(false);$('side').scrollTop=y;return true;
+  }
   st.id=activeId;st.right=true;st.solo=st.ghost=false;st.clip=false;
   if(small())st.left=false;
   if(st.level&&meta(activeId)?.level!==st.level)st.level=0;
   if(activeId)st.filter.add(meta(activeId).group);
   updateAll();
-  if(!switchFrom&&(!activeId||plan.edited.includes(activeId)||code==='base'&&[84,85,88].includes(meta(activeId)?.axis)))studyFit();
+  if(payload?.follow&&targetMode==='joint')fit();
+  else if(!switchFrom&&(!activeId||plan.edited.includes(activeId)||code==='base'&&[84,85,88].includes(meta(activeId)?.axis)))studyFit();
   else if(!switchFrom)frameSelected();
   else if(st.frame)frameSelected();
+  return true;
 }
 function studyFit(){
   if(!projected)return;
+  if(projected.entry&&(!['joint','ug','air'].includes(st.mode)||st.path))liveMode(false);
   const defaults=projected.code==='base'?['V084','V085','V088']:[];
   const ids=projected.edited.length?projected.edited:defaults.length?defaults:st.id?[st.id]:[];
   st.clip=st.solo=st.ghost=false;st.level=0;
@@ -310,6 +332,119 @@ function caseControl(){
   return '<div class="block study-switch"><h3>三工况 · 同一套风网</h3><div class="opts">'+items+'</div>'+
     '<p>原线 → T21 东移 4 m → V088 加宽至 5.60 m</p></div>';
 }
+// Follow published versions only. Pending edits and incomplete reads never replace the last geometry.
+function liveCard(p,r){
+  const e=p.entry;
+  if(!e?.revision||!embedded?.back)return '';
+  const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  const t=p.transition;
+  const title=p.issue||(!p.follow?(p.newer?'已锁定，现有第 '+p.newer+' 版':'已锁定视图'):p.waiting?'正在核对新版本':'跟随已发布版本');
+  const delta=t?'<p>第 '+t.from+' → '+t.to+' 版　'+t.nodes+' 个节点 · '+t.geometry.length+' 条几何 · '+
+    t.materials+' 处摩阻'+(t.peak?'。最大位移 '+fixed(t.peak,3)+' m':'')+
+    (p.air?'。共用段中 '+t.q+' 条独立试算风量变化':'')+
+    (t.reset?'，'+t.reset+' 条存档已失效':t.accepted?'，'+t.accepted+' 条有新存档':'')+'。</p>':'';
+  const flags=p.ties;
+  let warning=flags.warnings.map(w=>'<p>'+w.name+' 偏离教学位置 '+fixed(w.d,3)+' m。井架、场坪与道路未移动，请复核衔接。</p>').join('');
+  if(flags.gap.length)warning+='<p>还有 '+flags.gap.length+' 条实体轴线未接收点位，含 '+flags.gap.slice(0,5).join('、')+'。需先交给实体会话。</p>';
+  const inactive=p.issue||p.waiting||p.newer||!r;
+  const listening=p.watch==='here';
+  const link=p.watch==='elsewhere'?'由其他窗口监听保存':listening?'本窗口监听中':'保存监听已关';
+  const control=embedded.watch?'<div class="yx-watch"><span>'+link+'</span>'+
+    (p.watch==='elsewhere'?'':'<button data-live="watch"'+(!listening&&(p.issue||p.waiting||p.newer)?' disabled':'')+'>'+
+    (listening?'暂停监听':'开启保存监听')+'</button>')+'</div>':'';
+  const joint=st.mode==='joint';
+  return '<section class="yx-live" aria-label="已发布版本联动"><div class="yx-pin"><strong>'+safe(e.session)+
+    '</strong><span>#'+e.no+' · '+safe(e.revision.slice(0,8))+'</span></div>'+
+    '<div class="yx-led'+(p.issue?' warn':p.follow?'':' hold')+'" role="status">'+safe(title)+'</div>'+
+    control+'<div class="yx-pair"><button data-live="toggle">'+(p.follow?'锁定版本':'恢复跟随')+
+    '</button><button data-live="context">'+(joint?(p.air?'风流视图':'井下视图'):'井上下同屏')+'</button></div>'+
+    (r?'<div class="yx-pair"><button data-live="select"'+(inactive?' disabled':'')+'>定位到工作台</button>'+
+     '<button data-live="route"'+(inactive?' disabled':'')+'>编辑 '+r.old.id+'</button></div>':'')+
+    (r&&e.canTest?'<button class="yx-f5" data-live="f5"'+(inactive?' disabled':'')+'>Ventsim · F5 复测与回件</button>':'')+
+    (warning?'<div class="yx-alert">'+warning+'</div>':'')+delta+
+    (t?.geometry.length?'<details><summary>相对上次显示的改动</summary>'+
+      t.geometry.map(id=>goto(id,axisName(meta(id)),fixed(meta(id).length,2)+' m')).join('')+'</details>':'')+
+    (joint?'<p>地表、采场、道路和管线保留教学位置。'+(p.air?'风网之外的井巷按原线显示。风流箭头见风流视图。':'')+'</p>':'')+
+    '</section>';
+}
+function liveStamp(){
+  const p=projected;
+  if(!p?.entry?.revision)return;
+  if(p.entries.has(st.id))p.lastAxis=st.id;
+  Object.assign(anchor.dataset,{follow:p.follow?'yes':'no',edition:String(p.entry.no),
+    watcher:p.watch,newer:String(p.newer),liveView:st.mode,selection:st.id||'',
+    version:p.entry.revision,modelState:p.issue?'blocked':p.waiting?'waiting':p.follow?'current':'held',
+    joint:st.mode==='joint'?'yes':'no',ties:String(p.ties.warnings.length),unmatched:String(p.ties.gap.length),
+    lastGeometry:String(p.transition?.geometry.length||0),lastReadings:String(p.transition?.q||0)});
+}
+function liveNotice(p,issue='',watch=p.watch,newer=0){
+  if(projected!==p||p.issue===issue&&!p.waiting&&p.watch===watch&&p.newer===newer)return;
+  const y=$('side').scrollTop;
+  p.issue=issue;p.waiting=false;p.watch=watch;p.newer=newer;
+  showSide();$('side').scrollTop=y;
+}
+function pulse(s){
+  const p=projected;
+  if(!embedded?.active()||!p?.entry?.revision)return;
+  if(!s)return liveNotice(p,'连接中断，保留上次显示。');
+  const state=MineLive.inspect(p.entry,s);
+  const watch=s.session===p.entry.session&&s.source_sha256===p.entry.source?MineLive.watcher(s):p.watch;
+  if(state.issue)return liveNotice(p,state.issue,watch);
+  if(state.same)return liveNotice(p,'',watch);
+  if(!p.follow)return liveNotice(p,'',watch,s.no);
+  try{
+    const n=p.entries.get(st.id)?.id??p.entries.get(p.lastAxis)?.id??Number(p.entry.id.slice(1));
+    const next=MineLive.entry(s,n,true);
+    if(!projectCase('session',next,true))return liveNotice(p,'新版本几何核对未通过。');
+    toast('全矿已跟随至第 '+next.no+' 版。');
+  }catch{return liveNotice(p,'新版本未通过检查，保留先前显示。');}
+}
+function liveMode(joint,exact=null){
+  if(!projected?.entry)return;
+  const p=projected;
+  const mode=exact||(joint?'joint':p.air?'air':'ug');
+  if(!Object.hasOwn(modes,mode))return;
+  if(mode==='air'&&!p.air){
+    toast('实体会话不含风量。请从通风会话打开全矿跟随。');return;
+  }
+  st.mode=mode;resetPath();
+  st.level=0;st.clip=st.ghost=st.solo=st.spin=st.reverse=st.frame=false;
+  st.split=mode==='joint';st.alpha=mode==='road'?.82:1;
+  st.id=['joint','ug','air'].includes(mode)?p.lastAxis:null;
+  st.filter=selectionDefaults(st.mode);st.right=true;
+  if(st.id)st.filter.add(meta(st.id).group);
+  if(small())st.left=false;
+  clearGroup(flows);
+  setAngle('iso');updateAll();fit();
+}
+function navigate(mode){
+  if(projected?.entry)liveMode(false,mode);else enter(mode);
+}
+function liveAction(action){
+  const p=projected;
+  if(!p?.entry?.revision||!embedded?.back)return;
+  if(action==='watch'&&embedded.watch){
+    if(p.watch==='elsewhere'||p.watch!=='here'&&(p.issue||p.newer||p.waiting))return;
+    embedded.watch(p.entry,p.watch).catch(e=>toast(e.message||'请在工作台核对监听状态。'));
+    return;
+  }
+  if(action==='toggle'){
+    p.follow=!p.follow;
+    const y=$('side').scrollTop;
+    if(p.follow){p.issue='';p.newer=0;p.waiting=true;}
+    else p.waiting=false;
+    showSide();$('side').scrollTop=y;return;
+  }
+  if(action==='context'){liveMode(st.mode!=='joint');return;}
+  const pick=p.entries.get(st.id);
+  if(!pick||p.issue||p.waiting||p.newer||!['select','route','f5'].includes(action))return;
+  if(p.sending)return;
+  p.sending=true;
+  const valid=()=>projected===p&&pick===p.entries.get(st.id)&&!p.issue&&!p.waiting&&!p.newer;
+  embedded.back(p.entry,pick.id,action==='f5'?'f5':action==='route',valid).catch(e=>{
+    if(valid())toast(e.message||'请先返回工作台核对当前版。');
+  }).finally(()=>{p.sending=false;});
+}
 function studySide(){
   const p=projected,air=p.air,entry=p.entry;
   const r=p.entries.get(st.id);
@@ -318,12 +453,24 @@ function studySide(){
   const hasRead=air&&p.saved&&p.independent;
   let h='<div class="cap"><strong class="eyebrow">'+title+'</strong><button data-study="close" aria-label="退出工况对照">'+ico('x')+'</button></div>';
   if(!entry)h+=caseControl();
+  else h+=liveCard(p,r);
+  if(entry&&st.id&&!r&&meta(st.id)){
+    const fixedPart=meta(st.id);
+    h+=block('教学原图 · '+fixedPart.id,'<p>'+fixedPart.name+' 保留原位置，未随本版改动。</p>'+
+       jump('data-op="go"','定位到此处',fixedPart.id));
+    if(!fixedPart.axis)h+=detail(fixedPart);
+  }else if(entry&&!st.id&&['pad','road','geo','aux'].includes(st.mode)){
+    h+='<p>静态教学参照。原有位置和属性保留，井巷仍按当前会话更新。</p>'+overview();
+  }
   if(r){
     h+='<h2>'+r.old.name+'</h2>'+hitControls();
     const before=r.old;
     const compare=(a,b)=>fixed(a,2)+(a!==b?' → '+fixed(b,2):'');
     const oldLength=before.length;
+    const horizontal=Math.hypot(r.b[0]-r.a[0],r.b[1]-r.a[1]);
+    const grade=horizontal>1e-7?sign((r.b[2]-r.a[2])*100/horizontal)+'%':'竖直';
     h+=block('教学原线与本版几何',row('轴长 / m',compare(oldLength,r.length))+
+      row('平距 / m',fixed(horizontal,2))+row('沿轴纵坡',grade)+
       row('宽度 / m',compare(before.width,r.width))+row('高度 / m',compare(before.height,r.height))+
       row('断面积 / m²',fixed(r.width*r.height,2))+row('原轴方向',r.from+' → '+r.to));
     if(air){
@@ -336,7 +483,7 @@ function studySide(){
   }
   h+='<div class="opts study-actions">'+(p.edited.length?optB('studyFit','联动区域'):'')+
        optB('studyAll','全网')+(p.edited.length?optB('wire',p.outline?'隐藏原框':'显示原框'):'')+'</div>';
-  if(air&&p.code!=='base'&&ref){
+  if(air&&p.code!=='base'&&ref&&st.mode==='air'){
     h+=jump('data-op="heat"',p.heat?'还原井巷配色':'查看风量增减',p.heat?'退出':'对比');
     if(p.heat)h+='<p>'+dot('#ff9970')+' 增大　'+dot('#29c6ff')+' 减小　'+dot('#496877')+
       ' 接近不变</p><p>按本版与原线的风量绝对值比较，变化小于 0.00001 m³/s 归为接近不变。箭头只表示方向。</p>';
@@ -344,8 +491,8 @@ function studySide(){
   if(air&&hasRead)h+='<div class="opts study-actions"><button data-origin="native" class="'+(p.source==='native'?'active':'')+'">'+
     (entry?'会话存档':'原生 F5')+'</button><button data-origin="independent" class="'+(p.source==='independent'?'active':'')+'">独立试算</button></div>';
   if(entry){
-    h+=jump('data-study="overlay"','返回单段对照',entry.id)+jump('data-op="session"','返回当前会话','工作台');
-    h+='<p>会话为打开时的已保存版本。存档读数不能单独证明本次执行过 F5。</p>';
+    h+=jump('data-study="overlay"','返回单段对照',r?.old.id||entry.id)+jump('data-op="session"','返回当前会话','工作台');
+    h+='<p>跟随仅接收同一会话已核对的发布版本。锁定只固定当前显示，保存监听单独控制。存档读数不能单独证明本次执行过 F5。</p>';
   }else{
     const peak=p.code==='base'?ref.max_abs_delta:M.experiments[p.code].proof.max_diff;
     h+=block('中文 Ventsim · 199 条风路',row('存档与试算最大差',peak.toExponential(3)+' m³/s')+
@@ -370,6 +517,7 @@ function studySide(){
   return h+'<p>'+caption+' 虚构教学数据，仅作方案比对。</p>'+jump('data-study="close"','回到教学原图','结束对照');
 }
 function studyClick(d){
+  if(d.live){liveAction(d.live);return true;}
   if(d.study==='session'){if(comparison?.rows)projectCase('session',comparison);return true;}
   if(airCases.includes(d.study)){projectCase(d.study);return true;}
   if(!projected)return false;
@@ -378,7 +526,7 @@ function studyClick(d){
     enter(m);if(id)select(id,true);return true;
   }
   if(d.study==='overlay'&&projected.entry){
-    const payload=projected.entry;
+    const payload=MineLive.single(projected.entry,projected.entries.get(st.id));
     discardProjection();embedded.compare(payload);return true;
   }
   if(d.op==='wire'){projected.outline=!projected.outline;updateAll();return true;}
@@ -420,7 +568,7 @@ function guides(){
   clearGroup(conn);
   if(!st.split||st.solo||st.clip||!st.filter.has('collar'))return;
   for(const id of ['M0','A0','F0','PORT']){
-    const a=M.nodes[id],base=splitPoint(a,true),top=splitPoint(a,false),color={M0:'#ffcb63',A0:'#77bfff',F0:'#ff8588',PORT:'#edb565'}[id];
+    const a=M.nodes[id],base=splitPoint(projected?.nodes.get(id)??a,true),top=splitPoint(a,false),color={M0:'#ffcb63',A0:'#77bfff',F0:'#ff8588',PORT:'#edb565'}[id];
     for(let i=0;i<16;i++)tube(base.clone().lerp(top,(i+.2)/16),base.clone().lerp(top,(i+.76)/16),1.3,highlightMaterial(color,.72),conn);
   }
 }
@@ -458,7 +606,7 @@ function refreshMeshes() {
       mat.color.set(projected?.heat?heatColour(projected.entries.get(m.id)):col);mat.vertexColors=false;
       if(projected?.heat)mat.emissive.set(0);
     }
-    if(projected?.entries.get(m.id)?.changed&&!projected.heat){
+    if(projected?.entries.get(m.id)?.changed&&!(isAir&&projected.heat)){
       mat.color.set(0x45d8d0);mat.vertexColors=false;
     }
     let a=k==='body'?.16:k==='stope'&&st.mode!=='geo'?.46:1;
@@ -483,6 +631,7 @@ function refreshMeshes() {
   if(projected){
     for(const {outline,object} of projected.rebuilt){
       outline.visible=projected.outline&&object.visible;
+      outline.position.copy(object.position);outline.scale.copy(object.scale);
       outline.material.clippingPlanes=clipB;
     }
     anchor.dataset.readings=projected.air?projected.source:'geometry';
@@ -969,6 +1118,7 @@ $('practice').onclick=()=>{
 };
 scoreLabel();
 function showSide(){
+  liveStamp();
   $('side').innerHTML=projected?studySide():practiceBox()+(st.id?detail(meta(st.id)):overview());$('side').scrollTop=0;bindTask();
   if($('profile'))$('profile').onclick=e=>{
     const b=$('profile').getBoundingClientRect();st.progress=clamp(((e.clientX-b.left)*202/b.width-8)/186,0,1);
@@ -1022,7 +1172,7 @@ function installPath(id,auto=false){
   const r=routeIndex.get(id),ug=!!r;
   let pts,s,ids;
   if(ug){
-    pts=r.nodes.map(k=>xyz(M.nodes[k]));s=[0];
+    pts=r.nodes.map(k=>xyz(projected?.nodes.get(k)??M.nodes[k]));s=[0];
     for(let i=1;i<pts.length;i++)s.push(s[i-1]+pts[i-1].distanceTo(pts[i]));
     ids=new Set(r.segments.map(axisID));
   }else{
@@ -1041,11 +1191,14 @@ function installPath(id,auto=false){
 function track(id,auto=true){
   if(!id){resetPath();if(st.mode==='road')st.id=null;updateAll();return;}
   if(routeIndex.has(id)){
-    const mode=id==='air'?'air':'ug';
-    enter(mode);st.right=!small();installPath(id,auto);updateAll();fit();
+    const mode=id==='air'&&(!projected?.entry||projected.air)?'air':'ug';
+    if(projected?.entry&&routeIndex.get(id).segments.some(i=>!projected.entries.has(axisID(i)))){
+      toast('这条路线含风网以外的井巷，请在实体会话查看。');pathMenu();return;
+    }
+    navigate(mode);st.right=!small();installPath(id,auto);updateAll();fit();
     if(!timeReduced&&auto)toast(routeIndex.get(id).name+'　'+num(st.path.total,0)+' m');
   }else if(meta(id)?.profile){
-    if(st.mode!=='road')enter('road');
+    if(st.mode!=='road')navigate('road');
     st.filter.add('road');st.id=id;st.right=true;st.solo=false;st.ghost=false;
     if(small())st.left=false;
     installPath(id,auto);updateAll();fit([meta(id)],1.34);
@@ -1070,7 +1223,8 @@ function enter(mode){
   setAngle('iso');updateAll();fit();
 }
 function select(id,focus=false){
-  if(projected&&!projected.entries.has(id))enter(st.mode);
+  if(projected&&!projected.entry&&!projected.entries.has(id))enter(st.mode);
+  if(projected?.entry&&projected.entries.has(id))projected.lastAxis=id;
   const m=meta(id);if(!m)return;
   if(id!==comparison?.id)comparison=null;
   if(m.profile){track(id,false);return;}
@@ -1080,7 +1234,7 @@ function select(id,focus=false){
        (!isUG(m)&&!['joint','pad','road'].includes(st.mode))||
        (m.group==='body'&&!['joint','geo','ug'].includes(st.mode))||
        (AUX.includes(m.group)&&!['joint','ug','aux'].includes(st.mode))) {
-      enter(isUG(m)?AUX.includes(m.group)?'aux':m.group==='body'?'geo':'ug':m.group==='road'?'road':'pad');
+      navigate(isUG(m)?AUX.includes(m.group)?'aux':m.group==='body'?'geo':'ug':m.group==='road'?'road':'pad');
     }
     if(st.level&&m.level!==st.level)st.level=0;
     st.filter.add(m.group);st.clip=false;
@@ -1098,7 +1252,9 @@ function frameSelected(){
 }
 function setLevel(z) {
   if(!levels.includes(z)&&z!==0)return;
-  if(st.mode==='joint'&&z)enter('ug');
+  if(st.mode==='joint'&&z){
+    if(projected?.entry)liveMode(false);else enter('ug');
+  }
   st.level=z;unselect();resetPath();st.clip=false;
   if(z&&st.mode==='ug') {st.az=deg(18);st.el=deg(42);st.angle='';}
   else setAngle('iso');
@@ -1135,7 +1291,7 @@ $('layers').onclick=()=>togglePanel('left');$('props').onclick=()=>togglePanel('
 $('spin').onclick=()=>{st.spin=!st.spin;syncTools();redraw();};
 $('tags').onclick=()=>{st.labels=!st.labels;syncTools();redraw();};
 $('plus').onclick=()=>zoom(.75);$('minus').onclick=()=>zoom(1/.75);
-$('home').onclick=()=>enter(st.mode);
+$('home').onclick=()=>navigate(st.mode);
 $('defaultLayers').onclick=()=>{
   st.filter=selectionDefaults(st.mode);st.alpha=st.mode==='road'?.82:st.mode==='joint'&&!st.split?.19:1;
   unselect();resetPath();updateAll();fit();
@@ -1170,7 +1326,7 @@ root.addEventListener('click',e=>{
     return;
   }
   if(d.origin){st.source=d.origin;updateAll();}
-  if(d.mode)enter(d.mode);
+  if(d.mode)navigate(d.mode);
   if(d.find){if($('lookup').open)$('lookup').close();select(d.find,true);}
   if(d.angle){
     setAngle(d.angle);st.spin=false;syncTools();
@@ -1299,6 +1455,7 @@ if(embedded){
     if($('quizList').open)$('quizList').close();
     if(task){task=null;scoreLabel();}
   }
+  embedded.receive=pulse;
   embedded.wake=()=>{sizes();redraw();};
   embedded.locate=id=>{if(idx.has(id)){leaveQuestion();select(id,true);}};
   embedded.compare=c=>{
@@ -1317,6 +1474,7 @@ if(embedded){
     enter(c.key==='yunxiu_air'?'air':'ug');
     comparison={...c,moved:c.a.some((v,i)=>Math.abs(v-m.a[i])>1e-6)||c.b.some((v,i)=>Math.abs(v-m.b[i])>1e-6)};
     select(c.id,true);
+    if(c.follow&&c.rows)projectCase('session',c);
   };
 }
 redraw();

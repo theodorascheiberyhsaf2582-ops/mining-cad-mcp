@@ -1,9 +1,13 @@
 ---
 name: mining-cad
-description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、保存同步、纬地转三维、整套建模、井巷交叠与合并体积、三软件共用、联动设计或按项目出一套成果时优先使用。"
+description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入口。用于地质报告到露天或地下矿山方案，3DMine 原生工程，Ventsim 通风网络，SolidCraft 井巷总装，纬地运输道路，AutoCAD 出图和 GIS 交换。用户说打开矿山模型工作台、GPT 窗口、全矿跟随、西翼调坡加宽、保存同步、纬地转三维、整套建模、井巷交叠与合并体积、三软件共用、联动设计或按项目出一套成果时优先使用。"
 ---
 
 # 矿山设计统一入口
+
+## 全矿跟随与西翼复测
+
+要跟随井巷变化、锁定全矿版本或复核西翼时，先读[全矿跟随](references/live.md)。先查目标工作区和 `sync_status`。对没有待接收保存的云岫教学会话，用最新 `revision` 调 `open_mining_desk(session=名称, follow_revision=revision, airway_id=88)`。需新建西翼教学副本时用 `example="yunxiu_west"`。打开画面不等于启动监听。分开记录版本变化、独立试算、原生 F5、另存和重开，保留每轮初值和文件凭据。
 
 ## 报告建模与补件
 

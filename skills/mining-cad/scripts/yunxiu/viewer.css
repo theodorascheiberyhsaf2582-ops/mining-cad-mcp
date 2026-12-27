@@ -301,3 +301,26 @@ footer {display:flex;gap:12px;border-top:1px solid var(--line2);padding:0 var(--
   #quizMenu .link b {min-width:19px}
   #quizMenu .link em {font-size:11px}
 }
+
+.yx-live{border:1px solid #366470;border-radius:12px;padding:11px 12px;margin:8px 0 14px;background:linear-gradient(130deg,#14353f,#112938);font-variant-numeric:tabular-nums}
+.yx-live .yx-pin{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.yx-live .yx-pin strong{font-size:14px;color:#ebfafb;overflow-wrap:anywhere;max-width:100%}
+.yx-live .yx-pin span{color:#aec9d3;font-size:11px}
+.yx-live .yx-led{font-size:12px;line-height:1.55;margin:6px 0 10px;color:#8ee7cb;overflow-wrap:anywhere}
+.yx-live .yx-led:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+.yx-live .yx-led.hold{color:#b4d1e6}.yx-live .yx-led.warn,.yx-live .yx-alert p{color:#ffcd89}
+.yx-live .yx-alert{background:#473727;border-radius:6px;padding:1px 9px;margin:8px 0}
+.yx-live p{font-size:12px;line-height:1.6;margin:8px 0 2px}
+.yx-watch{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;margin-bottom:8px;color:#aec9d3;font-size:12px}
+.yx-watch button{color:#9ce6db;line-height:1.6;min-height:28px;border:1px solid #397075;background:#183a43;border-radius:6px;padding:3px 7px;font-size:12px;white-space:normal}
+.yx-watch button:disabled{opacity:.55;cursor:default}
+.yx-watch button:hover:not(:disabled){background:#196254;border-color:#6cdab8}
+.yx-live .yx-pair{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+.yx-live .yx-pair button{color:#d3f6f0;background:#244752;border:1px solid #35606b;border-radius:7px;min-height:32px;white-space:normal;font-size:12px;line-height:1.5;padding:5px 2px}
+.yx-live button[data-live=route]{background:#136453;border-color:#228673}
+.yx-live .yx-pair button:disabled{cursor:default;opacity:.55}
+.yx-live .yx-pair button:hover:not(:disabled){background:#176355;border-color:#5acbb2}
+.yx-live .yx-f5{display:block;width:100%;min-height:31px;margin:6px 0 0;border:1px solid #3a6678;border-radius:7px;color:#b8deef;background:#183848;font-size:12px;white-space:normal;line-height:1.5;padding:4px}
+.yx-live .yx-f5:hover:not(:disabled){background:#235168;border-color:#5ba7bc}
+.yx-live .yx-f5:disabled{opacity:.55;cursor:default}
+.yx-live details{margin-top:6px;color:#9ed5cf;font-size:12px}

@@ -1,6 +1,6 @@
 # Mining CAD MCP　·　矿山设计与建模
 
-Windows x64 · 2.9.7 · 128 道练习和 8 道图上实训 · 1 个统一入口 · 5 个专项技能 · 84 个模型可用工具和 1 个界面接口
+Windows x64 · 2.9.8 · 128 道练习和 8 道图上实训 · 1 个统一入口 · 5 个专项技能 · 84 个模型可用工具和 1 个界面接口
 
 用报告、附表和有依据的设计条件生成可复核的露天或地下方案。Codex 可通过本地 `mine3d` 服务准备 3DMine Plus H 版工程、选择视图与图层、切剖面、筛选块体、启动工作副本并核对另存件。数据不全时先出缺项和补表。
 
@@ -11,6 +11,14 @@ Windows x64 · 2.9.7 · 128 道练习和 8 道图上实训 · 1 个统一入口 
 - 井巷联动按会话管理工作副本。支持 3DMine 约定轴线、Ventsim 的对应风路和 SolidCraft 的可调自由端。保存稳定后核对字段并生成新版，发生冲突时保留各端。其他软件中已打开的文件需要重新载入。
 - 道路三维从同名 PM 和 3DR 配套资料重建，按桩查看横断面和未接地设计端。可导出 GLB、OBJ、DXF、3DMine 文件与离线互动网页。保留原始端点，模型为开放设计曲面。
 - 默认 stdio MCP 和桌面应用均不需要 HTTP 服务。仅在主动使用备选本机侧栏时临时监听 127.0.0.1 随机端口。不会开放局域网或公网，也不注册自启动。
+
+### 2.9.8 让全矿跟随已发布的会话版本
+
+进入 **井巷联用 → 新建会话**，给副本取名并选择 **云岫 · 西翼调坡加宽 · 全矿跟随**，创建后直接定位到 V088。也可在已有的云岫实体或通风会话中选段，点 **全矿跟随**。改动前锁定版本，完成后恢复跟随，核对被移动的节点、变更的井巷和失效的存档风量。
+
+- 同一会话内更新井巷几何和可用的风量，保留视角、剖切与路线进度。冲突或断线时停在上一次完整显示。打开跟随默认不启动保存监听。其他软件仍需重新载入已保存的文件。
+- 238 条实体中有 196 条共用风路。3 条外部计算边界只参与解算。地表、采场、场坪、道路和管线保持教学位置，井口偏移与未交接的相邻轴线会提示复核。
+- 便携包双击 **西翼双算法复核.cmd** 即可计算固定教学算例的 199 条风路。[操作与接口](skills/mining-cad/references/live.md) · [西翼算例与既有三工况](examples/yunxiu/README.md)。独立计算、原生 F5、另存和重开分别验收。
 
 ### 2.9.7 在图上改线，回到同一模型核对
 
@@ -24,7 +32,7 @@ Windows x64 · 2.9.7 · 128 道练习和 8 道图上实训 · 1 个统一入口 
 
 从 **方案** 打开对比，在“体积分摊”里查圈定的井巷和受影响的邻段。修改预览用内存 DXF，生成版本时回读 3DMine 工程，核对合计和分段。林溪 C → D 的 V006 增加 37.5 m³。云岫改线后再加宽 V088，连同 V083 和 V085 的分摊变化，合计增加约 39.153423 m³。井巷几何未核定采空区扣除、施工偏差或结算量。
 
-[离线教学包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/MiningCAD-2.9.7-Quantities.zip) 内含 13 份可旋转的复核图、6 组逐段对照和 8 道读图题。直接打开 index.html 可查 A5 四段交汇，计分与主练习库分开。
+[离线教学包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.8/MiningCAD-2.9.8-Quantities.zip) 内含 13 份可旋转的复核图、6 组逐段对照和 8 道读图题。直接打开 index.html 可查 A5 四段交汇，计分与主练习库分开。
 
 ### 2.9.5 从井巷补充条件到通风复测
 
@@ -82,16 +90,16 @@ Windows x64 · 2.9.7 · 128 道练习和 8 道图上实训 · 1 个统一入口 
 
 | 下载 | 用途 |
 | --- | --- |
-| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/mining-cad-mcp-2.9.7-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
-| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/mining-cad-mcp-2.9.7-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
-| [林溪离线三维与练习资料](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/Linxi-2.9.7-Study.zip) | 解压后双击 index.html。可按报告行号反查矿块，分层复算品位与吨数，核对五道矿块题，再点“增阻与加宽”练五道风网题。[重建方法](examples/linxi/) |
-| [176 页合订本 PDF](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/MiningCAD-2.9.7-Guide.pdf) | 单独读图解，含改线实训、图解索引与答案。完整包还含可编辑的 Word。 |
-| [井巷复核与方案对比](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.7/MiningCAD-2.9.7-Quantities.zip) | 两座教学矿区的交汇图、分段表和复核练习。[首页重建](examples/quantities/) |
+| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.8/mining-cad-mcp-2.9.8-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
+| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.8/mining-cad-mcp-2.9.8-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
+| [林溪离线三维与练习资料](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.8/Linxi-2.9.8-Study.zip) | 解压后双击 index.html。可按报告行号反查矿块，分层复算品位与吨数，核对五道矿块题，再点“增阻与加宽”练五道风网题。[重建方法](examples/linxi/) |
+| [176 页合订本 PDF](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.8/MiningCAD-2.9.8-Guide.pdf) | 单独读图解，含改线实训、图解索引与答案。完整包还含可编辑的 Word。 |
+| [井巷复核与方案对比](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.8/MiningCAD-2.9.8-Quantities.zip) | 两座教学矿区的交汇图、分段表和复核练习。[首页重建](examples/quantities/) |
 | [云岫三工况离线核对包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.3/Yunxiu-2.9.3-Study.zip) | 解压打开 `三工况/index.html`。含全矿三维、199 条风路、4 道计算练习、JSON 和 CSV。原生 VSM 保存在本机联用版。 |
 | [云岫铜矿 A3 图册](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.3/Yunxiu-2.9.3-Atlas.pdf) | 18 页。含五个中段、工业广场、管线、运输、道路、三轮通风读数和联用练习。 |
 | [SHA-256 文件摘要](SHA256SUMS.txt) | 核对下载文件。 |
 
-1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.9.7 版、便携解释器、字体和题库。
+1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.9.8 版、便携解释器、字体和题库。
 2. 双击 **矿山模型工作台.exe**。从地质报告开始可用 **矿山设计.cmd**，也可用原有的 **打开练习.cmd**、**我的地质报告.cmd** 或 **联合建模.cmd**。需要在 Codex 中调用时再运行 **安装到Codex.cmd**，已有版本会先备份。
 3. 本机能运行 Codex CLI 时，先运行 **检查MCP.cmd**，再运行 **连接Codex-MCP.cmd**。新开会话输入「用 $mining-cad 打开矿山模型工作台」。连接只走本机标准输入输出。已有不同配置或已停用的同名连接会保留。每个服务可单独移除，例如 `codex mcp remove hintcad`。退回旧版前先移除其不支持的连接。
 
@@ -151,10 +159,10 @@ Windows x64 · 2.9.7 · 128 道练习和 8 道图上实训 · 1 个统一入口 
 
 ## 开发与复测
 
-仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.7) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
+仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.8) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
 
 ```powershell
-python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.9.7-Win64-Portable.zip'
+python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.9.8-Win64-Portable.zip'
 $skill = '.\skills\3dmine-control'
 $py = "$skill\runtime\python.exe"
 & $py -I -B -X utf8 .\manage.py check-mine
@@ -172,6 +180,13 @@ $py = "$skill\runtime\python.exe"
 `checksums.json` 记录便携发行文件。修改源码后原清单会提示差异，测试可直接运行对应脚本。第三方组件的许可、字体来源和版本清单随运行库保留。不要把个人报告、练习记录、配置与工作稿提交到仓库。
 
 ## 本机验证范围
+
+### 2.9.8 全矿跟随与西翼复测
+
+- 332 项非道路回归通过，另有 25 项道路用例未运行。可用 `node tests/test_live_follow.js` 单独验证版本连续性、锁定状态、风量来源和井口衔接。
+- Windows 桌面版 WebView2、Codex MCP 面板与 310 像素窄栏各跑一次风网和实体会话。核对三维顶点、断面宽度、风向、锁定和恢复、双来源冲突、剖切与路线进度。正式 EXE 定位 V088，读取 406 个场景对象、199 条风路，未启动写入监听。
+- 使用受控 3DP、3DS 和 VSM 工作副本验证保存回读，使用本机 SolidCraft CLI 将 V053 自由端提高 1.25 m。一次压力测试连续交替替换 200 对工作副本，无拒绝访问。文件级测试不计作 3DMine 原生编辑或 Ventsim 原生计算。
+- 西翼固定教学算例 V088 环路法 −1.945030963 m³/s，节点压力法 −1.945030972 m³/s，最大差约 8.76 × 10⁻⁸ m³/s。中文 Ventsim 6.0.1.8 窗口显示查看器，实按 F5 未见计算，F12 未见另存窗口，无新文件可重开。其他方案已保存的读数不沿用。
 
 ### 2.9.7 非道路验收
 

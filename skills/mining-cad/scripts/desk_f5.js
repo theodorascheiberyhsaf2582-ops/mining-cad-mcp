@@ -9,7 +9,17 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
   const fold=(t,body)=>'<details class="av-fold"><summary>'+esc(t)+'</summary>'+body+'</details>';
   const card=(t,v)=>'<div><small>'+esc(t)+'</small><b>'+esc(v)+'</b></div>';
   const location=(r)=>'<div class="av-point">'+tag('本轮目录')+(native?action('folder','打开目录','folder'):'')+'</div>'+pathRow(r.folder);
-  let source,data,task,verified;
+  let source,data,task,verified,pick;
+  function focusInfo(returned=null){
+    if(!pick||!Number.isFinite(pick.independent_m3s))return '';
+    const id=pick.airway_id;
+    const q=returned?.flows?.find(x=>x.id===id);
+    const line='V'+String(id).padStart(3,'0')+'　'+pick.start_node+' → '+pick.end_node+
+      '　'+number(pick.width_m,2)+' × '+number(pick.height_m,2)+' m。沿轴独立试算 '+
+      number(pick.independent_m3s,6)+' m³/s。'+(q?'本轮存档 '+number(q.saved_m3s,6)+'，差值 '+difference(q.delta_m3s)+
+      ' m³/s。'+(q.file_axis_reversed?'已按参考轴向换号。':''):'负值表示反向。');
+    return note(line);
+  }
   const ref=()=>({...source,run_id:task.run_id,task_sha256:task.task_sha256});
   function show(title,body,actions){
     modal(title,'<div class="av-sheet">'+body+'</div>',actions);
@@ -20,7 +30,7 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
     return '<div class="av-heading">'+tag('零初值')+'<strong>'+esc(source.session)+'</strong></div>'+
       '<div class="av-summary">'+card('风路',p.airways+' 条')+card('环路',p.cycles+' 个')+
       card('地表',number(p.stored_surface_m,3)+' m')+'</div>'+
-      note(p.fixed.map(r=>'V'+r.id+' 指定 '+number(r.target_m3s,3)+' m³/s').join('　·　'))+
+      focusInfo()+note(p.fixed.map(r=>'V'+r.id+' 指定 '+number(r.target_m3s,3)+' m³/s').join('　·　'))+
       p.warnings.map(t=>note(t,'warnbox')).join('');
   }
   function choose(){
@@ -45,8 +55,9 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
   }
   async function start(){
     guard();
-    const {session:s,latest}=state();
+    const {session:s,latest,selected}=state();
     if(!s||latest||s.state!=='clean')throw Error('先刷新会话，核对工作副本中的待处理变化。');
+    pick=s.model?.segments?.find(x=>x.airway_id===selected);
     source={session:s.session,revision:s.revision};
     data=await call('f5_recent',source);
     choose();
@@ -55,7 +66,7 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
     verified=await call('f5_check',{...ref(),observation:$('f5Observation').value});
     const r=verified;
     if(!r.ok){
-      show('回件待核对',note(r.note,'warnbox')+location(task)+note('没有写入会话新版。'),
+      show('回件待核对',note(r.note,'warnbox')+focusInfo()+location(task)+note('没有写入会话新版。'),
         action('start','复测列表','left')+action('panel','返回本轮','right',true));
       return;
     }
@@ -63,7 +74,7 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
       r.flows.map(f=>'<tr><th>V'+f.id+(f.file_axis_reversed?'　反向':'')+'</th><td>'+number(f.saved_m3s,6)+'</td><td>'+
         number(f.independent_m3s,6)+'</td><td>'+difference(f.delta_m3s)+'</td></tr>').join('')+'</tbody></table></div>';
     show('另存风量核对',note('按设计轴向显示 '+r.flows.length+' 条风路。存档调换首尾 '+r.reversed_airways.length+
-      ' 条。最大绝对差 '+r.max_delta_m3s.toPrecision(5)+' m³/s。','okbox')+table+
+      ' 条。最大绝对差 '+r.max_delta_m3s.toPrecision(5)+' m³/s。','okbox')+focusInfo(r)+table+
       fold('观察与回件',note(steps[r.observation])+
         (Number.isFinite(r.max_passive_pressure_error_pa)?note('无源支路最大压差误差 '+
           difference(r.max_passive_pressure_error_pa)+' Pa。'):'')+
