@@ -1,3 +1,28 @@
+/* Switch the side inspector, preserving the viewport, running adapters and selection. */
+#rt .rt-panel[data-mode=vent]{display:flex;flex-direction:column}
+#rt .rt-panel[data-mode=vent]>section{flex:none}
+#rt .rt-panel[data-mode=vent] .rt-entry{order:-1}
+#rtVent,#vcList{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
+#rt #rtVentMode[data-on=true],#rt #vcPreview{background:var(--sel);border-color:var(--brand);color:var(--brand);font-weight:600}
+#rtVent .vc-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px 8px;margin:10px 0}
+#rtVent label{display:grid;min-width:0;gap:4px;color:var(--muted);font-size:12px}
+#rtVent select,#rtVent input{min-width:0;width:100%;height:33px}
+#rtVent input:disabled{opacity:.64}
+#rtVent .rt-actions{margin-top:10px}
+#rt #vcSelection{font-weight:600;color:var(--ink)}
+#vcResult{background:var(--sel);border-radius:9px;margin-top:12px;padding:11px 12px;font-size:12px;font-variant-numeric:tabular-nums}
+#vcResult b{color:var(--brand);font-size:13px}
+#vcResult .vc-row{display:grid;gap:2px;border-top:1px solid color-mix(in srgb,var(--brand) 20%,transparent);margin-top:7px;padding-top:6px}
+#vcResult strong{font-weight:650;font-size:13px;overflow-wrap:anywhere}
+#vcResult .vc-row>span{color:var(--muted);overflow-wrap:anywhere}
+#rt #vcResult p{margin-top:6px}
+#rt #vcList button{display:flex;width:100%;align-items:center;gap:7px;text-align:left;font-size:12px;padding:8px;white-space:normal;margin-top:6px}
+#rt #vcList button[aria-current=true]{border-color:var(--brand);background:var(--sel)}
+#vcList b{display:inline-flex;justify-content:center;align-items:center;flex:none;width:22px;height:22px;color:#122436;border-radius:6px}
+#vcList span{white-space:normal;overflow-wrap:anywhere}
+#vcList small{margin-left:auto;flex:none;font-size:11px}
+#rtVent .vc-foot{font-size:11.5px}
+#rt .rt-nav{flex-wrap:wrap;max-width:calc(100% - 24px)}
 /* Interactive shared draft. Keep the rest of the desk usable down to the narrow sidebar. */
 #stateButtons .rt-launch{color:var(--brand);background:var(--sel);font-weight:600}
 #rt[open]{display:flex;flex-direction:column;width:min(1500px,97vw);height:min(940px,94dvh);max-height:96dvh;max-width:100vw;overflow:hidden;line-height:1.48;--gap:16px;font-variant-numeric:tabular-nums}

@@ -43,7 +43,17 @@ def nodal(spec):
         w, h = row["width"], row["height"]
         length = math.dist(coords[a], coords[b])
         r = row["k"] * (2 * w + 2 * h) * length / (w * h) ** 3
-        links.append((row["id"], pos[a], pos[b], r, row.get("fixed_flow_m3s")))
+        fixed = row.get("fixed_flow_m3s")
+        if "control" in row:
+            item = row["control"]
+            if fixed is not None:
+                raise ValueError("Unexpected control on a fixed driver")
+            # Independent nodal formulation on the validated teaching specification.
+            if item["kind"] == "stopping" and item["state"] == "sealed":
+                fixed = 0.0
+            else:
+                r += item["resistance_ns2_m8"]
+        links.append((row["id"], pos[a], pos[b], r, fixed))
 
     def equations(p, eps, derivatives=False):
         net = [0.0 for _ in order]

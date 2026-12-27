@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import uuid
 from ventsim import sha256,read_model
+import vent_controls as VC
 
 TEMPLATE_SHA='e5ab534843deaeacdd9a94f503f1e13b1214e4acce23d50da73749712230b322'
 
@@ -51,6 +52,7 @@ def build(spec,template,out,dxf=None):
         nodes[key]=pt
     if len(nodes)<2 or not spec['airways']:raise ValueError('Need nodes and airways')
     lines=gzip.decompress(template.read_bytes()).decode('utf-8-sig').splitlines()
+    assignments=VC.native_presets(lines,spec['airways'])
     header=lines[0].split('\t')
     header[1]=name
     lines[0]='\t'.join(header)
@@ -86,7 +88,7 @@ def build(spec,template,out,dxf=None):
         length=math.dist(p1,p2)
         area=width*height
         perimeter=2*(width+height)
-        resistance=k*length*perimeter/area**3
+        resistance=VC.native_r(a,length)
         if k not in kvals:
             kid=30+len(kvals)
             preset=ktemplate.copy()
@@ -98,10 +100,13 @@ def build(spec,template,out,dxf=None):
         updates={'MAIN':len(output)+1,'Unique No':ident,'GUID':str(uuid.uuid4()),'Branch Name':text(a['name']),
             'Entry Node':start,'Exit Node':end,'Width':width,'Height':height,'Area':area,'Perimeter':perimeter,
             'Length':length,'kFactor':k,'kFactor type':kvals[k],'shock Type':20,'shock factor':0,
-            'Resistance':resistance,'Branch Flags':261 if fixed else 257,'QuantityFix':fixed or 0,
+            'Resistance':resistance,'Resistance Type':assignments.get(ident,0),'Branch Flags':261 if fixed else 257,'QuantityFix':fixed or 0,
             'Quantity':0,'Resistance Total':0,'Calc Sim Pressure':0,'Pressure From':0,'Pressure To':0,
             'Pressure Branch':0,'Dry Massflow':0,'PressureRes':0,'heat active':'False',
             'Primary Layer':1,'Secondary Layer':1,'Show Flag':1}
+        if 'control' in a:
+            updates['Notes']=VC.note(a)
+            updates['iconpos']=a['control']['position']
         for suffix,pt in [('1',p1),('2',p2)]:
             updates.update({axis+suffix:val for axis,val in zip('XYZ',pt)})
         for f in fields:

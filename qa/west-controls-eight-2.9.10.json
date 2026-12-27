@@ -1,0 +1,245 @@
+{
+  "scenario": "西翼八态教学副本",
+  "observed_local": "2026-12-27",
+  "version": "2.9.10",
+  "scope": "Teaching network. Includes native UI observations. Not a production design.",
+  "original_airways": 199,
+  "workflow": [
+    "Preview and apply controls in an isolated draft",
+    "Publish as a separate scenario, all three model formats verified",
+    "Generate a zero-flow Ventsim task through sync_f5.prepare",
+    "Open in DESIGN 6 Chinese, 11 iterations",
+    "F5 success, 4 iterations and 199 airways",
+    "F12 to F5.vsm, switch to original model",
+    "Reopen F5.vsm, success and 4 iterations with 199 airways",
+    "Accept checked result as revision 2 and audit the session",
+    "Restore original model",
+    "Open separate View 3DP in H, read the AX, CUT and CTRL names from the layer browser and close only the temporary window"
+  ],
+  "controls": [
+    {
+      "airway_id": 58,
+      "kind": "door",
+      "state": "open",
+      "resistance_ns2_m8": 0,
+      "position": 0.24,
+      "basis": "西翼教学假设",
+      "native_type": 0,
+      "flow_m3s": 2.83630287080702,
+      "independent_m3s": 2.8363027245681467,
+      "original_from": "U11",
+      "file_from": "U11",
+      "file_position": 0.24,
+      "point_m": [
+        -235.0,
+        260.857282,
+        970.0
+      ]
+    },
+    {
+      "airway_id": 64,
+      "kind": "door",
+      "state": "closed",
+      "resistance_ns2_m8": 0.08,
+      "position": 0.37,
+      "basis": "西翼教学假设",
+      "native_type": 10,
+      "flow_m3s": 2.83630287080701,
+      "independent_m3s": 2.8363027245681467,
+      "original_from": "H11",
+      "file_from": "H11",
+      "file_position": 0.37,
+      "point_m": [
+        -175.8,
+        350.0,
+        970.0
+      ]
+    },
+    {
+      "airway_id": 71,
+      "kind": "stopping",
+      "state": "leaky",
+      "resistance_ns2_m8": 0.02,
+      "position": 0.45,
+      "basis": "西翼教学假设",
+      "native_type": 11,
+      "flow_m3s": 8.72017505451434,
+      "independent_m3s": 8.720174490012019,
+      "original_from": "T14",
+      "file_from": "T14",
+      "file_position": 0.45,
+      "point_m": [
+        245.0,
+        124.9265875,
+        920.0
+      ]
+    },
+    {
+      "airway_id": 72,
+      "kind": "regulator",
+      "state": "open",
+      "resistance_ns2_m8": 0,
+      "position": 0.51,
+      "basis": "西翼教学假设",
+      "native_type": 0,
+      "flow_m3s": 8.72017505451435,
+      "independent_m3s": 8.720174490012019,
+      "original_from": "B14",
+      "file_from": "B14",
+      "file_position": 0.51,
+      "point_m": [
+        245.0,
+        234.97325,
+        945.5
+      ]
+    },
+    {
+      "airway_id": 74,
+      "kind": "stopping",
+      "state": "sealed",
+      "resistance_ns2_m8": 0,
+      "position": 0.27,
+      "basis": "西翼教学假设",
+      "native_type": 1,
+      "flow_m3s": 0.0,
+      "independent_m3s": 0.0,
+      "original_from": "H13",
+      "file_from": "H13",
+      "file_position": 0.27,
+      "point_m": [
+        128.2,
+        350.0,
+        970.0
+      ]
+    },
+    {
+      "airway_id": 88,
+      "kind": "regulator",
+      "state": "throttled",
+      "resistance_ns2_m8": 0.15,
+      "position": 0.31,
+      "basis": "西翼教学假设",
+      "native_type": 12,
+      "flow_m3s": -0.481793204983232,
+      "independent_m3s": -0.4817941501640478,
+      "original_from": "T21",
+      "file_from": "J2",
+      "file_position": 0.69,
+      "point_m": [
+        -217.36,
+        40.0,
+        841.8396
+      ]
+    },
+    {
+      "airway_id": 120,
+      "kind": "curtain",
+      "state": "raised",
+      "resistance_ns2_m8": 0,
+      "position": 0.77,
+      "basis": "西翼教学假设",
+      "native_type": 0,
+      "flow_m3s": 2.23448167575914,
+      "independent_m3s": 2.234481539494298,
+      "original_from": "B32",
+      "file_from": "B32",
+      "file_position": 0.77,
+      "point_m": [
+        -75.0,
+        199.7633,
+        798.5
+      ]
+    },
+    {
+      "airway_id": 132,
+      "kind": "curtain",
+      "state": "lowered",
+      "resistance_ns2_m8": 0.04,
+      "position": 0.61,
+      "basis": "西翼教学假设",
+      "native_type": 13,
+      "flow_m3s": 4.63045900983242,
+      "independent_m3s": 4.630458807489239,
+      "original_from": "H33",
+      "file_from": "H33",
+      "file_position": 0.61,
+      "point_m": [
+        182.6,
+        350.0,
+        810.0
+      ]
+    }
+  ],
+  "sha256": {
+    "initial.vsm": "c8cf748fd4ea05999dcfa6406b8ff13de5e43858b88082ad1ce9d4ee34d3388a",
+    "F5.vsm": "813807b4a2443a0baa16853136126e72630208726fe107d10352ece10deb6443",
+    "View.3dp": "d1a1b2f677298f97f310d64d8337aeb1b2f961769afb7c402d472adc9a73aef2"
+  },
+  "h_layers": {
+    "AX": 199,
+    "CUT": 196,
+    "CTRL": 8
+  },
+  "h_facility_layers": [
+    "CTRL_DOOR_V58_OPEN",
+    "CTRL_DOOR_V64_CLOSED",
+    "CTRL_STOPPING_V71_LEAKY",
+    "CTRL_REGULATOR_V72_OPEN",
+    "CTRL_STOPPING_V74_SEALED",
+    "CTRL_REGULATOR_V88_THROTTLED",
+    "CTRL_CURTAIN_V120_RAISED",
+    "CTRL_CURTAIN_V132_LOWERED"
+  ],
+  "native_desktop_saved": {
+    "status": "saved_values_match",
+    "reversed_airways": [
+      66,
+      67,
+      68,
+      88,
+      117,
+      124,
+      125,
+      126,
+      146,
+      175
+    ],
+    "max_delta_m3s": 6.233611902217717e-06,
+    "max_node_residual_m3s": 2.504663143554353e-12,
+    "max_loop_residual_pa": 3.88808908491356e-06,
+    "max_endpoint_error_m": 0.00040547044804894425,
+    "file_adapter_false_edits": 0
+  },
+  "published_revision": 2,
+  "audit_clean": true,
+  "node_pressure_check": {
+    "case_sha256": "da67b3b89b4e4ae54c960491a4a54ece8a6d424d47ddd7d5af693c6727f217f5",
+    "saved_sha256": "813807b4a2443a0baa16853136126e72630208726fe107d10352ece10deb6443",
+    "airways": 199,
+    "nodal_solver": {
+      "iterations": 15,
+      "node_error_m3s": 3.8120617773529375e-12,
+      "pressure_error_pa": 8.881784197001252e-16
+    },
+    "against_f5": {
+      "worst_id": 3,
+      "max_delta_m3s": 6.240678516178377e-06
+    },
+    "against_cycles": {
+      "worst_id": 157,
+      "max_delta_m3s": 5.374254818946156e-08
+    }
+  },
+  "desktop_mine_view": {
+    "axis": "V088",
+    "edition": "2",
+    "engine": "webgl2",
+    "follow": "current",
+    "rows": 199,
+    "projectedFacilities": "8",
+    "facilityLinks": 8,
+    "exampleDrawn": "true",
+    "overflow": false,
+    "panelOverflow": false
+  }
+}

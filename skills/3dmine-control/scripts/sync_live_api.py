@@ -12,6 +12,7 @@ import sync_native_live as N
 import sync_live_selection as X
 import sync_live_joint as J
 import sync_live_files as B
+import sync_controls as Facilities
 
 
 def schemas(a,pair,sha,axis,edits,reason):
@@ -24,6 +25,7 @@ def schemas(a,pair,sha,axis,edits,reason):
         **X.schemas(a,pin,sha,axis),
         **J.schemas(a,pin,sha,axis),
         **B.schemas(a,pin,sha,axis),
+        **Facilities.schemas(a,pin,sha,axis),
         "sync_live_state":a.tool("查看即时联动草稿",
             "核对会话与发布版，返回共享草稿、最近变动和本连接的原生状态。带 airway_id 看单段。"
             "可用 since=live_revision 只查更新。改动后不沿用存档风量。",
@@ -199,7 +201,9 @@ class Hub:
                     result=room.publish(pin,args["new_session"],args.get("reason",""))
                 result.pop("model",None)
                 return result
-            if action=="live_state":
+            if action=="live_controls":
+                out=Facilities.exchange(room,args,tool=tool)
+            elif action=="live_state":
                 need(args.keys()<=req|{"since","airway_id","include"},"草稿查询参数无效。")
                 out=room.describe(since=args.get("since"),airway_id=args.get("airway_id"),
                                   include=not tool and args.get("include",False))

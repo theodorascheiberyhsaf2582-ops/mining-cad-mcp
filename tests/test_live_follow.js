@@ -66,4 +66,25 @@ assert.throws(()=>delta(saved,next));
 const entries=new Map([['V088',next.rows[87]]]);
 const marks=anchors({air:true,entries},{F0:[88,0,10]},[{id:'V042',nodes:['F0','B']},{id:'V088',nodes:['F0','R88']}]);
 assert.deepEqual(marks,{warnings:[{name:'回风井口',id:'V088',d:1.5}],gap:['V042']});
+const equipped=sample(3),leg=equipped.model.segments[87];
+const gate={kind:'door',state:'closed',position:.31,resistance_ns2_m8:.08,basis:'<QA>教学',label:'untrusted'};
+leg.control={...gate,point_m:[0,0,0]};
+const withDoor=entry(equipped,88,true);
+assert.equal(withDoor.rows[87].control.label,'风门 · 关闭有漏风');
+assert.equal(delta(prev,withDoor).controls,1);
+assert.equal(delta(withDoor,prev).controls,1);
+leg.start_m=[88,0,11.5];
+leg.control.point_m=[88,.31,10];
+assert.equal(delta(withDoor,entry(equipped,88,true)).controls,undefined);
+leg.control.basis='新的取值';
+assert.equal(delta(withDoor,entry(equipped,88,true)).controls,1);
+for(const bad of [{kind:'constructor'},{state:'__proto__'},{position:0},{position:'0.31'},{basis:''},
+                  {resistance_ns2_m8:0},{kind:'stopping',state:'sealed',resistance_ns2_m8:0}]){
+  leg.control={...gate,...bad};
+  assert.throws(()=>entry(equipped,88,true),/设施/);
+}
+leg.independent_m3s=0;
+assert.equal(entry(equipped,88,true).rows[87].control.state,'sealed');
+equipped.model.segments.at(-1).control=gate;
+assert.throws(()=>entry(equipped,88,true),/边界/);
 console.log('Verified full-mine follow handoff, revisions, save states, flow provenance and collar gaps.');

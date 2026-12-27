@@ -15,6 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 import ventsim
 import drift_network
+import vent_controls as VC
 
 SCRIPT=Path(__file__).resolve().parent
 DEFAULT=Path(r"C:\Program Files\Ventsim DESIGN 6")
@@ -112,8 +113,8 @@ def validate(spec, *, solve=False):
     keys={"id","from","to","width","height","k","name"}
     links=set();graph={key:set() for key in xyz};fixed=0
     for a in ways:
-        require(isinstance(a,dict) and keys<=a.keys()<=keys|{"fixed_flow_m3s"} and _name(a["name"]),
-                "每段须有 id、name、from、to、width、height 和 k。仅明确的边界可另给 fixed_flow_m3s。")
+        require(isinstance(a,dict) and keys<=a.keys()<=keys|{"fixed_flow_m3s","control"} and _name(a["name"]),
+                "每段须有 id、name、from、to、width、height 和 k。可另给定风量边界或被动设施 control。")
         i=a["id"];u=a["from"];v=a["to"]
         require(type(i)==int and 0<i<=2147483647 and i not in seen and _name(u) and _name(v)
                 and u in xyz and v in xyz and u!=v and frozenset((u,v)) not in links,
@@ -124,16 +125,23 @@ def validate(spec, *, solve=False):
         area=width*height
         require(area>1e-12 and math.isfinite(k*math.dist(xyz[u],xyz[v])*2*(width+height)/area**3),
                 "断面过小或风阻超出数值范围。")
+        if "control" in a:
+            require("fixed_flow_m3s" not in a, f"V{i:03d} 是定风量边界，不能设置设施。")
+            try:VC.validate(a["control"])
+            except ValueError as ex:raise VError(f"V{i:03d} {ex}") from ex
         if "fixed_flow_m3s" in a:
             q=a["fixed_flow_m3s"]
             require(_num(q) and q>0,"固定风量应为正数，方向由首尾节点决定。");fixed+=1
-        if not solve or "fixed_flow_m3s" not in a:
+        if not solve or ("fixed_flow_m3s" not in a and not VC.blocked(a)):
             graph[u].add(v);graph[v].add(u)
     work=[next(iter(graph))];visited=set(work)
     while work:
         for n in graph[work.pop()]:
             if n not in visited:visited.add(n);work.append(n)
     require(not solve or fixed>0,"没有固定风量边界。请保留初始模型，不进行试算。")
+    if solve and visited!=set(xyz) and any(VC.blocked(e) for e in ways):
+        missing="、".join(sorted(set(xyz)-visited)[:6])
+        raise VError(f"完全密闭切断了无源通路，节点 {missing} 等不再连通。请复核设施位置、漏风依据和边界。")
     require(visited==set(xyz),"要求风路连通。独立试算还要求去掉指定风量支路后各节点依然连通。")
     return dict(nodes=len(xyz),airways=len(ways),cycles=len(ways)-len(xyz)+1,fixed_branches=fixed)
 
@@ -150,6 +158,8 @@ def read(path,*,complete=False):
     fields=None; indexes=None;rows=[]; ids=set();main=False;closed=False;size=0;script=False
     env_next=None
     terminators=[]
+    presets=None
+    reading_presets=False
     payload=hashlib.sha256() if complete else None
     final=False
     with stream:
@@ -186,6 +196,17 @@ def read(path,*,complete=False):
                 head=line.split("\t")
                 require(len(head)>=2 and head[0] and len(head[1])<=500,"不支持此 VSM 文件头。")
                 info.update(format=head[0][:32],title=head[1])
+            if line=="RESISTANCES" and not script:
+                require(presets is None and not main,"风阻预设表重复或位置错误。")
+                presets={};reading_presets=True;continue
+            if line=="END\tRESISTANCES" and reading_presets:
+                reading_presets=False;continue
+            if reading_presets:
+                require(len(line)<=65536 and not line.startswith(("END\t","MAIN\t","STATICSCRIPT")),
+                        "风阻预设表未完整结束。")
+                try:VC.preset_record(presets,line)
+                except ValueError as ex:raise VError(str(ex)) from ex
+                continue
             if line=="STATICSCRIPT":script=True;continue
             if line=="END\tSTATICSCRIPT":script=False;continue
             if script and line.strip():info["static_configured"]=True
@@ -195,7 +216,9 @@ def read(path,*,complete=False):
                 require(len(fields)<=2048 and all(fields.count(f)==1 for f in ventsim.REQUIRED),
                         "MAIN 缺少唯一编号、名称、长度或风量。")
                 extra=("Resistance Type","Pressure Fan","Fan Power","Resistance Total") if complete else ()
-                indexes={f:fields.index(f) for f in (*ventsim.COLUMNS,*EXTRA,*extra) if f in fields}
+                indexes={f:fields.index(f) for f in (*ventsim.COLUMNS,*EXTRA,*extra,"Resistance Type",
+                         "Orifice","regulatorType","regulatorOpening","regulatortargetflow",
+                         "iconpos","Notes") if f in fields}
                 if complete:
                     require(all(f in indexes for f in extra) and fields[-1]=="","VSM 主表字段与联用格式不符。")
                 require(all(fields.count(f)==1 for f in indexes),"风路字段重复。")
@@ -214,6 +237,8 @@ def read(path,*,complete=False):
                     require(math.isfinite(float(v)),"风量或几何字段不是有限数值。")
             ids.add(int(uid));rows.append(values)
         else:raise VError("VSM 文件行数超过上限。")
+    require(not reading_presets,"风阻预设表未完整结束。")
+    if presets:info["control_presets"]={i:x for i,x in presets.items() if x}
     require(closed and rows and not main,"未找到完整的非空 MAIN 风路表。")
     if complete:
         require(final and info["format"]=="4.0" and "END\tMAIN" in terminators,
@@ -282,6 +307,10 @@ def _geometry_rows(spec,info,rows,*,exact=False):
                 "回件含未建模的定压条件或断面形状变化。")
         require(int(r.get("Branch Flags","-1"))==check_selection(edge,r),
                 "回件支路状态或定风量标志变化，请逐项复核。")
+        require(all(float(r.get(k,0))==0 for k in ("Orifice","regulatorType","regulatorOpening","regulatortargetflow")),
+                "存在当前方案未描述的原生孔口或调节曲线。")
+        try:VC.verify_native(edge,info,r)
+        except (KeyError,ValueError) as exc:raise VError(str(exc)) from exc
         if exact:
             require(float(r["Quantity"])==0,
                     "初始风路状态不一致。")
@@ -328,7 +357,8 @@ def create(spec,out,solve=False):
     if solve:
         module=_script("solve-network")
         result=module.solve(spec)
-        _csv(out/"flows.csv",list(result["airways"][0]),result["airways"])
+        _csv(out/"flows.csv",[k for k in result["airways"][0] if k not in
+             ("control","node_delta_pa","total_drop_pa")],result["airways"])
         _json(out/"independent.json",result)
         data.update(status="independent_only",solver=result["solver"],max_flow_residual_m3s=result["max_flow_residual_m3s"],
                     max_cycle_residual_pa=result["max_passive_cycle_residual_pa"],
@@ -346,6 +376,21 @@ def create(spec,out,solve=False):
             require(proof["ok"],"独立试算未通过连续性或回路复查。")
             data.update(status="independent_verified",independent_check=proof)
             data["files"].append("independent.vsm")
+    if any("control" in e for e in spec["airways"]):
+        points={n["id"]:[n[k] for k in "xyz"] for n in spec["nodes"]}
+        flow={e["id"]:e["flow_m3s"] for e in result["airways"]} if solve else {}
+        rows=[]
+        for edge in spec["airways"]:
+            if "control" not in edge:continue
+            row=VC.summary(edge,points[edge["from"]],points[edge["to"]],flow.get(edge["id"]))
+            x,y,z=row.pop("point_m")
+            rows.append(dict(row,design_from=edge["from"],design_to=edge["to"],east_m=x,north_m=y,
+                             elevation_m=z,tag=VC.native_name(edge),flow_source="independent" if solve else "none"))
+        _csv(out/"controls.csv",["airway_id","tag","label","kind","state","design_from","design_to",
+            "position","east_m","north_m","elevation_m","blocked","resistance_ns2_m8","total_resistance_ns2_m8",
+            "flow_source","flow_m3s","extra_drop_pa","basis"],rows)
+        data.update(control_count=len(rows),controls=rows[:25])
+        data["files"].append("controls.csv")
     _json(out/"summary.json",data)
     return data
 
@@ -549,6 +594,7 @@ def _axis_rows(spec,old,records):
             adjusted[first],adjusted[last]=row[last],row[first]
         for key in ("Quantity","Pressure Branch","Dry Massflow","Calc Sim Pressure"):
             adjusted[key]=str(-float(row[key]))
+        VC.reverse_position(edge,adjusted)
         aligned.append(adjusted)
         reversed_ids.append(uid)
     return aligned,sorted(reversed_ids)
@@ -610,16 +656,18 @@ def f5_compare(spec, initial, returned):
         uid = int(row["Unique No"])
         edge = edges[uid]
         w, h = edge["width"], edge["height"]
-        r = edge["k"] * float(row["Length"]) * 2*(w+h)/(w*h)**3
+        is_sealed = VC.blocked(edge)
+        r = VC.SAVED_BLOCK if is_sealed else VC.loss(edge,float(row["Length"]))
         flow = float(row["Quantity"])
         if (not math.isclose(r, float(row["Resistance"]), rel_tol=2e-4, abs_tol=1e-8) or
-                abs(flow)>1e-9 and not math.isclose(r,float(row["Resistance Total"]),rel_tol=2e-4,abs_tol=1e-8)):
+                (is_sealed or abs(flow)>1e-9) and not math.isclose(
+                    r,float(row["Resistance Total"]),rel_tol=2e-4,abs_tol=1e-8)):
             suspect.append(uid)
         stored = float(row["Pressure Branch"])
         expected = r*flow*abs(flow)
         require(math.isfinite(expected), "保存风量和风阻导致压差溢出。")
         if "fixed_flow_m3s" not in edge and abs(flow) > 1e-9:
-            # The idealized reference uses constant density and no local losses.
+            # Constant reference density with the declared quadratic controls only.
             # A different convention/density needs review, not an automatic rejection of the engine.
             error = abs(abs(stored)-abs(expected))
             max_pressure_error = max(max_pressure_error, error)
@@ -628,7 +676,7 @@ def f5_compare(spec, initial, returned):
         sign = -1 if uid in reversed_ids else 1
         flows.append(dict(id=uid, saved_m3s=sign*flow, file_quantity_m3s=flow,
                           file_axis_reversed=sign<0, initial_m3s=0., branch_pressure_pa=stored,
-                          reference_loss_pa=abs(expected), fixed_target_m3s=edge.get("fixed_flow_m3s")))
+                          reference_loss_pa=None if is_sealed else abs(expected), fixed_target_m3s=edge.get("fixed_flow_m3s")))
     moved = sum(abs(f["saved_m3s"]) > 1e-9 for f in flows)
     ok = bool(moved and proof["ok"] and not suspect and not pressure_review)
     state = ("zero_flow" if not moved else "resistance_review" if suspect else
@@ -639,5 +687,5 @@ def f5_compare(spec, initial, returned):
                pressure_review=pressure_review, max_passive_pressure_error_pa=max_pressure_error,
                resistance_review=suspect, airways=len(flows), flows=sorted(flows, key=lambda f:f["id"]),
                note="已按风路号和 GUID 对照另存值。还需查看原厂运行、收敛和重开证据。" if ok else
-                    "请核对定风量、节点守恒、风阻及压差。无源风路按恒定密度和无局部损失对照压差绝对值，差异需复查。")
+                    "请核对定风量、节点守恒、风阻及压差。无源风路按恒定密度及已记录的附加风阻对照压差绝对值，差异需复查。")
     return out

@@ -169,7 +169,7 @@ function discardProjection(keep=null){
   }
   projected=null;
   for(const k of ['projection','affected','mapped','readings','comparisonMode','follow','version','edition','modelState',
-    'joint','ties','unmatched','lastGeometry','lastReadings','watcher','newer','liveView','selection','draftSeq','draftPin','reused'])delete anchor.dataset[k];
+    'joint','ties','unmatched','lastGeometry','lastReadings','watcher','newer','liveView','selection','draftSeq','draftPin','reused','facilities'])delete anchor.dataset[k];
 }
 function trial(code){
   const study=M.experiments[code],original=code==='base';
@@ -284,7 +284,8 @@ function projectCase(code,payload=null,refresh=false){
     object.userData={...m,a:r.a,b:r.b,length:r.length,width:r.width,height:r.height,k:r.k,bounds:newPart.bounds};
     if(!reused.has(item))scene.add(wire);
   }
-  Object.assign(anchor.dataset,{projection:code,affected:plan.edited.length,mapped:plan.entries.size,reused:reused.size});
+  Object.assign(anchor.dataset,{projection:code,affected:plan.edited.length,mapped:plan.entries.size,reused:reused.size,
+    facilities:[...plan.entries.values()].filter(x=>x.control).length});
   if(prior){
     // Rebuild the path along the new axes without resetting the camera, layers or chainage fraction.
     if(st.path?.kind==='ug'){
@@ -349,7 +350,7 @@ function liveCard(p,r){
     (!p.follow?(p.newer?'已锁定，草稿已到第 '+p.newer+' 步':'已锁定视图'):p.waiting?'正在核对草稿':'跟随即时草稿 · 第 '+d.seq+' 步'):
     (!p.follow?(p.newer?'已锁定，现有第 '+p.newer+' 版':'已锁定视图'):p.waiting?'正在核对新版本':'跟随已发布版本'));
   const delta=t?'<p>'+(d?'草稿第 '+t.prevSeq+' → '+d.seq+' 步':'第 '+t.from+' → '+t.to+' 版')+'　'+t.nodes+' 个节点 · '+t.geometry.length+' 条几何 · '+
-    t.materials+' 处摩阻'+(t.peak?'。最大位移 '+fixed(t.peak,3)+' m':'')+
+    t.materials+' 处摩阻'+(t.controls?' · '+t.controls+' 处设施变化':'')+(t.peak?'。最大位移 '+fixed(t.peak,3)+' m':'')+
     (p.air?'。共用段中 '+t.q+' 条独立试算风量变化':'')+
     (t.reset?'，'+t.reset+' 条存档已失效':t.accepted?'，'+t.accepted+' 条有新存档':'')+'。</p>':'';
   const flags=p.ties;
@@ -362,6 +363,9 @@ function liveCard(p,r){
     (p.watch==='elsewhere'?'':'<button data-live="watch"'+(!listening&&(p.issue||p.waiting||p.newer)?' disabled':'')+'>'+
     (listening?'暂停监听':'开启保存监听')+'</button>')+'</div>':'';
   const joint=st.mode==='joint';
+  const facilities=p.air?[...p.entries].filter(([,v])=>v.control):[];
+  const index=facilities.length?'<details class="yx-facilities"><summary>通风设施 · '+facilities.length+' 处</summary>'+
+    facilities.map(([id,v])=>jump('data-find="'+id+'"',safe(v.control.label),id,v.control.color)).join('')+'</details>':'';
   return '<section class="yx-live" aria-label="'+(d?'草稿联动':'已发布版本联动')+'"><div class="yx-pin"><strong>'+safe(e.session)+
     '</strong><span>发布 #'+e.no+' · '+safe(e.revision.slice(0,8))+(d?'<br>草稿 · '+safe(d.hash.slice(0,8)):'')+'</span></div>'+
     '<div class="yx-led'+(p.issue?' warn':p.follow?'':' hold')+'" role="status">'+safe(title)+'</div>'+
@@ -371,7 +375,7 @@ function liveCard(p,r){
     (r?'<div class="yx-pair"><button data-live="select"'+(inactive?' disabled':'')+'>定位到工作台</button>'+
      '<button data-live="route"'+(inactive?' disabled':'')+'>编辑 '+r.old.id+'</button></div>':''))+
     (r&&e.canTest?'<button class="yx-f5" data-live="f5"'+(inactive?' disabled':'')+'>Ventsim · F5 复测与回件</button>':'')+
-    (warning?'<div class="yx-alert">'+warning+'</div>':'')+delta+
+    index+(warning?'<div class="yx-alert">'+warning+'</div>':'')+delta+
     (t?.geometry.length?'<details><summary>相对上次显示的改动</summary>'+
       t.geometry.map(id=>goto(id,axisName(meta(id)),fixed(meta(id).length,2)+' m')).join('')+'</details>':'')+
     (joint?'<p>地表、采场、道路和管线保留教学位置。'+(p.air?'风网之外的井巷按原线显示。风流箭头见风流视图。':'')+'</p>':'')+
@@ -504,6 +508,16 @@ function studySide(){
       row('断面积 / m²',fixed(r.width*r.height,2))+row('原轴方向',r.from+' → '+r.to));
     if(air){
       const q=liveQ(r),delta=airDelta(r);
+      if(r.control){
+        const c=r.control;
+        const escapeText=s=>String(s).replace(/[&<>"']/g,t=>'&#'+t.charCodeAt(0)+';');
+        h+=block('通风设施 · '+escapeText(c.label),
+          row('从设计起点 '+r.from+' 起',fixed(c.position*100,2)+'% · '+fixed(r.length*c.position,2)+' m')+
+          (c.state==='sealed'?row('约束','零通流'):
+          row('附加风阻 / N·s²/m⁸',String(Number(c.resistance_ns2_m8)))+
+          row('附加压降绝对值 / Pa',fixed(c.resistance_ns2_m8*q*q,5)))+
+          '<p>依据　'+escapeText(c.basis)+'</p>');
+      }
       h+=block(sourceName(),row('流向',q===0?'零风量':q<0?r.to+' → '+r.from:r.from+' → '+r.to)+
         row('沿轴风量 / m³/s',fixed(q,7))+row('断面平均风速 / m/s',fixed(Math.abs(q)/(r.width*r.height),5))+
         (delta!=null?row('较原线 |Q| 变化',(delta>0?'+':'')+fixed(delta,7)):'')+
@@ -785,7 +799,7 @@ function syncTools(){
 }
 function tags(){
   labels.length=0;$('labels').replaceChildren();
-  function add(id,txt,p=null,tail=14){
+  function add(id,txt,p=null,tail=14,color=null){
     const ob=get(id);if(!ob||!ob.visible||labels.some(t=>t.id===id))return;
     const m=ob.userData;
     if(!p&&m.profile)p=m.profile[Math.floor(m.profile.length*.55)].slice(1,4);
@@ -797,10 +811,18 @@ function tags(){
       p[2]=b[2];
     }
     const el=document.createElement('button');el.className='tag'+(st.id===id?' hi':'');
-    el.style.setProperty('--t',m.color);el.style.setProperty('--tail',tail+'px');
+    el.style.setProperty('--t',color||m.color);el.style.setProperty('--tail',tail+'px');
     el.textContent=txt||m.name;el.title=m.name+' · '+id;el.onclick=()=>select(id);
     $('labels').appendChild(el);
     labels.push({id,tail,el,p:splitPoint(p,isUG(m)),width:el.offsetWidth,height:el.offsetHeight,ug:isUG(m)});
+  }
+  if(projected?.air&&['air','joint','ug'].includes(st.mode)){
+    const items=[...projected.entries].filter(([,r])=>r.control);
+    items.sort(([a],[b])=>Number(b===st.id)-Number(a===st.id));
+    for(const [id,r] of items){
+      const c=r.control,at=r.a.map((x,i)=>x+(r.b[i]-x)*c.position);
+      add(id,id+' '+c.label,at,12,c.color);
+    }
   }
   if(st.id){
     const m=meta(st.id);

@@ -376,6 +376,10 @@ class View{
       if(d<best&&d<=limit){best=d;id=typeof k==='function'?k(t):k;}
     };
     if(this.kind==='mine'){
+      for(const p of this.pieces)if(p.row.control){
+        const xy=this.at(sub(p.row.control.point_m,this.origin));test(xy,xy,p.row.airway_id,12);
+      }
+      if(id!==null){this.onPick(id);return;}
       for(const p of this.pieces)if(p.row.role!=='external'||this.layers.external!==false)
         test(this.at(p.a),this.at(p.b),p.row.airway_id,Math.max(12,this.s*p.row.width_m*.65));
     }
@@ -502,6 +506,19 @@ class View{
       }
     }
     for(const args of labels)this.chip(g,...args);
+    const keys={door:['门','#fbb13f'],stopping:['密','#ff8885'],regulator:['窗','#60c7ff'],curtain:['帘','#b595ff']};
+    const shown=this.pieces.filter(p=>p.row.control).sort((a,b)=>
+        Number(a.row.airway_id===this.id)-Number(b.row.airway_id===this.id));
+    for(const p of shown){
+      const c=p.row.control,active=p.row.airway_id===this.id;
+      const [x,y]=this.at(sub(c.point_m,this.origin));
+      if(x<0||x>this.w||y<0||y>this.h)continue;
+      const [key,color]=keys[c.kind];
+      g.save();g.fillStyle=color;g.beginPath();g.roundRect(x-10,y-10,20,20,6);g.fill();
+      g.strokeStyle=active?'#fff':'#0f2232';g.lineWidth=active?2.5:1.5;g.stroke();
+      g.fillStyle='#112435';g.font=font(13);g.textAlign='center';g.textBaseline='middle';
+      g.fillText(key,x,y+.5);g.restore();
+    }
   }
   drawRoad(g){
     if(this.layers.trace){

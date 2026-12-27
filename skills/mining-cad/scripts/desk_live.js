@@ -4,6 +4,26 @@ window.MineLive=(()=>{
   const cases={yunxiu_air:196,yunxiu_physical:238};
   const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
   const label=n=>'V'+String(n).padStart(3,'0');
+  // Keep the physical definition only. Derived coordinates and losses follow the projected geometry and flow.
+  const facilities={
+    door:['风门','#fbb13f',{closed:'关闭有漏风',open:'开启'}],
+    stopping:['密闭','#f35e5c',{sealed:'完全密闭',leaky:'有漏风'}],
+    regulator:['调节风窗','#35b5fc',{throttled:'调节中',open:'全开'}],
+    curtain:['风帘','#b595ff',{lowered:'放下',raised:'掀起'}]
+  };
+  function facility(x,air){
+    const c=x.control;
+    if(c==null)return null;
+    const {kind,state,position,resistance_ns2_m8:r,basis}=c;
+    const f=typeof kind==='string'&&Object.hasOwn(facilities,kind)&&facilities[kind];
+    const extra=['closed','leaky','throttled','lowered'].includes(state);
+    if(!air||!f||typeof state!=='string'||!Object.hasOwn(f[2],state)||
+       !Number.isFinite(position)||position<=0||position>=1||!Number.isFinite(r)||
+       (extra?r<=0||r>=1e9:r!==0)||typeof basis!=='string'||!basis.trim()||[...basis].length>96||
+       state==='sealed'&&[x.independent_m3s,x.saved_m3s].some(q=>q!=null&&Math.abs(q)>1e-9))
+      throw Error('设施参数或密闭风量异常，请在工作台复核。');
+    return {kind,state,position,resistance_ns2_m8:r,basis,label:f[0]+' · '+f[2][state],color:f[1]};
+  }
   function key(s){
     if(!s||!Object.prototype.hasOwnProperty.call(cases,s.example)||s.kind!=='network'||s.teaching!==true||
         typeof s.session!=='string'||!s.session||!Number.isSafeInteger(s.no)||s.no<1||!digest(s.revision)||!digest(s.source_sha256))
@@ -36,7 +56,8 @@ window.MineLive=(()=>{
     if(!pick)throw Error('查不到所选井巷。');
     const rows=segments.filter(x=>x.airway_id<=238).map(x=>({
       id:x.airway_id,from:x.start_node,to:x.end_node,a:x.start_m,b:x.end_m,width:x.width_m,height:x.height_m,
-      k:x.k_kg_m3,u:x.u_axis,v:x.v_axis,independent:x.independent_m3s,saved:x.saved_m3s
+      k:x.k_kg_m3,u:x.u_axis,v:x.v_axis,independent:x.independent_m3s,saved:x.saved_m3s,
+      control:facility(x,k.key==='yunxiu_air')
     }));
     if(rows.length!==cases[k.key]||new Set(rows.map(r=>r.id)).size!==rows.length||
        segments.some(x=>!Number.isSafeInteger(x.airway_id)||x.airway_id<1))
@@ -44,6 +65,7 @@ window.MineLive=(()=>{
     if(k.key==='yunxiu_air'){
       const other=segments.filter(x=>x.airway_id>238);
       const ids=other.map(x=>x.airway_id).sort((a,b)=>a-b);
+      if(other.some(x=>x.control!=null))throw Error('外部计算边界不得带设施。');
       if(ids.length!==3||ids[0]!==239||ids[1]!==240||ids[2]!==241)
         throw Error('云岫通风计算边界有变化。');
       if(!['saved','independent'].includes(s.flow_source)||!rows.every(x=>Number.isFinite(x.independent)&&
@@ -78,7 +100,7 @@ window.MineLive=(()=>{
   function delta(prev,next){
     if(!prev||!next)return null;
     const byId=new Map(prev.rows.map(r=>[r.id,r]));
-    let q=0,reset=0,accepted=0,materials=0,geometry=[],nodes=new Set();
+    let q=0,reset=0,accepted=0,materials=0,controls=0,geometry=[],nodes=new Set();
     const moved=new Map();
     for(const r of next.rows){
       const before=byId.get(r.id);
@@ -90,11 +112,12 @@ window.MineLive=(()=>{
       }
       if(altered)geometry.push(label(r.id));
       if(r.k!==before.k)materials++;
+      if(['kind','state','position','resistance_ns2_m8','basis'].some(k=>r.control?.[k]!==before.control?.[k]))controls++;
       if(Number.isFinite(r.independent)&&Number.isFinite(before.independent)&&Math.abs(r.independent-before.independent)>1e-7)q++;
       if(Number.isFinite(before.saved)&&!Number.isFinite(r.saved))reset++;
       if(!Number.isFinite(before.saved)&&Number.isFinite(r.saved))accepted++;
     }
-    return {from:prev.no,to:next.no,geometry,nodes:nodes.size,peak:Math.max(0,...moved.values()),materials,q,reset,accepted};
+    return {from:prev.no,to:next.no,geometry,nodes:nodes.size,peak:Math.max(0,...moved.values()),materials,q,reset,accepted,...(controls?{controls}:{})};
   }
   function anchors(plan,origin,axes){
     const ties={PORT:'斜坡道口',M0:'主井口',A0:'副井口',F0:'回风井口'};

@@ -24,7 +24,7 @@ import sync_scenarios as C
 
 SCHEMA = "mine-live/1"
 ACTORS = {"desk":"工作台","mcp":"MCP","solidcraft":"SolidCraft","ventsim":"Ventsim","paired":"原生副本合并",
-          "3dmine":"3DMine","undo":"撤回","reset":"恢复基准"}
+          "3dmine":"3DMine","facilities":"通风设施","undo":"撤回","reset":"恢复基准"}
 MAX_BYTES = 4*1024*1024
 MAX_TRAIL = 24
 LOCK_WAIT = 1.5
@@ -33,7 +33,7 @@ LOCK_WAIT = 1.5
 def changed_ids(spec, delta):
     """One coordinate belongs to an entire node, not to just one polyline end."""
     return sorted(e["id"] for e in spec["airways"] if any(key in delta for key in (
-        "node:"+e["from"], "node:"+e["to"], *(f"edge:{e['id']}:{k}" for k in ("width","height","k")))))
+        "node:"+e["from"], "node:"+e["to"], *(f"edge:{e['id']}:{k}" for k in ("width","height","k","control")))))
 
 
 def merge(common, draft, incoming):
@@ -76,6 +76,7 @@ class Room:
         self.states = deque(maxlen=4)
         self.index = {s["airway_id"]:s for s in self.doc["segments"]}
         yunxiu_air = self.doc["teaching"] and self.base.get("pin")==M.YUNXIU["yunxiu_air"][0]
+        self.control_lesson = bool(yunxiu_air and {64,74,88,120} <= self.index.keys())
         self.external = frozenset(i for i,s in self.index.items() if
                                   (yunxiu_air and i in (239,240,241)) or s.get("role")=="external")
         self.spec = self.doc["spec"]
@@ -94,6 +95,9 @@ class Room:
 
     def patch(self, spec, delta):
         need(type(delta) is dict and delta.keys()<=self.fields.keys(), "出现非联动字段。")
+        for key in delta:
+            if key.endswith(":control"):
+                need(int(key.split(":")[1]) not in self.external,"不能在外部计算边界上布置通风设施。")
         return M.patch(self.base,spec,delta) if delta else spec
 
     def _history(self,state):
@@ -103,9 +107,13 @@ class Room:
         def scalar(v):
             return M.finite(v) and v>0
 
+        def facility(v):
+            return L.mod("vent_bridge").VC.valid(v)
+
         def values(d):
             return type(d) is dict and d.keys()<=self.fields.keys() and all(
-                point(v) if k.startswith("node:") else scalar(v) for k,v in d.items())
+                point(v) if k.startswith("node:") else facility(v) if k.endswith(":control")
+                else scalar(v) for k,v in d.items())
 
         n = state["seq"]
         need(values(state["delta"]) and len(state["undo"])<=n and all(map(values,state["undo"])),
@@ -129,7 +137,9 @@ class Room:
             for val in item["values"]:
                 need(type(val) is dict and val.keys()=={"field","before","after"}
                      and type(val["field"]) is str and val["field"] in self.labels
-                     and ((point(val["before"]) and point(val["after"])) or
+                     and ((facility(val["before"]) and facility(val["after"]) and val["before"]!=val["after"])
+                          if val["field"].endswith("的通风设施") else
+                          (point(val["before"]) and point(val["after"])) or
                           (scalar(val["before"]) and scalar(val["after"]))),
                      "联动前后值不符合当前风网。")
 
@@ -252,7 +262,7 @@ class Room:
             check = None
         else:
             vent = L.mod("vent_bridge")
-            metrics = vent.validate(spec)
+            metrics = vent.validate(spec,solve=any("control" in e for e in spec["airways"]))
             data,net,_ = M._geometry(self.seed,self.base,spec)
             edges = M.ways(spec)
             track = {M.shared._pair(line):line for line in data["segments"]}
@@ -277,6 +287,7 @@ class Room:
                     independent_m3s=values.get(i),mesh_area_m2=seg["normal_area_m2"],
                     vent_area_m2=item["area_m2"],u_axis=seg["u_axis"],v_axis=seg["v_axis"],
                     prism_m3=seg["prism_m3"],section_xy_mm=[[-w,-h],[w,-h],[w,h],[-w,h]],mine_error_m=None))
+                M.mark_control(rows[-1],edge)
             need(len(rows)==len(self.index) and {s["airway_id"] for s in rows}==self.index.keys(),
                  "未能生成完整模型。")
         # A boundary in the pinned training network is not an excavated roadway.
@@ -286,7 +297,9 @@ class Room:
                      else s.get("role","physical")) for s in rows]
         result = dict(segments=rows,flow_source=flow,independent_check=check,crs=doc["crs"],
                       z_datum=doc["z_datum"],teaching=doc["teaching"],kind=doc["kind"],
-                      name=doc["name"],live_revision=state["live_revision"],
+                      name=doc["name"],live_revision=state["live_revision"],control_lesson=self.control_lesson,
+                      controls_available=bool(doc["kind"]=="network" and len(rows)<=250 and
+                                              any(s.get("fixed_flow_m3s") is not None for s in rows)),
                       effective_length_m=math.fsum(s["length_m"] for s in rows))
         self.cache = state["live_revision"],result
         return result
@@ -308,8 +321,10 @@ class Room:
             return result
         result.update(airways=len(self.index),nodes=len(spec["nodes"]),
                       affected=changed_ids(spec,state["delta"]),events=state["events"][-6:])
-        if include or airway_id is not None:
+        result["control_count"] = sum("control" in e for e in spec["airways"])
+        if include or airway_id is not None or result["control_count"]:
             model = self.project(state,spec)
+            result["controls"] = [s["control"] for s in model["segments"] if "control" in s][:250]
             result["flow_source"] = model["flow_source"]
             if include:
                 result["model"] = model

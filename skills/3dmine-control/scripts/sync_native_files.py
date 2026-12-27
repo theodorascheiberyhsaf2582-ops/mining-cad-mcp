@@ -113,7 +113,7 @@ def _vent_records(vent, info, rows, original, initial):
         pair = e["from"], e["to"]
         ends = tuple(r[k] for k in keys)
         need(all(float(r[k]) == 0 for k in ("Branch Flags2", "Fan Type", "Fan Numbers",
-             "Calc NVP Pressure", "Resistance Type", "Pressure Fix", "shock factor")),
+             "Calc NVP Pressure", "Pressure Fix", "shock factor")),
              f"V{uid:03d} 带有不能传递的通风条件。")
         need("fixed_flow_m3s" in e or all(float(r[k]) == 0 for k in ("Fan Power", "Pressure Fan")),
              "无源风路上出现风机。")
@@ -124,6 +124,7 @@ def _vent_records(vent, info, rows, original, initial):
             r = dict(r)
             for first, last in (keys, ("X1","X2"), ("Y1","Y2"), ("Z1","Z2")):
                 r[first], r[last] = r[last], r[first]
+            vent.VC.reverse_position(e,r)
         for j, node in enumerate(pair, 1):
             group[node].append([float(r[a+str(j)]) for a in "XYZ"])
         for kind, field in (("width","Width"), ("height","Height"), ("k","kFactor")):
@@ -132,10 +133,11 @@ def _vent_records(vent, info, rows, original, initial):
             eps = 1e-8 if kind == "k" else 5e-6
             if not math.isclose(value, e[kind], rel_tol=1e-8, abs_tol=eps):
                 patch[f"edge:{uid}:{kind}"] = value
-        area = float(r["Area"])
-        need(area > 0 and math.isclose(float(r["Resistance"]), float(r["kFactor"]) *
-             float(r["Length"]) * float(r["Perimeter"]) / area**3, rel_tol=1e-5, abs_tol=1e-9),
-             f"V{uid:03d} 存档风阻与断面不一致，请重新计算后取消选择再保存。")
+        item = vent.VC.saved_control(e, info, r)
+        if item != e.get("control"):
+            patch[f"edge:{uid}:control"] = item
+            e = dict(e, control=item)
+        vent.VC.check_saved_loss(e, info, r)
         aligned.append(r)
     patch.update(_coordinates(VENT, group, original, initial=initial))
     return patch, aligned
@@ -177,6 +179,47 @@ class Copy:
         return candidate
 
 
+def _markers(room, data, spec, strings, layers, external):
+    """Sectional symbols in the view only. Never add axes or excavated volume."""
+    colors={"door":(251,177,63), "stopping":(243,94,92),
+            "regulator":(53,181,252), "curtain":(165,136,241)}
+    edges=M.ways(spec)
+    vc=L.mod("vent_bridge").VC
+    for seg in data["segments"]:
+        i=int(seg["route"][1:])
+        edge=edges[i]
+        c=edge.get("control")
+        if not c:
+            continue
+        need(i not in external and "fixed_flow_m3s" not in edge,"边界不能生成设施图层。")
+        label=G._check_layer(f"CTRL_{c['kind'].upper()}_V{i}_{c['state'].upper()}")
+        need(label not in layers and len(layers)<1000,"设施图层重名或超出图层上限。")
+        layers[label]=colors[c["kind"]]
+        center=vc.point(seg["start"],seg["end"],c["position"])
+        u,v=seg["u_axis"],seg["v_axis"]
+        floor=room.base["placement"]["axis_position"]=="floor_centre"
+        def line(*pairs):
+            line=[]
+            for x,y in pairs:
+                a=x*edge["width"]/2
+                b=(y+int(floor))*edge["height"]/2
+                # Keep the round-trippable string coordinates within 32 columns.
+                line.append(tuple(round(p+a*j+b*k,9) for p,j,k in zip(center,u,v)))
+            strings.append(G.String(label,tuple(line)))
+        line((-1,-1),(-1,1),(1,1),(1,-1),(-1,-1))
+        if c["kind"]=="stopping":
+            line((-1,-1),(1,1))
+            if vc.blocked(edge):line((1,-1),(-1,1))
+        elif c["kind"]=="door":
+            line((-1,-1),(0,1) if c["state"]=="closed" else (-.85,1))
+        elif c["kind"]=="regulator":
+            a=.32 if c["state"]=="throttled" else .86
+            line((-a,-a),(-a,a),(a,a),(a,-a),(-a,-a))
+        else:
+            y=.7 if c["state"]=="raised" else -.78
+            line(*[(x*.25,y+(.12 if x%2 else 0)) for x in range(-4,5)])
+
+
 def _model(room, spec, out, external):
     """Produce the physical 3DP view. Calculation boundaries remain axes only."""
     data, _, raw = M._geometry(room.seed, room.base, spec)
@@ -187,6 +230,7 @@ def _model(room, spec, out, external):
     expected = set(M.ways(spec)) - set(external)
     need(len(meshes) == len(expected) and {m.layer for m in meshes} == {f"SOL_V{i}" for i in expected},
          "实体图层与物理井巷不一致。")
+    _markers(room,data,spec,strings,model.layers,external)
     visible = G.Model(strings, meshes, model.layers, [])
     payload = G._render(visible)[G.cab.PROJECT]
     _write(out, payload)
@@ -233,6 +277,10 @@ def build(room, spec, folder, *, focus=()):
     for item in copies:
         item.read(room, item.sha, initial=True)
     count, sha = _model(room, spec, body, external)
+    points = M.xyz(spec)
+    controls = [dict(vent.VC.summary(e,points[e["from"]],points[e["to"]]),
+                     native_name=vent.VC.native_name(e)) for e in spec["airways"] if "control" in e]
     return copies, dict(token=token, airways=len(rows), solids=count, boundaries=sorted(external), focus=sorted(focus),
+                        control_count=len(controls),controls=controls,
                         digests={**{c.app:c.sha for c in copies}, "view":sha},
                         files={**{c.app:c.path.name for c in copies}, "view":body.name})

@@ -286,6 +286,9 @@ function mayFollow(){
   return !snapshot&&kind==='mine'&&session&&model?.kind==='network'&&model.segments.length<=250&&
     model.segments.every(s=>s.shape==='rectangle'&&!s.equivalent);
 }
+function mayPlace(){
+  return mayFollow()&&model.segments.some(s=>s.fixed_flow_m3s!=null);
+}
 function bar(){
   const mine=kind==='mine';
   $('mineTab').classList.toggle('active',mine);$('roadTab').classList.toggle('active',!mine);
@@ -440,6 +443,11 @@ function mineDetails(){
           Math.abs(value-s.independent_m3s).toExponential(3):number(Math.abs(value-s.independent_m3s),6))+' m³/s'):'')+
        '<p class="muted">'+(Number.isFinite(value)?(saved?'文件读数，未验证本次 F5 解算。':'工作台试算，原厂 F5 结果待核对。'):'暂无风量结果。')+'</p>'+
        (canEdit&&mayTest()?btn('f5-start','复测 F5 · 核对存档','wind','framed full'):''),'dataStop')+
+    (s.control||canEdit&&mayPlace()?block('通风设施',
+       (s.control?row('类型与状态',s.control.label)+row('距设计起点',number(100*s.control.position,3)+'%')+
+        row('附加风阻',s.control.blocked?'零通流':s.control.resistance_ns2_m8+' N·s²/m⁸')+
+        row('取值依据',s.control.basis):'')+
+       (canEdit&&mayPlace()?btn('facilities','布置设施 · 试算风量','wind','framed full'):'') ):'')+
     block('三端对应',row('3DMine',s.axis_layer)+row('Ventsim','ID '+s.airway_id)+row('SolidCraft',s.body)+row('断面积',number(s.mesh_area_m2,2)+' m²')+
       (s.role!=='external'&&!(session?.example==='yunxiu_air'&&s.airway_id>=239)&&s.prism_m3!=null?
         row('直棱柱体积',number(s.prism_m3,2)+' m³'):'')+
@@ -576,7 +584,7 @@ async function loadSession(name,keep=false){
 async function loadHome(t,first=false){
   home=await call('home');channel();
   const launch=first&&!t&&(native&&document.body.dataset.follow?
-    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway),live:document.body.dataset.live==='1'}:
+    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway),live:document.body.dataset.live==='1',facilities:document.body.dataset.facilities==='1'}:
     side&&home.initial_follow);
   if(launch)t={session:launch.session};
   // Host notifications can arrive while the initial directory request is in flight.
@@ -590,12 +598,12 @@ async function loadHome(t,first=false){
     await loadSession(t?.session||home.monitored||home.sessions[0].session,true);
     if(launch?.live&&launch.session===t?.session||t?.live_revision&&!snapshot){
       const req=launch?.live?launch:t,n=req.airway_id;
-      if(!mayFollow()||MineLive.message(session)||!Number.isInteger(n)||!model.segments.some(s=>s.airway_id===n))
+      if(!mayFollow()||(req.facilities?!mayPlace():MineLive.message(session))||!Number.isInteger(n)||!model.segments.some(s=>s.airway_id===n))
         throw Error('未进入即时联动。请核对风路编号、版本和待处理的保存。');
       if(req.live_revision&&(req.revision!==session.revision||req.source_sha256!==session.source_sha256||req.version_no!==session.no))
         throw Error('发布版已变化，不能直接定位旧草稿。');
       selectSegment(n);view.focus();
-      await realtime.open(session,n,req.live_revision);
+      await realtime.open(session,n,req.live_revision,!!req.facilities);
     }else if(launch&&launch.session===t?.session){
       const id=launch.airway_id;
       if(session?.session===launch.session&&MineLive.capable(session)&&!MineLive.message(session)&&
@@ -888,6 +896,7 @@ function more(){
     option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
     (mayFollow()?option('realtime','sync','即时联动','更新共享草稿，在桌面端连接 SolidCraft 参数副本')+
      option('history','history','历史版本','查阅已发布版本与取回记录')+option('refresh','sync','重新读取项目','核对磁盘上的最新版本'):'')+
+    (mayPlace()?option('facilities','wind','通风设施','布置风门、密闭、调节风窗和风帘，试算前后变化'):'')+
     (mayTest()?option('f5-start','wind','Ventsim 复测','准备会话初值、核对 F5.vsm、将存档读数接收为新版'):'')+
     (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
   modal('工作区与工具',option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用会话')+planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
@@ -932,10 +941,10 @@ function updateDialogProgress(){
 function act(el){
   const action=el.dataset.do;
   if(busy)return;
-  if(action==='realtime'){
+  if(action==='realtime'||action==='facilities'){
     draftGuard();
     if(!mayFollow())throw Error('请先选择一份矩形风网会话。');
-    close();return run('读取共享草稿',()=>realtime.open(session,selected));
+    close();return run('读取共享草稿',()=>realtime.open(session,selected,null,action==='facilities'));
   }
   if(action==='slim')return slim(el.dataset.pane);
   if(['iso','top','side'].includes(action))return view.orientation(action);

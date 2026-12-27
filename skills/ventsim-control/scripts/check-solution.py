@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import sys
 from ventsim import read_model,sha256
+import vent_controls as VC
 
 
 def evaluate(spec,path,flow_tol,pressure_tol):
@@ -36,16 +37,21 @@ def evaluate_rows(spec,rows,flow_tol,pressure_tol,*,model,digest):
             raise ValueError(f'Branch {i}: section dimensions changed')
         width,height,k=b['width'],b['height'],b['k']
         length=math.dist(nodes[a],nodes[z])
-        resistance=k*length*(2*(width+height))/(width*height)**3
+        if "control" in b: VC.validate(b["control"])
+        resistance=k*length*(2*(width+height))/(width*height)**3 + VC.extra(b)
         flow=float(row['Quantity'])
         if not math.isfinite(flow):raise ValueError('Non-finite saved airflow')
         balance[a]-=flow;balance[z]+=flow
         pressure=resistance*flow*abs(flow)
         if not math.isfinite(pressure) or not math.isfinite(balance[a]) or not math.isfinite(balance[z]):
             raise ValueError('Pressure or flow accumulation is out of range')
-        results.append(dict(id=i,start=a,end=z,quantity_m3s=flow,reference_resistance=resistance,
+        results.append(dict(id=i,start=a,end=z,quantity_m3s=flow,reference_resistance=None if VC.blocked(b) else resistance,
                             reference_pressure_drop_pa=pressure,native_pressure_branch=float(row['Pressure Branch'])))
-        if 'fixed_flow_m3s' in b:
+        if VC.blocked(b):
+            if 'fixed_flow_m3s' in b or abs(flow)>1.e-9:
+                raise ValueError(f'Branch {i}: sealed airway must have zero flow and no driver')
+            results[-1].update(blocked=True,reference_pressure_drop_pa=None)
+        elif 'fixed_flow_m3s' in b:
             checks.append(abs(flow-b['fixed_flow_m3s'])<=flow_tol)
         else:
             neighbours[a].append((z,-pressure))

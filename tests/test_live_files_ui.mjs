@@ -5,26 +5,27 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const load=name=>readFileSync(new URL('../skills/mining-cad/scripts/'+name,import.meta.url),'utf8');
-const html=load('realtime.html'),script=new vm.Script(load('desk_realtime.js'));
+const html=load('realtime.html'),script=new vm.Script(load('desk_controls.js')+'\n'+load('desk_realtime.js'));
 const ref={session:'教学',revision:'a'.repeat(64)};
 function harness(native=true){
   const elements=new Map(),requests=[],buttons=new Map(),window={};
   let timer,updates=0;
   const $=id=>{assert.ok(elements.has(id),id);return elements.get(id);};
   class Element{
-    dataset={};children=[];events={};open=false;disabled=false;hidden=false;
+    dataset={};style={};children=[];events={};open=false;disabled=false;hidden=false;
     set id(k){elements.set(k,this);}
+    setAttribute(k,v){this[k]=v;}
     append(...nodes){this.children.push(...nodes);}
     replaceChildren(...nodes){this.children=nodes;}
     addEventListener(k,fn){this.events[k]=fn;}
     showModal(){this.open=true;}
     close(){this.open=false;}
     get valueAsNumber(){return +this.value;}
-    querySelector(k){return k.startsWith('.')?{}:buttons.get(k.slice(9,-1));}
+    querySelector(k){return k.startsWith('.')?{dataset:{}}:buttons.get(k.slice(9,-1));}
     querySelectorAll(k){return k==='#rtFileChoices button'?$('rtFileChoices').children:[];}
     closest(){return this;}
   }
-  for(const [raw] of html.matchAll(/<[a-z]+\b[^>]*>/gi)){
+  for(const [raw] of html.matchAll(/<[a-z][a-z0-9]*\b[^>]*>/gi)){
     const n=new Element(),id=raw.match(/\bid="(\w+)"/)?.[1],act=raw.match(/data-rt="(\w+)"/)?.[1];
     if(id)n.id=id;
     if(act){n.dataset.rt=act;buttons.set(act,n);}
@@ -43,6 +44,18 @@ function harness(native=true){
   async function call(method,args){
     requests.push({method,...args});
     if(method==='live_state')return structuredClone({...state,same:args.since===state.live_revision});
+    if(method==='live_controls'){
+      const preview={airways:199,rows:args.changes.map(c=>({airway_id:c.airway_id,
+         before:state.model.segments[0].control||null,
+         after:c.kind==='remove'?null:{...c,flow_m3s:2.96,label:c.kind==='door'?'风门':'设施'},
+         before_m3s:7.89,after_m3s:2.96})),largest:[]};
+      const preview_sha256='9'.repeat(64);
+      if(args.mode==='preview')return {preview,applied:false,live_revision:args.live_revision,preview_sha256};
+      assert.equal(args.preview_sha256,preview_sha256);
+      state.seq++;state.live_revision='d'.repeat(64);
+      state.model.segments[0].control=preview.rows[0].after;
+      return structuredClone({...state,applied:true,preview_sha256,preview});
+    }
     if(method==='live_files_folder')return {ok:true};
     if(method==='live_solidcraft'){
       assert.equal(args.mode,'stop');
@@ -54,7 +67,7 @@ function harness(native=true){
       last:{reads:0,sources:['draft'],changed:[]}};
     return {files:structuredClone(state.files)};
   }
-  class View{mine(){}focus(){}clear(){}followMine(){updates++;return [64];}}
+  class View{mine(){}focus(){}clear(){}fit(){}select(){}followMine(){updates++;return [64];}}
   const ui=window.MineRealtime({$,call,View,flow:()=>0,child:false,native,onBranch(){}});
   const click=async k=>{
     const e=buttons.get(k)||$('rtFileChoices').children.find(x=>x.dataset.rt===k);
@@ -136,6 +149,80 @@ test('no desktop actions in an embedded viewer',async()=>{
   const {open,$}=harness(false);
   await open();
   for(const k of ['rtFiles','rtFilesResume','rtFilesFolder'])assert.ok($(k).hidden);
+});
+
+
+test('door preview is local to the inspected version and apply uses the same evidence',async()=>{
+  const {open,click,state,$,requests,updates}=harness();
+  state.model.controls_available=true;
+  await open();
+  await click('vent_toggle');
+  assert.ok(!$('rtVent').hidden&&$('rtForm').hidden);
+  assert.ok($('vcDemo').hidden);
+  await click('vent_preview');
+  assert.equal(requests.length,1);
+  $('vcLoss').value='0.08';$('vcLoss').events.input();
+  $('vcPosition').value='37.5';$('vcPosition').events.input();
+  $('vcBasis').value='西翼教学假设';$('vcBasis').events.input();
+  assert.ok($('rtPick').disabled&&$('rtBranch').disabled);
+  await click('vent_preview');
+  const preview=requests.at(-1);
+  assert.equal(preview.method,'live_controls');
+  assert.equal(preview.mode,'preview');
+  assert.deepEqual(JSON.parse(JSON.stringify(preview.changes)),[{airway_id:64,kind:'door',state:'closed',
+    position:.375,resistance_ns2_m8:.08,basis:'西翼教学假设'}]);
+  assert.equal(updates(),0);
+  assert.equal($('vcApply').hidden,false);
+  await click('vent_apply');
+  assert.equal(requests.at(-1).preview_sha256,'9'.repeat(64));
+  assert.equal(requests.at(-1).changes,preview.changes);
+  assert.equal(updates(),1);
+  assert.ok(!$('rtPick').disabled&&$('vcApply').hidden&&!$('vcRemove').hidden);
+  assert.equal($('vcList').children.length,2);
+  await click('vent_remove');
+  assert.equal(requests.at(-1).changes[0].kind,'remove');
+  await click('vent_cancel');
+  assert.ok($('vcApply').hidden&&!$('vcRemove').hidden);
+  await click('vent_toggle');
+  assert.equal($('rtForm').hidden,false);
+});
+
+test('a changed version or edited basis invalidates a facility preview',async()=>{
+  const {open,click,state,$,poll,requests}=harness(false);
+  state.model.controls_available=true;
+  await open();await click('vent_toggle');
+  $('vcKind').value='stopping';$('vcKind').events.change();
+  assert.equal($('vcState').value,'sealed');
+  assert.ok($('vcLoss').disabled);
+  $('vcBasis').value='初步位置';$('vcBasis').events.input();
+  await click('vent_preview');
+  assert.equal(requests.at(-1).changes[0].resistance_ns2_m8,0);
+  $('vcBasis').value='新位置';$('vcBasis').events.input();
+  assert.ok($('vcApply').hidden);
+  await click('vent_preview');
+  state.live_revision='4'.repeat(64);state.seq=1;
+  await poll();
+  assert.ok($('vcApply').hidden&&$('vcPreview').disabled);
+  assert.equal($('vcBasis').value,'新位置');
+  assert.match($('vcResult').textContent,/草稿已更新/);
+  await click('vent_cancel');
+  assert.ok(!$('rtPick').disabled);
+  assert.equal(requests.filter(r=>r.mode==='apply').length,0);
+});
+
+test('west scenario is opt-in, and a fixed driver cannot receive an individual control',async()=>{
+  const {open,click,state,$,requests}=harness();
+  Object.assign(state.model,{controls_available:true,control_lesson:true});
+  state.model.segments[0].fixed_flow_m3s=25;
+  await open();await click('vent_toggle');
+  assert.ok($('vcPreview').disabled&&$('vcForm').hidden);
+  assert.equal(requests.length,1);
+  await click('vent_demo');
+  assert.deepEqual(Array.from(requests.at(-1).changes,x=>x.airway_id),[64,74,88,120]);
+  assert.deepEqual(Array.from(requests.at(-1).changes,x=>x.kind),['door','stopping','regulator','curtain']);
+  assert.equal(requests.at(-1).mode,'preview');
+  await click('vent_cancel');
+  assert.equal(requests.length,2);
 });
 
 test('peer state is visible but cannot be mistaken for a local control panel',async()=>{

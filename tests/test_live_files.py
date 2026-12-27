@@ -163,8 +163,11 @@ class Offline(unittest.TestCase):
 
 def synthetic_builder(vent, spec, template, out):
     """Tiny rectangular network for machines with no installed DESIGN examples."""
-    fields = list(dict.fromkeys([*vent.ventsim.COLUMNS,*vent.EXTRA,"Resistance Type"]))
-    lines = ["4.0\t"+spec["name"],"MAIN\t"+"\t".join(fields)+"\t"]
+    fields = list(dict.fromkeys([*vent.ventsim.COLUMNS,*vent.EXTRA,"Resistance Type","Notes","iconpos"]))
+    lines = ["4.0\t"+spec["name"],"RESISTANCES",
+             "2\ttest\t1\t0\t0\tFalse\t\t0\t1.2\t1\t"+str(uuid.uuid4())+"\tFalse","END\tRESISTANCES"]
+    assigned = vent.VC.native_presets(lines,spec["airways"])
+    lines.append("MAIN\t"+"\t".join(fields)+"\t")
     xyz = M.xyz(spec)
     for e in spec["airways"]:
         a,b = e["from"],e["to"]
@@ -175,7 +178,9 @@ def synthetic_builder(vent, spec, template, out):
         row.update({"Unique No":e["id"],"Branch Name":e["name"],"Entry Node":a,"Exit Node":b,
                     "Length":length,"GUID":str(uuid.uuid4()),"QuantityFix":q,
                     "Width":w,"Height":h,"Area":w*h,"Perimeter":2*(w+h),"kFactor":k,
-                    "Resistance":k*length*2*(w+h)/(w*h)**3,
+                    "Resistance":vent.VC.native_r(e,length),"Resistance Type":assigned.get(e["id"],0),
+                    "Notes":vent.VC.note(e) if "control" in e else "",
+                    "iconpos":e.get("control",{}).get("position",.5),
                     "Branch Flags":261 if q else 257,"Show Flag":1,"Secondary Layer":1})
         for j,node in enumerate((a,b),1):
             row.update({key+str(j):val for key,val in zip("XYZ",xyz[node])})

@@ -1,0 +1,233 @@
+"""Passive ventilation controls on a fixed set of rectangular airways.
+
+A resistance is the *additional*, bidirectional, quadratic loss at reference
+density. A sealed stopping is a zero-through-flow constraint, never a large
+finite loss in the independent solver. No commands to physical devices.
+"""
+from __future__ import annotations
+
+import math
+import re
+import uuid
+
+LABELS = {
+    "door": ("风门", "Door", {"open": "开启", "closed": "关闭有漏风"}),
+    "stopping": ("密闭", "Seal", {"sealed": "完全密闭", "leaky": "有漏风"}),
+    "regulator": ("调节风窗", "Reg", {"open": "全开", "throttled": "调节中"}),
+    "curtain": ("风帘", "Curt", {"raised": "掀起", "lowered": "放下"}),
+}
+RESISTIVE = frozenset(("closed", "leaky", "throttled", "lowered"))
+PROPERTIES = frozenset(("kind", "state", "position", "resistance_ns2_m8", "basis"))
+# Input marker in the pinned template. DESIGN 6 writes 1000 after solving
+# a blocked airway, with Type 1, exactly zero Q and a finite pressure delta.
+NATIVE_BLOCK = 1.e9
+SAVED_BLOCK = 1000.
+
+
+def _need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _number(x):
+    return type(x) in (int, float) and 0 <= x <= 1.e9 and math.isfinite(x)
+
+
+def validate(item):
+    _need(type(item) is dict and item.keys() == PROPERTIES, "设施需给出类型、状态、位置、附加风阻和依据。")
+    kind, state = item["kind"], item["state"]
+    _need(type(kind) is str and kind in LABELS and type(state) is str and state in LABELS[kind][2],
+          "设施与状态不匹配。")
+    basis = item["basis"]
+    _need(type(basis) is str and 0 < len(basis) <= 96 and basis == basis.strip() and
+          all(ch.isprintable() or ch == "\u3000" for ch in basis), "请填 1～96 字的设施取值依据。")
+    where = item["position"]
+    _need(_number(where) and 0 < where < 1, "设施应位于支路两端之间，请给出从设计起点起算的比例。")
+    r = item["resistance_ns2_m8"]
+    _need(_number(r), "附加风阻应为有限的非负数。")
+    if state in RESISTIVE:
+        _need(0 < r < NATIVE_BLOCK, "请给出正的等效附加风阻，单位为 N·s²/m⁸。")
+    else:
+        _need(r == 0, "全开、掀起和完全密闭均填 0，完全密闭单独按零通流处理。")
+    return item
+
+
+def valid(item):
+    if item is None:
+        return True
+    try:
+        validate(item)
+    except (ValueError, TypeError, OverflowError):
+        return False
+    return True
+
+
+def caption(item):
+    if item is None:
+        return "无设施"
+    name, _, states = LABELS[item["kind"]]
+    return f"{name}（{states[item['state']]}）"
+
+
+def blocked(edge):
+    return (edge.get("control") or {}).get("state") == "sealed"
+
+
+def extra(edge):
+    return (edge.get("control") or {}).get("resistance_ns2_m8", 0.)
+
+
+def loss(edge, length):
+    w, h = edge["width"], edge["height"]
+    return edge["k"] * length * 2*(w+h)/(w*h)**3 + extra(edge)
+
+
+def native_r(edge, length):
+    return NATIVE_BLOCK if blocked(edge) else loss(edge,length)
+
+
+def point(start, end, ratio):
+    return [a + (b-a)*ratio for a,b in zip(start,end)]
+
+
+def summary(edge, start, end, flow=None):
+    item = validate(edge["control"])
+    closed = blocked(edge)
+    return dict(item, airway_id=edge["id"], label=caption(item), blocked=closed,
+                point_m=point(start,end,item["position"]),
+                total_resistance_ns2_m8=None if closed else loss(edge,math.dist(start,end)),
+                flow_m3s=flow, extra_drop_pa=None if closed or flow is None else extra(edge)*flow**2)
+
+
+def native_name(edge):
+    # One preset per controlled leg. No free text, paths or basis in native fields.
+    return LABELS[edge["control"]["kind"]][1] + str(edge["id"]).zfill(3)
+
+
+def native_presets(lines, edges):
+    """Create additional resistances from the verified template layout."""
+    present = [e for e in edges if "control" in e]
+    if not present:
+        return {}
+    _need(len(present) <= 250, "一次最多导出 250 处通风设施。")
+    i, end = lines.index("RESISTANCES"), lines.index("END\tRESISTANCES")
+    original = [x.split("\t") for x in lines[i+1:end]]
+    _need(original and len(original[0])==12 and original[0][0]=="2" and original[0][8]=="1.2",
+          "未识别的原生风阻预设结构。")
+    used = {int(row[0]) for row in original}
+    next_id = max(used | {1}) + 1
+    result, additions = {}, []
+    for e in sorted(present,key=lambda e:e["id"]):
+        validate(e["control"])
+        _need("fixed_flow_m3s" not in e, "禁止在定风量边界上布置设施。")
+        if blocked(e):
+            result[e["id"]] = 1
+        elif extra(e):
+            row = original[0].copy()
+            row[0], row[1] = str(next_id), native_name(e)
+            row[2] = row[9] = format(extra(e), ".15g")
+            row[10] = str(uuid.uuid4())
+            additions.append("\t".join(row))
+            result[e["id"]] = next_id
+            next_id += 1
+        else:
+            result[e["id"]] = 0
+    lines[end:end] = additions
+    return result
+
+
+def preset_record(table, line):
+    """Only read resistance records, never follow pointers or embedded actions."""
+    data = line.split("\t")
+    if not data or not re.fullmatch(r"[0-9]{1,8}", data[0]):
+        return
+    key = int(data[0])
+    _need(len(table) < 4096 and key not in table, "风阻预设数量异常或编号重复。")
+    if len(data) != 12 or len(data[1]) > 80 or any(len(x)>128 for x in data[2:]):
+        table[key] = None
+        return
+    # Only the subset understood here can be used for controlled interchange.
+    if not re.fullmatch(r"(Door|Seal|Reg|Curt)[0-9]{3,10}", data[1]):
+        table[key] = None
+        return
+    _need(all(float(data[k]) == 0 for k in (3,4,7)) and data[5].lower() == "false"
+          and not data[6] and data[11].lower() == "false" and float(data[8]) == 1.2
+          and math.isfinite(float(data[2])) and float(data[2])>0
+          and math.isclose(float(data[9]),float(data[2]),rel_tol=1.e-6),
+          "设施预设不能包含反向、线性、密度或通行设置的变化。")
+    table[key] = dict(name=data[1], resistance_ns2_m8=float(data[2]))
+
+
+def note(edge):
+    item=edge["control"]
+    return f"MC {native_name(edge)} {item['state']} at {item['position']:.8g} from {edge['from']}"
+
+
+def check_saved_loss(edge, info, row):
+    """Edits can change the dimensions. Compare against the actual file values."""
+    candidate=dict(edge, width=float(row["Width"]), height=float(row["Height"]), k=float(row["kFactor"]))
+    verify_native(candidate,info,row)
+    if not blocked(candidate):
+        area=float(row["Area"])
+        _need(area>0 and math.isclose(float(row["Resistance"]), float(row["kFactor"])*
+              float(row["Length"])*float(row["Perimeter"])/area**3+extra(candidate),
+              rel_tol=1.e-5,abs_tol=1.e-9),
+              f"V{edge['id']:03d} 存档风阻与断面、长度或设施不一致，请重新计算后保存。")
+
+
+def saved_control(edge, info, row):
+    """Only accept changes to the bound preset on a dedicated editor copy.
+
+    A bare index is not a facility type. New installations, removal, switching
+    kinds and changing a sealed stopping require an explicit workbench preview.
+    """
+    item=edge.get("control")
+    if not item:
+        return None
+    key=int(row.get("Resistance Type","0"))
+    tag=f"V{edge['id']:03d}"
+    _need(row.get("Notes")==note(edge),tag+" 设施标记与本轮副本不符。")
+    if blocked(edge) or not extra(edge):
+        return item
+    preset=info.get("control_presets",{}).get(key)
+    _need(key>1 and preset and preset["name"]==native_name(edge),
+          tag+" 设施类型或预设已替换。请在工作台预览开闭、替换或拆除。")
+    value=preset["resistance_ns2_m8"]
+    if math.isclose(value,extra(edge),rel_tol=2.e-6,abs_tol=1.e-12):
+        return item
+    return validate(dict(item,resistance_ns2_m8=value,basis="本轮 Ventsim 副本保存的 "+native_name(edge)+" 预设，待复核"))
+
+
+def reverse_position(edge, row):
+    """Apply only after the two native endpoints have both been reversed."""
+    if "control" in edge:
+        position=float(row.get("iconpos","nan"))
+        _need(0<position<1, f"V{edge['id']:03d} 的反向设施位置无效。")
+        row["iconpos"]=str(1-position)
+
+
+def verify_native(edge, info, row):
+    """Require the matching preset, not just a coincident saved total."""
+    key = int(row.get("Resistance Type", "0"))
+    tag = f"V{edge['id']:03d}"
+    if "control" in edge:
+        _need(row.get("Notes")==note(edge), tag+" 设施类型、状态或位置标记与方案不符。")
+        _need("iconpos" in row and math.isclose(float(row["iconpos"]),edge["control"]["position"],
+              rel_tol=1.e-6,abs_tol=1.e-7), tag+" 设施位置偏离设计，请在工作台复核。")
+    if blocked(edge):
+        _need(key==1 and abs(float(row["Quantity"])) <= 1.e-9,
+              tag+" 完全密闭须使用原生阻断状态且风量为零。")
+        _need(float(row["Resistance"]) in (NATIVE_BLOCK,SAVED_BLOCK),
+              tag+" 的密闭标记不符合原生档或已重算档。")
+        return
+    elif extra(edge):
+        preset = info.get("control_presets", {}).get(key)
+        _need(key>1 and preset and preset["name"]==native_name(edge)
+              and math.isclose(extra(edge),preset["resistance_ns2_m8"],rel_tol=2.e-6,abs_tol=1.e-12),
+              tag+" 的设施预设或附加风阻与方案不符，请复核。")
+    else:
+        _need(key==0, tag+" 出现当前方案没有记录的风阻设施。")
+    if "control" in edge:
+        _need("Resistance Type" in row and math.isclose(
+              native_r(edge,float(row["Length"])),float(row["Resistance"]),rel_tol=2.e-5,abs_tol=1.e-9),
+              tag+" 的原生总风阻与设施及摩擦参数不符。")

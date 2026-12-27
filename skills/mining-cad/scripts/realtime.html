@@ -22,7 +22,8 @@
       <div class="rt-viewport" tabindex="0" role="region" aria-label="即时联动模型">
         <div id="rtView"></div>
         <div class="rt-nav"><button data-rt="iso">轴测</button><button data-rt="top">俯视</button>
-          <button data-rt="fit" title="缩放到整个模型">全图</button><button data-rt="focus">定位</button></div>
+          <button data-rt="fit" title="缩放到整个模型">全图</button><button data-rt="focus">定位</button>
+          <button type="button" data-rt="vent_toggle" id="rtVentMode" aria-controls="rtVent" aria-pressed="false" hidden>通风设施</button></div>
         <div class="rt-plate"><b id="rtBadge"></b><span id="rtFlow"></span><small id="rtSource"></small></div>
         <div class="rt-overlay" id="rtNetwork"></div>
       </div>
@@ -62,6 +63,37 @@
       <section class="rt-entry">
         <div class="rt-line"><label for="rtPick">风路</label><select id="rtPick"></select></div>
         <div id="rtAttr"></div>
+        <div id="rtVent" hidden>
+          <div class="rt-line">
+            <h3 id="vcTitle">通风设施</h3>
+            <button type="button" id="vcDemo" data-rt="vent_demo" hidden>西翼四设施示例</button>
+          </div>
+          <p id="vcSelection"></p>
+          <div id="vcForm">
+            <div class="vc-pair">
+              <label>设施<select id="vcKind">
+                <option value="door">风门</option><option value="stopping">密闭</option>
+                <option value="regulator">调节风窗</option><option value="curtain">风帘</option>
+              </select></label>
+              <label>状态<select id="vcState"></select></label>
+              <label>距设计起点 %<input type="number" id="vcPosition" min="0" max="100" step="any" required></label>
+              <label>附加风阻 N·s²/m⁸<input type="number" id="vcLoss" min="0" step="any" required></label>
+            </div>
+            <label>取值依据<input id="vcBasis" autocomplete="off" maxlength="96" placeholder="如试验记录编号或教学假设" required></label>
+            <p id="vcHelp"></p>
+            <div class="rt-actions">
+              <button type="button" data-rt="vent_remove" id="vcRemove" hidden>预览拆除</button>
+              <button type="button" data-rt="vent_preview" id="vcPreview">试算选中风路</button>
+            </div>
+          </div>
+          <div id="vcResult" role="status" hidden></div>
+          <div class="rt-actions" id="vcActions" hidden>
+            <button type="button" data-rt="vent_cancel" id="vcCancel">取消输入</button>
+            <button type="button" data-rt="vent_apply" class="rt-major" id="vcApply" hidden>应用到草稿</button>
+          </div>
+          <div id="vcList" hidden></div>
+          <p class="vc-foot">在工作台预览后再应用。按设计方向显示风量，负值表示反向。仅作模型试算，不连接现场设备。</p>
+        </div>
         <div id="rtForm" role="group" aria-label="编辑所选风路">
           <div class="rt-fields">
             <label>宽度 m<input type="number" step="any" required id="rtW"></label>

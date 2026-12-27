@@ -207,10 +207,7 @@ def _vent(seed,base,prior,doc,path,*,guard=None):
             x=float(r[label]);need(M.finite(x) and x>0,"VSM 的断面或摩擦系数无效。")
             if not math.isclose(x,old,rel_tol=1e-8,abs_tol=1e-9 if k=='k' else 5e-6):
                 options[f"edge:{i}:{k}"]=x
-        k=float(r['kFactor']);p=float(r['Perimeter']);area=float(r['Area'])
-        need(area>0 and float(r["Resistance Type"])==0 and
-             math.isclose(float(r['Resistance']),k*float(r['Length'])*p/area**3,rel_tol=1e-5,abs_tol=1e-9),
-             "VSM 存档风阻与当前风路的断面、长度或摩擦系数不符。")
+        vent.VC.check_saved_loss(edges[i],info,r)
         need(all(M.finite(float(r[f])) for f in ('Fan Power','Pressure Fan','Resistance Total')) and
              (float(r['QuantityFix'])!=0 or (float(r['Fan Power'])==0 and float(r['Pressure Fan'])==0)),
              "VSM 带有未支持的风机结果或未定义数值。")

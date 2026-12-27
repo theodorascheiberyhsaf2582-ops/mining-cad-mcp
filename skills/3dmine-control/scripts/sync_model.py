@@ -126,10 +126,13 @@ def ways(spec):
 def fields(spec):
     d={"node:"+k:pt for k,pt in xyz(spec).items()}
     d.update({f"edge:{e['id']}:{key}":e[key] for e in spec["airways"] for key in ("width","height","k")})
+    d.update({f"edge:{e['id']}:control":e.get("control") for e in spec["airways"]})
     return d
 
 
 def same(a,b):
+    if a is None or b is None or isinstance(a,dict) or isinstance(b,dict):
+        return a == b
     if isinstance(a,(list,tuple)):
         return isinstance(b,(list,tuple)) and len(a)==len(b)==3 and math.dist(a,b)<=EPS
     return math.isclose(a,b,abs_tol=1e-11,rel_tol=1e-10)
@@ -142,7 +145,7 @@ def finite(x):
 def describe(key):
     if key.startswith("node:"):return "节点 "+key[5:]+" 的坐标"
     _,i,f=key.split(":")
-    return "风路 "+i+" 的"+{"width":"宽度","height":"高度","k":"摩擦系数"}[f]
+    return "风路 "+i+" 的"+{"width":"宽度","height":"高度","k":"摩擦系数","control":"通风设施"}[f]
 
 
 def diff(a,b):
@@ -200,10 +203,19 @@ def patch(base,spec,changes):
             nodes[key[5:]].update(zip("xyz",x))
         else:
             _,i,k=key.split(':')
+            if k=="control":
+                e=edge[int(i)]
+                need(base["kind"]=="network" and "fixed_flow_m3s" not in e,
+                     "仅可在风网中的无源实际井巷上设置通风设施。")
+                if x is None:
+                    e.pop("control",None)
+                else:
+                    e["control"]=deepcopy(L.mod("vent_bridge").VC.validate(x))
+                continue
             need(finite(x) and x>0,"宽度、高度及摩擦系数须为正的有限数值。")
             need(base['kind']=='network' or k=='k',"报告断面由井巷资料控制，不得把等效风路宽高当作开挖尺寸。")
             edge[int(i)][k]=x
-    L.mod('vent_bridge').validate(out)
+    L.mod('vent_bridge').validate(out,solve=any("control" in e for e in out["airways"]))
     pts=xyz(out)
     origin=xyz(base["spec"])
     moved={k for k in pts if not same(pts[k],origin[k])}
@@ -261,6 +273,15 @@ def _geometry(seed,base,spec):
     return data,net,dxf
 
 
+def mark_control(row, edge):
+    """Use the design axis even when a native save has reversed the flow."""
+    row.pop("control",None)
+    if "control" in edge:
+        value=row.get("saved_m3s")
+        if value is None:value=row.get("independent_m3s")
+        row["control"]=L.mod("vent_bridge").VC.summary(edge,row["start_m"],row["end_m"],value)
+
+
 def _segments(folder,data,net,spec,assembly,vr,flow,saved):
     if folder is not None:axes,meshes=shared._mine_files(folder)
     bodies=shared._index(assembly['items'],shared._pair,'总装编号')
@@ -299,6 +320,7 @@ def _segments(folder,data,net,spec,assembly,vr,flow,saved):
             mesh_area_m2=s['normal_area_m2'],vent_area_m2=e['width']*e['height'],
             equivalent=bool(edges[pair]['rectangle'].get('approximate')),u_axis=t['u_axis'],v_axis=t['v_axis'],
             section_xy_mm=t['section_xy_mm'],prism_m3=want['volume_m3'],mine_error_m=error))
+        mark_control(rows[-1],e)
     need(len(rows)==len(airs)==len({s['airway_id'] for s in rows}) and (not vr or set(vr)==set(airs)),
          "总装、图层与风路未形成一一对应。")
     return rows
@@ -346,6 +368,9 @@ def check_observation(spec,values):
     need(set(values)==set(ways(spec)) and all(finite(q) for q in values.values()),
          "风量记录不完整或含无效值。")
     need(any(abs(q)>1e-8 for q in values.values()),"全零风量是初值，不能覆盖已保存的读数。")
+    for edge in spec["airways"]:
+        if (edge.get("control") or {}).get("state")=="sealed":
+            need(abs(values[edge["id"]])<=1.e-9, f"V{edge['id']:03d} 完全密闭风路的风量应为零。")
     if not any("fixed_flow_m3s" in e for e in spec["airways"]):return
     balance=Counter()
     for edge in spec["airways"]:
@@ -384,7 +409,9 @@ def mark_air(base, rows, metrics):
 def make(seed,base,spec,out,*,last=None,observation=None):
     """Materialize a fresh revision. No CAD document supplied by the editor is ever executed."""
     vent=L.mod("vent_bridge")
-    metrics=vent.validate(spec)
+    controls=sum("control" in edge for edge in spec["airways"])
+    metrics=vent.validate(spec,solve=bool(controls))
+    if controls:metrics["controls"]=controls
     data,net,dxf=_geometry(seed,base,spec)
     pairs=[shared._pair(s) for s in data['segments']]
     folder=out/"shared"
@@ -452,6 +479,7 @@ def make(seed,base,spec,out,*,last=None,observation=None):
     files={k:p for k,p in EXPORT.items() if components[k]}
     if observation is not None:files['ventsim']='ventsim/saved.vsm'
     note=[FLOW_NOTE]
+    if controls:note.append(f"含 {controls} 处被动通风设施。位置从设计起点起算。密闭按零通流处理，风窗仅表达等效附加风阻。")
     if flips:
         note.append("Ventsim 另存时对调了 "+str(len(flips))+" 条无源风路的两端。存档读数已按原轴向带符号显示，保留原始文件。")
     if not actual:note.append("缺少匹配的 Ventsim 模板，仅生成网络数据。")

@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from ventsim import read_model, sha256
+import vent_controls as VC
 
 RHO = 1.2
 IDENTITY = 'Independent steady incompressible Atkinson network solver'
@@ -52,13 +53,18 @@ def solve(spec):
         w,h,k=(float(b[n]) for n in ('width','height','k'))
         if not all(math.isfinite(t) and t>0 for t in (w,h,k,length)):
             raise ValueError(f'Invalid resistance inputs for airway {i}')
-        r=k*length*(2*(w+h))/(w*h)**3
+        if 'control' in b:
+            VC.validate(b['control'])
+            if 'fixed_flow_m3s' in b:raise ValueError('定风量边界不能设置通风设施。')
+        r=VC.loss(b,length)
         if not math.isfinite(r) or r<=0:raise ValueError(f'Invalid positive resistance for airway {i}')
         resistances[i]=r
         if 'fixed_flow_m3s' in b:
             q=float(b['fixed_flow_m3s'])
             if not math.isfinite(q) or q<=0:raise ValueError('Fixed flow must be finite and positive in its specified direction')
             known[i]=q;injection[u]-=q;injection[v]+=q
+        elif VC.blocked(b):
+            q=0.0
         else:
             q=0.0;adjacency[u].append((v,i,1));adjacency[v].append((u,i,-1))
         flows[i]=q
@@ -82,7 +88,7 @@ def solve(spec):
     cycles=[]
     for b in edges:
         i=b['id']
-        if i not in tree_ids and i not in known:
+        if i not in tree_ids and i not in known and not VC.blocked(b):
             cycles.append([(i,1)]+tree_path(tree,b['to'],b['from']))
     def loop_loss(cycle,delta=0.0):
         return sum(sign*friction(resistances[i],flows[i]+sign*delta) for i,sign in cycle)
@@ -112,12 +118,16 @@ def solve(spec):
         i=b['id'];u,v=b['from'],b['to'];q=flows[i];r=resistances[i]
         dp=friction(r,q);gain=p[v]-p[u]+dp if i in known else 0
         continuity[u]-=q;continuity[v]+=q
-        result.append(dict(id=i,name=b['name'],start=u,end=v,flow_m3s=q,resistance_Ns2_m8=r,
+        result.append(dict(id=i,name=b['name'],start=u,end=v,flow_m3s=q,resistance_Ns2_m8=None if VC.blocked(b) else r,
                            friction_drop_pa=dp,start_gauge_pa=p[u],end_gauge_pa=p[v],
                            required_driver_rise_pa=gain,velocity_ms=q/(b['width']*b['height'])))
+        if 'control' in b:
+            result[-1].update(control=VC.summary(b,coords[u],coords[v],q),node_delta_pa=p[u]-p[v],
+                              friction_drop_pa=(r-VC.extra(b))*q*abs(q),
+                              total_drop_pa=None if VC.blocked(b) else dp)
     mass_error=max(abs(q) for q in continuity.values())
     if mass_error>1e-8:raise ArithmeticError(f'Flow continuity not satisfied: {mass_error}')
-    return dict(solver=IDENTITY,air_density_kg_m3=RHO,assumptions='Closed, isothermal; rectangular sections; no local losses, heat, leakage or natural pressure; one consistent gauge reference.',
+    return dict(solver=IDENTITY,air_density_kg_m3=RHO,assumptions='Closed isothermal network, rectangular sections, specified passive quadratic resistances and ideal zero-flow seals only. No heat or natural pressure. One gauge reference.',
                 reference_node=root,node_pressure_pa=p,node_balance_m3s=continuity,
                 max_flow_residual_m3s=mass_error,max_passive_cycle_residual_pa=mismatch,
                 passive_cycles=len(cycles),sweeps=iterations,airways=result)
@@ -130,12 +140,14 @@ def write_display(path,output,solution):
     rows={b['id']:b for b in solution['airways']}
     for j in range(i+1,lines.index('END\tMAIN',i)):
         v=lines[j].split('\t');b=rows[int(v[header.index('Unique No')])]
-        values={'Quantity':b['flow_m3s'],'Resistance Total':b['resistance_Ns2_m8'],
+        values={'Quantity':b['flow_m3s'],'Resistance Total':b['resistance_Ns2_m8'] if b['resistance_Ns2_m8'] is not None else VC.NATIVE_BLOCK,
                 'Pressure From':b['start_gauge_pa'],'Pressure To':b['end_gauge_pa'],
-                'Pressure Branch':-b['friction_drop_pa'],'Calc Sim Pressure':b['end_gauge_pa']-b['start_gauge_pa'],
+                'Pressure Branch':-b['node_delta_pa'] if b.get('control',{}).get('blocked') else -b.get('total_drop_pa',b['friction_drop_pa']),'Calc Sim Pressure':b['end_gauge_pa']-b['start_gauge_pa'],
                 'Pressure Fan':b['required_driver_rise_pa'],'Dry Massflow':RHO*b['flow_m3s']}
         for k,val in values.items():v[header.index(k)]=format(val,'.15g')
-        v[header.index('Notes')]=IDENTITY
+        # The replay has its own marked title. Keep per-airway control identity
+        # instead of erasing the location and state when adding flow values.
+        if 'control' not in b:v[header.index('Notes')]=IDENTITY
         lines[j]='\t'.join(v)
     output.write_bytes(gzip.compress(('\r\n'.join(lines)+'\r\n').encode(),mtime=0))
     _,_,checked=read_model(output)

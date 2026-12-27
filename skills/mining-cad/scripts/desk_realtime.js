@@ -3,11 +3,11 @@
 // The published view underneath this dialog is never a staging buffer.
 window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const box=$('rt'),form=$('rtForm'),fields=['rtW','rtH','rtK','rtSE','rtSN','rtSZ','rtEE','rtEN','rtEZ'];
-  const labels={desk:'工作台',draft:'工作台',paired:'两端合并',mcp:'MCP',solidcraft:'SolidCraft',ventsim:'Ventsim','3dmine':'3DMine',undo:'撤回',reset:'恢复基准'};
+  const labels={facilities:'通风设施',desk:'工作台',draft:'工作台',paired:'两端合并',mcp:'MCP',solidcraft:'SolidCraft',ventsim:'Ventsim','3dmine':'3DMine',undo:'撤回',reset:'恢复基准'};
   const phases={off:'未连接',building:'准备参数',opening:'打开副本',following:'双向跟随',conflict:'冲突暂停',
                 waiting:'等待提交',resuming:'重核原窗口',resolving:'核对取值',paused:'已暂停',stopping:'断开中',stopped:'已断开'};
   const tag=i=>'V'+String(i).padStart(3,'0');
-  const str=v=>Array.isArray(v)?v.join(' / '):String(v);
+  const str=v=>Array.isArray(v)?v.join(' / '):typeof v==='object'?vent.caption(v):String(v);
   let view,ref,data,id,model,items,alias,timer,epoch=0,reading=false,writing=false,serial=0;
   let editPin,editBase,decision,branchPin,stale=false,created=false;
   const input=name=>$(name).valueAsNumber,selected=()=>items.get(id);
@@ -16,11 +16,12 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const filePin=()=>data.files?.observer?data.files.live_revision:data.files?.latest?.live_revision;
   const filesBusy=()=>(filesActive()||data.files?.elsewhere)&&(data.files.phase!=='following'||filePin()!==data.live_revision);
   const connected=()=>active()||filesActive();
-  const editing=()=>!!editPin,ask=()=>!$('rtConfirm').hidden;
+  const editing=()=>!!editPin||vent.dirty(),ask=()=>!$('rtConfirm').hidden;
   const pin=()=>({...ref,live_revision:data.live_revision});
   const busyLink=()=>['building','opening','resuming','conflict','resolving','waiting','stopping'].includes(data?.solidcraft?.phase);
   const fieldValues=r=>[r.width_m,r.height_m,r.k_kg_m3,...r.start_m,...r.end_m];
   const el=(what,txt)=>{const n=document.createElement(what);n.textContent=txt;return n;};
+  const vent=window.MineFacilities({$,box,call,el,tag,select:pick,focus:()=>view.focus(),onChange:controls});
   function flash(msg='',error=false){
     $('rtFlash').textContent=msg;$('rtFlash').dataset.error=String(error);$('rtFlash').hidden=!msg;
   }
@@ -72,8 +73,9 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     $('rtPick').disabled=gate;
     $('rtResume').disabled=gate||active()||!data.solidcraft.can_resume;
     form.inert=!!branchPin||writing||ask();
-    $('rtRevert').disabled=!editing();
-    $('rtApply').disabled=writing||!editing()||busyLink()||filesBusy()||stale||data.live_revision!==editPin;
+    vent.lock(!!editPin||!!branchPin||ask()||writing||stale||busyLink()||filesBusy(),writing||ask());
+    $('rtRevert').disabled=!editPin;
+    $('rtApply').disabled=writing||!editPin||busyLink()||filesBusy()||stale||data.live_revision!==editPin;
     for(const n of box.querySelectorAll('#rtConflict button'))n.disabled=writing||ask()||stale;
     $('rtYes').disabled=writing;
     box.querySelector('[data-rt=publish]').disabled=writing||stale||data.live_revision!==branchPin||busyLink()||filesBusy();
@@ -255,9 +257,11 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   function readout(){
     const r=selected(),q=flow(r),source=model.flow_source;
     guide();
+    vent.show(model,r,data.live_revision);
     $('rtBadge').textContent=tag(id);
     $('rtFlow').textContent=Number.isFinite(q)?q.toFixed(6)+' m³/s':'风量待算';
     $('rtSource').textContent=source==='saved'?'Ventsim 存档':source==='independent'?'工作台独立计算':'仅几何';
+    if(r.control)$('rtSource').textContent+=' · '+r.control.label;
     const dir=!Number.isFinite(q)||Math.abs(q)<1e-7?'':q<0?r.end_node+' → '+r.start_node:r.start_node+' → '+r.end_node;
     $('rtAttr').textContent='长 '+r.length_m.toFixed(3)+' m · 断面 '+r.vent_area_m2.toFixed(2)+' m²'+(dir?' · 风向 '+dir:'');
     $('rtA').textContent='起点 '+r.start_node;$('rtB').textContent='终点 '+r.end_node;
@@ -296,7 +300,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       if(!editing())fill();
       else{
         readout();
-        if(editPin!==r.live_revision)flash('草稿已从其他位置更新。保留了未提交输入，请先取消输入并核对最新值。',true);
+        if(editing()&&editPin!==r.live_revision)flash('草稿已从其他位置更新。保留了未提交输入，请先取消输入并核对最新值。',true);
       }
       if(branchPin&&branchPin!==r.live_revision)flash('另建方案期间草稿已更新。取消后请重新核对。',true);
       if(decision&&decision.pin!==r.live_revision&&decision.act!=='close')dismiss();
@@ -381,8 +385,19 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(act==='branch'){
       branchPin=data.live_revision;$('rtFork').hidden=false;$('rtName').focus();controls();return;
     }
+    if(act.startsWith('vent_')&&act!=='vent_cancel'&&(stale||busyLink()||filesBusy()||editPin||ask()||branchPin))return;
     writing=true;++serial;controls();flash();
     try{
+      if(act.startsWith('vent_')){
+        const out=await vent.send(act,current);
+        if(out){
+          stale=false;adopt(out);
+          const n=out.preview.rows.length;
+          flash('已应用 '+n+' 处设施变更。可撤回，另建方案后再做原生 F5 核对。');
+          if(n>1)view.fit();
+        }
+        return;
+      }
       if(act==='files_folder'){
         await call('live_files_folder',{...ref,token:data.files.latest.token});return;
       }
@@ -467,7 +482,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(e.key!=='Enter'||e.isComposing||e.target.tagName!=='INPUT')return;
     e.preventDefault();if(!$('rtApply').disabled)$('rtApply').click();
   });
-  return {async open(source,axis,expected){
+  return {async open(source,axis,expected,facilities=false){
     if(box.open)return;
     const selectedRef={session:source.session,revision:source.revision};
     const initial=await call('live_state',{...selectedRef,include:true});
@@ -476,7 +491,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     reading=writing=stale=created=false;
     published=window.MineLive?.capable(source)&&!MineLive.message(source)?source:null;
     scene=false;
-    ref=selectedRef;id=axis;editPin=decision=branchPin=null;flash();
+    ref=selectedRef;id=axis;editPin=decision=branchPin=null;vent.reset();flash();
     $('rtConfirm').hidden=$('rtFork').hidden=true;$('rtName').value=$('rtReason').value='';
     $('rtSession').textContent=source.session+' · 第 '+initial.no+' 版';
     $('rtGuide').open=false;$('rtEndpoint').value='start';
@@ -485,7 +500,9 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       view??=new View($('rtView'),pick);
       view.fixedScale=true;
       $('rtView').dataset.updated='';adopt(initial,true);
-      if(items.has(axis))view.focus();
+      if(facilities&&model.controls_available)await send('vent_toggle');
+      if(facilities&&model.segments.some(r=>r.control))view.fit();
+      else if(items.has(axis))view.focus();
       schedule();
     }catch(e){box.close();throw e;}
   }};

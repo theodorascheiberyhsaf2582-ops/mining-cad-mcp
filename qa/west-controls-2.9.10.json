@@ -1,0 +1,114 @@
+{
+  "version": "2.9.10",
+  "scenario": "西翼调坡加宽 · 四设施教学工况",
+  "observed_local": "2026-12-27",
+  "scope": "isolated teaching copy, no real plant control or design approval",
+  "native_app": "Ventsim DESIGN 6 Chinese",
+  "observed_steps": [
+    "open zero-input CtrlA (11 iterations)",
+    "F5 (success, 4 iterations, 199 airways)",
+    "F12 to CtrlB",
+    "switch to WestScript01",
+    "reopen CtrlB (success, 4 iterations, 199 airways)",
+    "F12 to CtrlC for persistence check",
+    "return to WestScript01"
+  ],
+  "sha256": {
+    "CtrlA.vsm": "1c03e4cd197b18a14ee4b0b72f84df03eef8c2aa6df48cccc1c96443d6b3e838",
+    "CtrlB.vsm": "b47484df953565a5a25f55d0e464bc357aadc97d96c95c25a8fddfae6da1ca84",
+    "CtrlC.vsm": "ef3675ef8865a6e75a70fd37cf87d0ddc55a132f34562f9a410fd9644afcb543"
+  },
+  "airways": 199,
+  "flows_changed": 198,
+  "reversed_airways": [
+    66,
+    67,
+    68,
+    88,
+    117,
+    146,
+    175
+  ],
+  "max_delta_vs_independent_m3s": 6.25329559511556e-06,
+  "max_delta_on_reopen_m3s": 5.300648808770347e-12,
+  "max_node_imbalance_m3s": 1.0295764241163852e-11,
+  "max_passive_loop_error_pa": 3.7472662990367667e-06,
+  "return_checks": [
+    "saved_values_match",
+    "saved_values_match"
+  ],
+  "controls": [
+    {
+      "airway_id": 64,
+      "kind": "door",
+      "state": "closed",
+      "resistance_ns2_m8": 0.08,
+      "position": 0.5,
+      "basis": "西翼教学假设",
+      "saved_type": 10,
+      "base_independent_m3s": 7.897950876888001,
+      "modified_independent_m3s": 2.9600869771739053,
+      "saved_signed_m3s": 2.96008714928609,
+      "resaved_signed_m3s": 2.96008714928628
+    },
+    {
+      "airway_id": 74,
+      "kind": "stopping",
+      "state": "sealed",
+      "resistance_ns2_m8": 0,
+      "position": 0.5,
+      "basis": "西翼教学假设",
+      "saved_type": 1,
+      "base_independent_m3s": 15.291489606487751,
+      "modified_independent_m3s": 0.0,
+      "saved_signed_m3s": 0.0,
+      "resaved_signed_m3s": 0.0
+    },
+    {
+      "airway_id": 88,
+      "kind": "regulator",
+      "state": "throttled",
+      "resistance_ns2_m8": 0.15,
+      "position": 0.5,
+      "basis": "西翼教学假设",
+      "saved_type": 11,
+      "base_independent_m3s": -1.9450309630621623,
+      "modified_independent_m3s": -0.657090740418869,
+      "saved_signed_m3s": -0.657089957672595,
+      "resaved_signed_m3s": -0.657089957672591
+    },
+    {
+      "airway_id": 120,
+      "kind": "curtain",
+      "state": "lowered",
+      "resistance_ns2_m8": 0.04,
+      "position": 0.5,
+      "basis": "西翼教学假设",
+      "saved_type": 12,
+      "base_independent_m3s": 2.7157733208289634,
+      "modified_independent_m3s": 2.0031644200406746,
+      "saved_signed_m3s": 2.00316450100868,
+      "resaved_signed_m3s": 2.00316450100882
+    }
+  ],
+  "files_original_verified": 51,
+  "source_matches": true,
+  "node_pressure_check": {
+    "case_sha256": "5fd7fd0b3a3d33622c30f19897c69ae969962980e4ca6d1d42bc267ead81918e",
+    "saved_sha256": "ef3675ef8865a6e75a70fd37cf87d0ddc55a132f34562f9a410fd9644afcb543",
+    "airways": 199,
+    "nodal_solver": {
+      "iterations": 15,
+      "node_error_m3s": 3.7481129311345285e-12,
+      "pressure_error_pa": 3.3306690738754696e-16
+    },
+    "against_f5": {
+      "worst_id": 52,
+      "max_delta_m3s": 6.255641039842885e-06
+    },
+    "against_cycles": {
+      "worst_id": 113,
+      "max_delta_m3s": 8.536678075543591e-08
+    }
+  }
+}
