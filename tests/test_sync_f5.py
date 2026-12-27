@@ -126,6 +126,86 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(r["status"],"already_current")
         self.assertNotIn("review_sha256",r)
 
+    def test_reopen_normalizes_axes_and_seals_both_files(self):
+        self.path.write_bytes(sample(True))
+        first=F.check(self.work,**self.args)
+        self.assertIsNone(first["reopen"])
+        other=Path(self.task["reopen_as"])
+        self.assertEqual(other.parent,self.path.parent)
+        # Second branch stored in original direction with a signed quantity.
+        lines=sample(True).decode().splitlines()
+        fields=lines[5].split("\t")
+        row=lines[7].split("\t")
+        for first_key,last_key in [("Entry Node","Exit Node"),("X1","X2"),("Y1","Y2"),("Z1","Z2")]:
+            x,y=fields.index(first_key),fields.index(last_key)
+            row[x],row[y]=row[y],row[x]
+        row[fields.index("Quantity")]="-10"
+        row[fields.index("Pressure Branch")]=str(-float(row[fields.index("Pressure Branch")]))
+        lines[7]="\t".join(row)
+        other.write_bytes(("\n".join(lines)+"\n").encode())
+        before=F.check(self.work,**self.args)
+        self.assertTrue(before["ok"] and before["reopen"]["ok"])
+        self.assertEqual(before["reopen"]["status"],"values_match")
+        self.assertFalse(before["native_reopen_verified"] or before["reopen"]["native_reopen_verified"])
+        self.assertEqual(before["reopen"]["max_delta_m3s"],0.)
+        self.assertEqual(before["reopen"]["reversed_airways"],[])
+        self.assertNotEqual(before["review_sha256"],first["review_sha256"])
+        self.assertEqual([r["reopened_m3s"] for r in before["flows"]],[10.,-10.,10.])
+        self.assertTrue(F.recent(self.work,**self.pair)["tasks"][0]["has_reopen"])
+        with self.assertRaises(ValueError):
+            F.accept(self.work,**self.args,review_sha256=first["review_sha256"])
+        after=F.accept(self.work,**self.args,review_sha256=before["review_sha256"])
+        proof=after["history"][-1]["air_receipt"]
+        self.assertEqual(proof["reopen"]["sha256"],L.sha(other))
+        self.assertEqual(after["no"],2)
+        self.assertEqual((self.w/S.WORK/"network.vsm").read_bytes(),sample(True))
+        self.assertTrue(S.audit(self.work,"试验")["clean"])
+
+    def test_identical_bytes_and_stale_review(self):
+        self.path.write_bytes(sample(True))
+        other=Path(self.task["reopen_as"])
+        other.write_bytes(sample(True))
+        first=F.check(self.work,**self.args)
+        self.assertEqual(first["reopen"]["status"],"identical_bytes")
+        self.assertTrue(first["reopen"]["same_bytes"])
+        self.assertFalse(first["native_reopen_verified"])
+        other.write_bytes(sample(True).replace(b"\n",b"\r\n"))
+        with self.assertRaises(ValueError):
+            F.accept(self.work,**self.args,review_sha256=first["review_sha256"])
+        self.assertEqual(S._record(self.w),self.head)
+
+    def test_second_model_or_changed_quantity_cannot_attest_to_first(self):
+        self.path.write_bytes(sample(True))
+        other=Path(self.task["reopen_as"])
+        lines=sample(True).decode().splitlines()
+        fields=lines[5].split("\t")
+        row=lines[7].split("\t")
+        row[fields.index("Quantity")]="10.0002"
+        lines[7]="\t".join(row)
+        for contents,status in ((sample(),"unchanged_input"),(sample(True).replace(b"0012-4000",b"0035-4000"),"identity_review"),
+                                (("\n".join(lines)+"\n").encode(),"quantity_changed")):
+            with self.subTest(status=status):
+                other.write_bytes(contents)
+                q=F.check(self.work,**self.args,observation="reopened")
+                self.assertFalse(q["ok"] or q["file_checks_passed"] or q["native_reopen_verified"])
+                self.assertEqual(q["status"],"reopen_review")
+                self.assertEqual(q["reopen"]["status"],status)
+                self.assertNotIn("review_sha256",q)
+        self.assertEqual(S._record(self.w),self.head)
+
+    def test_second_save_arriving_during_publish_is_detected(self):
+        self.path.write_bytes(sample(True))
+        q=F.check(self.work,**self.args)
+        original=S._put_revision
+        def race(*args,**kw):
+            result=original(*args,**kw)
+            Path(self.task["reopen_as"]).write_bytes(sample(True))
+            return result
+        with patch.object(S,"_put_revision",side_effect=race),self.assertRaisesRegex(ValueError,"重开对照件"):
+            F.accept(self.work,**self.args,review_sha256=q["review_sha256"])
+        self.assertEqual(S._record(self.w),self.head)
+        self.assertTrue(S.audit(self.work,"试验")["clean"])
+
     def test_initial_replay_wrong_ids_and_stop_observations(self):
         for value,status in [(sample(),"unchanged_input"),
                              (sample(True).replace(b"4.0\tTEST",b"4.0\tTEST Independent airflow"),"independent_replay"),

@@ -22,6 +22,9 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const fieldValues=r=>[r.width_m,r.height_m,r.k_kg_m3,...r.start_m,...r.end_m];
   const el=(what,txt)=>{const n=document.createElement(what);n.textContent=txt;return n;};
   const vent=window.MineFacilities({$,box,call,el,tag,select:pick,focus:()=>view.focus(),onChange:controls});
+  const stored=window.MineSavedFlows({$,call,el,tag,pin,choose:axis=>{
+    pick(axis);if(id===axis)view.focus();
+  }});
   function flash(msg='',error=false){
     $('rtFlash').textContent=msg;$('rtFlash').dataset.error=String(error);$('rtFlash').hidden=!msg;
   }
@@ -65,6 +68,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     $('rtFilesResume').disabled=$('rtFilesReview').disabled=gate||filesActive();
     $('rtFilesFolder').disabled=writing||ask();
     const pending=gate||filesBusy()||!filesActive();
+    stored.update(data.files,id,native&&data.can_connect&&filesActive(),pending);
     for(const k of ['rtEdition','rtReadVersion','rtPrevVersion','rtNextVersion'])$(k).disabled=pending;
     $('rtShowVersion').disabled=pending||!difference;
     for(const n of box.querySelectorAll('#rtFileChoices button'))n.disabled=gate;
@@ -419,7 +423,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     decision=null;branchPin=null;$('rtConfirm').hidden=$('rtFork').hidden=true;controls();
   }
   function done(){
-    ++epoch;++serial;++checkSeq;clearTimeout(timer);view.clear();box.close();
+    ++epoch;++serial;++checkSeq;clearTimeout(timer);stored.clear();view.clear();box.close();
     items=null;model=null;data=null;published=null;scene=false;
     if(created)onBranch();
   }

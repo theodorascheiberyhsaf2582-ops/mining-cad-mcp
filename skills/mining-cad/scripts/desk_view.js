@@ -458,16 +458,26 @@ class View{
       g.beginPath();line(a,b);g.lineTo(c[0],c[1]);g.closePath();g.fillStyle=g.strokeStyle=fill;g.lineWidth=.7;g.fill();g.stroke();
     }
   }
-  chip(g,x,y,msg,active=false){
+  chip(g,x,y,msg,active=false,reserved=null){
     g.font=font(11);msg=String(msg);if(msg.length>30)msg=msg.slice(0,29)+'…';
     const w=Math.ceil(g.measureText(msg).width)+14;
     if(x<-w||x>this.w+w||y<-20||y>this.h+20)return;
     x=clamp(x,6+w*.5,this.w-w*.5-6);
+    if(reserved){
+      if(w+12>this.w)return;
+      // Projected labels can move. A facility marker stays at its true station.
+      const fits=([cx,cy])=>cy>=15&&cy<=this.h-15&&!reserved.some(([l,t,r,b])=>
+        cx+w*.5+4>l&&cx-w*.5-4<r&&cy+14>t&&cy-14<b);
+      const places=[[0,0],[0,-28],[0,42],[0,-56],[0,68],[-.7,-26],[.7,-26],[-.7,32],[.7,32]];
+      const free=places.map(([dx,dy])=>[clamp(x+dx*w,6+w*.5,this.w-w*.5-6),y+dy]).find(fits);
+      if(!free)return;
+      [x,y]=free;
+    }
     g.fillStyle=active?'#ffcb73':'#101d27d6';g.beginPath();g.roundRect(x-w*.5,y-10,w,20,5);g.fill();
     g.fillStyle=active?'#342411':'#e4f0f4';g.textAlign='center';g.textBaseline='middle';g.fillText(msg,x,y+.35);
   }
   drawMine(g){
-    const nodes=new Map(),labels=[];
+    const nodes=new Map(),labels=[],reserved=[];
     g.lineCap='round';
     for(const p of this.pieces){
       const a=this.at(p.a),b=this.at(p.b),v=p.row,active=v.airway_id===this.id;
@@ -484,9 +494,15 @@ class View{
         if(!this.layers.solid){g.strokeStyle=active?'#ffc76f':p.color;g.lineWidth=3;}
         g.beginPath();g.moveTo(...a.slice(0,2));g.lineTo(...b.slice(0,2));g.stroke();
       }
-      if(this.layers.flow&&Math.abs(q)>.0001&&size>22){
+      // If the centre falls inside a symbol, offset along the displayed
+      // segment, without changing either the flow direction or the model.
+      const pos=v.control?.position;
+      let at=.5;
+      if(size>22&&Number.isFinite(pos)&&Math.abs(.5-pos)*size<24)at=pos<.5?pos+24/size:pos-24/size;
+      if(this.layers.flow&&Math.abs(q)>.0001&&size>22&&Math.min(at,1-at)*size>10){
         const size0=q>0?1:-1,ex=dx/size*size0,ey=dy/size*size0;
-        const x=m[0]+ex*6,y=m[1]+ey*6;
+        const x=a[0]+at*dx+ex*6,y=a[1]+at*dy+ey*6;
+        if(active)reserved.push([x-10,y-10,x+10,y+10]);
         g.beginPath();g.moveTo(x,y);g.lineTo(x-ex*11-ey*4.4,y-ey*11+ex*4.4);
         g.lineTo(x-ex*8,y-ey*8);g.lineTo(x-ex*11+ey*4.4,y-ey*11-ex*4.4);g.closePath();
         g.fillStyle='#fffbea';g.fill();g.lineWidth=.8;g.strokeStyle='#16272b88';g.stroke();
@@ -501,11 +517,12 @@ class View{
         if(this.w>320&&!taken.some(a=>Math.hypot(x-a[0],y-a[1])<24)){
           g.font=font(11);g.textAlign='left';g.textBaseline='bottom';g.lineWidth=3;
           g.strokeStyle='#112433ed';g.fillStyle='#eefaff';
-          const text=String(k).slice(0,13);g.strokeText(text,x+6,y-4);g.fillText(text,x+6,y-4);taken.push(p);
+          const text=String(k).slice(0,13);
+          reserved.push([x-4,y-18,x+7+g.measureText(text).width,y+4]);
+          g.strokeText(text,x+6,y-4);g.fillText(text,x+6,y-4);taken.push(p);
         }
       }
     }
-    for(const args of labels)this.chip(g,...args);
     const keys={door:['门','#fbb13f'],stopping:['密','#ff8885'],regulator:['窗','#60c7ff'],curtain:['帘','#b595ff']};
     const shown=this.pieces.filter(p=>p.row.control).sort((a,b)=>
         Number(a.row.airway_id===this.id)-Number(b.row.airway_id===this.id));
@@ -513,12 +530,14 @@ class View{
       const c=p.row.control,active=p.row.airway_id===this.id;
       const [x,y]=this.at(sub(c.point_m,this.origin));
       if(x<0||x>this.w||y<0||y>this.h)continue;
+      reserved.push([x-12,y-12,x+12,y+12]);
       const [key,color]=keys[c.kind];
       g.save();g.fillStyle=color;g.beginPath();g.roundRect(x-10,y-10,20,20,6);g.fill();
       g.strokeStyle=active?'#fff':'#0f2232';g.lineWidth=active?2.5:1.5;g.stroke();
       g.fillStyle='#112435';g.font=font(13);g.textAlign='center';g.textBaseline='middle';
       g.fillText(key,x,y+.5);g.restore();
     }
+    for(const args of labels)this.chip(g,...args,reserved);
   }
   drawRoad(g){
     if(this.layers.trace){

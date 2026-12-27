@@ -26,8 +26,9 @@ import sync_model as M
 import sync_store as S
 import sync_native_files as F
 import sync_live_resume as C
+import sync_live_flows as Q
 
-MODES = ("start", "stop", "resume", "review", "reconnect", "compare", "keep_draft", "keep_3dmine", "keep_ventsim")
+MODES = ("start", "stop", "resume", "review", "reconnect", "compare", "flows", "mark_flow", "clear_flow", "export_flows", "grade_flow", "keep_draft", "keep_3dmine", "keep_ventsim")
 MAX_EDITIONS = C.MAX_EDITIONS
 IDLE = .35
 STABLE = .45
@@ -40,6 +41,10 @@ def schemas(a, pin, sha, axis):
             "不写入厂商窗口、不运行 F5、不覆盖旧件。仅本机已核对的 Ventsim 模板。"
             "同一连接用 sync_live_state 查看 files 和续期，120 秒无查询会暂停。其他连接仅能旁观进度。"
             "启动可加 airway_id 和 endpoint 在 3DS 高亮共点。resume 在同连接续接，stop 断开。"
+            "flows 带已接收 VSM 的组号 edition，按草稿方向对照存档风量与独立试算，可选 airway_id 定位、offset 分页。"
+            "在相同参数上改用 mark_flow 并传 ticket=flows.sha256 标记本连接参照。clear_flow 用参照 SHA 清除。"
+            "明确需要导出时，以 export_flows、edition 和 ticket=flows.flow_sha256 生成本地整网核对表。"
+            "在西翼练习用相同导出参数改为 grade_flow 可只读核对 V04 的两次保存。"
             "compare 带 edition 和可选 offset 分页核对任一组已保存输入与草稿的差异。"
             "重开后先 review 复核上组，再以同连接的 review.ticket 执行 reconnect 接回原组。冲突另用当前 files.ticket。",
             dict(pin, mode=a.string("控制方式", 16, enum=list(MODES)), ticket=sha, airway_id=axis,
@@ -239,7 +244,7 @@ class Pair:
         self.pending = self.rejected = None
         self.last = {}
         self.views = {}
-        self.checkpoint = self.guard = None
+        self.checkpoint = self.guard = self.flow_cache = self.flow_reference = None
 
     def review(self):
         """Decode offline saves without editing, publishing or starting a worker."""
@@ -283,7 +288,7 @@ class Pair:
 
     def _brief(self, phase, **kw):
         return dict(phase=phase, editions=self.issued, received=self.accepted, latest=self.latest,
-                    last=self.last, max_editions=MAX_EDITIONS,
+                    last=self.last, max_editions=MAX_EDITIONS, vent_editions=Q.editions(self),
                     latest_saved_inputs=[c.app for c in self.copies[-2:] if self.latest and
                                          self.latest["digests"][c.app] != c.sha], **kw)
 
@@ -393,7 +398,10 @@ class Pair:
             c.spec, c.sha = incoming, digest
         self.accepted += len(submissions)
         self.pending = self.rejected = None
+        self.flow_cache = None
+        vent_tokens = {c.token for c,_,_ in submissions if c.app==F.VENT}
         self.last = dict(time=_now(), sources=sources or ["draft"], reads=len(submissions),
+                         vent_saves=[i for i,c in enumerate(self.copies[1::2],1) if c.token in vent_tokens],
                          changed=R.changed_ids(candidate, delta), fields=len(delta),
                          conflict_choice=choice[1] if choice and conflicts else None,
                          elapsed_ms=round((time.monotonic()-started)*1000, 1))
@@ -439,6 +447,7 @@ class Service:
             need(not self.active(), "后台同步已在运行。")
             need(not resume or self.status.get("can_resume"), "没有可续接的后台同步。")
             need(self.pair.checkpoint.current(), C.STALE)
+            self.pair.flow_reference = self.pair.flow_cache = None
             self.stop_event.clear()
             self.wake.clear()
             self.choice = None
@@ -495,6 +504,36 @@ class Service:
             need(self.room.snapshot()[0]["live_revision"] == pin and not self._stopping(), C.STALE)
             return result
 
+    def flows(self, pin, version, offset=None, axis=None, *, mode="flows", ticket=None):
+        with self.publishing(pin):
+            state, spec = self.room.snapshot(verify=True)
+            need(state["live_revision"] == pin, C.STALE)
+            pair = self.pair
+            import sync_flow_report as report
+            full = mode in ("export_flows","grade_flow")
+            result = Q.page(pair, spec, version, offset, axis, full=full)
+            reference = Q.reference(pair, spec, result, "flows" if full else mode,
+                                    None if full else ticket)
+            def guard():
+                before = pair._stamps()
+                need(pair._hashes() == tuple(c.sha for c in pair.copies) and pair._stamps() == before
+                     and pair.checkpoint.current() and self.room.snapshot()[0]["live_revision"] == pin
+                     and not self._stopping(), "核对期间草稿或存档发生变化，请待保存完成后重试。")
+            if result["file_checks_passed"]:
+                result["flow_sha256"] = report.signature(pair, result, reference)
+            if full:
+                need(ticket and ticket==result.get("flow_sha256"), "风量或参照已有更新，请重新核对。")
+                if mode=="grade_flow":
+                    import sync_controls
+                    grade = sync_controls.grade_saves(self.room,spec,reference,result)
+                    guard()
+                    return grade
+                return report.export(self.room.work, report.report(pair, spec, result), guard)
+            result["west_practice"] = self.room.control_lesson
+            guard()
+            pair.flow_reference = reference
+            return result
+
     def _stopping(self):
         return self.stop_event.is_set() or time.monotonic() >= self.deadline
 
@@ -534,3 +573,6 @@ class Service:
                 self.status = self.pair._brief("error", message=_message(exc),
                                                can_resume=bool(self.pair.latest and not self.pair.guard and
                                                                self.pair.checkpoint.current()))
+        finally:
+            with self.cycle:
+                self.pair.flow_reference = self.pair.flow_cache = None

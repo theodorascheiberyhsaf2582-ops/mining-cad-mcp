@@ -1,6 +1,10 @@
 # 西翼通风设施与风量对照
 
-打开同版发行附件 **MiningCAD-2.9.12-Ventilation.zip**，完整解压后双击 `index.html`。无需启动商业软件，浏览器不联网。随附的 `风量对照.csv` 有 199 条风路。编号、位置、坐标、附加风阻、设计方向风量、风量大小变化和存档流向共 32 列。
+打开同版发行附件 **MiningCAD-2.9.13-Ventilation.zip**，完整解压后双击 `index.html`。无需启动商业软件，浏览器不联网。随附的 `风量对照.csv` 有 199 条风路。编号、位置、坐标、附加风阻、设计方向风量、风量大小变化和存档流向共 32 列。
+
+## V04 与原生存档
+
+本页的九道读图题可完全离线作答。工作台「联动 → 存档」里的 V04 使用已接收的 V02、V03 两份风网，见[两次存档核对](../../skills/mining-cad/references/ventilation-controls.md)。本地双向同步案例包还可使用 `save_lesson.py` 配合该包独有的起步文件和五份历史保存件。源码与离线对照附件本身不含这些 VSM。该练习不会触发原生求解。
 
 ## 三道模型练习和九道读图题
 
@@ -25,4 +29,4 @@
 python -I -B -X utf8 .\examples\ventilation\build.py D:\WestFlow
 ```
 
-`baseline.json` 只存西翼基准的 199 个有方向的读数和来源摘要，其余参照由[练习库](../../skills/3dmine-control/scripts/west_controls.json)提供。风量保留十位小数后计算变化量，原生的增阻和恢复记录见[核验摘要](../../qa/west-door-2.9.12.json)。
+`baseline.json` 只存西翼基准的 199 个有方向的读数和来源摘要，其余参照由[练习库](../../skills/3dmine-control/scripts/west_controls.json)提供。风量保留十位小数后计算变化量，原生的增阻和恢复记录见[核验摘要](../../qa/west-door-2.9.11.json)，五份存档与复测回件比较见[存档核对](../../qa/west-flows-2.9.13.json)。

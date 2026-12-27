@@ -104,7 +104,7 @@ def schemas(a,key):
       "vent_f5_prepare":T("准备 F5 复测","只提取本轮已核对的零风量初值和明确边界的闭合模拟风网。"
                      "另建工作副本，返回操作说明、目标路径及任务摘要。不会向桌面发送按键。",
                      review,["batch","expected_sha256"],writes=True),
-      "vent_f5_check":T("查 F5 另存回件","重验原批次和副本，核对同轮 F5.vsm 的风路标识、边界、变化值、守恒及压差。"
+      "vent_f5_check":T("查 F5 另存回件","重验原批次和副本，核对同轮 F5.vsm 的风路标识、边界、变化值、守恒及压差。如有 Reopen.vsm 一并核对。"
                      "查看器填 viewer，已算但不能另存填 save_unavailable，地表未明填 elevation_review。文件不证明按键或收敛。",
                      receipt,["run_id","task_sha256"]),
       "vent_example":T("查看原厂示例风路","按 Unique No 或页码只读已核对的本机 DemoMine.vsm。",dict(airway=airway,**paging)),

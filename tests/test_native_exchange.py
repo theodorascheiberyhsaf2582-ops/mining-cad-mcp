@@ -221,6 +221,33 @@ class Jobs(unittest.TestCase):
         self.assertFalse(result["details"]["native_solver_verified"] or result["details"]["convergence_verified"])
         self.assertEqual(result["details"]["changed_flows"],7)
 
+    def test_both_optional_saved_results_share_one_batch_identity(self):
+        job,_=self.vent_job()
+        other=Path(job["reopen_as"])
+        other.write_bytes(Path(job["entry"]).read_bytes())
+        bad=self._synthetic_rows(job)
+        self.assertEqual(bad["status"],"reopen_review")
+        self.assertFalse(bad["ok"] or bad["native_reopen_verified"])
+        self.assertEqual(bad["reopen"]["status"],"unchanged_input")
+        original=vent.read
+        header,rows=original(Path(job["entry"]))
+        values=(20,10,10,10,10,20,20)
+        for row in rows:
+            q=values[int(row["Unique No"])-1]
+            row["Quantity"]=str(q)
+            row["Resistance Total"]=row["Resistance"]
+            row["Pressure Branch"]=str(-float(row["Resistance"])*q*abs(q))
+        other.write_bytes(b'regression fixture for a second simulated read')
+        header.update(sha256=link.sha(other))
+        def read(path):
+            return (header,rows) if Path(path)==other else original(path)
+        with mock.patch.object(vent,"read",side_effect=read):
+            result=self._synthetic_rows(job)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["reopen"]["airways"],7)
+        self.assertEqual(result["reopen"]["max_delta_m3s"],0)
+        self.assertFalse(result["native_reopen_verified"] or result["native_solver_verified"])
+
     def test_independent_guards_for_identity_pressure_and_friction(self):
         job,_=self.vent_job()
         for change,status in [({"GUID":"33ed9831-5cc7-4c7f-8073-1b4232e70cb0"},"identity_review"),

@@ -48,6 +48,43 @@
           <div id="rtFileChoices" class="rt-actions"></div>
         </div>
         <details id="rtFilePaths" hidden><summary id="rtFileCount">本组文件</summary><div id="rtFileList"></div></details>
+        <details id="rtStored" hidden>
+          <summary id="rtStoredTitle">VSM 存档风量</summary>
+          <div class="rt-actions">
+            <select id="rtFlowGroup" aria-label="已接收的 VSM 组号"></select>
+            <button type="button" id="rtFlowRead">重新核对</button>
+          </div>
+          <div id="rtFlowCard" role="status"></div>
+          <div id="rtFlowRef" hidden></div>
+          <div id="rtRefActions" class="rt-actions" hidden>
+            <button type="button" id="rtMarkFlow">记为参照</button>
+            <button type="button" id="rtChangeMax">最大变化</button>
+            <button type="button" id="rtClearFlow">清除参照</button>
+          </div>
+          <p id="rtFlowNote"></p>
+          <div id="rtFlowJump" class="rt-actions" hidden>
+            <button type="button" id="rtFlowWorst">最大差值</button>
+            <button type="button" id="rtFlowFacility">下一处设施</button>
+            <button type="button" id="rtFlowHere">回到所选</button>
+            <button type="button" id="rtExportFlow">导出全表</button>
+          </div>
+          <p id="rtExportNote" role="status" hidden></p>
+          <div id="rtExportBox" class="rt-actions" hidden>
+            <button type="button" id="rtExportFolder">打开导出目录</button>
+          </div>
+          <details id="rtSaveLesson" hidden>
+            <summary>V04 · 两次存档核对</summary>
+            <p>先把西翼 V02 八态存档记为参照。只将 V064 风门附加风阻从 0.08 改到 0.12，按 V03 计算并保存。连接保持开启。</p>
+            <div class="rt-actions"><button type="button" id="rtGradeFlow" disabled>核对 V04</button></div>
+            <div id="rtSaveGrade" role="status"></div>
+          </details>
+          <div id="rtFlowRows"></div>
+          <div class="rt-actions">
+            <button type="button" id="rtFlowPrev" hidden>上一页</button>
+            <span id="rtFlowRange"></span>
+            <button type="button" id="rtFlowNext" hidden>下一页</button>
+          </div>
+        </details>
         <details id="rtVersions" hidden>
           <summary>旧组对照</summary>
           <div class="rt-actions">

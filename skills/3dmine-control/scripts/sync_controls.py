@@ -95,6 +95,63 @@ def _preview(room,spec,changes):
 LESSON_DIGEST = "4f64248417adf41de15c8727e22444428d61b6723853b07ac7de10a3f9992ed2"
 
 
+def _west_controls():
+    data=json.loads(Path(__file__).with_name("west_controls.json").read_bytes())
+    need(M.digest(data)==LESSON_DIGEST,"风路练习参照已变化，请核对软件版本。")
+    base=M.training("yunxiu_air")
+    west=M.patch(base,base["spec"],{"node:T21":[-231,40,841.635],"node:J2":[-187,40,842.295],
+                                    "edge:88:width":5.6})
+    need(M.digest(west)==data["baseline_sha256"],"西翼练习基准已更新，请核对软件版本。")
+    return west,data["lessons"]
+
+
+def _without_controls(spec):
+    neutral=deepcopy(spec)
+    for e in neutral["airways"]:
+        e.pop("control",None)
+    return neutral
+
+
+def grade_saves(room,spec,reference,report):
+    """V04 grades two explicitly compared saves, not an assumed native run."""
+    need(room.control_lesson and reference and report.get("change"),
+         "请从西翼 V02 存档记下参照，保持连接，完成 V03 后核对 V04。")
+    west,lessons=_west_controls()
+    _,before,saved=reference
+    need(_without_controls(spec)==west==_without_controls(before),
+         "请在西翼调坡加宽练习中操作，保留几何、边界和摩擦系数。")
+    current={r["id"]:r["saved_m3s"] for r in report["rows"]}
+    def conditions(model,key):
+        expect={c["airway_id"]:c for c in lessons[key]["expected"]}
+        present={e["id"]:e["control"] for e in model["airways"] if "control" in e}
+        return present.keys()==expect.keys() and all(
+            M.same(c[k],expect[i][k]) if k in ("position","resistance_ns2_m8") else c[k]==expect[i][k]
+            for i,c in present.items() for k in ("kind","state","position","resistance_ns2_m8"))
+    def residual(rates,key):
+        target={int(k):v for k,v in lessons[key]["native_m3s"].items()}
+        need(len(target)==199 and rates.keys()==target.keys(),"西翼练习风路不完整。")
+        return max(abs(rates[i]-target[i])for i in rates)
+    err0,err1=residual(saved,"V02"),residual(current,"V03")
+    change=report["change"]
+    tolerance=1.e-4
+    criteria=[
+        ("参照为 V02 八态，V064 风门附加风阻 0.08",conditions(before,"V02")),
+        ("当前为 V03，只改 V064 至 0.12",conditions(spec,"V03") and
+         set(M.diff(before,spec))=={"edge:64:control"}),
+        ("两组各 199 条存档风量与对应教学记录相符",max(err0,err1)<=tolerance),
+        ("V074 两次完全密闭且风量为零",all((M.ways(s)[74].get("control") or {}).get("state")=="sealed"
+              and abs(q[74])<=1.e-9 for s,q in ((spec,current),(before,saved)))),
+        ("V088 设计方向均为负，风量大小减小",saved[88]<current[88]<0),
+        ("按设计方向有 195 条超过变化阈值，未发生实际换向",change["count"]==195 and change["reversals"]==0
+         and change["larger"]==161 and change["smaller"]==34 and change["threshold_m3s"]==tolerance)]
+    count=sum(ok for _,ok in criteria)
+    return dict(id="V04",title="两次存档的全网风量核对",correct=count,total=len(criteria),
+                passed=count==len(criteria),rows=[dict(label=label,passed=ok)for label,ok in criteria],
+                tolerance_m3s=tolerance,max_delta_m3s=[err0,err1],flow_sha256=report["flow_sha256"],
+                native_solver_verified=False,production_approval=False,applied=False,
+                note="只核对两次已保存的数值。没有执行 F5 或修改模型。")
+
+
 def _lesson(room,args):
     need(args.keys()=={"session","revision","live_revision","mode","lesson"} and
          args["lesson"] in ("V01","V02","V03") and room.control_lesson,
@@ -102,18 +159,11 @@ def _lesson(room,args):
     state,spec=room.snapshot(verify=True)
     head=state["live_revision"]
     need(args["live_revision"]==head,"草稿已更新，请重新核对本题。")
-    data=json.loads(Path(__file__).with_name("west_controls.json").read_bytes())
-    need(M.digest(data)==LESSON_DIGEST,"风路练习参照已变化，请核对软件版本。")
-    base=M.training("yunxiu_air")
-    west=M.patch(base,base["spec"],{"node:T21":[-231,40,841.635],"node:J2":[-187,40,842.295],
-                                    "edge:88:width":5.6})
-    need(M.digest(west)==data["baseline_sha256"],"西翼练习基准已更新，请核对软件版本。")
+    west,lessons=_west_controls()
     # Permit harmless integer/float differences. No edited dimensions, k, coordinates or drivers.
-    neutral=deepcopy(spec)
-    for e in neutral["airways"]:
-        e.pop("control",None)
+    neutral=_without_controls(spec)
     need(neutral==west,"请另开「云岫 · 西翼调坡加宽」教学风网。练习只改设施，需保留原始几何、摩擦和边界。")
-    sample=data["lessons"][args["lesson"]]
+    sample=lessons[args["lesson"]]
     targets={c["airway_id"]:c for c in sample["expected"]}
     actual={e["id"]:e["control"] for e in spec["airways"] if "control" in e}
     vent=L.mod("vent_bridge")
@@ -141,9 +191,9 @@ def _lesson(room,args):
     passed=count==len(rows) and not extra and errors[worst]<=tolerance and q[74]==0
     compare=None
     if args["lesson"]=="V03":
-        before=data["lessons"]["V02"]["native_m3s"]
+        before=lessons["V02"]["native_m3s"]
         delta={i:abs(reference[i])-abs(before[str(i)]) for i in q}
-        compare=dict(baseline="V02",initial=data["lessons"]["V02"]["expected"],
+        compare=dict(baseline="V02",initial=lessons["V02"]["expected"],
                      airway_id=64,before_m3s=before["64"],reference_m3s=reference[64],
                      current_m3s=q[64],abs_change_m3s=delta[64],
                      changed=sum(abs(d)>tolerance for d in delta.values()))

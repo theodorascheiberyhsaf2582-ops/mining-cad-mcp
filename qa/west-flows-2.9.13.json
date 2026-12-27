@@ -1,0 +1,262 @@
+{
+  "version": "2.9.13",
+  "scope": "Comparison of saved teaching files on Windows x64. Not a new native F5 or reopen run. Correctness limited to these simulations.",
+  "raw_file_replay": {
+    "tests": [
+      {
+        "stage": 0,
+        "sha256": "1c255a9ba7045acc10da72e798b40897baf086b25ed23740316ddecaf14a695d",
+        "checked": 199,
+        "paged": 199,
+        "received": 1,
+        "matched": true,
+        "saved64": 2.83630287080701,
+        "sealed74": 0.0,
+        "reversed88": -0.481793204983232,
+        "absolute_error": 6.233611902217717e-06,
+        "node": 2.504663143554353e-12,
+        "loop": 3.88808908491356e-06,
+        "seconds": 1.375
+      },
+      {
+        "stage": 1,
+        "sha256": "95f580817137e97e3d628b98ab6d33a2f1291be1a4b0292fdfa367c3ad01e2a8",
+        "checked": 199,
+        "paged": 12,
+        "received": 2,
+        "matched": true,
+        "saved64": 2.46539680965099,
+        "sealed74": 0.0,
+        "reversed88": -0.478587616372701,
+        "absolute_error": 6.231124491051787e-06,
+        "node": 1.2096990076315706e-11,
+        "loop": 3.893551796751993e-06,
+        "seconds": 0.516
+      },
+      {
+        "stage": 2,
+        "sha256": "2f227f2b590329ce21674fd0438fc7adfd83a29715f5f5badb7206c5449eff63",
+        "checked": 199,
+        "paged": 12,
+        "received": 3,
+        "matched": true,
+        "saved64": 2.46539680965099,
+        "sealed74": 0.0,
+        "reversed88": -0.478587616372701,
+        "absolute_error": 6.231124491051787e-06,
+        "node": 1.2096990076315706e-11,
+        "loop": 3.893551796751993e-06,
+        "seconds": 0.486
+      },
+      {
+        "stage": 3,
+        "sha256": "433f4551cb474d497129a238b04de1891c228cb218d0733eb9f29273794eaf93",
+        "checked": 199,
+        "paged": 199,
+        "received": 4,
+        "matched": true,
+        "saved64": 2.46539680965001,
+        "sealed74": 0.0,
+        "reversed88": -0.478587616372498,
+        "absolute_error": 6.23114310371875e-06,
+        "node": 2.539479737606598e-11,
+        "loop": 3.893551791978034e-06,
+        "seconds": 1.537
+      },
+      {
+        "stage": 4,
+        "sha256": "ad53b6695738f874e277c7e8862f7f736b5ad81b6a91c0899b2f4210fd152881",
+        "checked": 199,
+        "paged": 12,
+        "received": 5,
+        "matched": true,
+        "saved64": 2.83630287080736,
+        "sealed74": 0.0,
+        "reversed88": -0.481793204983342,
+        "absolute_error": 6.233614104900198e-06,
+        "node": 1.4697576489197672e-11,
+        "loop": 3.8880890694259485e-06,
+        "seconds": 0.57
+      }
+    ],
+    "version": "2.9.13",
+    "source_hashes_matched": 51,
+    "raw_replay": true,
+    "inputs_restored": true,
+    "detached_client_denied": true,
+    "stale_hidden": true,
+    "reconnect_after_save": true,
+    "application_recalculated_in_this_test": false
+  },
+  "paired_save_checks": {
+    "runs": [
+      {
+        "set": "west",
+        "airways": 199,
+        "controls": 0,
+        "primary": 7.897950923909,
+        "second": 7.897950923906,
+        "max_delta_m3s": 3.2102320801641326e-11,
+        "hashes": [
+          "a2d437c4f74f9ca5184c8bf38643834e73bc93334137c93a385f4172b5f5d499",
+          "007b1d7465bba7db0c89da8b7862ee2532c5cb401b18de6a69564f19d82d86e7",
+          "ec7271de89a0fb5c5fbde6fc1eb8caf796f97db787a473ce318c765d5c2e53bf"
+        ],
+        "blocked_stale": true,
+        "accepted_first": true,
+        "clean": true
+      },
+      {
+        "set": "four",
+        "airways": 199,
+        "controls": 4,
+        "primary": 2.960087149286,
+        "second": 2.960087149286,
+        "max_delta_m3s": 5.300648808770347e-12,
+        "hashes": [
+          "1c03e4cd197b18a14ee4b0b72f84df03eef8c2aa6df48cccc1c96443d6b3e838",
+          "b47484df953565a5a25f55d0e464bc357aadc97d96c95c25a8fddfae6da1ca84",
+          "ef3675ef8865a6e75a70fd37cf87d0ddc55a132f34562f9a410fd9644afcb543"
+        ],
+        "blocked_stale": true,
+        "accepted_first": true,
+        "clean": true
+      }
+    ],
+    "version": "2.9.13",
+    "source_match": 51,
+    "replay_only": true,
+    "native_run_in_this_check": false
+  },
+  "workbench_rehearsal": {
+    "version": "2.9.13",
+    "rows": [
+      {
+        "step": 1,
+        "received": 1,
+        "editions": 1,
+        "correct": 2,
+        "saved64": 2.83630287080701,
+        "changed": 0,
+        "max_delta": 6.233611902217717e-06
+      },
+      {
+        "step": 2,
+        "received": 2,
+        "editions": 2,
+        "correct": 6,
+        "saved64": 2.46539680965099,
+        "changed": 195,
+        "max_delta": 6.231124491051787e-06
+      },
+      {
+        "step": 3,
+        "received": 3,
+        "editions": 2,
+        "correct": 6,
+        "saved64": 2.46539680965099,
+        "changed": 195,
+        "max_delta": 6.231124491051787e-06
+      },
+      {
+        "step": 4,
+        "received": 4,
+        "editions": 2,
+        "correct": 6,
+        "saved64": 2.46539680965001,
+        "changed": 195,
+        "max_delta": 6.23114310371875e-06
+      },
+      {
+        "step": 5,
+        "received": 5,
+        "editions": 3,
+        "correct": 2,
+        "saved64": 2.83630287080736,
+        "changed": 0,
+        "max_delta": 6.233614104900198e-06
+      }
+    ],
+    "seed": 53,
+    "restored": true,
+    "source_unchanged": 51,
+    "blocked_interrupted_file": true,
+    "first_attempt_unchanged": true,
+    "export_verified": true,
+    "second_client": true,
+    "application_ran_in_test": false,
+    "cmd_launchers_tested": [
+      "next",
+      "check"
+    ]
+  },
+  "desktop": {
+    "snapshots": [
+      "Back008",
+      "Open012",
+      "Save012",
+      "beforeGrade",
+      "closed",
+      "compact",
+      "door",
+      "exports",
+      "initial",
+      "marked",
+      "reverse",
+      "score",
+      "seal",
+      "tablet"
+    ],
+    "receptions": 5,
+    "editions": 3,
+    "restored": true,
+    "windows_unchanged_by_test": true,
+    "second_file_views": [
+      {
+        "width": 1336,
+        "rows": 199
+      },
+      {
+        "width": 1336,
+        "rows": 199
+      },
+      {
+        "width": 370,
+        "rows": 199
+      }
+    ],
+    "unchanged_inputs": 33
+  },
+  "flow_comparison": {
+    "airways": 199,
+    "controls": 8,
+    "reversed_file_axes": 10,
+    "sealed": 1,
+    "design_axis_delta": {
+      "threshold_m3s": 0.0001,
+      "count": 195,
+      "positive": 162,
+      "negative": 33,
+      "larger": 161,
+      "smaller": 34,
+      "reversals": 0,
+      "max_id": 58,
+      "max_abs_m3s": 0.3709060611560302,
+      "largest_magnitude_id": 58,
+      "input_changes": 1,
+      "fields": [
+        "风路 64 的通风设施"
+      ]
+    },
+    "csv_columns": 24,
+    "offline_web_checks": 21,
+    "summary_csv_sha256": "e31a865ba9b606bcf430afbba83931e504bba8414d9d5f370282a36f309beea9"
+  },
+  "evidence": [
+    "west-native-2.9.10.json",
+    "west-controls-2.9.10.json",
+    "west-controls-eight-2.9.10.json",
+    "west-door-2.9.11.json",
+    "west-reconnect-2.9.12.json"
+  ]
+}

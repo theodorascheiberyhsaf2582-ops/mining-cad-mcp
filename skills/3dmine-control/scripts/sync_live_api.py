@@ -200,6 +200,21 @@ class Hub:
                 return self.selections.exchange(room,args)
             if action in ("live_solidcraft","live_files"):
                 focus=[]
+                if action=="live_files" and args.get("mode") in ("flows","mark_flow","clear_flow","export_flows","grade_flow"):
+                    required=req|{"live_revision","mode","edition"}
+                    if args["mode"]!="flows":
+                        required=required|{"ticket"}
+                        R._require_pin(args.get("ticket"))
+                    R._require_pin(pin)
+                    complete={"export_flows":"exported","grade_flow":"lesson"}
+                    allowed=required if args["mode"] in complete else required|{"offset","airway_id"}
+                    need((tool or self.desktop) and required<=args.keys()<=allowed
+                         and all(v is not None for v in args.values()) and self.files and self.files.active(),
+                         "请在当前同步连接内按已接收过 VSM 的组号核对风量。")
+                    values=self.files.flows(pin,args["edition"],args.get("offset"),args.get("airway_id"),
+                                            mode=args["mode"],ticket=args.get("ticket"))
+                    key=complete.get(args["mode"],"flows")
+                    return {"ok":True,key:values,"files":self.file_status()}
                 if action=="live_files" and args.get("mode")=="compare":
                     required=req|{"live_revision","mode","edition"}
                     R._require_pin(pin)

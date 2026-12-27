@@ -57,7 +57,8 @@ def _binding(tag):
 def _status(folder, pin, job, summary):
     return dict(schema=FORMAT, status="prepared", ok=True, **job["origin"], run_id=job["run_id"],
                 task_sha256=pin, summary=summary, folder=str(folder), entry=str(folder / INITIAL),
-                save_as=str(folder / RESULT), steps=X.STEPS[X.VENT], scope="file_only", ui_started=False,
+                save_as=str(folder / RESULT), reopen_as=str(folder / X.REOPEN), native_reopen_verified=False,
+                steps=X.STEPS[X.VENT], scope="file_only", ui_started=False,
                 native_verified=False, native_solver_verified=False, production_approval=False,
                 license_checked=False, convergence_verified=False, file_checks_passed=False,
                 note="已建立独立零初值副本。请另存任务编号及摘要，实机操作与回件核对分开记录。")
@@ -121,7 +122,8 @@ def recent(work, session, revision):
                         continue
                     path, pin, job = _job(work, p.stem, ref["task_sha256"], tag, hashes)
                     found.append(dict(run_id=p.stem, task_sha256=pin, created_utc=job["created_utc"],
-                                      folder=str(path), exists=os.path.lexists(path / RESULT)))
+                                      folder=str(path), exists=os.path.lexists(path / RESULT),
+                                      has_reopen=X._has_reopen(path),reopen_as=str(path/X.REOPEN)))
                     if len(found) == 20:
                         break
                 except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
@@ -169,6 +171,11 @@ def _compare(doc, root, obj, path, observation):
             status, passed, note = "already_current", False, "与本版已保存的 VSM 内容相同，无需重复接收。"
         elif details["surface_changed"] or details["surface_needs_review"]:
             status, passed, note = "elevation_review", False, STOPS["elevation_review"]
+    if passed:
+        second = X._reopen(doc["spec"],file.parent,details)
+        obj["reopen"] = second
+        if second and not second["ok"]:
+            status, passed, note = "reopen_review", False, second["note"]
     rows = details.get("flows", [])
     references = {r["airway_id"]: r["independent_m3s"] for r in doc["segments"]}
     for row in rows:
@@ -180,7 +187,9 @@ def _compare(doc, root, obj, path, observation):
                max_passive_pressure_error_pa=details.get("max_passive_pressure_error_pa"),
                pressure_review=details.get("pressure_review", []), resistance_review=details.get("resistance_review", []))
     if passed:
-        obj["review_sha256"] = M.digest([FORMAT, obj["revision"], obj["task_sha256"], pin, observation, rows])
+        proof = [FORMAT, obj["revision"], obj["task_sha256"], pin, observation, rows]
+        if second:proof.append(second)
+        obj["review_sha256"] = M.digest(proof)
         obj["note"] = "文件核对通过。可另存为联用新版，按原设计轴向显示。不能据此认定原生 F5、收敛或重开。"
 
 
@@ -202,6 +211,8 @@ def _checked(work, session, revision, run_id, task_sha256, observation, *, writi
             S.source(seed.parent, S._record(seed.parent))
             _job(work, run_id, pin, tag, hashes)
             X._verify_copies(folder, files, hashes)
+            if "reopen" in data:
+                X._verify_reopen(folder,data["reopen"])
             if data.get("return_sha256"):
                 need(L.sha(S.file(path)) == data["return_sha256"], "另存回件已更新，请重新核对。")
             stable()
@@ -229,6 +240,8 @@ def accept(work, session, revision, run_id, task_sha256, review_sha256, observat
         proof = {k: data[k] for k in ("run_id", "task_sha256", "return_sha256", "review_sha256", "revision",
                                       "observation", "scope", "native_solver_verified", "convergence_verified",
                                       "max_delta_m3s", "reversed_airways")}
+        if data.get("reopen"):
+            proof["reopen"] = data["reopen"]
         prepared = S._put_revision(root, head, base, last[1]["spec"], "ventsim",
                                    reason.strip() or "核对通风存档 · "+run_id, {}, last=last,
                                    observation=raw, air_receipt=proof)

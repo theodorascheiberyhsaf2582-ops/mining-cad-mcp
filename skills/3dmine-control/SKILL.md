@@ -5,7 +5,7 @@ description: "在 Windows 中操作 3DMine / 3DMINE Plus，用地质报告、勘
 
 # 3DMine 操作与矿山方案设计 · 2.9
 
-用户要跨软件自动同步时，先读[后台保存与共点往返](../mining-cad/references/background.md)。`sync_live_files` 创建可编辑的 Axis 3DS 与 Network VSM，合并保存并生成下一组。核实同节点全部端点。带[通风设施](../mining-cad/references/ventilation-controls.md)的 View 3DP 用于核对断面和图层，不接收图层编辑。原窗口的共点两次实读用 `sync_live_joint`。
+用户要跨软件自动同步时，先读[后台保存与共点往返](../mining-cad/references/background.md)。`sync_live_files` 创建可编辑的 Axis 3DS 与 Network VSM，合并保存并生成下一组。核实同节点全部端点。带[通风设施](../mining-cad/references/ventilation-controls.md)的 View 3DP 用于核对断面和图层，不接收图层编辑。原窗口的共点两次实读用 `sync_live_joint`。比较风量时在同一连接用 `sync_live_files` 的 `flows` 读取已接收组，按设计方向定位风路。V04 核对两次存档用 `grade_flow`。原生 F5 回件及可选的重开件见[复测步骤](../mining-cad/references/live.md)。
 
 用户希望不重载就调整巷道时，按[即时联动](../mining-cad/references/realtime.md)核对共享草稿。H 版在「工具 → 编辑线条」选中副本轴线，逐格读两端 XYZ，按 `sync_live_guide` 检查同投影中段和共点清单。全部相邻线重选复读后，才可用 `sync_live_selection` 接收一组共点。修改一根线不保证其他线或实体跟随。整模换版仍需重建与重新载入。
 

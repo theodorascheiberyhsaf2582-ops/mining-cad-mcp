@@ -35,7 +35,7 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
   }
   function choose(){
     const jobs=data.tasks.map((t,i)=>option(i,t.created_utc.slice(0,19).replace('T',' ')+' UTC · '+
-      t.run_id.slice(-6)+' · '+(t.exists?'发现回件':'待另存'))).join('');
+      t.run_id.slice(-6)+' · '+(t.exists?(t.has_reopen?'两份待核':'发现回件'):'待另存'))).join('');
     show('Ventsim 复测',sourceInfo()+note('仅创建独立副本。请在有解算权限的 Ventsim 窗口中完成 F5、F12 另存和重新打开。')+
       (jobs?field('本版任务 · 最近 20 轮','<select id="f5Task">'+jobs+'</select>'):'')+
       fold('用已留存的编号和摘要查找',field('任务编号',txt('f5Id','run_id',28))+
@@ -47,7 +47,7 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
     show('实机操作与存档核对',sourceInfo()+location(task)+
       note('本轮标识　'+task.run_id.slice(-12)+'。请同时比对所在目录末尾，派生方案可能沿用同一模型标题。','okbox')+
       note('打开 initial.vsm，核对标题“'+data.summary.title+'”。打开时可能自动模拟，需另行记录实按 F5 的结果。')+
-      note('F12 仅另存到同一目录的 F5.vsm。已有同名文件时新建一轮。')+
+      note('F12 另存到本轮 F5.vsm。若要比较重开前后风量，再打开这份 F5.vsm，用 F12 另存同一目录的 Reopen.vsm。已有同名文件时新建一轮。')+
       fold('实机步骤和凭据',data.steps.map(t=>note(t)).join('')+
         pathRow(task.run_id)+pathRow(task.task_sha256))+
       field('本轮实际观察','<select id="f5Observation">'+Object.entries(steps).map(([k,v])=>option(k,v)).join('')+'</select>'),
@@ -70,15 +70,21 @@ window.MineF5=({$,btn,note,field,esc,txt,tag,option,modal,close,run,call,state,g
         action('start','复测列表','left')+action('panel','返回本轮','right',true));
       return;
     }
-    const table='<div class="av-grid"><table><thead><tr><th>风路</th><th>存档 m³/s</th><th>独立 m³/s</th><th>差值 m³/s</th></tr></thead><tbody>'+
+    const second=r.reopen;
+    const compare=second?note(second.note,second.same_bytes?'warnbox':'okbox')+
+      note('两份存档最大绝对差 '+difference(second.max_delta_m3s)+' m³/s，按设计方向比较。教学容差 '+second.tolerance_m3s+' m³/s。'):
+      note('未提供 Reopen.vsm。本轮只核对了首次另存件。');
+    const table='<div class="av-grid"><table><thead><tr><th>风路</th><th>存档 m³/s</th><th>独立 m³/s</th><th>存档减试算</th>'+
+      (second?'<th>重开存档 m³/s</th><th>重开减首次</th>':'')+'</tr></thead><tbody>'+
       r.flows.map(f=>'<tr><th>V'+f.id+(f.file_axis_reversed?'　反向':'')+'</th><td>'+number(f.saved_m3s,6)+'</td><td>'+
-        number(f.independent_m3s,6)+'</td><td>'+difference(f.delta_m3s)+'</td></tr>').join('')+'</tbody></table></div>';
+        number(f.independent_m3s,6)+'</td><td>'+difference(f.delta_m3s)+'</td>'+
+        (second?'<td>'+number(f.reopened_m3s,6)+'</td><td>'+difference(f.reopen_delta_m3s)+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
     show('另存风量核对',note('按设计轴向显示 '+r.flows.length+' 条风路。存档调换首尾 '+r.reversed_airways.length+
-      ' 条。最大绝对差 '+r.max_delta_m3s.toPrecision(5)+' m³/s。','okbox')+focusInfo(r)+table+
+      ' 条。最大绝对差 '+r.max_delta_m3s.toPrecision(5)+' m³/s。','okbox')+compare+focusInfo(r)+table+
       fold('观察与回件',note(steps[r.observation])+
         (Number.isFinite(r.max_passive_pressure_error_pa)?note('无源支路最大压差误差 '+
           difference(r.max_passive_pressure_error_pa)+' Pa。'):'')+
-        pathRow(r.save_as)+pathRow(r.return_sha256))+
+        pathRow(r.save_as)+pathRow(r.return_sha256)+(second?pathRow(r.reopen_as)+pathRow(second.sha256):''))+
       note('接收将新建一个版本并更新工作副本，保留旧版。文件核对不能证明已按 F5、收敛或重开。','warnbox')+
       field(state().session.teaching?'记录说明（选填）':'接收依据（必填）',txt('f5Reason','记录文件来源与复核情况',256)),
       action('panel','返回本轮','left')+action('accept','接收为新版','check',true));

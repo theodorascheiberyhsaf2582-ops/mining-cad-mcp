@@ -559,19 +559,27 @@ def _axis_rows(spec,old,records):
     """Read passive Save-As reversals in the original coordinate order, never rewrite the file."""
     require(_model_identity(old)==_model_identity(records),"风路身份与本版初值不符。")
     ref={int(r["Unique No"]):r for r in old}
+    require(set(ref)=={e["id"] for e in spec["airways"]},"初值风路与输入的编号不一致。")
+    return _align_axes(spec,records,ref)
+
+
+def _align_axes(spec,records,ref=None):
+    """After checking identities, use either a zero file or the accepted design coordinates."""
     edges={e["id"]:e for e in spec["airways"]}
-    require(set(edges)==set(ref),"初值风路与输入的编号不一致。")
+    require(set(edges)=={int(r["Unique No"]) for r in records},"回件风路编号有变化。")
+    points={n["id"]:tuple(n[a] for a in "xyz") for n in spec["nodes"]}
     aligned=[]
     reversed_ids=[]
     for row in records:
         uid=int(row["Unique No"])
         edge=edges[uid]
-        base=ref[uid]
         keys=("Entry Node","Exit Node")
         pair=edge["from"],edge["to"]
-        require(tuple(base[k] for k in keys)==pair and
-                base["Branch Name"]==row["Branch Name"]==edge["name"],
-                "初值节点或风路名称与原始输入不符。")
+        if ref is not None:
+            base=ref[uid]
+            require(tuple(base[k] for k in keys)==pair and base["Branch Name"]==edge["name"],
+                    "初值节点或风路名称与原始输入不符。")
+        require(row["Branch Name"]==edge["name"], "风路名称与输入不符。")
         check_selection(edge,row)
         observed=tuple(row[k] for k in keys)
         if observed==pair:
@@ -588,8 +596,11 @@ def _axis_rows(spec,old,records):
         # Validate both endpoints independently. A name swap alone is never an axis reversal.
         for end,back in (("1","2"),("2","1")):
             point=tuple(float(row[a+end]) for a in "XYZ")
-            orig=tuple(float(base[a+back]) for a in "XYZ")
-            other=tuple(float(base[a+end]) for a in "XYZ")
+            if ref is not None:
+                orig=tuple(float(base[a+back]) for a in "XYZ")
+                other=tuple(float(base[a+end]) for a in "XYZ")
+            else:
+                orig,other=points[pair[int(back)-1]],points[pair[int(end)-1]]
             err=math.dist(point,orig)
             require(err<=.002 and err<math.dist(point,other),"反向风路端点同时发生位移或方向存在歧义。")
         adjusted=dict(row)
@@ -644,11 +655,30 @@ def f5_compare(spec, initial, returned):
         return {**out, "status":"identity_review", "note":"风路 GUID 和 Unique No 对应关系已变，需核实模型来源。"}
     _basic_case(rows)
     canonical, reversed_ids = _axis_rows(spec, old, rows)
+    result = _saved_values(spec, returned, after, rows, canonical, reversed_ids, out)
+    require(ventsim.sha256(initial) == before["sha256"], "前后文件在复查期间发生变化。")
+    return result
+
+
+def editor_values(spec, path, *, digest, tables, identity):
+    """Read one acknowledged live VSM. No zero file, F5 run or convergence is implied."""
+    info,rows=read(path,complete=True)
+    require(info["sha256"]==digest and info["table_sha256"]==tables and _model_identity(rows)==identity,
+            "已接收的 VSM 或风路身份已变化，请等待本轮复核。")
+    require(info["title"]==spec["name"] and not _independent(info["title"]) and not info["static_configured"],
+            "不能对照其他工况、独立回放件或静态脚本。")
+    _basic_case(rows)
+    aligned,flips=_align_axes(spec,rows)
+    return _saved_values(spec,path,info,rows,aligned,flips,dict(
+        scope="saved_editor",native_solver_verified=False,convergence_verified=False,
+        return_sha256=digest))
+
+
+def _saved_values(spec, returned, after, rows, canonical, reversed_ids, out):
     geo = _geometry_rows(spec, after, canonical)
     geo["reversed_airways"] = reversed_ids
     proof = _check_rows(spec, returned, after, canonical, geo, True)
-    require(after["sha256"] == proof["geometry"]["model_sha256"] and ventsim.sha256(initial) == before["sha256"],
-            "前后文件在复查期间发生变化。")
+    require(after["sha256"] == proof["geometry"]["model_sha256"], "保存件在复查期间发生变化。")
     # Check the recorded resistance, independently of the loop check which computes it from geometry.
     suspect = []
     pressure_review = []
@@ -658,7 +688,6 @@ def f5_compare(spec, initial, returned):
     for row in rows:
         uid = int(row["Unique No"])
         edge = edges[uid]
-        w, h = edge["width"], edge["height"]
         is_sealed = VC.blocked(edge)
         r = VC.saved_block_marker(after,row) if is_sealed else VC.loss(edge,float(row["Length"]))
         flow = float(row["Quantity"])
@@ -678,7 +707,7 @@ def f5_compare(spec, initial, returned):
                 pressure_review.append(uid)
         sign = -1 if uid in reversed_ids else 1
         flows.append(dict(id=uid, saved_m3s=sign*flow, file_quantity_m3s=flow,
-                          file_axis_reversed=sign<0, initial_m3s=0., branch_pressure_pa=stored,
+                          file_axis_reversed=sign<0, initial_m3s=0. if out["scope"]=="saved_file" else None, branch_pressure_pa=stored,
                           reference_loss_pa=None if is_sealed else abs(expected), fixed_target_m3s=edge.get("fixed_flow_m3s")))
     moved = sum(abs(f["saved_m3s"]) > 1e-9 for f in flows)
     ok = bool(moved and proof["ok"] and not suspect and not pressure_review)

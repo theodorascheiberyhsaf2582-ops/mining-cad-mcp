@@ -118,7 +118,7 @@ def configure(server,a,groups):
             pair,list(pair),writes=True)
         tools["sync_f5_check"]=a.tool("核对会话复测存档",
             "读取本轮独立文件夹中的 F5.vsm，复核风路标识、坐标、轴向、风量和压力。"
-            "返回文件证据及通过时的 review_sha256。不能证明已在原软件重算。",
+            "如有 Reopen.vsm 则比较两次风量。返回文件证据及通过时的 review_sha256。不能证明已在原软件重算。",
             dict(ref,observation=observed,**page),list(ref))
         tools["sync_f5_accept"]=a.tool("接收已核对的 VSM 存档读数",
             "明确接收后用同一组复测参数和 review_sha256 建立当前会话新版本，更新工作副本。"

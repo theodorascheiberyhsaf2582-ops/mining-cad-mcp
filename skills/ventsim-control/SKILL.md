@@ -7,6 +7,8 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 布置风门、密闭、调节风窗或风帘时，读[通风设施](../mining-cad/references/ventilation-controls.md)。使用统一服务或 mine3d 的 `sync_live_controls` 预览、核对并按摘要应用。位置从设计起点量取。阻断单独约束零通流，有限值填写有依据的附加风阻。重核 F5 回件的节点方向、位置和预设，不沿用旧风量。没有设计参数时不套用教学值。V01 四设施、V02 八态和 V03 风门增阻练习使用西翼教学会话，以 `sync_live_controls` 的 lesson 模式检查布局和 199 条风路的风量。V03 从 V02 出发，只改 V064 绑定的 Door064，按 F5 核对后用 Ctrl+S 保存专用副本。若提示新增局部损失，保留副本，核查局损模式并另发新版副本。
 
+核查保存前后风量时，在统一服务或 mine3d 的同一连接调用 `sync_live_files`，先查 `flows` 再记参照。按设计方向核对，区分首尾倒置、带符号差和风量大小变化。V04 用 `grade_flow`。另存与重开比较见[同轮复测](../mining-cad/references/live.md)，第二份可选，文件相符不能证明按过 F5、收敛或重开。
+
 要求自动往返时读[后台同步](../mining-cad/references/background.md)。在 `sync_live_files` 本轮专用 VSM 上应用修改、关闭编辑、取消选择并在原路径保存。检查回执和新组。未保存的共点实读另走 `sync_live_joint`，原生 F5 单独验证。
 
 要在原窗口改宽高，先看[即时联动](../mining-cad/references/realtime.md)。在统一服务或 mine3d 用 `sync_live_guide` 和 `sync_live_selection` 核对一条自定义方形风路，实读唯一编号、端点及应用后的断面，不能用索引替代编号。另存前退出编辑并取消选择。状态多出 0x20000 时不接收，保留文件并在新位置另存核对。选中对象往返不含自动 F5。

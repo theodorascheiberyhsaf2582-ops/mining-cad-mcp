@@ -18,6 +18,8 @@ RUN = r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{12}$"
 HINT, VENT = "hintcad", "ventsim"
 ENTRY = {HINT:"road.jdw", VENT:"initial.vsm"}
 OUTPUT = {HINT:"imported.jd", VENT:"F5.vsm"}
+REOPEN = "Reopen.vsm"
+REOPEN_TOL = 1.e-5
 STOPS = {
     HINT: {
         "lock_missing": "纬地未检测到软件锁。停止导入，待正式授权可用后重开 2014 宿主。",
@@ -39,7 +41,7 @@ STEPS = {
         "仅用离线模型。检查帮助 → 关于及 Run → Airflows、File → Save As 的实际可用性。查看器停止。",
         "打开本轮 initial.vsm。文件初值为零，但打开时可能自动解算。分开记录自动结果和 F5。空屏时先按 End 再按 Home。",
         "核对标题、风路数、边界和绘图区焦点后按 F5，记录原厂初始化、警告、迭代次数及分流量。出现地表提示按已确认标高处理。",
-        "再查另存为菜单，F12 另存本轮 F5.vsm，不覆盖输入。重开对照并调用 vent_f5_check。另存不可用则记 save_unavailable。"]}
+        "再查另存为菜单，F12 另存本轮 F5.vsm，不覆盖输入。重开后可再 F12 另存为同目录的 Reopen.vsm。调用 vent_f5_check 对照。另存不可用则记 save_unavailable。"]}
 
 
 def _root(work, run_id):
@@ -114,8 +116,55 @@ def prepare(work, kind, batch, expected_sha256):
     return dict(ok=True, status="prepared", kind=kind, batch=batch, run_id=run_id, task_sha256=pin,
                 batch_sha256=record["batch_sha256"], inputs=hashes, folder=str(target),
                 entry=str(target/ENTRY[kind]), save_as=str(target/OUTPUT[kind]), summary=summary,
+                **(dict(reopen_as=str(target/REOPEN)) if kind==VENT else {}),
                 steps=STEPS[kind], native_verified=False, ui_started=False, license_checked=False,
                 note="已核对批次并建立独立副本。请把 run_id 及 task_sha256 保存到任务目录之外。")
+
+
+def _has_reopen(folder):
+    return os.path.lexists(folder/REOPEN)
+
+
+def _verify_reopen(folder, second):
+    """Also pin absence. An extra save cannot appear during a single-file acceptance."""
+    path=folder/REOPEN
+    need(_has_reopen(folder)==bool(second) and
+         (not second or link.sha(link.api().regular(path,64*1024**2))==second["sha256"]),
+         "重开对照件已变化，请重新核对本轮两份存档。")
+
+
+def _reopen(spec, folder, first):
+    """Optional second file, never a replacement for F5.vsm or proof of a UI action."""
+    if not _has_reopen(folder):
+        return None
+    path=link.api().regular(folder/REOPEN,64*1024**2)
+    second=link.mod("vent_bridge").f5_compare(spec, folder/ENTRY[VENT], path)
+    digest=link.sha(path)
+    need(second["return_sha256"]==digest and first["source_sha256"]==second["source_sha256"],
+         "重开对照件或初值正在变化。")
+    out=dict(sha256=digest, same_bytes=digest==first["return_sha256"], ok=False,
+             native_reopen_verified=False, tolerance_m3s=REOPEN_TOL, status=second["status"])
+    if not second["ok"] or second["surface_changed"]:
+        out["note"]="重开对照件的地表条件发生变化。" if second["surface_changed"] else "重开对照未通过。"+second["note"]
+        return out
+    by_id={r["id"]:r for r in second["flows"]}
+    need(len(by_id)==len(first["flows"]) and all(x["id"] in by_id for x in first["flows"]),
+         "两份存档的风路编号不一致。")
+    for row in first["flows"]:
+        other=by_id[row["id"]]
+        row.update(reopened_m3s=other["saved_m3s"],reopened_file_axis_reversed=other["file_axis_reversed"],
+                   reopen_delta_m3s=other["saved_m3s"]-row["saved_m3s"])
+    worst=max(first["flows"],key=lambda r:abs(r["reopen_delta_m3s"]))
+    drift=abs(worst["reopen_delta_m3s"])
+    passed=drift<=REOPEN_TOL
+    identical=out["same_bytes"]
+    out.update(status="identical_bytes" if identical else "values_match" if passed else "quantity_changed",
+               ok=passed, airways=len(by_id), reversed_airways=second["reversed_airways"],
+               max_id=worst["id"], max_delta_m3s=drift,
+               note="两份文件逐字节相同，不能作为两次独立保存的证据。" if identical else
+                    "按设计方向核对两份存档，风量差在本轮教学容差内。文件本身不能证明重开操作。" if passed else
+                    f"两次存档的最大风量差为 {drift:.6g} m³/s，超过 {REOPEN_TOL:g} m³/s。请检查 V{worst['id']:03d} 的工况和重开后的计算。")
+    return out
 
 
 def check(work, kind, run_id, task_sha256, observation="unknown"):
@@ -148,6 +197,12 @@ def check(work, kind, run_id, task_sha256, observation="unknown"):
         details = link.mod("hint_return").compare(folder/"road.jdw", returned)
     else:
         details = link.mod("vent_bridge").f5_compare(spec, folder/"initial.vsm", returned)
+        if details["ok"]:
+            pair=_reopen(spec,folder,details)
+            result.update(reopen=pair,reopen_as=str(folder/REOPEN),native_reopen_verified=False)
+            if pair and not pair["ok"]:
+                details.update(ok=False,file_checks_passed=False,status="reopen_review",note=pair["note"])
+            _verify_reopen(folder,pair)
     _verify_copies(folder, sources, hashes)
     need(link.sha(a.regular(returned)) == details["return_sha256"] and link.sha(receipt) == pin,
          "核对过程中回件或任务已变动。")

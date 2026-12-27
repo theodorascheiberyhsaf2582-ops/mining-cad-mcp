@@ -5,11 +5,11 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const load=name=>readFileSync(new URL('../skills/mining-cad/scripts/'+name,import.meta.url),'utf8');
-const html=load('realtime.html'),script=new vm.Script(load('desk_controls.js')+'\n'+load('desk_realtime.js'));
+const html=load('realtime.html'),script=new vm.Script(load('desk_controls.js')+'\n'+load('desk_saved_flows.js')+'\n'+load('desk_realtime.js'));
 const ref={session:'教学',revision:'a'.repeat(64)};
 function harness(native=true){
   const elements=new Map(),requests=[],buttons=new Map(),window={};
-  let timer,updates=0;
+  let timer,updates=0,hold,baseline;
   const $=id=>{assert.ok(elements.has(id),id);return elements.get(id);};
   class Element{
     dataset={};style={};children=[];events={};open=false;disabled=false;hidden=false;
@@ -72,6 +72,34 @@ function harness(native=true){
       return {solidcraft:state.solidcraft={phase:'stopped'}};
     }
     assert.equal(method,'live_files');
+    if(args.mode==='grade_flow')return {files:structuredClone(state.files),lesson:{flow_sha256:args.ticket,
+      passed:true,correct:6,total:6,rows:[{label:'保存件一致',passed:true}],note:'只核对存档'}};
+    if(args.mode==='export_flows')return {exported:{flow_sha256:args.ticket,airways:199,folder:'工作台导出/编号'}};
+    if(['flows','mark_flow','clear_flow'].includes(args.mode)){
+      const files=structuredClone(state.files);
+      if(args.mode==='mark_flow')baseline={version:1,received:files.received,sha256:args.ticket};
+      if(args.mode==='clear_flow')baseline=null;
+      const rows=[{id:64,kind:'door',state:'closed',start:'H11',end:'H12',saved_m3s:files.received===1?2.836303:2.465397},
+        {id:74,kind:'stopping',state:'sealed',start:'H13',end:'H14',saved_m3s:0},
+        {id:88,kind:'regulator',state:'throttled',start:'T21',end:'J2',saved_m3s:-.478588,
+         file_axis_reversed:true,file_quantity_m3s:.478588}].map(x=>({...x,trial_m3s:x.saved_m3s,delta_m3s:0}));
+      const flows={head:latest.token,version:args.edition,live_revision:state.live_revision,received:files.received,
+        offset:args.offset||0,next_offset:args.offset?null:12,total:199,selected:rows.find(r=>r.id===args.airway_id),
+        rows,worst_id:88,control_ids:[64,74,88],reversed_count:10,sealed_count:1,max_abs_delta_m3s:6e-6,
+        max_node_residual_m3s:3e-9,max_loop_residual_pa:1e-6,flow_axis:'design',file_checks_passed:true,
+        status:'compared',message:'无法据此确认 F5 运行或收敛。'};
+      Object.assign(flows,{reference:baseline,west_practice:true,flow_sha256:'f'.repeat(64),sha256:(files.received===1?'a':'b').repeat(64)});
+      if(baseline){
+        for(const r of rows)Object.assign(r,{reference_kind:r.kind,reference_state:r.state,
+          reference_resistance_ns2_m8:.08,resistance_ns2_m8:files.received===1?.08:.12,
+          reference_m3s:2.836303,change_m3s:r.saved_m3s-2.836303,magnitude_change_m3s:Math.abs(r.saved_m3s)-2.836303});
+        flows.change={input_changes:1,fields:['风门'],threshold_m3s:1e-4,larger:161,smaller:34,
+          count:195,reversals:0,max_id:64,max_abs_m3s:.370906};
+      }
+      if(args.edition===2)Object.assign(flows,{message:'输入不同，已隐藏。',file_checks_passed:false,status:'inputs_changed',rows:[]});
+      if(hold)await hold;
+      return {files,flows};
+    }
     if(args.mode==='compare')return {files:structuredClone(state.files),comparison:{
       token:'OLD01',head:latest.token,version:args.edition,live_revision:state.live_revision,received:state.files.received,
       counts:{'3dmine':0,ventsim:13},total:13,offset:args.offset,next_offset:args.offset===0?12:null,rows:[
@@ -94,7 +122,7 @@ function harness(native=true){
     $('rt').events.click({target:e});
     await new Promise(setImmediate);
   };
-  return {$,state,latest,requests,click,document,open:()=>ui.open(ref,64),poll:()=>timer(),updates:()=>updates};
+  return {$,state,latest,requests,click,document,delay:p=>{hold=p;}, open:()=>ui.open(ref,64),poll:()=>timer(),updates:()=>updates};
 }
 
 test('review offline saves without starting and accept only the preview ticket',async()=>{
@@ -360,6 +388,189 @@ test('V03 shows the native comparison and keeps a separate preview',async()=>{
   await click('vent_cancel');await click('vent_v02');
   assert.ok(!/V064 存档/.test($('vcScore').textContent));
   assert.equal(requests.filter(x=>x.mode==='apply').length,0);
+});
+
+test('F5 panel shows both axis-normalized saves, lifecycle and evidence limits',async()=>{
+  const window={};new vm.Script(load('desk_f5.js')).runInNewContext({window});
+  const controls={f5Task:'0',f5Observation:'unknown',f5Reason:'测试'};
+  const actions=[],requests=[];
+  let result,title,html,buttons,pending;
+  const task={run_id:'20261228-112200-aabbccdd0000',task_sha256:'f'.repeat(64),created_utc:'2026-12-28T11:22:00Z',exists:true,
+    has_reopen:true,folder:'run',reopen_as:'run/Reopen.vsm'};
+  const ui=window.MineF5({$:k=>({classList:{add(){}},value:controls[k]}),btn:(k,t)=>k+' '+t,note:s=>s,field:(a,b)=>a+b,esc:String,
+    txt:()=>'',tag:s=>s,option:(k,t)=>t,modal:(t,h,b)=>{title=t;html=h;buttons=b;},close:()=>{},run:(what,f)=>{pending=f();actions.push(what);},
+    call:async(method,args)=>{
+      requests.push({method,...args});
+      if(method==='f5_recent')return {tasks:[task],steps:[],summary:{title:'风网',airways:199,cycles:20,stored_surface_m:1100,fixed:[],warnings:[]}};
+      if(method==='f5_check')return result;
+      if(method==='f5_accept')return {session:ref.session,no:2};
+      throw Error(method);
+    },state:()=>({session:{session:ref.session,revision:ref.revision,state:'clean'}}),guard(){},native:true,
+    number:(n,d)=>n.toFixed(d),pathRow:n=>n,open(){},toast(){}});
+  const step=async action=>{assert.ok(ui.handle(null,'f5-'+action));await pending;};
+  await step('start');
+  assert.match(html,/两份待核/);
+  await step('recent');assert.match(html,/Reopen\.vsm/);
+  result={ok:true,flows:[{id:88,file_axis_reversed:true,saved_m3s:-.4,independent_m3s:-.400001,delta_m3s:1e-6,reopened_m3s:-.4,reopen_delta_m3s:0}],
+    reversed_airways:[88],save_as:'run/F5.vsm',review_sha256:'9'.repeat(64),max_delta_m3s:1e-6,observation:'unknown',
+    reopen_as:task.reopen_as,reopen:{same_bytes:false,note:'两次结果一致，原生动作仍需观察。',max_delta_m3s:1e-11,tolerance_m3s:1e-5,sha256:'1'.repeat(64)}};
+  await step('check');
+  assert.match(html,/两份存档最大绝对差/);assert.match(html,/重开减首次/);assert.match(html,/Reopen\.vsm/);
+  assert.match(buttons,/f5-accept/);
+  await step('accept');
+  assert.equal(requests.at(-1).review_sha256,'9'.repeat(64));
+  result.reopen=null;
+  await step('check');
+  assert.match(html,/未提供 Reopen/);assert.ok(!html.includes('重开减首次'));
+  result={ok:false,note:'两次存档差值过大'};
+  await step('check');assert.ok(!buttons.includes('f5-accept'));assert.match(title,/待核对/);
+});
+
+test('the selected label and arrow clear the actual projected facility at multiple zoom levels',()=>{
+  const window={};
+  new vm.Script(load('desk_view.js')).runInNewContext({window});
+  const View=window.MineView.View;
+  const cases=[['door',.37,2.47],['regulator',.31,-.48],['stopping',.27,0],['curtain',.5,3.0]];
+  for(const [kind,position,flow] of cases){
+    for(const width of [345,780]){
+      for(const angle of [0,.52,1.571,2.62,3.142,4.71,5.76]){
+        const dx=Math.cos(angle)*.65*width,dy=Math.sin(angle)*.65*width;
+        const point=t=>[width/2+(t-.5)*dx,width/2+(t-.5)*dy,0];
+        const c={kind,position,point_m:point(position)};
+        const r={control:c,route:'V064',airway_id:64,start_node:'A',end_node:'B',length_m:160,height_m:4.7,independent_m3s:flow};
+        const obj=Object.assign(Object.create(View.prototype),{layers:{flow:true,nodes:true},pieces:[{row:r,a:point(0),b:point(1)}],
+          at:p=>p,origin:[0,0,0],s:1.8,w:width,h:width,id:64});
+        const rects=[],tips=[],noop=()=>{};
+        const ctx={roundRect:(...box)=>rects.push(box),moveTo:(...p)=>tips.push(p),measureText:s=>({width:6*s.length}),
+          beginPath:noop,fill:noop,stroke:noop,lineTo:noop,save:noop,restore:noop,arc:noop,closePath:noop,strokeText:noop,fillText:noop};
+        obj.drawMine(ctx);
+        assert.equal(rects.length,2);
+        const [[a,b],[x,y,w,h]]=rects;
+        assert.equal(a+10,c.point_m[0]);assert.equal(b+10,c.point_m[1]);
+        assert.ok(x+w<a||x>a+20||y+h<b||y>b+20);
+        assert.equal(tips.length,flow?1:0);
+        if(flow)assert.ok(Math.hypot(tips[0][0]-a-10,tips[0][1]-b-10)>=17.9);
+      }
+    }
+  }
+});
+
+function beginFlows(t){
+  const {state,latest}=t;
+  const base=state.model.segments[0];
+  state.model.segments.push({...base,airway_id:74},{...base,airway_id:88});
+  state.files={phase:'following',active:true,editions:2,vent_editions:[1],received:1,
+    latest,last:{reads:1,sources:['ventsim'],changed:[],vent_saves:[1]}};
+}
+const settleFlow=()=>new Promise(setImmediate);
+const flowCard=$=>$('rtFlowCard').children.map(n=>n.textContent).join(' ');
+
+test('a saved VSM updates without a draft change, no repeated checks on idle polling',async()=>{
+  const t=harness(),{open,$,state,requests,poll}=t;
+  beginFlows(t);
+  await open();await settleFlow();
+  const reads=()=>requests.filter(r=>r.mode==='flows');
+  assert.equal(reads().length,1);
+  assert.deepEqual(reads()[0],{method:'live_files',...ref,live_revision:state.live_revision,edition:1,mode:'flows',airway_id:64});
+  assert.match(flowCard($),/V064.*风门.*2\.836303/);
+  assert.match($('rtFlowNote').textContent,/换向 10.*收敛/);
+  assert.equal($('rtFlow').textContent,'0.000000 m³/s');
+  await poll();await poll();
+  assert.equal(reads().length,1);
+  state.files.received=2;
+  await poll();await settleFlow();
+  assert.equal(reads().length,2);
+  assert.match(flowCard($),/2\.465397/);
+  await $('rtFlowNext').events.click();
+  assert.equal(reads().at(-1).offset,12);
+  await $('rtFlowPrev').events.click();
+  assert.equal(reads().at(-1).offset,0);
+  $('rtFlowFacility').events.click();await settleFlow();
+  assert.match(flowCard($),/V074.*完全密闭.*0\.000000/);
+  $('rtFlowWorst').events.click();await settleFlow();
+  assert.match(flowCard($),/V088.*-0\.478588.*文件反向记录.*原值 0\.478588.*J2 → T21/);
+  assert.equal($('rtPick').value,'88');
+  $('rtFlowRows').children[1].events.click();await settleFlow();
+  assert.equal($('rtPick').value,'64');
+});
+
+test('V04 ties temporary reference, grade and export to the displayed SHA',async()=>{
+  const t=harness(),{open,$,state,requests,poll}=t;
+  beginFlows(t);
+  await open();await settleFlow();
+  assert.ok($('rtGradeFlow').disabled);
+  assert.ok(!$('rtSaveLesson').hidden);
+  assert.ok(!$('rtMarkFlow').hidden);
+  await $('rtMarkFlow').events.click();
+  assert.equal(requests.at(-1).mode,'mark_flow');
+  assert.equal(requests.at(-1).ticket,'a'.repeat(64));
+  assert.ok(!$('rtFlowRef').hidden&&!$('rtGradeFlow').disabled);
+  state.files.received=2;
+  await poll();await settleFlow();
+  await $('rtGradeFlow').events.click();
+  assert.equal(requests.at(-1).ticket,'f'.repeat(64));
+  assert.equal(requests.at(-1).mode,'grade_flow');
+  assert.match($('rtSaveGrade').children[0].textContent,/6 \/ 6.*通过/);
+  assert.match($('rtFlowRef').children.map(n=>n.textContent).join(' '),/0\.08 → 0\.12.*-0\.370906.*161 条.*34 条/);
+  assert.match($('rtFlowRows').children[0].children[2].textContent,/较参照/);
+  await $('rtExportFlow').events.click();
+  assert.deepEqual(requests.at(-1),{method:'live_files',...ref,live_revision:state.live_revision,mode:'export_flows',
+    edition:1,ticket:'f'.repeat(64)});
+  assert.match($('rtExportNote').textContent,/199 条风路/);
+  assert.equal($('rtExportBox').hidden,false);
+  await $('rtClearFlow').events.click();
+  assert.equal(requests.at(-1).mode,'clear_flow');
+  assert.equal(requests.at(-1).ticket,'a'.repeat(64));
+  assert.ok($('rtFlowRef').hidden&&$('rtGradeFlow').disabled);
+  assert.match($('rtFlowRows').children[0].children[2].textContent,/试算/);
+  assert.ok(!$('rtSaveGrade').children.some(n=>n.textContent?.includes('6 / 6')));
+});
+
+test('a previous request cannot paint over a later save or the newly selected airway',async()=>{
+  const t=harness(),{open,$,state,poll}=t;
+  beginFlows(t);
+  let unhold;
+  state.files.received=2;
+  t.delay(new Promise(resolve=>{unhold=resolve;}));
+  await open();
+  assert.match(flowCard($),/正在核对/);
+  t.delay(null);
+  $('rtPick').events.change({target:{value:'88'}});await settleFlow();
+  assert.match(flowCard($),/V088/);
+  unhold();await settleFlow();
+  assert.match(flowCard($),/V088/);
+  for(const phase of ['saving','conflict','blocked','stopped']){
+    Object.assign(state.files,{phase,active:phase!=='stopped',conflicts:[],choices:[],message:'测试'});
+    await poll();
+    assert.equal($('rtFlowRows').children.length,0);
+    assert.ok(!/0\.47858/.test(flowCard($)));
+    assert.ok(!/V088/.test($('rtStoredTitle').textContent));
+  }
+  assert.ok($('rtStored').hidden);
+});
+
+test('ambiguous changed groups require selection and stale inputs display no stored quantity',async()=>{
+  const t=harness(),{open,$,state,requests,poll}=t;
+  beginFlows(t);
+  Object.assign(state.files,{received:4,vent_editions:[1,2]});
+  state.files.last.vent_saves=[1,2];
+  await open();
+  assert.match(flowCard($),/多组/);
+  assert.ok(!requests.some(x=>x.mode==='flows'));
+  $('rtFlowGroup').value='2';await $('rtFlowGroup').events.change();
+  assert.equal(requests.at(-1).edition,2);
+  assert.match(flowCard($),/输入不同/);
+  assert.ok(!/m³/.test(flowCard($)));
+  assert.equal($('rtFlowRows').children.length,0);
+  $('rtFlowGroup').value='';await $('rtFlowGroup').events.change();
+  state.files.last.vent_saves=[1];state.files.received=5;
+  await poll();await settleFlow();
+  assert.equal(requests.at(-1).edition,1);
+  assert.match(flowCard($),/存档 2\.465397/);
+  state.files.elsewhere=true;state.files.active=false;state.files.observer=true;
+  await poll();
+  assert.ok($('rtStored').hidden);
+  assert.ok(!flowCard($));
 });
 
 test('peer state is visible but cannot be mistaken for a local control panel',async()=>{
