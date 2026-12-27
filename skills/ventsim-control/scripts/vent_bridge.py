@@ -242,6 +242,16 @@ def check_geometry(spec,path,*,exact=False):
     return _geometry_rows(spec,info,rows,exact=exact)
 
 
+def check_selection(edge,row):
+    """Give a specific recovery hint only for the exact extra state seen in a paired Save As."""
+    expected=261 if "fixed_flow_m3s" in edge else 257
+    if int(row.get("Branch Flags","-1"))==expected+0x20000:
+        raise VError(f"V{edge['id']:03d} 支路状态比约定值多 0x20000。"
+                         "本机曾在属性栏选中时复现。请关闭风路属性栏、取消选择，"
+                         "再另存到新文件重新核对。本次未接收。")
+    return expected
+
+
 def _geometry_rows(spec,info,rows,*,exact=False):
     validate(spec)
     if "surface_elevation_m" in spec:
@@ -270,7 +280,7 @@ def _geometry_rows(spec,info,rows,*,exact=False):
         require(float(r.get("shock factor","nan"))==0,"回件含未建模的局部损失。")
         require(float(r.get("Pressure Fix","nan"))==0 and float(r.get("Shape Type","nan"))==0,
                 "回件含未建模的定压条件或断面形状变化。")
-        require(int(r.get("Branch Flags","-1"))==(261 if "fixed_flow_m3s" in edge else 257),
+        require(int(r.get("Branch Flags","-1"))==check_selection(edge,r),
                 "回件支路状态或定风量标志变化，请逐项复核。")
         if exact:
             require(float(r["Quantity"])==0,
@@ -514,6 +524,7 @@ def _axis_rows(spec,old,records):
         require(tuple(base[k] for k in keys)==pair and
                 base["Branch Name"]==row["Branch Name"]==edge["name"],
                 "初值节点或风路名称与原始输入不符。")
+        check_selection(edge,row)
         observed=tuple(row[k] for k in keys)
         if observed==pair:
             aligned.append(row)

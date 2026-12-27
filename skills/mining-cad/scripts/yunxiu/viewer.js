@@ -157,10 +157,11 @@ let projected=null;
 const airCases=['base','shift','wide'],caseTitles=['原线','改线','加宽'];
 const officialCases=ref&&M.experiments?.shift&&M.experiments?.wide;
 const axisName=m=>m.id+'　'+m.name;
-function discardProjection(){
+function discardProjection(keep=null){
   if(!projected)return;
   clearGroup(flows);
   for(const {object,original,geometry,outline} of projected.rebuilt){
+    if(keep?.has(object))continue;
     object.geometry.dispose();
     object.geometry=geometry;
     object.userData=original;
@@ -168,7 +169,7 @@ function discardProjection(){
   }
   projected=null;
   for(const k of ['projection','affected','mapped','readings','comparisonMode','follow','version','edition','modelState',
-    'joint','ties','unmatched','lastGeometry','lastReadings','watcher','newer','liveView','selection'])delete anchor.dataset[k];
+    'joint','ties','unmatched','lastGeometry','lastReadings','watcher','newer','liveView','selection','draftSeq','draftPin','reused'])delete anchor.dataset[k];
 }
 function trial(code){
   const study=M.experiments[code],original=code==='base';
@@ -242,6 +243,7 @@ function projectCase(code,payload=null,refresh=false){
     plan=projectionPlan(plain?trial(code):payload.rows,air);
     if(payload?.revision){
       transition=MineLive.delta(prior?.entry,payload);
+      if(transition&&payload.draft)transition.prevSeq=prior.entry.draft.seq;
       ties=MineLive.anchors(plan,M.nodes,axis);
     }
   }catch(e){toast('未切换模型。'+e.message);return false;}
@@ -249,10 +251,14 @@ function projectCase(code,payload=null,refresh=false){
   const prefer=prior&&prior.saved?prior.source==='native':payload||!plan.independent||(projected?.source??st.source)==='native';
   const source=plan.saved&&prefer?'native':'independent';
   const heat=!!(projected?.heat&&code!=='base'&&air),outline=projected?.outline??true;
-  const temp=[];
+  const temp=[],reused=new Set(),previous=new Map(prior?.rebuilt.map(x=>[x.original.id,x]));
   try{
     for(const id of plan.edited){
-      const r=plan.entries.get(id),o=get(id);
+      const r=plan.entries.get(id),o=get(id),last=previous.get(id),old=prior?.entries.get(id);
+      if(last&&old.width===r.width&&old.height===r.height&&['a','b','u','v'].every(k=>
+          old[k]?.length===3&&old[k].every((v,j)=>v===r[k]?.[j]))){
+        temp.push(last);reused.add(last);continue;
+      }
       const refGeom=projected?.rebuilt.find(g=>g.original.id===id)?.geometry||o.geometry;
       const newPart=sectionPrism(r);
       const edge=new T.LineSegments(new T.EdgesGeometry(refGeom),new T.LineBasicMaterial({
@@ -261,11 +267,11 @@ function projectCase(code,payload=null,refresh=false){
       temp.push({object:o,original:r.old,geometry:refGeom,outline:edge,newPart});
     }
   }catch(e){
-    for(const obj of temp){obj.newPart.geometry.dispose();obj.outline.geometry.dispose();obj.outline.material.dispose();}
+    for(const obj of temp)if(!reused.has(obj)){obj.newPart.geometry.dispose();obj.outline.geometry.dispose();obj.outline.material.dispose();}
     toast('未切换模型。'+e.message);return;
   }
   if(task){task=null;scoreLabel();}
-  discardProjection();
+  discardProjection(new Set([...reused].map(x=>x.object)));
   const targetMode=prior?st.mode:payload?.follow?'joint':air?'air':'ug';
   if(!prior&&(st.mode!==targetMode||st.path))enter(targetMode);
   clearGroup(flows);comparison=null;
@@ -276,9 +282,9 @@ function projectCase(code,payload=null,refresh=false){
     const {object,original:m,outline:wire,newPart}=item,r=plan.entries.get(m.id);
     object.geometry=newPart.geometry;
     object.userData={...m,a:r.a,b:r.b,length:r.length,width:r.width,height:r.height,k:r.k,bounds:newPart.bounds};
-    scene.add(wire);
+    if(!reused.has(item))scene.add(wire);
   }
-  Object.assign(anchor.dataset,{projection:code,affected:plan.edited.length,mapped:plan.entries.size});
+  Object.assign(anchor.dataset,{projection:code,affected:plan.edited.length,mapped:plan.entries.size,reused:reused.size});
   if(prior){
     // Rebuild the path along the new axes without resetting the camera, layers or chainage fraction.
     if(st.path?.kind==='ug'){
@@ -323,7 +329,7 @@ function heatColour(r){
 function studyName(){
   if(!projected)return '';
   const i=airCases.indexOf(projected.code);
-  return i>=0?caseTitles[i]:'会话第 '+projected.entry.no+' 版';
+  return i>=0?caseTitles[i]:projected.entry?.draft?'即时草稿 · 第 '+projected.entry.draft.seq+' 步':'会话第 '+projected.entry.no+' 版';
 }
 function caseControl(){
   if(!officialCases||task)return '';
@@ -332,14 +338,17 @@ function caseControl(){
   return '<div class="block study-switch"><h3>三工况 · 同一套风网</h3><div class="opts">'+items+'</div>'+
     '<p>原线 → T21 东移 4 m → V088 加宽至 5.60 m</p></div>';
 }
-// Follow published versions only. Pending edits and incomplete reads never replace the last geometry.
+// Published and draft streams have distinct pins. A held view keeps its last complete geometry.
 function liveCard(p,r){
   const e=p.entry;
   if(!e?.revision||!embedded?.back)return '';
   const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const t=p.transition;
-  const title=p.issue||(!p.follow?(p.newer?'已锁定，现有第 '+p.newer+' 版':'已锁定视图'):p.waiting?'正在核对新版本':'跟随已发布版本');
-  const delta=t?'<p>第 '+t.from+' → '+t.to+' 版　'+t.nodes+' 个节点 · '+t.geometry.length+' 条几何 · '+
+  const d=e.draft;
+  const title=p.issue||(d?
+    (!p.follow?(p.newer?'已锁定，草稿已到第 '+p.newer+' 步':'已锁定视图'):p.waiting?'正在核对草稿':'跟随即时草稿 · 第 '+d.seq+' 步'):
+    (!p.follow?(p.newer?'已锁定，现有第 '+p.newer+' 版':'已锁定视图'):p.waiting?'正在核对新版本':'跟随已发布版本'));
+  const delta=t?'<p>'+(d?'草稿第 '+t.prevSeq+' → '+d.seq+' 步':'第 '+t.from+' → '+t.to+' 版')+'　'+t.nodes+' 个节点 · '+t.geometry.length+' 条几何 · '+
     t.materials+' 处摩阻'+(t.peak?'。最大位移 '+fixed(t.peak,3)+' m':'')+
     (p.air?'。共用段中 '+t.q+' 条独立试算风量变化':'')+
     (t.reset?'，'+t.reset+' 条存档已失效':t.accepted?'，'+t.accepted+' 条有新存档':'')+'。</p>':'';
@@ -349,17 +358,18 @@ function liveCard(p,r){
   const inactive=p.issue||p.waiting||p.newer||!r;
   const listening=p.watch==='here';
   const link=p.watch==='elsewhere'?'由其他窗口监听保存':listening?'本窗口监听中':'保存监听已关';
-  const control=embedded.watch?'<div class="yx-watch"><span>'+link+'</span>'+
+  const control=embedded.watch&&!d?'<div class="yx-watch"><span>'+link+'</span>'+
     (p.watch==='elsewhere'?'':'<button data-live="watch"'+(!listening&&(p.issue||p.waiting||p.newer)?' disabled':'')+'>'+
     (listening?'暂停监听':'开启保存监听')+'</button>')+'</div>':'';
   const joint=st.mode==='joint';
-  return '<section class="yx-live" aria-label="已发布版本联动"><div class="yx-pin"><strong>'+safe(e.session)+
-    '</strong><span>#'+e.no+' · '+safe(e.revision.slice(0,8))+'</span></div>'+
+  return '<section class="yx-live" aria-label="'+(d?'草稿联动':'已发布版本联动')+'"><div class="yx-pin"><strong>'+safe(e.session)+
+    '</strong><span>发布 #'+e.no+' · '+safe(e.revision.slice(0,8))+(d?'<br>草稿 · '+safe(d.hash.slice(0,8)):'')+'</span></div>'+
     '<div class="yx-led'+(p.issue?' warn':p.follow?'':' hold')+'" role="status">'+safe(title)+'</div>'+
-    control+'<div class="yx-pair"><button data-live="toggle">'+(p.follow?'锁定版本':'恢复跟随')+
+    control+'<div class="yx-pair"><button data-live="toggle">'+(p.follow?(d?'锁定草稿':'锁定版本'):'恢复跟随')+
     '</button><button data-live="context">'+(joint?(p.air?'风流视图':'井下视图'):'井上下同屏')+'</button></div>'+
+    (d?(r?'<button class="yx-f5" data-live="select"'+(inactive?' disabled':'')+'>回到联动 · 编辑 '+r.old.id+'</button>':''):
     (r?'<div class="yx-pair"><button data-live="select"'+(inactive?' disabled':'')+'>定位到工作台</button>'+
-     '<button data-live="route"'+(inactive?' disabled':'')+'>编辑 '+r.old.id+'</button></div>':'')+
+     '<button data-live="route"'+(inactive?' disabled':'')+'>编辑 '+r.old.id+'</button></div>':''))+
     (r&&e.canTest?'<button class="yx-f5" data-live="f5"'+(inactive?' disabled':'')+'>Ventsim · F5 复测与回件</button>':'')+
     (warning?'<div class="yx-alert">'+warning+'</div>':'')+delta+
     (t?.geometry.length?'<details><summary>相对上次显示的改动</summary>'+
@@ -371,6 +381,7 @@ function liveStamp(){
   const p=projected;
   if(!p?.entry?.revision)return;
   if(p.entries.has(st.id))p.lastAxis=st.id;
+  if(p.entry.draft)Object.assign(anchor.dataset,{draftSeq:String(p.entry.draft.seq),draftPin:p.entry.draft.hash});
   Object.assign(anchor.dataset,{follow:p.follow?'yes':'no',edition:String(p.entry.no),
     watcher:p.watch,newer:String(p.newer),liveView:st.mode,selection:st.id||'',
     version:p.entry.revision,modelState:p.issue?'blocked':p.waiting?'waiting':p.follow?'current':'held',
@@ -383,7 +394,20 @@ function liveNotice(p,issue='',watch=p.watch,newer=0){
   p.issue=issue;p.waiting=false;p.watch=watch;p.newer=newer;
   showSide();$('side').scrollTop=y;
 }
+function pulseDraft(next){
+  const p=projected;
+  if(!embedded?.active()||!p?.entry?.draft)return;
+  if(!next)return liveNotice(p,'草稿未通过复核，保留上次显示。');
+  const status=MineLive.inspectDraft(p.entry,next);
+  if(status.issue)return liveNotice(p,status.issue);
+  if(status.same)return liveNotice(p);
+  if(!p.follow)return liveNotice(p,'','off',next.draft.seq);
+  try{
+    if(!projectCase('session',next,true))return liveNotice(p,'草稿几何未通过复核。');
+  }catch{return liveNotice(p,'草稿更新未通过检查，保留先前显示。');}
+}
 function pulse(s){
+  if(projected?.entry?.draft)return;
   const p=projected;
   if(!embedded?.active()||!p?.entry?.revision)return;
   if(!s)return liveNotice(p,'连接中断，保留上次显示。');
@@ -423,6 +447,7 @@ function navigate(mode){
 function liveAction(action){
   const p=projected;
   if(!p?.entry?.revision||!embedded?.back)return;
+  if(p.entry.draft&&!['context','toggle','select'].includes(action))return;
   if(action==='watch'&&embedded.watch){
     if(p.watch==='elsewhere'||p.watch!=='here'&&(p.issue||p.newer||p.waiting))return;
     embedded.watch(p.entry,p.watch).catch(e=>toast(e.message||'请在工作台核对监听状态。'));
@@ -438,6 +463,10 @@ function liveAction(action){
   if(action==='context'){liveMode(st.mode!=='joint');return;}
   const pick=p.entries.get(st.id);
   if(!pick||p.issue||p.waiting||p.newer||!['select','route','f5'].includes(action))return;
+  if(p.entry.draft){
+    try{window.MiningDraftReturn(p.entry,pick.id);}catch(e){toast(e.message);}
+    return;
+  }
   if(p.sending)return;
   p.sending=true;
   const valid=()=>projected===p&&pick===p.entries.get(st.id)&&!p.issue&&!p.waiting&&!p.newer;
@@ -490,7 +519,10 @@ function studySide(){
   }
   if(air&&hasRead)h+='<div class="opts study-actions"><button data-origin="native" class="'+(p.source==='native'?'active':'')+'">'+
     (entry?'会话存档':'原生 F5')+'</button><button data-origin="independent" class="'+(p.source==='independent'?'active':'')+'">独立试算</button></div>';
-  if(entry){
+  if(entry?.draft){
+    h+=jump('data-op="session"','返回即时联动','草稿')+
+      '<p>跟随共享草稿，保留相机、图层和当前位置。锁定只暂停此处显示。风量以当前草稿标注的来源为准，未自动执行 F5。</p>';
+  }else if(entry){
     h+=jump('data-study="overlay"','返回单段对照',r?.old.id||entry.id)+jump('data-op="session"','返回当前会话','工作台');
     h+='<p>跟随仅接收同一会话已核对的发布版本。锁定只固定当前显示，保存监听单独控制。存档读数不能单独证明本次执行过 F5。</p>';
   }else{
@@ -522,6 +554,7 @@ function studyClick(d){
   if(airCases.includes(d.study)){projectCase(d.study);return true;}
   if(!projected)return false;
   if(d.study==='close'){
+    if(projected.entry?.draft){embedded.close();return true;}
     const m=st.mode,id=st.id;
     enter(m);if(id)select(id,true);return true;
   }
@@ -644,7 +677,9 @@ function refreshMeshes() {
   $('displayNote').textContent=st.split?'井上下展开 · 虚线对应井口':st.mode==='air'?sourceName()+' · 箭头表示流向':'原比例 · 局部坐标';
   if(projected){
     $('displayNote').textContent=studyName()+(projected.air?' · '+sourceName():' · 实体')+(projected.heat?' · Δ|Q|':'');
-    $('status').textContent=studyName()+' · '+projected.edited.length+' 段几何变化';
+    const draft=projected.entry?.draft;
+    $('status').textContent=studyName()+(draft?' · 本版影响 '+draft.affected+' 段':'')+
+      ' · 相对教学原线 '+projected.edited.length+' 段几何变化';
   }
 }
 function forward(){
@@ -1456,6 +1491,7 @@ if(embedded){
     if(task){task=null;scoreLabel();}
   }
   embedded.receive=pulse;
+  embedded.receiveDraft=pulseDraft;
   embedded.wake=()=>{sizes();redraw();};
   embedded.locate=id=>{if(idx.has(id)){leaveQuestion();select(id,true);}};
   embedded.compare=c=>{

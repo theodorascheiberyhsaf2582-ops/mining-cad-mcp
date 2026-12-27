@@ -5,6 +5,10 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 # 矿山设计统一入口
 
+## 即时联动优先入口
+
+需要原窗口改模、双向同步或连续核对时，先读[即时联动与原生复读](references/realtime.md)。用 `sync_status` 确认工作区与发布版，`sync_live_state` 取得草稿摘要。给 `open_mining_desk` 同传 session、revision、live_revision、airway_id 定位即时草稿。只有明确要求联动 SolidCraft 才在专用文档连接。3DMine、Ventsim 走所选对象复读，分别核实窗口、数值与回件。区分原生自动跟随、选中对象辅助往返和整模文件换版。
+
 ## 全矿跟随与西翼复测
 
 要跟随井巷变化、锁定全矿版本或复核西翼时，先读[全矿跟随](references/live.md)。先查目标工作区和 `sync_status`。对没有待接收保存的云岫教学会话，用最新 `revision` 调 `open_mining_desk(session=名称, follow_revision=revision, airway_id=88)`。需新建西翼教学副本时用 `example="yunxiu_west"`。打开画面不等于启动监听。分开记录版本变化、独立试算、原生 F5、另存和重开，保留每轮初值和文件凭据。
@@ -72,6 +76,6 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 
 ## 单管道与兼容模式
 
-新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 85 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
+新安装使用 mining-cad 一个本机标准输入输出 MCP，登记 92 个工具，其中 1 个仅供界面使用。已有 mine3d、ventsim、hintcad 三个服务时沿用原配置。open_mining_desk、sync_、suite_、link_、设计、练习和 3DMine 原生工具在 mine3d，vent_ 在 ventsim，hint_ 在 hintcad。使用任一模式即可，不重复登记。
 
 MCP 未加载时，在相邻 3dmine-control 的 runtime 下调用便携 python.exe，加 -I -B -X utf8 运行本目录 scripts/suite_mcp.py。可传 --workspace 和 --practice-root，两者必须位于互不包含的本机专用目录。需要独立窗口时使用发行包根目录「矿山模型工作台.exe」，原有报告项目入口为「矿山设计.cmd」。仅实际需要软件内操作且用户授权时才触发界面。

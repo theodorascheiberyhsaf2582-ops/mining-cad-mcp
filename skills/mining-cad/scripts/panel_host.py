@@ -24,7 +24,7 @@ ACTIONS=frozenset(("home","preview","open_road","road_chunk","state","audit","wa
                    "apply","build_road","export","plan","compare","comparison_export","fork","lesson","self_check",
                    "share_preview","share_fork","study","air_preview","air_template","air_fork",
                    "f5_recent","f5_prepare","f5_check","f5_accept","quantities","quantity_export",
-                   "route_step","route_lesson","route_open"))
+                   "route_step","route_lesson","route_open","live_guide","live_state","live_edit","live_undo","live_publish","live_reset"))
 TIMEOUT=240
 
 def page():
@@ -48,8 +48,11 @@ class Panel(ThreadingHTTPServer):
     allow_reuse_address=False
     daemon_threads=False
 
-    def __init__(self,work,*,follow=None,airway=None):
+    def __init__(self,work,*,follow=None,airway=None,live=False):
         self.initial=follow_target(follow,airway)
+        if live:
+            A.need(self.initial is not None,"请指定联动会话。")
+            self.initial["live"]=True
         self.engine=A.Desk(work)
         self.gate=threading.Lock()
         self.code=secrets.token_urlsafe(32)
@@ -190,15 +193,18 @@ def main():
     opt=argparse.ArgumentParser(description="按需开启一个临时的 Codex 本机侧栏。不要分享打开链接。")
     opt.add_argument("--workspace",type=Path,default=A.DEFAULT)
     opt.add_argument("--detach",action="store_true",help="隐藏窗口，输出一次性本机链接后返回。")
-    opt.add_argument("--follow",help="只读定位指定的云岫教学会话，不自动开启监听。")
+    opening=opt.add_mutually_exclusive_group()
+    opening.add_argument("--follow",help="只读定位指定的云岫教学会话，不自动开启监听。")
+    opening.add_argument("--live",help="仅打开指定联动草稿，不自动连接原生软件。")
     opt.add_argument("--airway",type=int,help="要定位的井巷编号，默认 88。")
     args=opt.parse_args()
-    try:initial=follow_target(args.follow,args.airway)
+    requested=args.live if args.live is not None else args.follow
+    try:initial=follow_target(requested,args.airway)
     except (ValueError,TypeError):opt.error("请检查 --follow 会话名和 --airway 实体井巷号。")
     if args.detach:
         if os.name!="nt":opt.error("--detach 只用于 Windows")
         process=subprocess.Popen([sys.executable,"-I","-B","-X","utf8",str(Path(__file__).resolve()),
-             "--workspace",str(args.workspace.resolve())]+(["--follow="+initial["session"],"--airway",str(initial["airway_id"])] if initial else []),
+             "--workspace",str(args.workspace.resolve())]+([("--live=" if args.live is not None else "--follow=")+initial["session"],"--airway",str(initial["airway_id"])] if initial else []),
              cwd=HERE,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
              stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW,close_fds=True)
         with process.stdout as stream:link=stream.readline(256).decode("ascii").strip()
@@ -206,7 +212,7 @@ def main():
             raise SystemExit("未能建立临时面板。请核对工作目录或改用桌面版。")
         print(link,flush=True)
         return
-    panel=Panel(args.workspace,follow=args.follow,airway=args.airway)
+    panel=Panel(args.workspace,follow=requested,airway=args.airway,live=args.live is not None)
     print(panel.origin+"/#"+panel.code,flush=True)
     panel.run_panel()
 

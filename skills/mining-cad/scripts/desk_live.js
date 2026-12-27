@@ -111,11 +111,31 @@ window.MineLive=(()=>{
     }
     return {warnings,gap};
   }
+  function draft(s,n,rt,model){
+    const k=key(s);
+    if(!rt||rt.session!==k.session||rt.revision!==k.revision||rt.no!==k.no||rt.source_sha256!==k.source||
+       !Number.isSafeInteger(rt.seq)||rt.seq<0||!digest(rt.live_revision)||model?.live_revision!==rt.live_revision||
+       model?.kind!=='network'||model?.teaching!==true||rt.dirty&&model.flow_source==='saved')
+      throw Error('草稿来源、版号或风量依据不匹配。');
+    const row=entry({...s,model,flow_source:model.flow_source},n,true);
+    const affected=Array.isArray(rt.affected)?rt.affected.length:0;
+    return {...row,draft:{seq:rt.seq,hash:rt.live_revision,dirty:rt.dirty,affected},canTest:false,watch:'off'};
+  }
+  function inspectDraft(prev,next){
+    const p=prev?.draft,d=next?.draft;
+    if(!d||!p||!digest(d.hash)||!Number.isSafeInteger(d.seq)||d.seq<0||
+       prev.key!==next.key||prev.source!==next.source||prev.session!==next.session||
+       prev.no!==next.no||prev.revision!==next.revision)
+      return {issue:'草稿来源变化。保留当前显示，请返回联动核对。'};
+    if(p.seq===d.seq&&p.hash===d.hash)return {same:true};
+    if(d.seq<=p.seq||d.hash===p.hash)return {issue:'草稿倒退或分叉，保留当前显示。'};
+    return {advanced:true};
+  }
   function single(entry,pick){
     if(!pick)return {...entry,follow:false};
     return {...entry,follow:false,id:label(pick.id),from:pick.from,to:pick.to,a:pick.a,b:pick.b,
       length:pick.length,width:pick.width,height:pick.height,k:pick.k,
       flow:pick.saved??pick.independent??null,saved:Number.isFinite(pick.saved)};
   }
-  return {entry,inspect,capable,delta,message,anchors,watcher,single};
+  return {entry,inspect,capable,delta,message,anchors,watcher,single,draft,inspectDraft};
 })();

@@ -14,6 +14,7 @@ import uuid
 import json
 import hashlib
 import stat
+import errno
 
 import mine_link as L
 from mine_link import need
@@ -91,21 +92,33 @@ def tree(path):
     scan(path,0)
     return found
 
+class SessionBusy(L.LinkError):
+    """Only a failed, non-mutating lock acquisition may be retried."""
+
+
 @contextmanager
-def locked(root):
+def locked(root, *, wait=0):
+    # Never replay the transaction. Bound contention waits for live readers only.
     with _MUTEX:
-        fd=file(root/"lock.dat").open("r+b")
-        try:
-            try:
-                if os.name=='nt':
-                    import msvcrt
-                    msvcrt.locking(fd.fileno(),msvcrt.LK_NBLCK,1)
-                else:
-                    import fcntl
-                    fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            except OSError as e:raise L.LinkError("其他窗口正在提交此会话，请稍后刷新。") from e
+        with file(root/"lock.dat").open("r+b") as fd:
+            until = time.monotonic() + wait
+            while True:
+                try:
+                    if os.name=='nt':
+                        import msvcrt
+                        msvcrt.locking(fd.fileno(),msvcrt.LK_NBLCK,1)
+                    else:
+                        import fcntl
+                        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    break
+                except OSError as e:
+                    if e.errno not in (errno.EACCES,errno.EAGAIN,errno.EDEADLK):
+                        raise L.LinkError("会话锁不可用，请核对工作区。") from e
+                    left = until - time.monotonic()
+                    if left <= 0:
+                        raise SessionBusy("其他窗口正在提交此会话，请稍后刷新。") from e
+                    time.sleep(min(left,.018))
             yield
-        finally:fd.close()
 
 def location(root,key):
     need(isinstance(key,str) and re.fullmatch(STAMP,key),"版本号无效。")

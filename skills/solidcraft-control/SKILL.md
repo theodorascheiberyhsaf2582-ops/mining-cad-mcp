@@ -5,6 +5,8 @@ description: "使用 SolidCraft 原有 MCP 或本机 CLI，将 3DMine 地下井�
 
 # SolidCraft 井巷实体 · 2.9
 
+实时改模先读[即时联动](../mining-cad/references/realtime.md)。使用统一服务或 mine3d 的 `sync_live_state`、`sync_live_solidcraft` 和 `sync_live_edit`。明确要求联动后才启动专用参数文档，走官方本机 MCP。确认标签页、模型身份及原生读回后再汇报。共享节点、宽高可双向传递，以参数显示的单位为准。断开后先查 `solidcraft.can_resume`。在原请求仍需联动且原进程、标签和会话都在时，优先用 `resume` 续接，核对未存修改。原生文档未保存时不要称为已交付。下文自由端限制只适用于旧的文件保存联用。
+
 在 `open_mining_desk` 面板通过 `sync_status` 核对当前的 `mine.sc` 工作副本。只允许符合条件的直线自由端 `Length_Snnnn` 参数回传，SolidCraft 使用毫米，工作台使用米。核对新版实体、端面顶点和 STEP。见[保存监听与冲突](../mining-cad/references/workbench.md)。
 
 跨会话传入宽高或共享节点时使用统一服务或 mine3d 的 [共用几何步骤](../mining-cad/references/workbench.md#把通风改线带回实体再把新断面带回风网)。`sync_share_preview` 核对范围，`sync_share_fork` 根据目标工况重建新总装。另查新 SC、STEP 的实体数和坐标。此步骤不会把任意 SolidCraft 草图改动回写到风网。

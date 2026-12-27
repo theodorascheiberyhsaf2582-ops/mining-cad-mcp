@@ -1,6 +1,14 @@
-﻿Mining CAD MCP 矿山设计与建模  2.9.8  |  Windows x64 含 Python 便携版
+﻿Mining CAD MCP 矿山设计与建模  2.9.9  |  Windows x64 含 Python 便携版
 
-2.9.8 矿山模型工作台
+2.9.9 矿山模型工作台
+即时联动   选择矩形风网会话 → 联动，按段修改宽、高、摩擦系数或共用节点。
+           桌面「连接副本」使用独立 SolidCraft 参数文档，可双向跟随。
+           断开后保留原标签，可在相同会话点「续接原窗口」。合订本见第 177–188 页。
+           3DMine、Ventsim 选中对象可在原窗口核对。查看「原生核对清单」，编辑后复读。
+           整模换版仍需载入新副本。风网变动后重新 F5，另存、重开再核对。
+           「联动 → 全矿跟随」显示共享草稿。原入口「全矿跟随」显示已发布版本。
+           详见工作台使用说明第 21 节。
+
 全矿跟随   井巷联用 → 新建会话 → 基础模型「云岫 · 西翼调坡加宽 · 全矿跟随」。
            填新名称后点「创建并核对」。已有云岫会话可选中井巷，点「全矿跟随」。
            默认只读跟随已发布版本。开启保存监听需另行确认，原生窗口需重新载入。
@@ -120,6 +128,6 @@ GIS 生成带高程的 GeoPackage 和 XYZ 点云。请核实坐标系与高程�
 安装技能后双击「连接Codex-MCP.cmd」。此步需本机 Codex CLI，使用已安装的便携解释器。已有不同的同名连接会保留。新开对话可说「用 $mining-cad 核对我的项目，先列能生成哪些成果」「用 ventsim 看示例风路 1」「用 hintcad 检查纬地宿主，读示例 1 的项目引用」。
 新安装默认登记一个 mining-cad 本机服务。已有分立服务时安装程序保留原配置，不会重复登记。两种方式默认使用用户目录下的 Documents\3DMine项目，练习另存 Documents\3DMine练习。本地标准输入输出通信，不开放网络端口。客户端将收到所选工具返回的数据。请按资料保密要求使用。
 
-mining-cad 登记 85 个接口，包括 1 个界面专用请求。使用旧连接时 mine3d 有 61 个工具，ventsim 有 14 个，hintcad 有 10 个。官方 SolidCraft MCP 保留原有连接。切换到不支持新服务的旧版前，先执行 codex mcp remove ventsim 和 codex mcp remove hintcad。若旧版也不含 mine3d，再执行 codex mcp remove mine3d。只移除连接不会删除作业。恢复旧版按本安装器最近一次的备份恢复技能，未曾安装的技能会移回备份。
+mining-cad 登记 92 个接口，包括 1 个界面专用请求。使用旧连接时 mine3d 有 68 个工具，ventsim 有 14 个，hintcad 有 10 个。官方 SolidCraft MCP 保留原有连接。切换到不支持新服务的旧版前，先执行 codex mcp remove ventsim 和 codex mcp remove hintcad。若旧版也不含 mine3d，再执行 codex mcp remove mine3d。只移除连接不会删除作业。恢复旧版按本安装器最近一次的备份恢复技能，未曾安装的技能会移回备份。
 
 详细操作见 skills\3dmine-control\references 中的 mcp-local.md、native-control.md 和 joint-modeling.md。Complete 的「打开教程.html」仍为合订本，新增功能请看技能包内的说明。

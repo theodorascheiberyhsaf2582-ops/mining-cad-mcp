@@ -178,6 +178,11 @@ def _vent(seed,base,prior,doc,path,*,guard=None):
     rows={e['airway_id']:e for e in doc['segments']}
     points=M.xyz(original)
     need(len(records)==len(rows),"VSM 新增或缺少风路，请另建会话。")
+    edges=M.ways(original)
+    for r in records:
+        i=int(r["Unique No"])
+        if i in edges:
+            vent.check_selection(edges[i],r)
     records,as_saved=_saved_axes(vent,original,prior,path,records,rows,info)
     options={}
     values={}

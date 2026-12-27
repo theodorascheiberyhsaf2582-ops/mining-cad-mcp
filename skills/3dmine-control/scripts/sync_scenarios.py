@@ -33,9 +33,9 @@ NOTES = [
 
 
 @contextmanager
-def _current(work,session,revision,*,writing=False):
+def _current(work,session,revision,*,writing=False,wait=0):
     root=S.directory(work,S.ROOT,session)
-    with S.locked(root):
+    with S.locked(root,wait=wait):
         h=S._record(root)
         need(h["history"][-1]["sha256"]==revision,"会话版本已更新，请刷新后重试。")
         def stable():

@@ -5,6 +5,10 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 # Ventsim DESIGN 后台建模与分析 · 2.9
 
+要在原窗口改宽高，先看[即时联动](../mining-cad/references/realtime.md)。在统一服务或 mine3d 用 `sync_live_guide` 和 `sync_live_selection` 核对一条自定义方形风路，实读唯一编号、端点及应用后的断面，不能用索引替代编号。另存前退出编辑并取消选择。状态多出 0x20000 时不接收，保留文件并在新位置另存核对。选中对象往返不含自动 F5。
+
+用户要求恢复解算时先查当前中文版实例的「关于」、实际运行菜单和官方许可管理器的「激活」入口。已有解算权限时直接复用该进程，不重复激活或释放。认证和授权由许可持有人通过官方界面完成。不能仅凭许可证截图推断当前窗口能解算，不能把查看器归因于汉化。
+
 跨软件保存联动和增阻对照走[工作台](../mining-cad/references/workbench.md)。`open_mining_desk`、`sync_status` 在统一服务或 mine3d。工作副本 `network.vsm` 须保持同一风路标识和拓扑。区分存档读数、独立试算和本次原厂 F5。变更模型参数后旧读数失效。
 
 全套交付可从[矿山设计统一入口](../mining-cad/SKILL.md)开始。单连接模式用 mining-cad 调用下文同名工具，分立模式沿用原连接。

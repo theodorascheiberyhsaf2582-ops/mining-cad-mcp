@@ -1,0 +1,78 @@
+<dialog id="rt" aria-labelledby="rtTitle">
+  <div class="rt-head">
+    <div class="rt-ident"><h2 id="rtTitle">即时联动</h2><span id="rtSession"></span></div>
+    <div class="rt-actions">
+      <button id="rtUndo" data-rt="undo" title="撤回上一步联动修改">撤回</button>
+      <button id="rtReset" data-rt="reset" title="将草稿恢复至当前发布版，可撤回">恢复基准</button>
+      <button class="rt-major" id="rtBranch" data-rt="branch">另建方案</button>
+      <button class="icon" data-rt="close" aria-label="退出即时联动" title="退出即时联动">×</button>
+    </div>
+  </div>
+  <div id="rtFlash" role="status" hidden></div>
+  <div id="rtConfirm" hidden><span id="rtQuestion"></span>
+    <div class="rt-actions"><button data-rt="cancel">取消</button><button data-rt="yes" class="rt-major" id="rtYes">确定</button></div>
+  </div>
+  <div id="rtFork" hidden>
+    <label>新方案名<input id="rtName" maxlength="60" autocomplete="off"></label>
+    <label>修改依据<input id="rtReason" maxlength="256" autocomplete="off"></label>
+    <div class="rt-actions"><button data-rt="cancel">取消</button><button data-rt="publish" class="rt-major">生成新副本</button></div>
+  </div>
+  <div class="rt-main">
+    <div class="rt-stage">
+      <div class="rt-viewport" tabindex="0" role="region" aria-label="即时联动模型">
+        <div id="rtView"></div>
+        <div class="rt-nav"><button data-rt="iso">轴测</button><button data-rt="top">俯视</button>
+          <button data-rt="fit" title="缩放到整个模型">全图</button><button data-rt="focus">定位</button></div>
+        <div class="rt-plate"><b id="rtBadge"></b><span id="rtFlow"></span><small id="rtSource"></small></div>
+        <div class="rt-overlay" id="rtNetwork"></div>
+      </div>
+      <div class="rt-strip">
+        <button id="rtWhole" data-rt="whole" hidden title="保留当前联动，在完整井上下场景内跟随草稿">全矿跟随</button>
+        <div id="rtStep"></div><div id="rtImpact"></div>
+      </div>
+      <details class="rt-log"><summary id="rtLast">最近更改</summary><div id="rtEvents"></div></details>
+    </div>
+    <div class="rt-panel">
+      <section class="rt-link">
+        <div class="rt-line"><h3>SolidCraft</h3><span id="rtStatus"></span><button data-rt="connect" id="rtConnect">连接副本</button></div>
+        <p id="rtInfo"></p>
+        <button type="button" data-rt="resume" id="rtResume" class="rt-major" hidden>续接原窗口</button>
+        <div id="rtConflict" hidden><div id="rtDiff"></div>
+          <div class="rt-actions"><button data-rt="keep_draft">保留工作台值</button><button data-rt="keep_native">保留原生值</button></div>
+        </div>
+      </section>
+      <section class="rt-entry">
+        <div class="rt-line"><label for="rtPick">风路</label><select id="rtPick"></select></div>
+        <div id="rtAttr"></div>
+        <div id="rtForm" role="group" aria-label="编辑所选风路">
+          <div class="rt-fields">
+            <label>宽度 m<input type="number" step="any" required id="rtW"></label>
+            <label>高度 m<input type="number" step="any" required id="rtH"></label>
+            <label title="摩擦系数，单位 kg/m³">摩擦系数 k<input type="number" step="any" required id="rtK"></label>
+          </div>
+          <div id="rtNodes"></div>
+          <p id="rtHint"></p>
+          <div class="rt-actions">
+            <button type="button" data-rt="revert" id="rtRevert" disabled>取消输入</button>
+            <button type="button" data-rt="edit" class="rt-major" id="rtApply" disabled>更新草稿</button>
+          </div>
+        </div>
+      </section>
+      <section class="rt-extra">
+        <div class="rt-line"><h3>3DMine · Ventsim</h3><span>选中对象辅助往返</span></div>
+        <p>可以在原窗口核对端点和断面。原生编辑后请复读，整模换版仍需要载入新副本。风量需另做 F5 重算。</p>
+        <details id="rtGuide"><summary>查看原生核对清单</summary>
+          <div class="rt-line"><label for="rtEndpoint">共用节点</label>
+            <select id="rtEndpoint"><option value="start">起点</option><option value="end">终点</option></select>
+          </div>
+          <div id="rtGuideBody" aria-live="polite"></div>
+        </details>
+        <details><summary>参数和保存范围</summary>
+          <p id="rtMap"></p>
+          <p>同一节点关联的风路一起更新。摩擦系数只参与风网计算。草稿自动保存在本工作区，不更改发布版。断开只停止传递，软件内未保存的改动请另存。</p>
+          <p>桌面停止联系 180 秒后自动断开。独立计算用于对照，不能替代原生模拟或工程复核。</p>
+        </details>
+      </section>
+    </div>
+  </div>
+</dialog>

@@ -132,7 +132,7 @@ class View{
     this.input();
     this.resize=new ResizeObserver(()=>{
       const w=el.clientWidth,h=el.clientHeight;if(w<=0||h<=0)return;
-      if(this.w>50&&this.h>50)this.s*=Math.min(w/this.w,h/this.h);
+      if(this.w>50&&this.h>50&&!this.fixedScale)this.s*=Math.min(w/this.w,h/this.h);
       this.w=w;this.h=h;this.gpu?.setSize(w,h,false);
       if(this.model&&this.fitted)this.fit();else this.draw();
     });
@@ -220,7 +220,7 @@ class View{
       for(const v of piece.points)pts.push(v);
       if(s.role!=='external'){
         piece.mesh=this.mesh(piece.points,piece.faces,piece.color,'solid');
-        this.line(piece.edges,'#cbeaff',.38,'solid');
+        piece.outline=this.line(piece.edges,'#cbeaff',.38,'solid');
       }
       this.pieces.push(piece);
     }
@@ -228,6 +228,50 @@ class View{
     this.grid();
     this.select(id);
     if(!keep||!before)this.orientation('iso');else if(this.fitted)this.fit();else this.draw();
+  }
+  followMine(model,id){
+    // The network has fixed topology. Never replace the active camera, grid,
+    // transform, selection or GPU objects when a parameter changes.
+    const rows=new Map(model.segments.map(r=>[r.airway_id,r]));
+    const equal=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+    if(this.kind!=='mine'||rows.size!==this.pieces.length||rows.size!==model.segments.length)
+      throw Error('风网拓扑已变化，已暂停联动。');
+    const patch=[];
+    for(const p of this.pieces){
+      const a=p.row,b=rows.get(a.airway_id);
+      if(!b||a.start_node!==b.start_node||a.end_node!==b.end_node||a.role!==b.role||
+         a.shape!=='rectangle'||b.shape!==a.shape||b.section_xy_mm.length!==4)
+        throw Error('风路端点、类别或断面类型已变化。');
+      if(!equal(a.start_m,b.start_m)||!equal(a.end_m,b.end_m)||a.width_m!==b.width_m||
+         a.height_m!==b.height_m||!equal(a.u_axis,b.u_axis)||!equal(a.v_axis,b.v_axis)){
+        const next=rings(b,this.origin);
+        if(next.points.length!==p.points.length||next.edges.length!==p.edges.length||
+            !equal(next.faces,p.faces)||!next.points.every(Number.isFinite))
+          throw Error('断面网格无法原位更新。');
+        patch.push([p,next]);
+      }
+    }
+    const apply=(obj,v,mesh)=>{
+      if(!obj)return;
+      const g=obj.geometry,pos=g.getAttribute('position');
+      pos.array.set(v);pos.needsUpdate=true;
+      if(mesh)g.computeVertexNormals();
+      g.computeBoundingSphere();
+    };
+    for(const [p,next] of patch){
+      apply(p.mesh,next.points,true);apply(p.outline,next.edges,false);
+      Object.assign(p,next);
+    }
+    for(const p of this.pieces){
+      p.row=rows.get(p.row.airway_id);p.color=tint(p.row);
+    }
+    // Even an unmodified edge may have new flow or direction.
+    if(patch.length){
+      this.verts=this.pieces.flatMap(p=>p.points);
+      this.bounds=bounds(this.verts);this.cpuCache=null;
+    }
+    this.model=model;this.select(id);
+    return patch.map(([p])=>p.row.airway_id);
   }
   grid(){
     const {lo,hi,diag,mid:c}=this.bounds;
@@ -303,7 +347,9 @@ class View{
     if(this.kind==='mine'){
       const p=this.pieces.find(q=>q.row.airway_id===this.id);if(!p)return;
       this.centre=mid(p.a,p.b);
-      this.s=Math.min(this.w,this.h)*.62/Math.max(p.row.length_m,p.row.width_m*2,p.row.height_m*2);
+      // A draft can open before the first ResizeObserver delivery.
+      const size=Math.min(this.el.clientWidth||this.w,this.el.clientHeight||this.h);
+      this.s=size*.62/Math.max(p.row.length_m,p.row.width_m*2,p.row.height_m*2);
     }else{
       this.centre=this.section.centre;
       if(!follow||!this.s)this.s=Math.max(1.35,Math.min(this.w,this.h)/Math.max(48,1.55*(this.section.design.at(-1)[0]-this.section.design[0][0])));
@@ -441,7 +487,7 @@ class View{
         g.lineTo(x-ex*8,y-ey*8);g.lineTo(x-ex*11+ey*4.4,y-ey*11-ex*4.4);g.closePath();
         g.fillStyle='#fffbea';g.fill();g.lineWidth=.8;g.strokeStyle='#16272b88';g.stroke();
       }
-      if(active)labels.push([m[0],m[1]-Math.max(21,Math.min(45,this.s*v.height_m*.82)),v.route+(ext?'  ·  外部边界  ·  ':'  ·  ')+number(v.length_m,2)+' m',true]);
+      if(active)labels.push([m[0],m[1]-Math.max(21,Math.min(45,this.s*v.height_m*.82)),(v.display_route||v.route)+(ext?'  ·  外部边界  ·  ':'  ·  ')+number(v.length_m,2)+' m',true]);
     }
     if(this.layers.nodes){
       const taken=[];

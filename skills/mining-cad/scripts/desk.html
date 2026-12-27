@@ -10,7 +10,8 @@
 {{compare.css}}
 {{quantity.css}}
 {{route.css}}
-{{desk_studies.css}}</style>
+{{desk_studies.css}}
+{{realtime.css}}</style>
 {{WIND_STYLE}}
 </head>
 <body>
@@ -95,6 +96,7 @@
  <div id="footerHint">拖动旋转 · 右键平移 · 滚轮缩放 · 双击定位</div>
 </footer>
 </div>
+{{realtime.html}}
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dhead"><h2 id="dialogTitle"></h2>
 <button class="icon" data-do="close" title="关闭"><i data-i="x"></i></button></div>
 <div id="dcontent"></div><div id="derror" hidden></div><div id="dactions"></div></dialog>
@@ -118,6 +120,7 @@
 <script>{{desk_sections.js}}</script>
 <script>{{desk_studies.js}}</script>
 <script>{{desk_live.js}}</script>
+<script>{{desk_realtime.js}}</script>
 <script>{{desk_examples.js}}</script>
 {{YUNXIU}}
 <script>{{desk.js}}</script>

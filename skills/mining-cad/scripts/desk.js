@@ -97,6 +97,7 @@ function windLesson(axis=6){
 }
 let studyRequested=null;
 function applyTarget(t){
+  if($('rt').open){toast('退出即时联动后再切换项目。',true);return;}
   if(t?.example==='linxi_air'&&!snapshot){
     if(!appReady){studyRequested=t;return;}
     if(busy){target=t;return;}
@@ -116,7 +117,7 @@ function applyTarget(t){
     return;
   }
   if(!t?.session&&!t?.road)return;
-  if(!t.alignment&&!t.follow_revision&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
+  if(!t.alignment&&!t.follow_revision&&!t.live_revision&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
   if(t.road&&t.road===roadItem?.name&&kind==='road')return;
   if(appReady&&(draft||$('dialog').open||$('yxCase')?.open)){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
@@ -133,7 +134,7 @@ if(child)on(window,'message',e=>{
     finish(m.id,!m.error,m.error?m.error.message:m.result);return;
   }
   // A pinned alignment is opened from the verified tool result, never from partial input.
-  if(m.method==='ui/notifications/tool-input'&&!m.params?.arguments?.alignment&&!m.params?.arguments?.follow_revision)applyTarget(m.params?.arguments);
+  if(m.method==='ui/notifications/tool-input'&&!m.params?.arguments?.alignment&&!m.params?.arguments?.follow_revision&&!m.params?.arguments?.live_revision)applyTarget(m.params?.arguments);
   if(m.method==='ui/notifications/tool-result')applyTarget(m.params?.structuredContent||m.params?.result?.structuredContent);
   if(m.method==='ui/notifications/host-context-changed')context(m.params||{});
   if(m.method==='ui/resource-teardown'){
@@ -152,7 +153,7 @@ const examples=window.MineExamples({$,btn,esc,field,note,txt,option,pathRow,moda
     if(id!==null){selectSegment(id);view.focus();}
   },
   refreshCatalog:async()=>{home=await call('home');if(model||currentRoad)bar();return home;}});
-if(!snapshot&&(native||child||side))window.MiningCaseEdit=examples.start;
+if(!snapshot&&(native||child||side))window.MiningCaseEdit=arg=>$('rt')?.open?'请先退出即时联动，再创建新会话。':examples.start(arg);
 const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
   state:()=>({session,kind,latest,model,selected,native,home}),history,coords,coordChanges,captureChanges,draftGuard,
   opened:async (data,id)=>{
@@ -273,6 +274,13 @@ function slim(name,scroll=true){
   if(name!=='list')detail.scrollTop=goal?goal.getBoundingClientRect().top-detail.getBoundingClientRect().top+detail.scrollTop:0;
   if($('slim').getBoundingClientRect().bottom>innerHeight-96)$('slim').scrollIntoView({block:'start'});
 }
+const realtime=window.MineRealtime({$,call,View,flow,child,native,onBranch:()=>{
+  run('更新会话列表',async()=>{home=await call('home');bar();});
+}});
+function mayFollow(){
+  return !snapshot&&kind==='mine'&&session&&model?.kind==='network'&&model.segments.length<=250&&
+    model.segments.every(s=>s.shape==='rectangle'&&!s.equivalent);
+}
 function bar(){
   const mine=kind==='mine';
   $('mineTab').classList.toggle('active',mine);$('roadTab').classList.toggle('active',!mine);
@@ -291,7 +299,8 @@ function bar(){
   }
   const monitor=session?.monitor;
   $('stateButtons').innerHTML=ic('refresh','sync','重新加载项目','framed')+
-    (mine?(session?ic('paths','folder','查看工作副本与版本文件','framed hideSmall')+btn('plans','方案','layers','framed plan-tab','对比、批量调整或另建方案')+btn('history','历史','history','framed')+
+    (mine?(session?ic('paths','folder','查看工作副本与版本文件','framed hideSmall')+
+    (mayFollow()?btn('realtime','联动','sync','framed rt-launch','即时联动 · 工作台、MCP 与 SolidCraft 原生文档'):'')+btn('plans','方案','layers','framed plan-tab','对比、批量调整或另建方案')+btn('history','历史','history','framed')+
     btn('watch',monitor?.enabled?'暂停监听':monitor?.elsewhere?'其他窗口监听':'开启监听',monitor?.enabled?'pause':'play',
       monitor?.enabled?'green':'primary','保存后校验并同步当前会话',monitor?.elsewhere?'disabled':''):
     btn('new','新建会话','plus','primary')):((roadItem?ic('paths','folder','道路成果位置','framed'):'')+btn('new','导入纬地','plus','primary')));
@@ -562,7 +571,7 @@ async function loadSession(name,keep=false){
 async function loadHome(t,first=false){
   home=await call('home');channel();
   const launch=first&&!t&&(native&&document.body.dataset.follow?
-    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway)}:
+    {session:new TextDecoder('utf-8',{fatal:true}).decode(b64(document.body.dataset.follow)),airway_id:Number(document.body.dataset.airway),live:document.body.dataset.live==='1'}:
     side&&home.initial_follow);
   if(launch)t={session:launch.session};
   // Host notifications can arrive while the initial directory request is in flight.
@@ -574,7 +583,15 @@ async function loadHome(t,first=false){
     await loadRoad(item);
   }else if(t?.session||home.sessions.length){
     await loadSession(t?.session||home.monitored||home.sessions[0].session,true);
-    if(launch&&launch.session===t?.session){
+    if(launch?.live&&launch.session===t?.session||t?.live_revision&&!snapshot){
+      const req=launch?.live?launch:t,n=req.airway_id;
+      if(!mayFollow()||MineLive.message(session)||!Number.isInteger(n)||!model.segments.some(s=>s.airway_id===n))
+        throw Error('未进入即时联动。请核对风路编号、版本和待处理的保存。');
+      if(req.live_revision&&(req.revision!==session.revision||req.source_sha256!==session.source_sha256||req.version_no!==session.no))
+        throw Error('发布版已变化，不能直接定位旧草稿。');
+      selectSegment(n);view.focus();
+      await realtime.open(session,n,req.live_revision);
+    }else if(launch&&launch.session===t?.session){
       const id=launch.airway_id;
       if(session?.session===launch.session&&MineLive.capable(session)&&!MineLive.message(session)&&
          Number.isInteger(id)&&id>0&&id<=238&&model.segments.some(r=>r.airway_id===id)){
@@ -759,24 +776,24 @@ async function monitor(enabled){
   toast(enabled?'已开启工作副本监听。':'监听已暂停。已开始的写入将完成或回退。');
 }
 async function poll(){
-  if(!appReady||snapshot||busy||polling||$('dialog').open||!session||kind!=='mine'||document.hidden)return;
+  if(!appReady||snapshot||busy||polling||$('rt').open||$('dialog').open||!session||kind!=='mine'||document.hidden)return;
   polling=true;
   const before=session;
   let pulse;
   try{
     const body={session:before.session,include:false,inspect:false};
     let data=await call('state',body);
-    if(before!==session||busy||$('dialog').open||kind!=='mine')return;
+    if(before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine')return;
     pulse=true;
     if(data.revision!==before.revision){
       if(draft){latest=data;statusNote();return;}
       data=await call('state',{...body,include:true,inspect:true,verify:true});
-      if(before!==session||busy||$('dialog').open||kind!=='mine'||draft)return;
+      if(before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine'||draft)return;
       showState(data,true);toast(data.pending?.length?'版本已更新，另有一笔保存等待处理。':'已同步至第 '+data.no+' 版。其他软件可重新载入当前副本。');return;
     }
     if(data.ticket!==before.ticket||(data.state==='interrupted')!==(before.state==='interrupted')){
       if(data.pending.length&&!data.settling)data=await call('state',{...body,inspect:true});
-      if(before!==session||busy||$('dialog').open||kind!=='mine'||data.revision!==before.revision)return;
+      if(before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine'||data.revision!==before.revision)return;
       const {model:md,history}=session;session={...data,model:md,history};
       if(!draft)mineDetails();
     }else if(session.monitor.enabled===data.monitor.enabled&&session.monitor.elsewhere===data.monitor.elsewhere&&session.monitor.phase===data.monitor.phase&&session.monitor.error===data.monitor.error){
@@ -864,6 +881,8 @@ function more(){
     (model?.kind==='network'?option('routeOpen','pen','图上改线 · 调坡','拖动节点、平移路线、固定两端调坡与批量改断面'):'')+
     option('quantities','cube','井巷几何量复核','核对原生实体、交汇体积、重复量与合并体积')+
     option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
+    (mayFollow()?option('realtime','sync','即时联动','更新共享草稿，在桌面端连接 SolidCraft 参数副本')+
+     option('history','history','历史版本','查阅已发布版本与取回记录')+option('refresh','sync','重新读取项目','核对磁盘上的最新版本'):'')+
     (mayTest()?option('f5-start','wind','Ventsim 复测','准备会话初值、核对 F5.vsm、将存档读数接收为新版'):'')+
     (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
   modal('工作区与工具',option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用会话')+planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
@@ -908,6 +927,11 @@ function updateDialogProgress(){
 function act(el){
   const action=el.dataset.do;
   if(busy)return;
+  if(action==='realtime'){
+    draftGuard();
+    if(!mayFollow())throw Error('请先选择一份矩形风网会话。');
+    close();return run('读取共享草稿',()=>realtime.open(session,selected));
+  }
   if(action==='slim')return slim(el.dataset.pane);
   if(['iso','top','side'].includes(action))return view.orientation(action);
   if(action==='fit')return view.fit();
@@ -1064,7 +1088,7 @@ on(document,'change',e=>{
 on($('dialog'),'close',()=>{if(!$('dialog').open){plans.release();studies.release();}});
 on($('dialog'),'cancel',e=>{if(busy||plans.restorePreview())e.preventDefault();});
 on(document,'keydown',e=>{
-  if(busy||$('dialog').open||$('yxCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(busy||$('rt').open||$('dialog').open||$('yxCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.target.id==='chainage'&&e.key==='Enter'){e.preventDefault();showStation();return;}
   if(['INPUT','SELECT','BUTTON','TEXTAREA'].includes(e.target.tagName))return;
   if(e.key.toLowerCase()==='f')view.fit();
@@ -1085,7 +1109,7 @@ async function boot(){
   try{
     if(side)await side.connect();
     if(!snapshot&&child){
-      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.8'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
+      const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.9'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
     if(snapshot){

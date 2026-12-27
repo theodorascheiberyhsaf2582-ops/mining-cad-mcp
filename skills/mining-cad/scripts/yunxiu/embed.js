@@ -49,10 +49,11 @@ window.MiningShowcase=(()=>{
     status.hidden=true;host.hidden=false;
     yunxiuViewer(root,p);
     panel=p;
+    window.MiningCaseDraftTick=s=>{if(dialog.open&&panel===p)p.receiveDraft?.(s);};
     window.MiningCaseTick=s=>{if(dialog.open&&panel===p)p.receive?.(s);};
   }
   dialog.addEventListener('close',()=>{
-    if(!document.getElementById('dialog')?.open)document.getElementById('yxLaunch')?.focus({preventScroll:true});
+    if(!document.getElementById('rt')?.open&&!document.getElementById('dialog')?.open)document.getElementById('yxLaunch')?.focus({preventScroll:true});
   });
   return async function startCase(pick=null,axis=null){
     if(!dialog.open)dialog.showModal();

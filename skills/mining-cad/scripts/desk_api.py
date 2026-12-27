@@ -20,9 +20,10 @@ import sync_model as M
 import sync_store as S
 import sync_scenarios as C
 import sync_geometry as G
+import sync_live_api as LiveAPI
 import sync_roads as R
 
-VERSION="2.9.8"
+VERSION="2.9.9"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -59,7 +60,7 @@ def html(*,snapshot=None,desktop=False):
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+    for name in ["desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_realtime.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -94,10 +95,12 @@ class Desk:
         self.work=L.folder(work)
         self.desktop=desktop
         self.studies=None
+        self.live=LiveAPI.Hub(self.work,desktop)
         self.watch=S.Watcher(self.work,lease=None if desktop else 120)
         self.road=R.Road()
 
     def close(self):
+        self.live.close()
         self.watch.close()
 
     def home(self):
@@ -123,6 +126,7 @@ class Desk:
 
     def switch(self,selected):
         need(self.desktop,"只可在独立软件内切换项目根目录。")
+        need(not self.live.active(),"请先在联动窗口断开原生连接。")
         need(not self.watch.selected,"请先暂停当前窗口的保存监听。")
         need(self.studies is None or not self.studies.active(),"报告建模正在进行，请完成后再切换工作区。")
         dest=L.folder(Path(selected))
@@ -133,6 +137,7 @@ class Desk:
         S.catalog(dest);R.catalog(dest);R.entries(dest)
         self.watch.close()
         self.work=dest
+        self.live=LiveAPI.Hub(dest,self.desktop)
         self.studies=None
         self.watch=S.Watcher(dest)
         self.road=R.Road()
@@ -163,6 +168,7 @@ class Desk:
     def request(self,action,args):
         need(type(args) is dict and type(action) is str,"工作台请求无效。")
         if action=="home":return self.home()
+        if action.startswith("live_"):return self.live.request(action,args)
         if action=="study":
             import desk_studies
             if self.studies is None:self.studies=desk_studies.Studies(self.work,self.desktop)

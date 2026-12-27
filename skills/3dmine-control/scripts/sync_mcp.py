@@ -37,8 +37,8 @@ def configure(server,a,groups):
         tools.update(section_inputs.schemas(a))
         uri=server.ui_uri=app().resource()[0]
         axis=dict(type="integer",minimum=1,description="按风路 ID 定位一段井巷，V088 对应 88。")
-        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图，example=linxi_air 打开林溪三组风量对照与读图练习。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。云岫会话可传 follow_revision 在全矿中跟随已发布版。打开不创建会话，也不开启保存监听。",
-                           dict(session=name,road=name,project=name,airway_id=axis,
+        tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图，example=linxi_air 打开林溪三组风量对照与读图练习。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。云岫会话可传 follow_revision 在全矿中跟随已发布版。传 session、revision、live_revision、airway_id 进入即时联动。打开不创建会话，不自动连接原生软件或开启保存监听。",
+                           dict(session=name,road=name,project=name,airway_id=axis,revision=sha,live_revision=sha,
                                 follow_revision=dict(sha,description="同一云岫教学会话的当前版本摘要，跟随已发布版本。可带实体风路号。"),
                                 example=a.string("只读案例，不能与 session、project 或 road 同传。",16,enum=["yunxiu","linxi_air"])))
         tools[OPEN].update(title=TITLE,_meta={"ui":{"resourceUri":uri,"visibility":["model","app"]},
@@ -73,6 +73,8 @@ def configure(server,a,groups):
         seq=dict(type="array",minItems=1,maxItems=64,uniqueItems=True,
                  items=a.string("节点原始编号，用字符串表示。",128),
                  description="按行进顺序排列的相邻节点，单个节点可查全部接入方向。")
+        import sync_live_api
+        tools.update(sync_live_api.schemas(a,pair,sha,axis,edits,reason))
         tools["sync_route_lesson"]=a.tool("图上改线实训与核对",
             "不带参数列出 8 道教学实训。指定 code 获取题干及 sync_create 的选模参数。"
             "带 session 和 revision 复核当前已存结果，加 changes 则核对未写入的草案。按原配模型逐项检查，另列误改，不提交。",
@@ -212,6 +214,16 @@ def invoke(server,a,action,/,**kw):
             return R.verify(server.work,**kw)
         engine=details(server)
         if action==OPEN:
+            if "live_revision" in kw:
+                a.need(set(kw)=={"session","revision","live_revision","airway_id"},
+                       "即时联动请提供会话名、发布摘要、草稿摘要和风路编号。")
+                number=kw["airway_id"]
+                current=engine.live.request("live_state",dict(session=kw["session"],revision=kw["revision"],
+                                            airway_id=number),tool=True)
+                a.need(current["live_revision"]==kw["live_revision"],"草稿已变化，请先用 sync_live_state 重新核对。")
+                return dict(ok=True,title=TITLE,version_no=current["no"],source_sha256=current["source_sha256"],
+                            native_connect=False,seq=current["seq"],**kw)
+            a.need("revision" not in kw,"只传发布摘要无法定位草稿。")
             if "follow_revision" in kw:
                 a.need(set(kw) in ({"session","follow_revision"},{"session","follow_revision","airway_id"}),
                        "全矿跟随需要会话名和核对过的版本，可选实体井巷编号。")
@@ -256,6 +268,8 @@ def invoke(server,a,action,/,**kw):
             return dict(ok=True,title=TITLE,**kw)
         if action==UI:
             return engine.request(kw["action"],app().decode(kw.get("body","{}")))
+        if action.startswith("sync_live_"):
+            return engine.live.request(action[5:],kw,tool=True)
         if action=="sync_route_lesson":
             import sync_route_lesson
             return sync_route_lesson.request(server.work, **kw)
