@@ -9,7 +9,7 @@
     </div>
   </div>
   <div id="rtFlash" role="status" hidden></div>
-  <div id="rtConfirm" hidden><span id="rtQuestion"></span>
+  <div id="rtConfirm" hidden><div id="rtCheck"><span id="rtQuestion"></span><div id="rtReviewed" hidden></div></div>
     <div class="rt-actions"><button data-rt="cancel">取消</button><button data-rt="yes" class="rt-major" id="rtYes">确定</button></div>
   </div>
   <div id="rtFork" hidden>
@@ -40,6 +40,7 @@
         <div class="rt-actions">
           <button type="button" data-rt="files_toggle" id="rtFiles" class="rt-major" hidden>开启后台同步</button>
           <button type="button" data-rt="files_resume" id="rtFilesResume" hidden>续接</button>
+          <button type="button" data-rt="files_review" id="rtFilesReview" hidden>复核上组</button>
           <button type="button" data-rt="files_folder" id="rtFilesFolder" hidden>打开本组</button>
         </div>
         <div id="rtFileProblem" hidden>
@@ -47,8 +48,23 @@
           <div id="rtFileChoices" class="rt-actions"></div>
         </div>
         <details id="rtFilePaths" hidden><summary id="rtFileCount">本组文件</summary><div id="rtFileList"></div></details>
+        <details id="rtVersions" hidden>
+          <summary>旧组对照</summary>
+          <div class="rt-actions">
+            <select id="rtEdition" aria-label="要对照的副本组号"></select>
+            <button type="button" data-rt="version_read" id="rtReadVersion">与草稿对照</button>
+            <button type="button" data-rt="version_show" id="rtShowVersion" disabled>打开该组</button>
+          </div>
+          <p id="rtVersionHint"></p>
+          <div id="rtVersionRows" aria-live="polite"></div>
+          <div class="rt-actions">
+            <button type="button" data-rt="version_prev" id="rtPrevVersion" hidden>上一页</button>
+            <button type="button" data-rt="version_next" id="rtNextVersion" hidden>下一页</button>
+          </div>
+        </details>
         <details><summary>在两端继续编辑</summary>
           <p>开一次 Axis 的 3DS 和 Network 的 VSM。修改后按 Ctrl+S 保存在原路径。3DMine 需改齐共点，Ventsim 需应用、清空选择并关闭属性栏。每批副本的轴线图层和风路编号用于匹配，请勿换名或串用。</p>
+          <p>退出后再回到同一工作区、同一会话和版本，点「复核上组」查看离线保存，再点「接回原组」。只接回最近一次启动的各版副本。新建一组会替换接续记录，旧文件保留。</p>
           <p>可以在旧窗口继续编辑。查看合并结果请看工作台或打开新组。后台不改写已打开的窗口。3DP 只供查看，VSM 从零风量开始，需另做 F5。最小化到托盘继续，退出联动会停止同步。</p>
         </details>
       </section>

@@ -23,7 +23,7 @@ import sync_geometry as G
 import sync_live_api as LiveAPI
 import sync_roads as R
 
-VERSION="2.9.11"
+VERSION="2.9.12"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):

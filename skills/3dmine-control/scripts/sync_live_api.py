@@ -53,7 +53,7 @@ class Hub:
     def __init__(self,work,desktop=False):
         self.work,self.desktop = work,desktop
         self.gate = threading.RLock()
-        self.room = self.solid = self.files = None
+        self.room = self.solid = self.files = self.files_review = None
         self.selections = X.Selections()
         self.joint = J.Joint()
 
@@ -76,7 +76,7 @@ class Hub:
         if not self.room or (self.room.name,self.room.revision)!=(session,revision):
             need(not self.active(),"请先断开本窗口其他会话的原生联动。")
             self.room = R.Room(self.work,session,revision)
-            self.solid = self.files = None
+            self.solid = self.files = self.files_review = None
             self.selections = X.Selections()
             self.joint = J.Joint()
         return self.room
@@ -88,17 +88,31 @@ class Hub:
         if self.files and self.files.active():
             return self.files.info()
         peer=B.observe(self.room)
-        if peer and (peer["elsewhere"] or not self.files):
+        if peer and peer["elsewhere"]:
             return peer
-        return self.files.info() if self.files else {"phase":"off","active":False}
+        current = self.files and self.files.pair.checkpoint.current()
+        result = self.files.info() if current else (peer or {"phase":"off","active":False})
+        if B.C.available(self.room):
+            result["can_review"] = True
+        return result
 
     def open_files(self, room, args):
         # The client supplies only a generation token, never a filesystem path.
-        need(self.desktop and self.files and args.keys()=={"session","revision","token"},
+        basic={"session","revision","token"}
+        need(self.desktop and self.files and (args.keys()==basic or args.keys()==basic|{"edition","head"}),
              "仅本机桌面版能打开本轮同步目录。")
         latest=self.file_status().get("latest")
-        need(latest and args["token"]==latest["token"],"同步批次已更新，请重新查看。")
-        folder=R.S.local(room.work/latest["files"]["3dmine"]).parent
+        if "edition" in args:
+            n=args["edition"]
+            need(latest and args["head"]==latest["token"] and type(n) is int
+                 and 1<=n<=latest["version"],"请先核对原副本组号。")
+            with self.files.publishing(latest["live_revision"]):
+                editor=self.files.pair.copies[n*2-2]
+                need(args["token"]==editor.token,"副本组号和批号不符。")
+                folder=R.S.local(editor.path).parent
+        else:
+            need(latest and args["token"]==latest["token"],"同步批次已更新，请重新查看。")
+            folder=R.S.local(room.work/latest["files"]["3dmine"]).parent
         need(folder.is_dir() and folder.parent==self.files.pair.home and
              folder.is_relative_to(room.folder) and folder.is_relative_to(room.work),
              "批次目录发生变化。")
@@ -109,17 +123,30 @@ class Hub:
         R._require_pin(pin)
         need(mode in B.MODES, "后台联动方式无效。")
         need(not self.file_status().get("elsewhere"),"本会话的后台同步正在其他连接运行，请在原连接控制。")
+        previous, self.files_review = self.files_review, None
         if mode=="stop":
             need(ticket is None, "停止时不传冲突摘要。")
             if self.files:
                 self.files.stop()
         else:
             need(room.snapshot(verify=True)[0]["live_revision"]==pin, "草稿已更新，请先核对。")
-            if mode in ("start","resume"):
-                need(ticket is None and not (self.files and self.files.active()), "已有后台同步或参数不符。")
-                if mode=="start":
+            if mode in ("start","resume","review","reconnect"):
+                need(not (self.files and self.files.active()), "已有后台同步。")
+                if mode == "reconnect":
+                    R._require_pin(ticket)
+                    need(ticket == previous, "请先在同一连接复核上组。")
+                else:
+                    need(ticket is None, "此操作不接收核对摘要。")
+                if mode != "resume":
+                    service = B.Service(room,pin,lease=180 if self.desktop else 120,focus=focus)
+                    if mode in ("review","reconnect"):
+                        review = service.review()
+                        if mode == "review":
+                            self.files_review = review["ticket"]
+                            return dict(ok=True, review=review, files=self.file_status())
+                        need(ticket == review["ticket"], B.C.STALE)
                     L.mod("vent_bridge").template()
-                    self.files = B.Service(room,pin,lease=180 if self.desktop else 120,focus=focus)
+                    self.files = service
                 need(self.files, "同一连接没有可续接的后台同步。")
                 self.files.start(resume=mode=="resume")
             else:
@@ -173,6 +200,13 @@ class Hub:
                 return self.selections.exchange(room,args)
             if action in ("live_solidcraft","live_files"):
                 focus=[]
+                if action=="live_files" and args.get("mode")=="compare":
+                    required=req|{"live_revision","mode","edition"}
+                    R._require_pin(pin)
+                    need((tool or self.desktop) and required<=args.keys()<=required|{"offset"}
+                         and self.files and self.files.active(),"请在当前同步连接内按副本组号对照。")
+                    comparison=self.files.compare(pin,args["edition"],args.get("offset",0))
+                    return dict(ok=True,comparison=comparison,files=self.file_status())
                 if action=="live_files" and {"airway_id","endpoint"} & args.keys():
                     args=args.copy()
                     i,endpoint=args.pop("airway_id",None),args.pop("endpoint",None)

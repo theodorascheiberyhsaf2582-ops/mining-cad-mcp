@@ -48,6 +48,9 @@
 #rtFlash,#rtConfirm,#rtFork{flex:none;padding:9px var(--gap);border-bottom:1px solid var(--border);background:var(--sel);color:var(--brand);font-size:13px;overflow-wrap:anywhere;max-height:36dvh;overflow:auto}
 #rt #rtFlash[data-error=true],#rt #rtConflict{background:#fff0db;color:#744515}
 #rtConfirm,#rtFork{flex-wrap:wrap}#rt [hidden]{display:none!important}#rtFork label{flex:1 1 185px}
+#rtCheck{flex:1 1 440px;min-width:0;line-height:1.55}
+#rtReviewed{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,288px),1fr));gap:4px 20px;margin-top:7px;padding-top:7px;border-top:1px solid var(--border);font-size:12px;user-select:text;font-variant-numeric:tabular-nums}
+#rtReviewed b{color:var(--ink);border-inline-start:3px solid #d48a3e;padding-inline-start:7px}
 #rt .rt-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,28vw,394px);flex:1;min-height:0;background:var(--paper)}
 #rt .rt-stage{display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--border)}
 #rt .rt-viewport{position:relative;isolation:isolate;overflow:hidden;min-height:150px;flex:1;background:radial-gradient(ellipse at 46% 42%,#283d49,#11212d);color:#e6f3f4}
@@ -76,6 +79,12 @@
 #rtFileList div{margin-top:4px;color:var(--ink)}
 #rtFileProblem{border-inline-start:3px solid #d48a3e;padding-inline-start:9px;margin-top:10px}
 #rtFileDiff b{display:block;margin-top:5px}
+#rtVersions .rt-actions{justify-content:flex-start}
+#rtVersions select{flex:1 1 74px;min-width:74px;height:29px;font-size:12px}
+#rtVersionRows{user-select:text;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--ink)}
+#rtVersionRows .rt-mismatch{display:grid;gap:3px;border-inline-start:3px solid var(--brand);background:var(--tint);padding:7px 8px;margin-top:7px}
+#rtVersionRows small{color:var(--muted);font-size:11px}
+#rtVersionRows .rt-mismatch span:last-of-type{color:var(--brand)}
 #rt #rtJoint{user-select:text}
 #rt .rt-line{font-size:13px;justify-content:space-between}
 #rt .rt-panel p,#rtAttr{font-size:12px;color:var(--muted);line-height:1.6;margin:7px 0 0;white-space:normal;overflow-wrap:anywhere}

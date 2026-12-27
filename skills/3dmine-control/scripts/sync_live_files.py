@@ -25,12 +25,13 @@ import sync_live as R
 import sync_model as M
 import sync_store as S
 import sync_native_files as F
+import sync_live_resume as C
 
-MODES = ("start", "stop", "resume", "keep_draft", "keep_3dmine", "keep_ventsim")
-MAX_EDITIONS = 96
+MODES = ("start", "stop", "resume", "review", "reconnect", "compare", "keep_draft", "keep_3dmine", "keep_ventsim")
+MAX_EDITIONS = C.MAX_EDITIONS
 IDLE = .35
 STABLE = .45
-LIMIT = 512 * 1024**2
+LIMIT = C.LIMIT
 
 
 def schemas(a, pin, sha, axis):
@@ -38,8 +39,12 @@ def schemas(a, pin, sha, axis):
             "start 为本轮建立独立 3DS、VSM 可编辑副本和 3DP 查看件。保存后自动归并并产生下一组，"
             "不写入厂商窗口、不运行 F5、不覆盖旧件。仅本机已核对的 Ventsim 模板。"
             "同一连接用 sync_live_state 查看 files 和续期，120 秒无查询会暂停。其他连接仅能旁观进度。"
-            "启动可加 airway_id 和 endpoint 在 3DS 高亮共点。resume 续接，stop 断开。冲突带当前 ticket 和明确的取值方向。",
+            "启动可加 airway_id 和 endpoint 在 3DS 高亮共点。resume 在同连接续接，stop 断开。"
+            "compare 带 edition 和可选 offset 分页核对任一组已保存输入与草稿的差异。"
+            "重开后先 review 复核上组，再以同连接的 review.ticket 执行 reconnect 接回原组。冲突另用当前 files.ticket。",
             dict(pin, mode=a.string("控制方式", 16, enum=list(MODES)), ticket=sha, airway_id=axis,
+                 edition=dict(type="integer",minimum=1,maximum=MAX_EDITIONS,description="对照第几组保存副本"),
+                 offset=dict(type="integer",minimum=0,maximum=2000,description="对照结果起始项，默认从 0 开始"),
                  endpoint=a.string("高亮端点", 5, enum=["start","end"])),
             list(pin)+["mode"], writes=True)}
 
@@ -177,10 +182,47 @@ def _merge(spec, submissions, policy=None):
     return patch, conflicts, ["draft", *sorted(allowed)]
 
 
+def _compare(pair, target, version, offset):
+    """Compare the saved inputs an editor saw to the live draft, never quantities."""
+    need(type(version) is int and 1 <= version <= pair.issued, "请指定本轮已有的副本组号。")
+    need(type(offset) is int and 0 <= offset <= 2000, "对照起点无效。")
+    counts, paths, rows = {}, {}, []
+    for c in pair.copies[version*2-2:version*2]:
+        paths[c.app] = c.path.relative_to(pair.room.work).as_posix()
+        old = M.fields(c.spec)
+        counts[c.app] = 0
+        for key,value in M.diff(c.spec, target).items():
+            node = key.startswith("node:")
+            if c.app == F.MINE and not node:
+                # The editable 3DS contains axes only, with no sections or controls.
+                continue
+            kind = "node" if node else key.split(":")[-1]
+            counts[c.app] += 1
+            rows.append((c.app, key, kind, old[key], value))
+    need(offset == 0 or offset < len(rows), "对照范围已变化，请从首项重新核对。")
+    changes = []
+    for app,key,kind,old,value in rows[offset:offset+12]:
+        ids = R.changed_ids(target, {key:value})
+        changes.append(dict(app=app, field=M.describe(key), kind=kind, saved=old, draft=value,
+                            airways=ids, unit={"k":"kg/m³","control":""}.get(kind,"m")))
+    return dict(group=pair.home.name, version=version, token=pair.copies[2*version-1].token,
+                editions=pair.issued, received=pair.accepted, head=pair.latest["token"],
+                live_revision=pair.latest["live_revision"], files=paths,
+                counts=counts, offset=offset, total=len(rows), rows=changes,
+                next_offset=offset+12 if offset+12 < len(rows) else None,
+                tokens=[c.token for c in pair.copies[::2]],
+                source="saved_inputs", native_window_read=False, native_window_write=False,
+                native_solver_verified=False, production_approval=False)
+
+
 def _stamp(path):
     # A cheap wake-up hint only. Content digests, not mtimes, guard commits.
     s = S.local(path).stat(follow_symlinks=False)
     return s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_ino, getattr(s,"st_file_attributes",0)
+
+
+class ReviewChanged(L.LinkError):
+    """Stop before a new connection acts on an obsolete preview."""
 
 
 class Pair:
@@ -197,6 +239,39 @@ class Pair:
         self.pending = self.rejected = None
         self.last = {}
         self.views = {}
+        self.checkpoint = self.guard = None
+
+    def review(self):
+        """Decode offline saves without editing, publishing or starting a worker."""
+        room = self.room
+        state, spec = room.snapshot(verify=True)
+        need(state["live_revision"] == self.pin, C.STALE)
+        self.checkpoint.load(self, state)
+        before = self._stamps()
+        hashes = self._hashes()
+        submissions, changes = [], []
+        for idx, (c, digest) in enumerate(zip(self.copies, hashes)):
+            if digest != c.sha:
+                incoming = c.read(room, digest)
+                submissions.append((c, digest, incoming))
+                diff = M.diff(c.spec, incoming)
+                changes.append(dict(version=idx//2+1, app=c.app, token=c.token, fields=len(diff),
+                                    changed=R.changed_ids(incoming, diff)))
+        delta, conflicts, choices = _merge(spec, submissions)
+        if not conflicts:
+            room.patch(spec, delta)
+        need(before == self._stamps() and hashes == self._hashes() and self.checkpoint.current()
+             and room.snapshot()[0]["live_revision"] == self.pin, C.STALE)
+        self.guard = (self.pin, hashes)
+        ticket = M.digest(["review", self.checkpoint.pin, self.pin, hashes])
+        current = M.fields(spec)
+        values = [dict(field=M.describe(k), before=current[k], after=v) for k,v in list(delta.items())[:8]]
+        return dict(ticket=ticket, group=self.home.name, editions=self.issued, received=self.accepted,
+                    live_revision=self.pin, last_time=self.last["time"], pending=len(submissions),
+                    saves=changes[:8], fields=len(delta), changed=R.changed_ids(spec, delta), values=values,
+                    conflicts=conflicts[:6], conflict_count=len(conflicts), choices=choices if conflicts else [],
+                    draft_changed=self.latest["live_revision"] != self.pin,
+                    native_window_write=False, native_solver_verified=False, production_approval=False)
 
     def _stamps(self):
         return tuple(_stamp(c.path) for c in self.copies) + tuple(_stamp(v) for v in self.views)
@@ -235,6 +310,8 @@ class Pair:
             return self._brief("following")
         self.last_scan = now
         hashes = self._hashes()
+        if self.guard and self.guard != (rev, hashes):
+            raise ReviewChanged(C.STALE)
         changed = [(c, h) for c,h in zip(self.copies, hashes) if h != c.sha]
         if changed:
             if not self.pending or self.pending[0] != hashes:
@@ -289,10 +366,14 @@ class Pair:
                 need(not os.path.lexists(target), "副本目录已占用。")
             if stamps != self._stamps() or hashes != self._hashes() or stopping():
                 return self._brief("saving")
+            if self.checkpoint and not self.checkpoint.current():
+                raise ReviewChanged(C.STALE)
             if delta:
                 state, candidate = room.edit(rev, actor=actor, native=delta)
             else:
                 need(room.snapshot(verify=True)[0]["live_revision"] == rev, "联动草稿已更新，正在复核。")
+            if self.checkpoint:
+                self.checkpoint.begin(self)
             if issue:
                 paths = {k:(target/name).relative_to(room.work).as_posix()
                          for k,name in receipt["files"].items()}
@@ -316,6 +397,8 @@ class Pair:
                          changed=R.changed_ids(candidate, delta), fields=len(delta),
                          conflict_choice=choice[1] if choice and conflicts else None,
                          elapsed_ms=round((time.monotonic()-started)*1000, 1))
+        if self.checkpoint:
+            self.checkpoint.commit(self, issue, submissions)
         # Force a full hash check immediately after publication. Saves arriving
         # between the guard and rename must not be hidden by a cached stamp.
         self.fingerprints = ()
@@ -334,6 +417,7 @@ class Service:
     def __init__(self, room, pin, lease=120, focus=()):
         self.room, self.pin, self.lease = room, pin, lease
         self.pair = Pair(room, pin, focus)
+        self.pair.checkpoint = C.Checkpoint(room)
         self.gate = threading.RLock()
         self.cycle = threading.Lock()
         self.stop_event = threading.Event()
@@ -343,6 +427,10 @@ class Service:
         self.choice = None
         self.deadline = 0.
 
+    def review(self):
+        with reserve(self.room):
+            return self.pair.review()
+
     def active(self):
         return bool(self.worker and self.worker.is_alive())
 
@@ -350,6 +438,7 @@ class Service:
         with self.gate:
             need(not self.active(), "后台同步已在运行。")
             need(not resume or self.status.get("can_resume"), "没有可续接的后台同步。")
+            need(self.pair.checkpoint.current(), C.STALE)
             self.stop_event.clear()
             self.wake.clear()
             self.choice = None
@@ -391,11 +480,20 @@ class Service:
             need(status["active"] and status["phase"] == "following" and
                  status["latest"]["live_revision"] == pin and not self._stopping(),
                  "后台副本尚未跟上当前草稿，请检查保存和冲突状态。")
+            need(pair.checkpoint.current(), C.STALE)
             before = pair._stamps()
             need(pair._hashes() == tuple(c.sha for c in pair.copies)
                  and pair._stamps() == before and not self._stopping(),
                  "检测到尚未归并的保存，请稍后核对。")
             yield
+
+    def compare(self, pin, version, offset):
+        with self.publishing(pin):
+            state, spec = self.room.snapshot(verify=True)
+            need(state["live_revision"] == pin, C.STALE)
+            result = _compare(self.pair, spec, version, offset)
+            need(self.room.snapshot()[0]["live_revision"] == pin and not self._stopping(), C.STALE)
+            return result
 
     def _stopping(self):
         return self.stop_event.is_set() or time.monotonic() >= self.deadline
@@ -403,6 +501,7 @@ class Service:
     def _run(self):
         try:
             with reserve(self.room):
+                need(self.pair.checkpoint.current(), C.STALE)
                 reported = _report(self.room, self.status, None)
                 while not self._stopping():
                     with self.gate:
@@ -410,9 +509,15 @@ class Service:
                     try:
                         with self.cycle:
                             result = self.pair.tick(choice=choice, stopping=self._stopping)
+                            if result["phase"] in ("following", "conflict"):
+                                self.pair.guard = None
+                    except ReviewChanged:
+                        raise
                     except S.SessionBusy:
                         result = self.pair._brief("checking")
                     except Exception as exc:
+                        if self.pair.checkpoint.incomplete:
+                            raise
                         result = self.pair._brief("blocked", message=_message(exc))
                     with self.gate:
                         self.status = result
@@ -421,9 +526,11 @@ class Service:
                     self.wake.clear()
                 ended = "stopped" if self.stop_event.is_set() else "paused"
                 with self.gate:
-                    self.status = self.pair._brief(ended, can_resume=bool(self.pair.latest))
+                    self.status = self.pair._brief(ended, can_resume=bool(self.pair.latest and not self.pair.guard and
+                                                               self.pair.checkpoint.current()))
                 _report(self.room, self.status, reported)
         except Exception as exc:
             with self.gate:
                 self.status = self.pair._brief("error", message=_message(exc),
-                                               can_resume=bool(self.pair.latest))
+                                               can_resume=bool(self.pair.latest and not self.pair.guard and
+                                                               self.pair.checkpoint.current()))

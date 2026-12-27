@@ -1,0 +1,297 @@
+{
+  "fresh_crash": {
+    "case": "hard-stop",
+    "review_ms": 91.6,
+    "total_ms": 344.4,
+    "received": 0,
+    "pending": 0,
+    "editions": 1,
+    "seq": 0,
+    "changed": [],
+    "fields": 0,
+    "sources": {},
+    "airways": 199,
+    "solids": 196,
+    "controls": 0,
+    "compared": [
+      {
+        "number": 1,
+        "counts": {
+          "3dmine": 0,
+          "ventsim": 0
+        }
+      }
+    ]
+  },
+  "west": [
+    {
+      "case": "desk03",
+      "review_ms": 188.0,
+      "total_ms": 1860.6,
+      "received": 2,
+      "pending": 2,
+      "editions": 2,
+      "seq": 1,
+      "changed": [
+        58,
+        64
+      ],
+      "fields": 2,
+      "sources": {
+        "3dmine": "1ef8c04e4a998b5652d42c29d1241ef3e0f57f513f5a0240ddae391e617f8ddd",
+        "ventsim": "d5039baccfc18609f60ada26f4ac44cc539d66c8f2d3447b887469a95a91804e"
+      },
+      "airways": 199,
+      "solids": 196,
+      "controls": 0,
+      "compared": [
+        {
+          "number": 1,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 1
+          }
+        },
+        {
+          "number": 2,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "desk03",
+      "review_ms": 157.3,
+      "total_ms": 452.2,
+      "received": 2,
+      "pending": 0,
+      "editions": 2,
+      "seq": 1,
+      "changed": [],
+      "fields": 0,
+      "sources": {},
+      "airways": 199,
+      "solids": 196,
+      "controls": 0,
+      "compared": [
+        {
+          "number": 1,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 1
+          }
+        },
+        {
+          "number": 2,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "desk03",
+      "review_ms": 215.5,
+      "total_ms": 1570.1,
+      "received": 4,
+      "pending": 2,
+      "editions": 3,
+      "seq": 2,
+      "changed": [
+        58,
+        64
+      ],
+      "fields": 2,
+      "sources": {
+        "3dmine": "1bd6f0427de6da377ae44b7a0b9751bd8bd06c300f0dc330918765cf9755baad",
+        "ventsim": "f0e3fd8eba04943d44c8ac3535c75e20328d2d890cd0c1a18bcf9a4a3ac74b30"
+      },
+      "airways": 199,
+      "solids": 196,
+      "controls": 0,
+      "compared": [
+        {
+          "number": 1,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        },
+        {
+          "number": 3,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "case": "preset17b",
+      "review_ms": 131.4,
+      "total_ms": 1062.9,
+      "received": 1,
+      "pending": 1,
+      "editions": 1,
+      "seq": 0,
+      "changed": [],
+      "fields": 0,
+      "sources": {
+        "ventsim": "1c255a9ba7045acc10da72e798b40897baf086b25ed23740316ddecaf14a695d"
+      },
+      "airways": 199,
+      "solids": 196,
+      "controls": 8,
+      "grade": 8,
+      "compared": [
+        {
+          "number": 1,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "preset17b",
+      "review_ms": 157.7,
+      "total_ms": 1841.3,
+      "received": 2,
+      "pending": 1,
+      "editions": 2,
+      "seq": 1,
+      "changed": [
+        64
+      ],
+      "fields": 1,
+      "sources": {
+        "ventsim": "95f580817137e97e3d628b98ab6d33a2f1291be1a4b0292fdfa367c3ad01e2a8"
+      },
+      "airways": 199,
+      "solids": 196,
+      "controls": 8,
+      "grade": 8,
+      "compared": [
+        {
+          "number": 1,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        },
+        {
+          "number": 2,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        }
+      ]
+    },
+    {
+      "case": "preset17b",
+      "review_ms": 164.5,
+      "total_ms": 1472.9,
+      "received": 3,
+      "pending": 1,
+      "editions": 3,
+      "seq": 2,
+      "changed": [
+        64
+      ],
+      "fields": 1,
+      "sources": {
+        "ventsim": "ad53b6695738f874e277c7e8862f7f736b5ad81b6a91c0899b2f4210fd152881"
+      },
+      "airways": 199,
+      "solids": 196,
+      "controls": 8,
+      "grade": 8,
+      "compared": [
+        {
+          "number": 1,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        },
+        {
+          "number": 3,
+          "counts": {
+            "3dmine": 0,
+            "ventsim": 0
+          }
+        }
+      ]
+    }
+  ],
+  "version": "2.9.12",
+  "source_hashes_matched": 51,
+  "raw_replay": true,
+  "inputs_restored": true,
+  "application_recalculated_in_this_test": false,
+  "platform": "Windows x64",
+  "tested_local": "2026-12-28",
+  "purpose": "Cross-process recovery of saved editor copies and comparison against an acknowledged draft.",
+  "method": [
+    "Stopped a dedicated test worker after initial publication. A different MCP service recovered its group with no pending inputs and no extra edition.",
+    "For replay only, seeded the initial editor pair with the archived unsolved teaching VSM and original axis token so native GUIDs and layers still match. Applied byte-for-byte copies of original native saves while the listeners were offline.",
+    "Used fresh unmodified stdio processes for review and reconnect. Compared results between the staged and installed code. Timing is one installed run from review request through receipt, excluding time waiting for human confirmation.",
+    "Exercised the desktop buttons in a hidden, instrumented WebView2 host using the staged production scripts and a separate teaching copy. Checked active and stopped grading twice, then created a second attempt."
+  ],
+  "western_readback": {
+    "H11_m": [
+      970,
+      976,
+      970
+    ],
+    "V064_width_m": [
+      5.2,
+      5.4,
+      5.2
+    ],
+    "initial_group_difference": "Only Ventsim H11 was 970 when the merged draft was 976. The new group had no input differences."
+  },
+  "facility_readback": {
+    "uid": 64,
+    "door_added_R": [
+      0.08,
+      0.12,
+      0.08
+    ],
+    "lessons": [
+      "V02",
+      "V03",
+      "V02"
+    ]
+  },
+  "desktop": {
+    "layout_width_css_px": [
+      370,
+      768,
+      1392
+    ],
+    "overflow": false,
+    "rounds": 2,
+    "isolated_draft_restored": true
+  },
+  "limits": [
+    "File inputs only. No live write to unsaved vendor windows.",
+    "Existing native F5, Save As and reopen evidence is retained under the versions that performed those checks. No new native solve claimed.",
+    "No original VSM or licensed template included in this repository or in the public-format teaching reader."
+  ],
+  "teaching_kit_check": {
+    "seed_files": 57,
+    "grade_running": "5/5",
+    "grade_stopped": "5/5",
+    "original_attempt_retained": true,
+    "repeated_attempt_starts_unmerged": true
+  },
+  "production_approval": false
+}

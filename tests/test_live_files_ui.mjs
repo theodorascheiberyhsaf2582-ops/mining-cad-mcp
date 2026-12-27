@@ -72,6 +72,15 @@ function harness(native=true){
       return {solidcraft:state.solidcraft={phase:'stopped'}};
     }
     assert.equal(method,'live_files');
+    if(args.mode==='compare')return {files:structuredClone(state.files),comparison:{
+      token:'OLD01',head:latest.token,version:args.edition,live_revision:state.live_revision,received:state.files.received,
+      counts:{'3dmine':0,ventsim:13},total:13,offset:args.offset,next_offset:args.offset===0?12:null,rows:[
+      {app:'ventsim',kind:'node',field:'节点 H11 的坐标',unit:'m',saved:[-235,350,970],draft:[-235,350,976],airways:[58,64]}]}};
+    if(args.mode==='review')return {files:structuredClone(state.files),review:{
+      ticket:'4'.repeat(64),group:'0123456789ab',editions:3,received:2,pending:2,fields:1,conflict_count:1,
+      draft_changed:true,saves:[{version:1,token:'12345',app:'3dmine',changed:[58,64],fields:1},
+        {version:2,token:'22345',app:'ventsim',changed:[64],fields:1}],
+      values:[{field:'风路 64 的宽度',before:5.2,after:5.4}],conflicts:[{field:'节点 H11 的坐标'}]}};
     const active=args.mode!=='stop';
     state.files={active,can_resume:!active,phase:active?'following':'stopped',latest,
       last:{reads:0,sources:['draft'],changed:[]}};
@@ -87,6 +96,77 @@ function harness(native=true){
   };
   return {$,state,latest,requests,click,document,open:()=>ui.open(ref,64),poll:()=>timer(),updates:()=>updates};
 }
+
+test('review offline saves without starting and accept only the preview ticket',async()=>{
+  const {open,$,state,requests,click,poll}=harness();
+  state.files={observer:true,phase:'disconnected',active:false,elsewhere:false,can_review:true};
+  await open();
+  assert.equal($('rtFilesReview').hidden,false);
+  assert.equal($('rtFiles').textContent,'新建一组');
+  await click('files_toggle');
+  assert.match($('rtQuestion').textContent,/替换上组接续记录/);
+  await click('cancel');
+  await click('files_review');
+  const request={method:'live_files',...ref,live_revision:state.live_revision,mode:'review'};
+  assert.deepEqual(requests.at(-1),request);
+  assert.ok(!state.files.active);
+  assert.equal($('rtYes').textContent,'接回原组');
+  assert.match($('rtQuestion').textContent,/待接收 2 个副本/);
+  assert.match($('rtQuestion').textContent,/1 项冲突/);
+  const detail=$('rtReviewed').children.map(x=>x.textContent).join(' ');
+  assert.match(detail,/3DMine.*V058.*Ventsim.*V064/);
+  assert.match(detail,/5.2 → 5.4/);
+  assert.match(detail,/取值冲突.*H11/);
+  await poll();await click('yes');
+  assert.deepEqual(requests.at(-1),{...request,mode:'reconnect',ticket:'4'.repeat(64)});
+  assert.equal($('rtFilesReview').hidden,true);
+});
+
+test('another owner or draft change invalidates a reconnect prompt',async()=>{
+  for(const moved of [true,false]){
+    const {open,$,state,requests,click,poll}=harness();
+    state.files={observer:true,phase:'stopped',active:false,can_review:true};
+    await open();await click('files_review');
+    if(moved){state.live_revision='5'.repeat(64);state.seq++;}
+    else state.files={observer:true,phase:'following',elsewhere:true,active:false};
+    await poll();
+    assert.ok($('rtConfirm').hidden);
+    assert.match($('rtFlash').textContent,/已变化/);
+    assert.ok(!requests.some(r=>r.mode==='reconnect'));
+  }
+});
+
+test('compare an older editor pair and discard stale rows after a new save',async()=>{
+  const {open,click,state,$,poll,latest,requests}=harness();
+  state.files={phase:'following',active:true,editions:3,received:2,latest};
+  await open();
+  assert.ok(!$('rtVersions').hidden);
+  await click('version_read');
+  const first={method:'live_files',...ref,live_revision:state.live_revision,mode:'compare',edition:1,offset:0};
+  assert.deepEqual(requests.at(-1),first);
+  const row=$('rtVersionRows').children[2].children.map(n=>n.textContent).join(' ');
+  assert.match(row,/Ventsim.*H11.*970.*976.*V058、V064/);
+  await click('version_show');
+  assert.deepEqual(requests.at(-1),{method:'live_files_folder',...ref,edition:1,token:'OLD01',head:latest.token});
+  await click('version_next');
+  assert.deepEqual(requests.at(-1),{...first,offset:12});
+  await click('version_prev');
+  assert.deepEqual(requests.at(-1),first);
+  $('rtEdition').value='2';$('rtEdition').events.change();
+  assert.equal($('rtVersionRows').children.length,0);
+  assert.ok($('rtShowVersion').disabled);
+  await click('version_read');
+  assert.deepEqual(requests.at(-1),{...first,edition:2});
+  state.files.received++;
+  await poll();
+  assert.equal($('rtVersionRows').children.length,0);
+  assert.ok($('rtShowVersion').disabled);
+  state.files.phase='saving';
+  await poll();
+  assert.ok($('rtReadVersion').disabled);
+  state.files={phase:'following',active:false,elsewhere:true,observer:true,editions:3};
+  await poll();assert.ok($('rtVersions').hidden);
+});
 
 test('start, route only by token, stop, resume and disconnect both adapters',async()=>{
   const {open,$,click,requests,state,poll,document}=harness();
@@ -158,7 +238,7 @@ test('the same view follows a received save and distinguishes stale editions',as
 test('no desktop actions in an embedded viewer',async()=>{
   const {open,$}=harness(false);
   await open();
-  for(const k of ['rtFiles','rtFilesResume','rtFilesFolder'])assert.ok($(k).hidden);
+  for(const k of ['rtFiles','rtFilesResume','rtFilesReview','rtFilesFolder'])assert.ok($(k).hidden);
 });
 
 
