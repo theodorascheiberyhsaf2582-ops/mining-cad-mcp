@@ -501,7 +501,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       view.fixedScale=true;
       $('rtView').dataset.updated='';adopt(initial,true);
       if(facilities&&model.controls_available)await send('vent_toggle');
-      if(facilities&&model.control_lesson&&['V01','V02'].includes(exercise)){
+      if(facilities&&model.control_lesson&&['V01','V02','V03'].includes(exercise)){
         $('vcLessons').open=true;await send('vent_'+exercise.toLowerCase());
         $('rtVent').scrollIntoView?.({block:'start'});
       }

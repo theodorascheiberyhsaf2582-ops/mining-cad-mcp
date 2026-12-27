@@ -29,9 +29,9 @@ def schemas(a,pin,sha,axis):
         "每条实际风路一处。风门 door 用 open/closed，密闭 stopping 用 sealed/leaky，"
         "调节风窗 regulator 用 open/throttled，风帘 curtain 用 raised/lowered。"
         "设置时给齐六个字段，拆除只给 airway_id 和 kind=remove。仅修改草稿，不控制现场设备或执行 F5。"
-        "西翼教学练习用 mode=lesson 和 lesson=V01 或 V02，只读核对当前草稿，省略 changes 与预览摘要。",
+        "西翼教学练习用 mode=lesson 和 lesson=V01、V02 或 V03，只读核对当前草稿，省略 changes 与预览摘要。",
         dict(pin,mode=a.string("核对练习或先预览再写入",7,enum=["lesson","preview","apply"]),
-             lesson=a.string("西翼设施练习",3,enum=["V01","V02"]),
+             lesson=a.string("西翼设施练习",3,enum=["V01","V02","V03"]),
              changes=changes,preview_sha256=sha),list(pin)+["mode"],writes=True)}
 
 
@@ -92,13 +92,13 @@ def _preview(room,spec,changes):
 
 # Native references are sanitized, signed by design direction and indexed by airway UID.
 # Compute the student's answers independently. Never fill their Q fields from the reference.
-LESSON_DIGEST = "bd49f2f67c929c5cc03c63737314bfb157657fba191e55e1b2b5aa1c4cbd0579"
+LESSON_DIGEST = "4f64248417adf41de15c8727e22444428d61b6723853b07ac7de10a3f9992ed2"
 
 
 def _lesson(room,args):
     need(args.keys()=={"session","revision","live_revision","mode","lesson"} and
-         args["lesson"] in ("V01","V02") and room.control_lesson,
-         "设施练习须在西翼调坡加宽教学会话选 V01 或 V02。")
+         args["lesson"] in ("V01","V02","V03") and room.control_lesson,
+         "设施练习须在西翼调坡加宽教学会话选 V01、V02 或 V03。")
     state,spec=room.snapshot(verify=True)
     head=state["live_revision"]
     need(args["live_revision"]==head,"草稿已更新，请重新核对本题。")
@@ -139,12 +139,20 @@ def _lesson(room,args):
     count=sum(not x["issues"] for x in rows)
     tolerance=1.e-4
     passed=count==len(rows) and not extra and errors[worst]<=tolerance and q[74]==0
+    compare=None
+    if args["lesson"]=="V03":
+        before=data["lessons"]["V02"]["native_m3s"]
+        delta={i:abs(reference[i])-abs(before[str(i)]) for i in q}
+        compare=dict(baseline="V02",initial=data["lessons"]["V02"]["expected"],
+                     airway_id=64,before_m3s=before["64"],reference_m3s=reference[64],
+                     current_m3s=q[64],abs_change_m3s=delta[64],
+                     changed=sum(abs(d)>tolerance for d in delta.values()))
     need(room.snapshot()[0]["live_revision"]==head,"核对期间草稿已变化，请重试。")
     return dict(ok=True,applied=False,session=room.name,revision=room.revision,live_revision=head,
                 seq=state["seq"],native_solver_verified=False,production_approval=False,
                 lesson=dict(id=args["lesson"],title=sample["title"],passed=passed,rows=rows,
                             correct=count,total=len(rows),extra=extra,airways=len(q),metrics=metrics,
-                            source_sha256=sample["source_sha256"],worst_id=worst,
+                            source_sha256=sample["source_sha256"],worst_id=worst,compare=compare,
                             max_delta_m3s=errors[worst],tolerance_m3s=tolerance,
                             basis="当前草稿独立试算与本题原生教学存档对照。本次没有执行 F5。"))
 

@@ -5,7 +5,7 @@ description: "通过 ventsim 本地 MCP 操作 Windows Ventsim DESIGN 6 模拟�
 
 # Ventsim DESIGN 后台建模与分析 · 2.9
 
-布置风门、密闭、调节风窗或风帘时，读[通风设施](../mining-cad/references/ventilation-controls.md)。使用统一服务或 mine3d 的 `sync_live_controls` 预览、核对并按摘要应用。位置从设计起点量取。阻断单独约束零通流，有限值填写有依据的附加风阻。重核 F5 回件的节点方向、位置和预设，不沿用旧风量。没有设计参数时不套用教学值。V01 四设施和 V02 八态练习使用西翼教学会话，以 `sync_live_controls` 的 lesson 模式检查布局和 199 条风路的风量。
+布置风门、密闭、调节风窗或风帘时，读[通风设施](../mining-cad/references/ventilation-controls.md)。使用统一服务或 mine3d 的 `sync_live_controls` 预览、核对并按摘要应用。位置从设计起点量取。阻断单独约束零通流，有限值填写有依据的附加风阻。重核 F5 回件的节点方向、位置和预设，不沿用旧风量。没有设计参数时不套用教学值。V01 四设施、V02 八态和 V03 风门增阻练习使用西翼教学会话，以 `sync_live_controls` 的 lesson 模式检查布局和 199 条风路的风量。V03 从 V02 出发，只改 V064 绑定的 Door064，按 F5 核对后用 Ctrl+S 保存专用副本。若提示新增局部损失，保留副本，核查局损模式并另发新版副本。
 
 要求自动往返时读[后台同步](../mining-cad/references/background.md)。在 `sync_live_files` 本轮专用 VSM 上应用修改、关闭编辑、取消选择并在原路径保存。检查回执和新组。未保存的共点实读另走 `sync_live_joint`，原生 F5 单独验证。
 
@@ -66,7 +66,7 @@ Ventsim 另存后可能对调无源风路两端并保存正风量。若有同轮
 python scripts/build-model.py SPEC.json NEW.vsm --template DEMOMINE.vsm --dxf NEW.dxf
 
 - JSON 顶层包含 name、nodes、airways。节点为 {"id":"A","x":0,"y":0,"z":100}，坐标单位 m。风路为 {"id":1,"name":"Supply","from":"A","to":"B","width":4,"height":3,"k":0.012,"fixed_flow_m3s":20}。断面为矩形，宽高单位 m，k 为按 1.2 kg/m³ 空气密度定义的阿特金森摩擦阻力系数，单位 kg/m³。需要固定风量的支路才填写 fixed_flow_m3s，正向从 from 指向 to。不要将风机实际性能曲线简化为固定风量来宣称设备选型完成。
-- 生成器限定本次核验过的官方 DemoMine.vsm 模板指纹，保留文件布局和基础预设，重建风路、几何、节点、指定风量和项目摩擦系数。风路局部阻力取零；全部计算风量从零开始。生成的 DXF 是三维中心线，可作独立几何检查，不承载通风参数。
+- 生成器限定本次核验过的官方 DemoMine.vsm 模板指纹，保留文件布局和基础预设，重建风路、几何、节点、指定风量和项目摩擦系数。此教学模板的局损系数取零，设施风阻单独计入。带设施的新版专用副本显式使用手动零局损。全部计算风量从零开始。生成的 DXF 是三维中心线，可作独立几何检查，不承载通风参数。
 - 需要闭环均分示例时，可复制 [assets/loop.json](assets/loop.json)。供风与回风风路连接分流点和汇流点，两条并联路线各有独立的中间节点，避免线段重合。条件对称且无其他动力时，若总风量为 20 m³/s，各支路解析值为 10 m³/s。把计算器预测和原厂求解结果分开记录。
 - 独立检查源文件和新模型的 SHA-256、风路条数、断面及唯一编号。求解验证时在 Ventsim DESIGN 打开副本，运行风流模拟 F5，检查警告和收敛，再另存为新模型，使用 report 从新保存文件中读取实际结果。
 

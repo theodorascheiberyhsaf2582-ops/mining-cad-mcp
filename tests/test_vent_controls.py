@@ -107,6 +107,27 @@ class Balance(unittest.TestCase):
             with self.subTest(k=field),self.assertRaises(ValueError):
                 VC.preset_record({},"\t".join(parts))
 
+    def test_resistance_editor_requires_a_full_display_permutation(self):
+        rows={1:None,9:None,10:dict(name="Door003",resistance_ns2_m8=.06)}
+        self.assertFalse(VC.verified_grid(rows,["0","0","0"]))
+        self.assertTrue(VC.verified_grid(rows,["3","1","2"]))
+        for order in [["3","1"],["3","1","0"],["1","1","2"],["1","2","4"],
+                      ["1","2",None],["1","2","3.0"],["1","2","03"]]:
+            with self.subTest(order=order),self.assertRaises(ValueError):
+                VC.verified_grid(rows,order)
+
+    def test_grid_seal_marker_cannot_stand_in_for_a_stopping(self):
+        edge=dict(id=6,control=control("stopping","sealed",0),**{"from":"A"})
+        row={"Resistance Type":"1","Resistance":"7.500001E+08","Resistance Total":"750000100",
+             "iconpos":".35","Quantity":"0","Notes":VC.note(edge)}
+        info={"resistance_grid_numbered":True}
+        VC.verify_native(edge,info,row)
+        with self.assertRaises(ValueError):VC.verify_native(edge,{},row)
+        for field,value in [("Resistance Total","0"),("Resistance Total","nan"),("Resistance","750000101"),
+                            ("Quantity","1e-12"),("Resistance Type","0"),("Notes","")]:
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                VC.verify_native(edge,info,{**row,field:value})
+
     def test_seal_does_not_allow_nonzero_measurement(self):
         spec=branches()
         spec["airways"][1]["control"]=control("stopping","sealed",0)
@@ -218,11 +239,11 @@ class WestLessons(unittest.TestCase):
         p=self.call("sync_live_controls",mode="preview",**args)
         self.head=self.call("sync_live_controls",mode="apply",preview_sha256=p["preview_sha256"],**args)["live_revision"]
 
-    def test_west_two_reference_sets_do_not_cross_or_alter_student_work(self):
-        for i,key in enumerate(("V01","V02"),1):
+    def test_west_reference_sets_do_not_cross_or_alter_student_work(self):
+        for key,total in (("V01",4),("V02",8),("V03",8)):
             old=self.head
             start=self.lesson(key)
-            self.assertEqual((start["correct"],start["total"],start["airways"]),(0,4*i,199))
+            self.assertEqual((start["correct"],start["total"],start["airways"]),(0,total,199))
             self.assertFalse(start["passed"])
             self.assertTrue(all(r["issues"]==["未布置"] for r in start["rows"]))
             self.apply([dict(r["target"],basis="本地教学练习") for r in start["rows"]])
@@ -231,10 +252,33 @@ class WestLessons(unittest.TestCase):
             self.assertTrue(graded["passed"])
             self.assertEqual(graded["correct"],graded["total"])
             self.assertLess(graded["max_delta_m3s"],7e-6)
-            self.assertFalse(self.lesson("V02" if i==1 else "V01")["passed"])
+            self.assertFalse(self.lesson("V02" if key!="V02" else "V03")["passed"])
             done=self.call("sync_live_state",**self.pin)
             self.assertEqual(done["live_revision"],self.head)
             self.head=self.call("sync_live_undo",live_revision=self.head,**self.pin)["live_revision"]
+
+    def test_west_v03_one_door_change_and_undo(self):
+        self.apply([r["target"] for r in self.lesson("V02")["rows"]])
+        draft=self.lesson("V03")
+        self.assertEqual((draft["correct"],draft["total"]),(7,8))
+        failed=[r for r in draft["rows"] if r["issues"]]
+        self.assertEqual([(r["airway_id"],r["issues"]) for r in failed],[(64,["附加风阻"])])
+        diff=draft["compare"]
+        self.assertEqual(diff["baseline"],"V02")
+        self.assertEqual(diff["initial"],[r["target"] for r in self.lesson("V02")["rows"]])
+        self.assertAlmostEqual(diff["before_m3s"],2.83630287,places=6)
+        self.assertAlmostEqual(diff["reference_m3s"],2.46539681,places=6)
+        self.assertAlmostEqual(diff["current_m3s"],diff["before_m3s"],delta=1.e-5)
+        self.assertLess(diff["abs_change_m3s"],0)
+        self.assertGreater(diff["changed"],1)
+        self.apply([failed[0]["target"]])
+        done=self.lesson("V03")
+        self.assertTrue(done["passed"])
+        self.assertAlmostEqual(done["compare"]["current_m3s"],diff["reference_m3s"],delta=1.e-5)
+        self.assertFalse(self.lesson("V02")["passed"])
+        self.head=self.call("sync_live_undo",live_revision=self.head,**self.pin)["live_revision"]
+        self.assertTrue(self.lesson("V02")["passed"])
+        self.assertEqual(self.lesson("V03")["correct"],7)
 
     def test_extra_or_shifted_control_fails_even_when_all_flows_match(self):
         rows=[x["target"] for x in self.lesson()["rows"]]
@@ -250,7 +294,7 @@ class WestLessons(unittest.TestCase):
     def test_lesson_checks_scope_references_and_unchanged_baseline(self):
         import sync_controls
         self.lesson(success=False,changes=[])
-        self.lesson("V03",False)
+        self.lesson("V04",False)
         with patch.object(sync_controls,"LESSON_DIGEST","0"*64):
             self.lesson(success=False)
         self.head=self.call("sync_live_edit",live_revision=self.head,**self.pin,
@@ -333,6 +377,62 @@ class ControlFiles(unittest.TestCase):
         self.assertEqual(out["latest"]["controls"][0]["resistance_ns2_m8"],.22)
         self.assertEqual(self.tick()["latest"]["version"],2)
         self.assertEqual(self.room.describe()["events"][-1]["source"],"ventsim")
+
+    def edited_grid(self,value,*,shock=0,duplicate=False):
+        v=self.p.copies[1]
+        text=gzip.decompress(v.path.read_bytes()).decode("utf-8-sig").splitlines()
+        p=next(i for i,x in enumerate(text) if "\tDoor003\t" in x)
+        a=next(i for i in range(p,-1,-1) if text[i].startswith("RESISTANCES"))
+        for i in range(a+1,p+1):
+            r=text[i].split("\t")
+            r[4]=str(i-a if not duplicate or i!=p else 1)
+            if i==p:
+                old=float(r[2])
+                r[2]=r[9]=str(value)
+            text[i]="\t".join(r)
+        m=next(i for i,x in enumerate(text) if x.startswith("MAIN\t"))
+        keys=text[m].split("\t")
+        for i in range(m+1,m+13):
+            r=text[i].split("\t")
+            self.assertEqual(r[keys.index("shock Type")],"1")
+            uid=r[keys.index("Unique No")]
+            if uid=="3":
+                k=keys.index("Resistance")
+                r[k]=str(float(r[k])-old+value)
+            if uid=="6":
+                r[keys.index("Resistance")]=r[keys.index("Resistance Total")]="7.500001E+08"
+            if uid=="4":r[keys.index("shock factor")]=str(shock)
+            text[i]="\t".join(r)
+        v.path.write_bytes(gzip.compress(("\r\n".join(text)+"\r\n").encode(),mtime=0))
+
+    def test_saved_editor_grid_changed_and_returned_to_issued_basis(self):
+        self.first()
+        issued=self.room.snapshot()[1]
+        self.edited_grid(.12)
+        out=self.tick()
+        self.assertEqual(out["phase"],"following",out.get("message"))
+        self.assertEqual(out["last"]["changed"],[3])
+        item=M.ways(self.room.snapshot()[1])[3]["control"]
+        self.assertEqual(item["resistance_ns2_m8"],.12)
+        self.assertIn("待复核",item["basis"])
+        self.edited_grid(.06)
+        self.assertEqual(self.tick()["latest"]["version"],3)
+        self.assertEqual(issued,self.room.snapshot()[1])
+        self.assertEqual(self.tick()["latest"]["version"],3)
+
+    def test_edited_preset_does_not_mask_unmodelled_shock(self):
+        self.first()
+        self.edited_grid(.12,shock=.05)
+        result=self.tick()
+        self.assertEqual(result["phase"],"blocked")
+        self.assertIn("局部损失",result["message"])
+        self.assertEqual(self.room.describe()["seq"],1)
+
+    def test_corrupt_grid_number_never_overwrites_draft(self):
+        self.first()
+        self.edited_grid(.12,duplicate=True)
+        self.assertEqual(self.tick()["phase"],"blocked")
+        self.assertEqual(self.room.describe()["seq"],1)
 
     def test_corrupt_seal_not_accepted_as_an_edit(self):
         self.first()

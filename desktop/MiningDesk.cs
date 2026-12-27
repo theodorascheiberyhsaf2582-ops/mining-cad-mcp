@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.10.0")]
-[assembly: AssemblyFileVersion("2.9.10.0")]
+[assembly: AssemblyVersion("2.9.11.0")]
+[assembly: AssemblyFileVersion("2.9.11.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";
@@ -357,7 +357,7 @@ internal sealed class MiningDesk : Form {
                 }
                 else if(args[i]=="--exercise"&&i+1<args.Length&&lesson==null){
                     lesson=args[++i];
-                    if(lesson!="V01"&&lesson!="V02")return 2;
+                    if(lesson!="V01"&&lesson!="V02"&&lesson!="V03")return 2;
                 }
                 else if(args[i]=="--airway"&&i+1<args.Length&&!axisSet){
                     if(!Int32.TryParse(args[++i],System.Globalization.NumberStyles.None,

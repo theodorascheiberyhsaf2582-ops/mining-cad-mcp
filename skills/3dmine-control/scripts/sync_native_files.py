@@ -97,7 +97,7 @@ def _coordinates(app, group, original, *, initial=False):
     return patch
 
 
-def _vent_records(vent, info, rows, original, initial):
+def _vent_records(vent, info, rows, original, initial, issued_controls=None):
     """Recover design direction after native saves. Ignore cached flow values."""
     net = M.ways(original)
     keys = ("Entry Node", "Exit Node")
@@ -112,8 +112,10 @@ def _vent_records(vent, info, rows, original, initial):
         vent.check_selection(e, r)
         pair = e["from"], e["to"]
         ends = tuple(r[k] for k in keys)
+        need(float(r["shock factor"])==0,
+             f"V{uid:03d} 出现未建模的局部损失。请核对 Ventsim 预设编辑后是否改为自动局损，保留文件并复核。")
         need(all(float(r[k]) == 0 for k in ("Branch Flags2", "Fan Type", "Fan Numbers",
-             "Calc NVP Pressure", "Pressure Fix", "shock factor")),
+             "Calc NVP Pressure", "Pressure Fix")),
              f"V{uid:03d} 带有不能传递的通风条件。")
         need("fixed_flow_m3s" in e or all(float(r[k]) == 0 for k in ("Fan Power", "Pressure Fan")),
              "无源风路上出现风机。")
@@ -133,7 +135,7 @@ def _vent_records(vent, info, rows, original, initial):
             eps = 1e-8 if kind == "k" else 5e-6
             if not math.isclose(value, e[kind], rel_tol=1e-8, abs_tol=eps):
                 patch[f"edge:{uid}:{kind}"] = value
-        item = vent.VC.saved_control(e, info, r)
+        item = vent.VC.saved_control(e, info, r, issued=(issued_controls or {}).get(uid))
         if item != e.get("control"):
             patch[f"edge:{uid}:control"] = item
             e = dict(e, control=item)
@@ -153,6 +155,7 @@ class Copy:
     spec: dict
     identity: object = None
     tables: str = ""
+    issued_controls: dict | None = None
 
     def digest(self):
         return L.sha(S.file(self.path, MAX_BYTES[self.app]))
@@ -171,7 +174,7 @@ class Copy:
             need(info["sha256"] == digest, "正在保存 VSM。")
             need(self.tables == info["table_sha256"] and self.identity == vent._model_identity(rows),
                  "VSM 风路 GUID 或表结束标记与本批副本不符。")
-            delta, aligned = _vent_records(vent, info, rows, self.spec, initial)
+            delta, aligned = _vent_records(vent, info, rows, self.spec, initial, self.issued_controls)
             candidate = room.patch(self.spec, delta)
             vent._geometry_rows(candidate, info, aligned, exact=initial)
         need(self.digest() == digest, "读取期间副本已变化。")
@@ -273,7 +276,8 @@ def build(room, spec, folder, *, focus=()):
     vent._script("build-model").build(spec, vent.template(), v)
     info, rows = vent.read(S.file(v, MAX_BYTES[VENT]), complete=True)
     copies = [Copy(MINE, h, token, L.sha(h), spec),
-              Copy(VENT, v, token, info["sha256"], spec, vent._model_identity(rows), info["table_sha256"])]
+              Copy(VENT, v, token, info["sha256"], spec, vent._model_identity(rows), info["table_sha256"],
+                   {e["id"]: dict(e["control"]) for e in spec["airways"] if "control" in e})]
     for item in copies:
         item.read(room, item.sha, initial=True)
     count, sha = _model(room, spec, body, external)

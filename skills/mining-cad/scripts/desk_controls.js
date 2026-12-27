@@ -16,23 +16,31 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   let lesson=null,graded=null;
   function lessonBox(){
     $('vcLessons').hidden=!model.control_lesson;
-    $('vcV01').setAttribute('aria-pressed',String(lesson?.id==='V01'));
-    $('vcV02').setAttribute('aria-pressed',String(lesson?.id==='V02'));
+    for(const id of ['V01','V02','V03'])
+      $('vc'+id).setAttribute('aria-pressed',String(lesson?.id===id));
     $('vcGrade').hidden=!lesson;
     const score=$('vcScore'),goals=$('vcGoals');
     goals.replaceChildren();score.hidden=!lesson;
     score.dataset.exercise=lesson?.id||'';
     score.dataset.grade=lesson&&graded===head?(lesson.passed?'passed':'review'):'';
+    $('vcExample').textContent=lesson?.id==='V03'?'预览 V02 八态起点':'预览整题布置';
     $('vcExample').hidden=!lesson||graded!==head||model.segments.some(x=>x.control);
     if(!lesson){
       $('vcGuide').textContent='在西翼调坡加宽教学风网选题。按要求逐段布置，点「核对本题」读取草稿。';
       return;
     }
     const active=graded===head,l=lesson;
-    $('vcGuide').textContent='点目标定位。按设计方向填位置和附加风阻，注明教学假设。核对使用本题原生存档，本次不执行 F5。';
+    $('vcGuide').textContent=l.id==='V03'
+      ?'保持 V02 的八处布置，仅将 V064 风门的附加风阻从 0.08 改为 0.12。对照原生存档，本次不执行 F5。'
+      :'点目标定位。按设计方向填位置和附加风阻，注明教学假设。核对使用本题原生存档，本次不执行 F5。';
     score.textContent=active?(l.id+' · '+(l.passed?'通过':'待核对')+'　'+l.correct+'/'+l.total+' 处符合\n'+
       l.airways+' 条风路最大差 '+Number(l.max_delta_m3s.toPrecision(4))+' m³/s'+
       (l.extra.length?' · 额外布置 '+l.extra.map(tag).join('、'):'')):'草稿已更新，点「核对本题」重新检查。';
+    if(active&&l.id==='V03'&&l.compare){
+      const c=l.compare;
+      score.textContent+='\nV064 存档 '+num(c.before_m3s)+' → '+num(c.reference_m3s)+' m³/s'+
+        '\n当前试算 '+num(c.current_m3s)+' m³/s';
+    }
     for(const v of l.rows){
       const c=v.target,b=el('button','');
       b.type='button';
@@ -58,7 +66,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     $('vcPreview').disabled=locked||!has()||!!editing&&editing!==head;
     $('vcRemove').disabled=locked||!!editing;
     $('vcDemo').disabled=locked||!!editing;
-    for(const b of [$('vcV01'),$('vcV02'),$('vcGrade'),$('vcExample'),...$('vcGoals').children])
+    for(const b of [$('vcV01'),$('vcV02'),$('vcV03'),$('vcGrade'),$('vcExample'),...$('vcGoals').children])
       b.disabled=locked||!!editing;
     $('vcForm').inert=locked||!!editing&&editing!==head;
     $('vcCancel').textContent=preview?'取消预览':'取消输入';
@@ -159,7 +167,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   }
   function changes(act){
     if(act==='vent_example'&&lesson&&graded===head&&model.control_lesson&&!model.segments.some(x=>x.control))
-      return lesson.rows.map(x=>({...x.target}));
+      return lesson.id==='V03'?lesson.compare.initial.map(c=>({...c})):lesson.rows.map(x=>({...x.target}));
     if(act==='vent_demo'&&model.control_lesson&&!model.segments.some(x=>x.control)){
       return [[64,'door','closed',.08],[74,'stopping','sealed',0],
               [88,'regulator','throttled',.15],[120,'curtain','lowered',.04]]
@@ -187,7 +195,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
       editing=null;invalidate();display();return;
     }
     if(!on||pin.live_revision!==head||editing&&editing!==head)throw Error('请重新核对设施与草稿版本。');
-    if(['vent_v01','vent_v02','vent_grade'].includes(act)){
+    if(['vent_v01','vent_v02','vent_v03','vent_grade'].includes(act)){
       if(editing||!model.control_lesson)throw Error('请先结束输入，确认当前教学风网。');
       const id=act==='vent_grade'?lesson?.id:act.slice(-3).toUpperCase();
       if(!id)throw Error('请先选题。');
@@ -209,7 +217,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     invalidate();editing=head;
     const p=await call('live_controls',{...pin,mode:'preview',changes:batch});
     if(p.applied||p.live_revision!==head||!p.preview_sha256)throw Error('草稿已有变化，请重新预览。');
-    preview={sha:p.preview_sha256,changes:batch};render(p.preview,act==='vent_demo'?'西翼四设施':act==='vent_example'?lesson.title:'');
+    preview={sha:p.preview_sha256,changes:batch};render(p.preview,act==='vent_demo'?'西翼四设施':act==='vent_example'?(lesson.id==='V03'?'V02 八态起点':lesson.title):'');
     buttons();$('vcActions').scrollIntoView?.({block:'nearest'});
   }
   return {send,caption,dirty:()=>!!editing,active:()=>on,

@@ -22,6 +22,9 @@ PROPERTIES = frozenset(("kind", "state", "position", "resistance_ns2_m8", "basis
 # a blocked airway, with Type 1, exactly zero Q and a finite pressure delta.
 NATIVE_BLOCK = 1.e9
 SAVED_BLOCK = 1000.
+# DESIGN 6.0.1.8 can use this different marker after the presets grid
+# was applied. Never infer a stopping from a large finite resistance.
+GRID_BLOCK = 750000100.
 
 
 def _need(condition, message):
@@ -136,13 +139,17 @@ def native_presets(lines, edges):
     return result
 
 
-def preset_record(table, line):
+def preset_record(table, line, *, display_rows=None):
     """Only read resistance records, never follow pointers or embedded actions."""
     data = line.split("\t")
     if not data or not re.fullmatch(r"[0-9]{1,8}", data[0]):
         return
     key = int(data[0])
     _need(len(table) < 4096 and key not in table, "风阻预设数量异常或编号重复。")
+    # Column 4 is 0 in the factory table and the display row (not the
+    # resistance ID) after accepting the preset editor. Collect ALL rows.
+    if display_rows is not None:
+        display_rows.append(data[4] if len(data)==12 else None)
     if len(data) != 12 or len(data[1]) > 80 or any(len(x)>128 for x in data[2:]):
         table[key] = None
         return
@@ -150,12 +157,32 @@ def preset_record(table, line):
     if not re.fullmatch(r"(Door|Seal|Reg|Curt)[0-9]{3,10}", data[1]):
         table[key] = None
         return
-    _need(all(float(data[k]) == 0 for k in (3,4,7)) and data[5].lower() == "false"
+    _need(data[4]=="0" or display_rows is not None, "单行不能确认预设显示顺序。")
+    _need(all(float(data[k]) == 0 for k in (3,7)) and data[5].lower() == "false"
           and not data[6] and data[11].lower() == "false" and float(data[8]) == 1.2
           and math.isfinite(float(data[2])) and float(data[2])>0
           and math.isclose(float(data[9]),float(data[2]),rel_tol=1.e-6),
           "设施预设不能包含反向、线性、密度或通行设置的变化。")
     table[key] = dict(name=data[1], resistance_ns2_m8=float(data[2]))
+
+
+def verified_grid(table, display_rows):
+    """A numbered editor table must be a complete one-based permutation."""
+    if not display_rows or all(x=="0" for x in display_rows):
+        return False
+    ok = (len(table)==len(display_rows) and
+          set(display_rows)=={str(i) for i in range(1,len(table)+1)})
+    _need(ok or not any(table.values()), "风阻预设显示行号重复、缺失或越界，请复核副本。")
+    return ok
+
+
+def saved_block_marker(info, row):
+    """The grid marker must have both its native block flag and matching total."""
+    if (info.get("resistance_grid_numbered") and
+            int(row.get("Resistance Type","0"))==1 and float(row["Quantity"])==0 and
+            float(row["Resistance"])==GRID_BLOCK and float(row.get("Resistance Total","nan"))==GRID_BLOCK):
+        return GRID_BLOCK
+    return SAVED_BLOCK
 
 
 def note(edge):
@@ -175,7 +202,7 @@ def check_saved_loss(edge, info, row):
               f"V{edge['id']:03d} 存档风阻与断面、长度或设施不一致，请重新计算后保存。")
 
 
-def saved_control(edge, info, row):
+def saved_control(edge, info, row, *, issued=None):
     """Only accept changes to the bound preset on a dedicated editor copy.
 
     A bare index is not a facility type. New installations, removal, switching
@@ -195,6 +222,11 @@ def saved_control(edge, info, row):
     value=preset["resistance_ns2_m8"]
     if math.isclose(value,extra(edge),rel_tol=2.e-6,abs_tol=1.e-12):
         return item
+    # Returning a dedicated editor copy to its issued value must also
+    # recover its reviewed basis, without inventing a second provenance.
+    if (issued and all(issued[k]==item[k] for k in ("kind","state","position")) and
+            math.isclose(value,issued["resistance_ns2_m8"],rel_tol=2.e-6,abs_tol=1.e-12)):
+        return validate(dict(issued))
     return validate(dict(item,resistance_ns2_m8=value,basis="本轮 Ventsim 副本保存的 "+native_name(edge)+" 预设，待复核"))
 
 
@@ -217,7 +249,7 @@ def verify_native(edge, info, row):
     if blocked(edge):
         _need(key==1 and abs(float(row["Quantity"])) <= 1.e-9,
               tag+" 完全密闭须使用原生阻断状态且风量为零。")
-        _need(float(row["Resistance"]) in (NATIVE_BLOCK,SAVED_BLOCK),
+        _need(float(row["Resistance"]) in (NATIVE_BLOCK,saved_block_marker(info,row)),
               tag+" 的密闭标记不符合原生档或已重算档。")
         return
     elif extra(edge):

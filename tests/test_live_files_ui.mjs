@@ -47,10 +47,11 @@ function harness(native=true){
     if(method==='live_controls'){
       if(args.mode==='lesson'){
         assert.deepEqual(Object.keys(args).sort(),['lesson','live_revision','mode','revision','session']);
-        const target={airway_id:64,kind:'door',state:'closed',position:.37,resistance_ns2_m8:.08,basis:'教学'};
+        const target={airway_id:64,kind:'door',state:'closed',position:.37,resistance_ns2_m8:args.lesson==='V03'?0.12:0.08,basis:'教学'};
         const issues=state.model.segments[0].control?[]:['未布置'];
         return {applied:false,live_revision:state.live_revision,lesson:{
           id:args.lesson,title:'教学核对',passed:!issues.length,correct:+!issues.length,total:1,
+          compare:args.lesson==='V03'?{initial:[{...target,resistance_ns2_m8:.08}],before_m3s:2.83630287,reference_m3s:2.46539681,current_m3s:2.836303}:null,
           extra:[],airways:199,max_delta_m3s:issues.length?2.5:6e-6,
           rows:[{airway_id:64,label:'风门',target,issues}]}};
       }
@@ -259,6 +260,26 @@ test('lesson selection reads only, example needs a preview and check becomes sta
   assert.equal(requests.at(-1).lesson,'V02');
   await click('vent_v01');
   assert.equal(requests.at(-1).lesson,'V01');
+});
+
+test('V03 shows the native comparison and keeps a separate preview',async()=>{
+  const {open,click,state,$,requests}=harness();
+  Object.assign(state.model,{controls_available:true,control_lesson:true});
+  await open();await click('vent_toggle');await click('vent_v03');
+  assert.equal(requests.at(-1).lesson,'V03');
+  assert.equal($('vcV03')['aria-pressed'],'true');
+  assert.equal($('vcV02')['aria-pressed'],'false');
+  assert.match($('vcGuide').textContent,/0\.08.*0\.12/);
+  assert.match($('vcScore').textContent,/2\.8363 → 2\.4654/);
+  assert.match($('vcScore').textContent,/当前试算/);
+  await click('vent_example');
+  assert.equal(requests.at(-1).mode,'preview');
+  assert.match($('vcExample').textContent,/V02/);
+  assert.equal(requests.at(-1).changes[0].resistance_ns2_m8,.08);
+  assert.ok($('vcV03').disabled);
+  await click('vent_cancel');await click('vent_v02');
+  assert.ok(!/V064 存档/.test($('vcScore').textContent));
+  assert.equal(requests.filter(x=>x.mode==='apply').length,0);
 });
 
 test('peer state is visible but cannot be mistaken for a local control panel',async()=>{

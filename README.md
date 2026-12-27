@@ -1,6 +1,6 @@
 # Mining CAD MCP　·　矿山设计与建模
 
-Windows x64 · 2.9.10 · 128 道练习、8 道图上实训和 2 道通风设施练习 · 1 个统一入口 · 5 个专项技能 · 94 个模型可用工具和 1 个界面接口
+Windows x64 · 2.9.11 · 128 道练习、8 道图上实训和 3 道通风设施练习 · 1 个统一入口 · 5 个专项技能 · 94 个模型可用工具和 1 个界面接口
 
 用报告、附表和有依据的设计条件生成可复核的露天或地下方案。Codex 可通过本地 `mine3d` 服务准备 3DMine Plus H 版工程、选择视图与图层、切剖面、筛选块体、启动工作副本并核对另存件。数据不全时先出缺项和补表。
 
@@ -12,15 +12,18 @@ Windows x64 · 2.9.10 · 128 道练习、8 道图上实训和 2 道通风设施�
 - 道路三维从同名 PM 和 3DR 配套资料重建，按桩查看横断面和未接地设计端。可导出 GLB、OBJ、DXF、3DMine 文件与离线互动网页。保留原始端点，模型为开放设计曲面。
 - 普通桌面模式和默认 stdio MCP 不需要 HTTP。备选侧栏使用临时本机端口。连接 SolidCraft 时仅通过官方本机控制接口传递参数。两项均需主动开启，不注册自启动。
 
-### 2.9.10 后台接收、原窗口复读和通风设施
+### 2.9.11 从 Ventsim 风门预设回到工作台
 
 | 入口 | 适用情况 | 实机结果 |
 |---|---|---|
 | [开启后台同步](skills/mining-cad/references/background.md) | 在专用 3DS 与 VSM 上修改并按 Ctrl+S | [两端都在原窗口保存](qa/west-native-2.9.10.json)，改宽和共点调高各往返一次，4 次接收生成 5 组新副本 |
 | 原位共点 `sync_live_joint` | 一端编辑，另一端根据读数应用后复核 | H11 标高 970 → 979 → 970 m。两窗口均未重载，原生应用步骤需桌面操作 |
 | [风门、密闭、调节风窗、风帘](skills/mining-cad/references/ventilation-controls.md) | 联动 → 通风设施 → 试算 → 应用到草稿 | [四设施对照](qa/west-controls-2.9.10.json)和[八态复测](qa/west-controls-eight-2.9.10.json)均用中文版 Ventsim 完成 F5、另存与重开。全矿图有 8 个定位入口 |
+| [V03 风门增阻](qa/west-door-2.9.11.json) | 在 V02 基础上将 Door064 的附加风阻从 0.08 改到 0.12，再恢复 | 中文 Ventsim 原生重算、另存和重开。V064 风量从 2.836303 降至 2.465397 m³/s，改回后 V02 再次通过 8/8 |
 
-选「联动 → 通风设施 → 西翼设施练习」即可做 V01 和 V02。按题目定位到风路、布置设施、试算并应用，点「核对本题」检查实际草稿。MCP 也能在同一份草稿上核对。合订本第 189–196 页有图解和答案。
+选「联动 → 通风设施 → 西翼设施练习」即可做 V01 四设施、V02 八态和 V03 风门增阻。按题目定位到风路、布置设施、试算并应用，点「核对本题」检查实际草稿。MCP 也能在同一份草稿上核对。合订本第 189–200 页有图解和答案。
+
+从空白教学会话开始做 V03，先点「预览 V02 八态起点」，确认后再应用。核对 V03 应为 7/8。只改 V064 的附加风阻，位置仍为 37%。改对后应为 8/8。若使用原厂预设窗口，请在 2.9.11 重新发出专用副本。旧副本在编辑预设后可能引入额外局部损失，遇到拦截请保留副本并按[复核步骤](skills/mining-cad/references/ventilation-controls.md)排查。
 
 工作台连续跟随草稿。后台不会改写原厂窗口的未保存内容。两端可以继续在早先的专用副本上编辑，要在另一原厂软件内看合并后的全图，请打开最新一组。验收使用云岫教学矿，未接入实际设备。
 
@@ -59,7 +62,7 @@ SolidCraft 在同一连接中可用 **续接原窗口**。保留原标签，断�
 
 从 **方案** 打开对比，在“体积分摊”里查圈定的井巷和受影响的邻段。修改预览用内存 DXF，生成版本时回读 3DMine 工程，核对合计和分段。林溪 C → D 的 V006 增加 37.5 m³。云岫改线后再加宽 V088，连同 V083 和 V085 的分摊变化，合计增加约 39.153423 m³。井巷几何未核定采空区扣除、施工偏差或结算量。
 
-[离线教学包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.10/MiningCAD-2.9.10-Quantities.zip) 内含 13 份可旋转的复核图、6 组逐段对照和 8 道读图题。直接打开 index.html 可查 A5 四段交汇，计分与主练习库分开。
+[离线教学包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/MiningCAD-2.9.11-Quantities.zip) 内含 13 份可旋转的复核图、6 组逐段对照和 8 道读图题。直接打开 index.html 可查 A5 四段交汇，计分与主练习库分开。
 
 ### 2.9.5 从井巷补充条件到通风复测
 
@@ -110,23 +113,24 @@ SolidCraft 在同一连接中可用 **续接原窗口**。保留原标签，断�
 1. **跟做**　新建星岚教学矿，搜 V11。把轴长从 26 改为 29 m，点“预览差异”。体积从 312 变为 348 m³。选“另建方案”保留原会话，或提交为当前会话的新版。
 2. **比选**　“方案”支持成组调整和跨会话、跨版本比较。按 B 减 A 查看长度、断面、体积及可用风量。导出离线图表、逐段 CSV、JSON 和核验清单。只用于符合相同分段映射及基准的方案。
 3. **联用**　桌面版从“文件位置”核对并打开 H 版工作副本。H 版点编辑有时选中节点标记，工作台会暂停自动接收，列明前后坐标和关联段。仅在核对后接收，版本失配、重排和冲突会拦截。其他程序重载最新版后再继续保存。
-4. **练习**　从“…”进入练习中心，按题号选题、交读数或交文件，再用桌面或对话入口继续同一轮。完整包内有 196 页合订本，保留 47 讲补充课，第 123–132 页为工作台实操，第 133–144 页为报告联用及全矿复核，第 145–156 页为通风实训，第 157–164 页为交汇与体积复核，第 165–176 页为图上改线与实训，第 177–188 页讲解即时联动、原生复读和西翼 F5 核验，第 189–196 页介绍后台同步、原位共点与通风设施。
+4. **练习**　从“…”进入练习中心，按题号选题、交读数或交文件，再用桌面或对话入口继续同一轮。完整包内有 200 页合订本，保留 47 讲补充课，第 123–132 页为工作台实操，第 133–144 页为报告联用及全矿复核，第 145–156 页为通风实训，第 157–164 页为交汇与体积复核，第 165–176 页为图上改线与实训，第 177–188 页讲解即时联动、原生复读和西翼 F5 核验，第 197–200 页详解风门增阻，前面的第 189–196 页介绍后台同步、原位共点与通风设施。
 5. **非道路自检**　双击 **矿山非道路自检.cmd** 或在工作台内选“非道路自检”。自检用内置数据核对 118 题、3DP 格式、实体映射与独立风网试算。日常自检不启动厂商软件。
 
 ## 下载与使用
 
 | 下载 | 用途 |
 | --- | --- |
-| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.10/mining-cad-mcp-2.9.10-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
-| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.10/mining-cad-mcp-2.9.10-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
-| [林溪离线三维与练习资料](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.10/Linxi-2.9.10-Study.zip) | 解压后双击 index.html。可按报告行号反查矿块，分层复算品位与吨数，核对五道矿块题，再点“增阻与加宽”练五道风网题。[重建方法](examples/linxi/) |
-| [196 页合订本 PDF](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.10/MiningCAD-2.9.10-Guide.pdf) | 直接读图解，含改线实训、同一文档联动与练习解答。完整包还含可编辑的 Word。 |
-| [井巷复核与方案对比](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.10/MiningCAD-2.9.10-Quantities.zip) | 两座教学矿区的交汇图、分段表和复核练习。[首页重建](examples/quantities/) |
+| [含 Python 便携包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/mining-cad-mcp-2.9.11-Win64-Portable.zip) | 含桌面工作台、对话面板、练习窗口、报告工作台、联合建模和本地自检。 |
+| [教程与插件一体包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/mining-cad-mcp-2.9.11-Win64-Complete.zip) | 另含合订本、离线资料、教学图件和跟做案例。两包选一。 |
+| [林溪离线三维与练习资料](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/Linxi-2.9.11-Study.zip) | 解压后双击 index.html。可按报告行号反查矿块，分层复算品位与吨数，核对五道矿块题，再点“增阻与加宽”练五道风网题。[重建方法](examples/linxi/) |
+| [西翼风量对照与读图练习](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/MiningCAD-2.9.11-Ventilation.zip) | 不安装专业软件即可对照 199 条风路、查看单门增阻和 T11 分流，附 9 道读图题及 CSV。[离线页与复建说明](examples/ventilation/) |
+| [200 页合订本 PDF](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/MiningCAD-2.9.11-Guide.pdf) | 直接读图解，含改线实训、同一文档联动与练习解答。完整包还含可编辑的 Word。 |
+| [井巷复核与方案对比](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.11/MiningCAD-2.9.11-Quantities.zip) | 两座教学矿区的交汇图、分段表和复核练习。[首页重建](examples/quantities/) |
 | [云岫三工况离线核对包](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.3/Yunxiu-2.9.3-Study.zip) | 解压打开 `三工况/index.html`。含全矿三维、199 条风路、4 道计算练习、JSON 和 CSV。原生 VSM 保存在本机联用版。 |
 | [云岫铜矿 A3 图册](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/download/v2.9.3/Yunxiu-2.9.3-Atlas.pdf) | 18 页。含五个中段、工业广场、管线、运输、道路、三轮通风读数和联用练习。 |
 | [SHA-256 文件摘要](SHA256SUMS.txt) | 核对下载文件。 |
 
-1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.9.10 版、便携解释器、字体和题库。
+1. 在较短的本地路径完整解压。双击 **检查插件.cmd** 检查 2.9.11 版、便携解释器、字体和题库。
 2. 双击 **矿山模型工作台.exe**。从地质报告开始可用 **矿山设计.cmd**，也可用原有的 **打开练习.cmd**、**我的地质报告.cmd** 或 **联合建模.cmd**。需要在 Codex 中调用时再运行 **安装到Codex.cmd**，已有版本会先备份。
 3. 本机能运行 Codex CLI 时，先运行 **检查MCP.cmd**，再运行 **连接Codex-MCP.cmd**。新开会话输入「用 $mining-cad 打开矿山模型工作台」。连接只走本机标准输入输出。已有不同配置或已停用的同名连接会保留。每个服务可单独移除，例如 `codex mcp remove hintcad`。退回旧版前先移除其不支持的连接。
 
@@ -186,10 +190,10 @@ SolidCraft 在同一连接中可用 **续接原窗口**。保留原标签，断�
 
 ## 开发与复测
 
-仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.10) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
+仓库存放技能源码、题库、必要的教学材料和测试。运行库和离线课程随 [Release](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.11) 分发。GitHub 的 Source code 压缩文件没有内置解释器。已装 Python 3.11 或更高版本的维护者可从同一版本 ZIP 取回运行库，包和文件摘要均须一致。
 
 ```powershell
-python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.9.10-Win64-Portable.zip'
+python -B -X utf8 .\tools\restore_runtime.py '.\mining-cad-mcp-2.9.11-Win64-Portable.zip'
 $skill = '.\skills\3dmine-control'
 $py = "$skill\runtime\python.exe"
 & $py -I -B -X utf8 .\manage.py check-mine
@@ -208,11 +212,17 @@ $py = "$skill\runtime\python.exe"
 
 ## 本机验证范围
 
+### 2.9.11 预设编辑复测
+
+- [本机验证记录](qa/validation-2.9.11.json)包括 396 项非道路回归、24 项 JavaScript 测试、9 个桌面启动入口和两个已安装 MCP 服务的交叉核对。25 项道路测试按范围排除。
+- 以西翼八态为基准，在中文 DESIGN 6.0.1.8 风阻预设表完成增阻和恢复。后台收到三次保存，其中两次各改动一项。重开另存件后按编号、GUID 和设计方向核对 199 条风路，全网风量与另存前的最大绝对差小于 0.000000001 m³/s。[存档与两种算法的对照](qa/west-door-2.9.11.json)
+- 这次的 3DP 已解包核对 199 个轴线层、196 个断面层和 8 个设施层。后台生成独立文件，打开中的原厂工程仍需自行应用或载入新副本。
+
 ### 2.9.10 后台联动和设施复测
 
 - Windows 非道路回归 390 项全部通过。按范围排除 25 项道路测试。另有原生读数、全矿跟随、传输与设施面板的 23 项 JavaScript 测试通过。
 - 西翼 199 条风路、196 个实体断面。后台在 3DMine H 和中文 Ventsim 两个窗口接收修改和恢复，结果文件逐组解码核对。窗口内共点往返和保存后合并分开实测。见[轴线与断面记录](qa/west-native-2.9.10.json)。
-- [四设施](qa/west-controls-2.9.10.json)和[八态](qa/west-controls-eight-2.9.10.json)都完成了中文 Ventsim 6.0.1.8 重算、另存和重开。节点压力法与原生存档风量的最大绝对差均小于 0.0000063 m³/s。八态的 V088 在原生反向后仍处于设计起点的 31%。3DMine H 的独立查看件读到 8 个设施层。设计窗口直接修改预设的步骤仅做了文件级回归。
+- [四设施](qa/west-controls-2.9.10.json)和[八态](qa/west-controls-eight-2.9.10.json)都完成了中文 Ventsim 6.0.1.8 重算、另存和重开。节点压力法与原生存档风量的最大绝对差均小于 0.0000063 m³/s。八态的 V088 在原生反向后仍处于设计起点的 31%。3DMine H 的独立查看件读到 8 个设施层。在 2.9.10 当时，原厂预设表改值只做了文件级回归。
 - 适用边界见[联动步骤](skills/mining-cad/references/background.md)和[通风设施说明](skills/mining-cad/references/ventilation-controls.md)。验证对象为教学模拟副本。
 
 ### 2.9.9 即时联动与实机记录

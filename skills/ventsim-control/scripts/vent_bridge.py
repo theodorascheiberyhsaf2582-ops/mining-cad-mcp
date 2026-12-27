@@ -159,6 +159,7 @@ def read(path,*,complete=False):
     env_next=None
     terminators=[]
     presets=None
+    display_rows=[]
     reading_presets=False
     payload=hashlib.sha256() if complete else None
     final=False
@@ -200,11 +201,13 @@ def read(path,*,complete=False):
                 require(presets is None and not main,"风阻预设表重复或位置错误。")
                 presets={};reading_presets=True;continue
             if line=="END\tRESISTANCES" and reading_presets:
+                try:info["resistance_grid_numbered"]=VC.verified_grid(presets,display_rows)
+                except ValueError as ex:raise VError(str(ex)) from ex
                 reading_presets=False;continue
             if reading_presets:
                 require(len(line)<=65536 and not line.startswith(("END\t","MAIN\t","STATICSCRIPT")),
                         "风阻预设表未完整结束。")
-                try:VC.preset_record(presets,line)
+                try:VC.preset_record(presets,line,display_rows=display_rows)
                 except ValueError as ex:raise VError(str(ex)) from ex
                 continue
             if line=="STATICSCRIPT":script=True;continue
@@ -218,7 +221,7 @@ def read(path,*,complete=False):
                 extra=("Resistance Type","Pressure Fan","Fan Power","Resistance Total") if complete else ()
                 indexes={f:fields.index(f) for f in (*ventsim.COLUMNS,*EXTRA,*extra,"Resistance Type",
                          "Orifice","regulatorType","regulatorOpening","regulatortargetflow",
-                         "iconpos","Notes") if f in fields}
+                         "iconpos","Notes","Resistance Total","shock Type") if f in fields}
                 if complete:
                     require(all(f in indexes for f in extra) and fields[-1]=="","VSM 主表字段与联用格式不符。")
                 require(all(fields.count(f)==1 for f in indexes),"风路字段重复。")
@@ -657,7 +660,7 @@ def f5_compare(spec, initial, returned):
         edge = edges[uid]
         w, h = edge["width"], edge["height"]
         is_sealed = VC.blocked(edge)
-        r = VC.SAVED_BLOCK if is_sealed else VC.loss(edge,float(row["Length"]))
+        r = VC.saved_block_marker(after,row) if is_sealed else VC.loss(edge,float(row["Length"]))
         flow = float(row["Quantity"])
         if (not math.isclose(r, float(row["Resistance"]), rel_tol=2e-4, abs_tol=1e-8) or
                 (is_sealed or abs(flow)>1e-9) and not math.isclose(

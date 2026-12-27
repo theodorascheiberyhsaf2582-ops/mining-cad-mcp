@@ -62,11 +62,15 @@ def build(spec,template,out,dxf=None):
     index={key:fields.index(key) for key in fields if key}
     if baseline[index['Unique No']]!='2' or baseline[index['Branch Flags']]!='257':
         raise ValueError('Unexpected template branch layout')
-    # Create a zero-local-loss preset and project friction presets by duplicating their typed layouts.
-    shock=lines[lines.index('SHOCKFACTORS')+1].split('\t')
-    shock[:5]=['20','No local losses','0','0','0']
-    shock[6]=str(uuid.uuid4())
-    lines.insert(lines.index('SHOCKFACTORS')+1,'\t'.join(shock))
+    # With controls, opening DESIGN's resistance grid must not delete a
+    # zero-valued shock preset and turn every branch into AUTO. Persist an
+    # explicit manual zero for this loss-free teaching model instead.
+    shock_type=1 if any("control" in e for e in spec["airways"]) else 20
+    if shock_type==20:
+        shock=lines[lines.index('SHOCKFACTORS')+1].split('\t')
+        shock[:5]=[str(shock_type),'No local losses','0','0','0']
+        shock[6]=str(uuid.uuid4())
+        lines.insert(lines.index('SHOCKFACTORS')+1,'\t'.join(shock))
     ktemplate=lines[lines.index('KFACTORS')+1].split('\t')
     kvals={}
     edges=set()
@@ -99,7 +103,7 @@ def build(spec,template,out,dxf=None):
         vals=baseline.copy()
         updates={'MAIN':len(output)+1,'Unique No':ident,'GUID':str(uuid.uuid4()),'Branch Name':text(a['name']),
             'Entry Node':start,'Exit Node':end,'Width':width,'Height':height,'Area':area,'Perimeter':perimeter,
-            'Length':length,'kFactor':k,'kFactor type':kvals[k],'shock Type':20,'shock factor':0,
+            'Length':length,'kFactor':k,'kFactor type':kvals[k],'shock Type':shock_type,'shock factor':0,
             'Resistance':resistance,'Resistance Type':assignments.get(ident,0),'Branch Flags':261 if fixed else 257,'QuantityFix':fixed or 0,
             'Quantity':0,'Resistance Total':0,'Calc Sim Pressure':0,'Pressure From':0,'Pressure To':0,
             'Pressure Branch':0,'Dry Massflow':0,'PressureRes':0,'heat active':'False',

@@ -1,0 +1,182 @@
+{
+  "version": "2.9.11",
+  "scope": "西翼调坡加宽教学副本，V02 八态 → V03 风门增阻 → V02。风量按设计方向带符号，单位 m³/s。",
+  "host": "Ventsim DESIGN 6.0.1.8 中文界面，Windows x64",
+  "airways": 199,
+  "controls": 8,
+  "initial_sha256": "59a904bc8a49f6c498335b71f2e4b572212dcd49fb2402e836b3f5b7783d0b28",
+  "observations": [
+    "原窗口按 F5，显示 4 次迭代。Ctrl+S 保存已发出的后台专用副本。",
+    "在设置的预设值风阻表将 Door064 从 0.08 调到 0.12，F5 显示 4 次迭代。Ctrl+S 后 MCP 自动接收。",
+    "F12 另存，切换到其他模型后重开另存件，再次另存取回核对。",
+    "重开原专用副本。Door064 还原到 0.08，F5 显示 4 次迭代。Ctrl+S 后草稿恢复。"
+  ],
+  "roles": {
+    "Base008": "初始重算保存",
+    "Edit012": "原生预设编辑后重算保存",
+    "Save012": "F12 另存",
+    "Open012": "重开另存件并保存新副本",
+    "Back008": "原专用副本恢复后重算保存"
+  },
+  "files": {
+    "Base008.vsm": {
+      "lesson": "V02",
+      "sha256": "1c255a9ba7045acc10da72e798b40897baf086b25ed23740316ddecaf14a695d",
+      "q64": 2.83630287080701,
+      "q74": 0.0,
+      "q88": -0.481793204983232,
+      "max_vs_nodal_m3s": 6.240678516178377e-06,
+      "max_vs_cycle_m3s": 6.233611902217717e-06,
+      "max_vs_lesson_m3s": 5.000089231543825e-11,
+      "numbered_grid": false,
+      "n": 199
+    },
+    "Back008.vsm": {
+      "lesson": "V02",
+      "sha256": "ad53b6695738f874e277c7e8862f7f736b5ad81b6a91c0899b2f4210fd152881",
+      "q64": 2.83630287080736,
+      "q74": 0.0,
+      "q88": -0.481793204983342,
+      "max_vs_nodal_m3s": 6.240680718860858e-06,
+      "max_vs_cycle_m3s": 6.233614104900198e-06,
+      "max_vs_lesson_m3s": 5.650235834764317e-11,
+      "numbered_grid": true,
+      "n": 199
+    },
+    "Edit012.vsm": {
+      "lesson": "V03",
+      "sha256": "95f580817137e97e3d628b98ab6d33a2f1291be1a4b0292fdfa367c3ad01e2a8",
+      "q64": 2.46539680965099,
+      "q74": 0.0,
+      "q88": -0.478587616372701,
+      "max_vs_nodal_m3s": 6.238245767065109e-06,
+      "max_vs_cycle_m3s": 6.231124491051787e-06,
+      "max_vs_lesson_m3s": 6.779998784622876e-11,
+      "numbered_grid": true,
+      "n": 199
+    },
+    "Save012.vsm": {
+      "lesson": "V03",
+      "sha256": "2f227f2b590329ce21674fd0438fc7adfd83a29715f5f5badb7206c5449eff63",
+      "q64": 2.46539680965099,
+      "q74": 0.0,
+      "q88": -0.478587616372701,
+      "max_vs_nodal_m3s": 6.238245767065109e-06,
+      "max_vs_cycle_m3s": 6.231124491051787e-06,
+      "max_vs_lesson_m3s": 6.779998784622876e-11,
+      "numbered_grid": true,
+      "n": 199
+    },
+    "Open012.vsm": {
+      "lesson": "V03",
+      "sha256": "433f4551cb474d497129a238b04de1891c228cb218d0733eb9f29273794eaf93",
+      "q64": 2.46539680965001,
+      "q74": 0.0,
+      "q88": -0.478587616372498,
+      "max_vs_nodal_m3s": 6.238264418811923e-06,
+      "max_vs_cycle_m3s": 6.23114310371875e-06,
+      "max_vs_lesson_m3s": 4.999023417440185e-11,
+      "numbered_grid": true,
+      "n": 199
+    }
+  },
+  "all_199_guids_matched": true,
+  "manual_zero_shock_on_all_199": true,
+  "max_edit_to_reopen_m3s": 3.679190285765799e-11,
+  "max_save_to_reopen_m3s": 3.679190285765799e-11,
+  "max_before_to_return_m3s": 1.269029326067539e-11,
+  "changed_magnitudes_over_1e_4": 195,
+  "q64_reduction_percent": 13.077096417258963,
+  "auto_receipts": [
+    {
+      "edition": 1,
+      "seq": 0,
+      "latency_ms": 1103.3,
+      "fields": 0,
+      "changed": [],
+      "V02_correct": 8,
+      "V02_total": 8,
+      "door064_r": 0.08,
+      "point_m": [
+        -175.8,
+        350.0,
+        970.0
+      ],
+      "decoded_3dp_layers": {
+        "AX": 199,
+        "CUT": 196,
+        "CTRL": 8,
+        "UG": 1
+      }
+    },
+    {
+      "edition": 2,
+      "seq": 1,
+      "latency_ms": 1583.1,
+      "fields": 1,
+      "changed": [
+        64
+      ],
+      "V02_correct": 7,
+      "V02_total": 8,
+      "door064_r": 0.12,
+      "point_m": [
+        -175.8,
+        350.0,
+        970.0
+      ],
+      "decoded_3dp_layers": {
+        "AX": 199,
+        "CUT": 196,
+        "CTRL": 8,
+        "UG": 1
+      }
+    },
+    {
+      "edition": 3,
+      "seq": 2,
+      "latency_ms": 1287.6,
+      "fields": 1,
+      "changed": [
+        64
+      ],
+      "V02_correct": 8,
+      "V02_total": 8,
+      "door064_r": 0.08,
+      "point_m": [
+        -175.8,
+        350.0,
+        970.0
+      ],
+      "decoded_3dp_layers": {
+        "AX": 199,
+        "CUT": 196,
+        "CTRL": 8,
+        "UG": 1
+      }
+    }
+  ],
+  "latency_scope": "从轮询发现变化到完成接收和解码，不含 F5、另存和人工操作。",
+  "draft_restored": true,
+  "monitor_stopped": true,
+  "old_copy_negative_cases": {
+    "observed008": {
+      "sha256": "7c74156cca755357553e500502147f2ff8db6c9d7bcbaa14b201416913e9f93c",
+      "nonzero_local_losses": 177,
+      "accepted": false,
+      "max_delta_m3s": 1.9146421079907698
+    },
+    "observed012": {
+      "sha256": "da87c552c2a32d304b08c0540de6753fb982c82bbf379065808eae36fdab91f8",
+      "nonzero_local_losses": 177,
+      "accepted": false,
+      "max_delta_m3s": 1.91067298743281
+    }
+  },
+  "limitations": [
+    "验证当前教学模型和软件版本。新版 3DP 在此轮只做解包、图层与数量检查。",
+    "后台依据专用文件稳定保存触发。未将未保存的修改自动写入另一原厂窗口。",
+    "实机观察与存档数值分别核实。离线复核本身不触发原厂求解。"
+  ],
+  "production_approval": false
+}
