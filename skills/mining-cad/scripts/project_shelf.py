@@ -88,7 +88,9 @@ def create(work,home,args):
     name=single(args['name'])
     need(name.casefold() not in {p['name'].casefold() for p in home['projects']},'项目已存在或使用了内置项目名。')
     root=collection(work)
-    root.mkdir(exist_ok=True)
+    # A first launch can point at a workspace that does not exist yet.
+    # Only materialize it after the explicit request and name checks above.
+    root.mkdir(parents=True,exist_ok=True)
     target=S.local(root/name)
     need(target.parent==root and not os.path.lexists(target),'同名项目目录已存在。')
     with tempfile.TemporaryDirectory(dir=root,prefix='.creating-') as td:

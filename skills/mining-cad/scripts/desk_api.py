@@ -23,7 +23,7 @@ import sync_geometry as G
 import sync_live_api as LiveAPI
 import sync_roads as R
 
-VERSION="2.9.15"
+VERSION="2.9.16"
 DEFAULT=Path.home()/"Documents"/"3DMine项目"
 
 def encode(value):
@@ -175,6 +175,11 @@ class Desk:
         need(L.sha(S.file(path,128*1024**2))==digest,"离线网页写入后摘要不匹配。")
         return dict(ok=True,file=str(path),sha256=digest)
 
+    @staticmethod
+    def _case_data(args):
+        need(type(args) is dict and not args,"内置案例不接受路径或项目参数。")
+        return decode(S.file(HERE/"yunxiu/scene.json",890000).read_bytes())
+
     def project_transfer(self, args):
         """Keep model data out of the MCP template and limit each UI reply."""
         import gzip
@@ -182,7 +187,9 @@ class Desk:
         if set(args)=={'action','body'}:
             action=args['action']
             need(action in ('project_model','project_scene','case_data'), '仅支持分片读取项目模型。')
-            raw=encode(self.request(action,args['body'])).encode('utf8')
+            body=args['body']
+            data=self._case_data(body) if action=='case_data' else self.request(action,body)
+            raw=encode(data).encode('utf8')
             need(len(raw)<=128*1024**2, '模型过大，请拆分后再查看。')
             buf=gzip.compress(raw,compresslevel=2,mtime=0)
             key=hashlib.sha256(buf).hexdigest()
@@ -223,8 +230,8 @@ class Desk:
             import mine_scene
             return mine_scene.read_project(self.work,args)
         if action=="case_data":
-            need(not args,"本机内置案例不接受路径或项目参数。")
-            return decode(S.file(HERE/"yunxiu/scene.json",890000).read_bytes())
+            need(self.desktop,"侧栏请按分段方式读取内置案例。")
+            return self._case_data(args)
         if action=="self_check":
             need(not args,"教学自检不需要指定项目。")
             import desk_check

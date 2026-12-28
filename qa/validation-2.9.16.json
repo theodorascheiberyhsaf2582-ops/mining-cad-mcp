@@ -1,0 +1,113 @@
+{
+  "version": "2.9.16",
+  "tested_local": "2026-12-28",
+  "platform": "Windows x64",
+  "scope": "Isolated teaching models on a single PC. Project and edition sharing between the desktop WebView2 application and the stdio interface used by the sidebar.",
+  "regression": {
+    "passed": 444,
+    "excluded_road": 25,
+    "skipped": 0,
+    "failed": 0,
+    "seconds": 284.395,
+    "node_tests": 51,
+    "node_files": [
+      "test_desk_transport.mjs",
+      "test_live_files_ui.mjs",
+      "test_live_follow.js",
+      "test_native_readback.mjs",
+      "test_view_turn.mjs"
+    ]
+  },
+  "desktop": {
+    "startup_checks": [
+      "empty",
+      "emptyReports",
+      "emptyYunxiu",
+      "mine",
+      "reports",
+      "yunxiu",
+      "live",
+      "follow",
+      "V01",
+      "V02",
+      "V03"
+    ],
+    "visible_surface_rendered": true,
+    "webview2_degrees": [
+      0.0,
+      90.0,
+      89.0,
+      23.5,
+      0.0
+    ],
+    "scene_objects": 406,
+    "report_dialog": true
+  },
+  "project_bridge": {
+    "created_in_missing_workspace": true,
+    "project_list_both_directions": true,
+    "stdio_tools": 95,
+    "scene_transfer": {
+      "digest": "e8a95ab56da900957df1b4bc45b3e9b2fd80b218db2497af6932986adf9e269d",
+      "pieces": 5,
+      "size": 543167
+    },
+    "synthetic_widths_m": [
+      4,
+      4.1,
+      4.3,
+      4.4,
+      4
+    ],
+    "preserved_unsubmitted_width_m": 4.2,
+    "geometry_restored": true,
+    "edition_ids_renewed": true
+  },
+  "recovery": {
+    "copied_session_version": "2.9.15",
+    "saved_changes_at_restart": 3,
+    "received_after_restore": 5,
+    "restored_control_points": 8,
+    "pending": 0,
+    "watcher_stopped": true,
+    "original_preserved": true
+  },
+  "fresh_profiles": {
+    "portable": true,
+    "complete": true,
+    "bundled_python": "3.14.10",
+    "mcp_tools": {
+      "hintcad": 10,
+      "mine3d": 71,
+      "mining-cad": 95,
+      "ventsim": 14
+    },
+    "sources_restored_files": 1136,
+    "runtime_restore_repeated": true,
+    "west_saved_branches": 199,
+    "west_independent_max_delta_m3_s": 8.756278413457608e-08
+  },
+  "release": [
+    {
+      "bytes": 44770363,
+      "files": 1137,
+      "manifest": "35bc4d7550f7fe1f11ad5facc112dbaa8c823d848459ee84bf9335e81c1a41fd",
+      "name": "mining-cad-mcp-2.9.16-Win64-Portable.zip",
+      "sha256": "686c8d08ff9e6fee77963762898042462f5111432b728ba8d215c4e8452d5590"
+    },
+    {
+      "bytes": 95171694,
+      "files": 2942,
+      "manifest": "354571c047eaea2374362e9d2b50673898fbd0f4fe00ab0165f30ae3b7594ea5",
+      "name": "mining-cad-mcp-2.9.16-Win64-Complete.zip",
+      "sha256": "2962a3408507f5070dfdedb299c58c7dd8886852d579554c415532b292fc123c"
+    }
+  ],
+  "not_tested_this_run": [
+    "Codex sidebar clicks in a live Codex session",
+    "New native Ventsim F5, Save As or reopen",
+    "Live unsaved edits across open vendor windows",
+    "Road design workflows",
+    "Second physical computer"
+  ]
+}

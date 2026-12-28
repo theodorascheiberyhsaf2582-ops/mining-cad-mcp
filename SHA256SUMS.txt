@@ -1,6 +1,2 @@
-77ad890ba3d81f444c3413abe89adf1db06840313f374c1567e2bf8e3efcc20c  mining-cad-mcp-2.9.15-Win64-Portable.zip
-363b8c850f58fb5b32d481d22e8d81c9da040a7b95afde09f9c96518a3a5267a  mining-cad-mcp-2.9.15-Win64-Complete.zip
-f463dcf583e7453b6d8e4159a5add3c151a2c6d3ea5f2dbc280e423d260fd485  MiningCAD-2.9.15-Guide.pdf
-bdf02b39f54c44d91255ac017a2e43ab7e0c490c8280badd1128e2309cde84dd  Linxi-2.9.15-Study.zip
-2be7835ce7872c52a095bca831fcb07e606b5580ac63b85b49abbd6af9a86ee0  MiningCAD-2.9.15-Quantities.zip
-e88e200b1027fc5066118dc80bdcecd03c1c0b1cab0b3c56899e8227bd4b09b4  MiningCAD-2.9.15-Ventilation.zip
+686c8d08ff9e6fee77963762898042462f5111432b728ba8d215c4e8452d5590  mining-cad-mcp-2.9.16-Win64-Portable.zip
+2962a3408507f5070dfdedb299c58c7dd8886852d579554c415532b292fc123c  mining-cad-mcp-2.9.16-Win64-Complete.zip

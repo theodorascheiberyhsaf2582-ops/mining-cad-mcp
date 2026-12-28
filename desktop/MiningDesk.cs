@@ -13,8 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("矿山模型工作台")]
 [assembly: AssemblyProduct("Mining CAD")]
 [assembly: AssemblyDescription("井巷联用、道路三维与工作副本管理")]
-[assembly: AssemblyVersion("2.9.15.0")]
-[assembly: AssemblyFileVersion("2.9.15.0")]
+[assembly: AssemblyVersion("2.9.16.0")]
+[assembly: AssemblyFileVersion("2.9.16.0")]
 
 internal sealed class MiningDesk : Form {
     private const string Title="矿山模型工作台";
@@ -249,6 +249,23 @@ internal sealed class MiningDesk : Form {
     private async Task Inspect(CoreWebView2 core){
         string js=@"(()=>({ready:document.documentElement.dataset.ready||'',engine:document.getElementById('render').dataset.engine,
                 painted:document.getElementById('render').dataset.painted,
+                section:document.getElementById('app').dataset.section||'',
+                surface:(()=>{
+                    const visible=e=>!!(e&&e.clientWidth&&e.clientHeight);
+                    const q=selector=>document.querySelector(selector);
+                    const section=q('#app').dataset.section;
+                    if(!visible(q('#tabs .active'))||!visible(q('#moduleBar button')))return false;
+                    if(['about','no-mine','report'].includes(section))
+                        return visible(q('#projectPage h1'))&&visible(q('#projectPage .pc-card'));
+                    if(section==='full'){
+                        const cloud=q('#yxCase[open] #yxHost'), scene=q('#overlayCase[open] #overlayHost');
+                        if(cloud)return visible(cloud)&&cloud.dataset.drawn==='true'&&!cloud.dataset.error;
+                        if(scene)return visible(scene)&&Number(scene.dataset.ready)>0;
+                        return visible(q('#bundleV canvas'))&&!!q('#bundleStats')?.textContent;
+                    }
+                    if(!['mine','road'].includes(section))return false;
+                    return visible(q('#render'))&&q('#render').dataset.painted===section;
+                })(),
                 call:document.getElementById('task').textContent, frame:document.visibilityState,
                 script:!!window.MineView, bridge:!!window.chrome?.webview, width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth+1,
                 viewport:document.getElementById('render').clientWidth, error:document.getElementById('empty').innerText.slice(0,150),
@@ -278,7 +295,7 @@ internal sealed class MiningDesk : Form {
             await Task.Delay(150);
             result=await core.ExecuteScriptAsync(js);
             if(result.Contains("\"ready\":\"error\"") || (i>65 && sent<2 && returned==0))break;
-            if(!result.Contains("\"ready\":\"true\"")||!result.Contains("\"painted\""))continue;
+            if(!result.Contains("\"ready\":\"true\"")||!result.Contains("\"surface\":true"))continue;
             if(showCase&&(!result.Contains("\"yunxiu\":\"406\"")||!result.Contains("\"exampleDrawn\":\"true\"")))continue;
             if(showReports&&!result.Contains("\"reports\":true"))continue;
             if(showLive&&!result.Contains("\"realtime\":\"V"+followAxis.ToString("000",System.Globalization.CultureInfo.InvariantCulture)+"\""))continue;

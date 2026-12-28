@@ -206,7 +206,30 @@ class Demonstration(unittest.TestCase):
 
     def test_builtin_scene_reconstructs_original_byte_for_byte(self):
         page=desk_api.html()
-        asset=json.loads(page.split('id="yxPacked">',1)[1].split("</script>",1)[0])
+        self.assertIn('id="yxPacked"></script>', page)
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)/"empty"
+            app=desk_api.Desk(root)
+            try:
+                request=dict(action="case_data",body={})
+                buf=bytearray()
+                key=None
+                while True:
+                    part=app.request("project_transfer",request)
+                    if key is None:
+                        key=part["key"]
+                        total=part["bytes"]
+                    self.assertEqual((part["offset"],part["key"],part["bytes"]),(len(buf),key,total))
+                    chunk=base64.b64decode(part["base64"],validate=True)
+                    self.assertTrue(0<len(chunk)<=128*1024)
+                    buf.extend(chunk)
+                    if len(buf)>=total:break
+                    request=dict(key=key,offset=len(buf))
+                self.assertEqual(len(buf),total)
+                self.assertEqual(hashlib.sha256(buf).hexdigest(),key)
+                asset=json.loads(gzip.decompress(buf))
+                self.assertFalse(root.exists())
+            finally:app.close()
         packed=gzip.decompress(base64.b64decode(asset["glb"],validate=True))
         self.assertEqual(len(packed),asset["length"])
         start=28+struct.unpack_from("<I",packed,12)[0]

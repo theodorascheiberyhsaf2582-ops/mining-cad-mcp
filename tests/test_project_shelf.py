@@ -34,6 +34,29 @@ class ProjectShelf(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.call('project_create', {'name': name})
 
+    def test_first_use_creates_missing_workspace_only_on_explicit_create(self):
+        for desktop in (True, False):
+            with self.subTest(desktop=desktop):
+                work = self.work / str(desktop) / '首个工作区'
+                desk = A.Desk(work, desktop=desktop)
+                self.addCleanup(desk.close)
+                self.assertTrue(any(p['view']=='yunxiu' for p in desk.home()['projects']))
+                for invalid in ('../越界', shelf.CLOUD):
+                    with self.assertRaises(ValueError):
+                        desk.request('project_create', {'name': invalid})
+                self.assertFalse(work.parent.exists())
+                desk.request('project_create', {'name': '第一座矿'})
+                marker = work / shelf.ROOT / '第一座矿' / '项目入口.json'
+                self.assertEqual(json.loads(marker.read_bytes()),
+                                 {'name': '第一座矿', 'schema': 'desk-project/1'})
+                other = A.Desk(work, desktop=not desktop)
+                self.addCleanup(other.close)
+                self.assertEqual(other.home()['projects'], desk.home()['projects'])
+                before = marker.read_bytes()
+                with self.assertRaises(ValueError):
+                    other.request('project_create', {'name': '第一座矿'})
+                self.assertEqual(marker.read_bytes(), before)
+
     def test_shared_catalog_and_isolated_native_commands(self):
         app = A.Desk(self.work)
         self.addCleanup(app.close)
@@ -57,6 +80,10 @@ class ProjectShelf(unittest.TestCase):
             app.request('project_transfer', dict(action='project_create', body={'name':'禁止'}))
         with self.assertRaises(ValueError):
             app.request('project_transfer', dict(key='x', offset=0))
+        with self.assertRaises(ValueError):
+            app.request('project_transfer', dict(action='case_data', body={'path':'x'}))
+        with self.assertRaises(ValueError):
+            app.request('project_transfer', dict(action='case_data', body=[]))
         req = dict(action='case_data', body={})
         raw = bytearray()
         while True:
