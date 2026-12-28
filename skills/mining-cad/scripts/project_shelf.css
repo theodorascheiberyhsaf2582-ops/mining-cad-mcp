@@ -1,0 +1,63 @@
+#app.projectMode{visibility:visible!important;isolation:isolate}
+.projectMode>header{height:60px;flex-wrap:nowrap;gap:10px}
+.projectMode #tabs{position:relative;display:flex;align-items:center;flex:0 1 auto;min-width:0;margin:0 0 0 14px;order:0;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent;gap:3px;padding:4px;width:auto}
+.projectMode #tabs button{flex:0 0 auto;padding:6px 14px;max-width:250px;white-space:nowrap;font-size:13px;gap:7px}
+.projectMode #tabs button span,.pc-note,.pc-card small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.projectMode #tabs button.active{background:var(--paper);color:var(--brand);font-weight:600}
+.projectMode #tabs small{font-size:10px;font-weight:400;color:var(--muted);padding:0 4px;border:1px solid var(--border);border-radius:4px}
+#newBox,#moduleBar,.pc-heading,.pc-foot,.pc-cards .pc-card{display:flex;align-items:center}
+#newBox{gap:4px;flex-shrink:0}
+#newBox .framed{border-color:var(--border);color:var(--brand);font-weight:600}
+#moduleBar{padding:0 var(--pad);gap:6px;background:var(--paper);border-bottom:1px solid var(--border);height:46px;flex-shrink:0;overflow-x:auto;scrollbar-width:thin}
+#moduleBar button{padding:0 15px;height:100%;border:0;border-radius:0;border-bottom:3px solid transparent;background:none;color:var(--muted);gap:7px;white-space:nowrap;flex-shrink:0}
+#moduleBar button:hover{color:var(--ink);background:var(--tint)}
+#moduleBar button.chosen{border-color:var(--brand);font-weight:600;color:var(--brand)}
+.pc-note{color:var(--muted);font-size:12px;text-align:right}
+#projectPage,#projectScene,.projectMode:not([data-section=mine]):not([data-section=road])>:is(main,footer,#bar,#notice){display:none}
+.projectMode[data-section=full] #projectScene{display:block;flex:1;min-height:0;position:relative}
+#projectScene dialog.embeddedCase{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:none}
+#projectScene #overlayCase[open]{padding:0;background:#081721;color:#e9f3f6;overflow:hidden}
+#projectScene #overlayCase[open],#projectScene #yxCase[open]{display:block}
+.projectMode.pcMax #projectScene{position:fixed;inset:0;z-index:30}
+.projectMode:is([data-section=about],[data-section=no-mine],[data-section=report]) #projectPage{display:block;flex:1;min-height:0;overflow:auto}
+.pc-width{width:min(950px,92%);margin:clamp(28px,7vh,88px) auto}
+.pc-heading{gap:16px;padding:0 0 25px}
+.pc-heading>svg{width:50px;height:50px;background:var(--sel);color:var(--brand);border-radius:12px;padding:12px;flex:none}
+.pc-heading h1{font-size:24px;line-height:1.4;margin:0 0 4px;overflow-wrap:anywhere}
+.pc-heading p{font-size:13px;color:var(--muted);margin:0}
+.pc-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pc-cards .pc-card{gap:18px;background:var(--paper);padding:22px 20px;text-align:left;border-radius:12px;border:1px solid var(--border);transition:border-color .12s}
+.pc-cards .pc-card:hover{border-color:var(--brand);background:var(--tint)}
+.pc-card>svg{color:var(--brand);width:21px;height:21px}
+.pc-card>svg:last-child{width:16px;height:16px;color:var(--muted)}
+.pc-card span{flex:1;min-width:0}.pc-card strong{font-size:15px;font-weight:600}
+.pc-card small{display:block;font-size:12px;color:var(--muted);margin-top:5px}
+.pc-foot{gap:8px;font-size:12px;color:var(--muted);margin-top:24px;overflow-wrap:anywhere}
+.projectMode #legacyTabs{display:none}
+@media(max-width:1170px){.projectMode>header{gap:4px}.projectMode #tabs{margin-left:8px}.projectMode #tabs button{padding:6px 10px}.projectMode .channel{display:none}.pc-note{max-width:220px}}
+@media(max-width:870px){#moduleBar{gap:0;height:42px}#moduleBar button{padding:0 9px}.pc-note,.projectMode .brand span,.projectMode .brand sub{display:none}.projectMode #tabs button{padding:6px 8px}}
+@media(max-width:700px){.pc-cards{grid-template-columns:1fr}.projectMode #tabs{margin-left:0}.projectMode>header{height:52px}.projectMode #newBox .icon,#moduleBar svg,.projectMode #tabs svg{display:none}#moduleBar button{font-size:12px;padding:0 7px}#moduleBar{padding:0 7px}}
+
+
+#projectScene #overlayHost{width:100%;height:100%;display:flex;flex-direction:column;min-height:0}
+.pc-foot svg,.pc-heading>svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pc-foot svg{width:16px;height:16px;flex:none}
+#bundleView:not([hidden]){display:grid;grid-template-columns:245px 1fr;position:absolute;inset:0;color:#e4eeee;background:#112230}
+#bundleView aside{display:flex;flex-direction:column;min-height:0;padding:14px;gap:10px;background:#122330;border-right:1px solid #30424e}
+#bundleView h3{color:#efffff;margin:0;font-size:15px}
+#bundleList{flex:1;overflow:auto;min-height:0}
+#bundleList label:not([hidden]){display:flex;align-items:center;gap:7px;font-size:12px;padding:5px 0;word-break:break-all;cursor:pointer}
+#bundleList input{flex:none;accent-color:#68dcc7}#bundleList i{width:12px;height:4px;flex:none}
+#bundleCanvas{position:relative;min-height:0;background:radial-gradient(ellipse at 48% 39%,#1b3241,#0b1720 80%);overflow:hidden}
+#bundleV,#bundleV canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#bundleV canvas.labels{pointer-events:none}
+#bundleStats,#bundleDetails{font-size:12px;color:#9abebf}
+#bundleDetails{position:absolute;bottom:16px;right:16px;background:#142838e6;padding:7px 13px;border-radius:6px}
+#bundleCanvas #reportScale{position:absolute;bottom:22px;left:18px;color:#adcbdb;text-align:center;border:1px solid #aac7d4;border-top:0}
+.bundleTop{position:absolute;top:14px;left:18px;right:18px;display:flex;align-items:center;gap:12px;justify-content:space-between;pointer-events:none}
+.bundleTop span{display:flex;gap:5px;pointer-events:auto}
+.bundleTop button{background:#162935;color:#e1e9ef;border:1px solid #324a5a}
+.bundleTop button.active,.bundleTop button:hover{color:#b7ecde;background:#1b4c4b}
+@media(max-width:800px){#bundleView:not([hidden]){grid-template-columns:162px 1fr}.bundleTop{flex-wrap:wrap}}
+
+#app.projectMode:has(#yxCase:modal) #projectScene{display:block;position:fixed;inset:0;z-index:31}
+#projectScene #yxCase:modal{width:100vw;height:100dvh}

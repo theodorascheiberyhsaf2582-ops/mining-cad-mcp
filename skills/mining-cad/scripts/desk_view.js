@@ -106,6 +106,96 @@ function profile(canvas,row){
     }
   }
 }
+// Clockwise angle in screen space. All projections use the same rotated basis.
+function normalTurn(value){
+  const deg=Math.round(value*1e6)/1e6;
+  const a=(deg%360+540)%360-180;return a===-180?180:a;
+}
+function mountTurn(container,which,read,apply){
+  if(!container)return null;
+  const bar=document.createElement('span');
+  bar.dataset.viewTurn=which;
+  bar.setAttribute('role','group');
+  bar.setAttribute('aria-label','画面旋转');
+  Object.assign(bar.style,{display:'inline-flex',alignItems:'center',pointerEvents:'auto',flex:'none',alignSelf:'center'});
+  const root=bar.attachShadow({mode:'open'});
+  const arrow=reverse=>'<svg '+(reverse?'style="transform:scaleX(-1)"':'')+' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4v6h-6M20 10A8 8 0 1 0 19 16"/></svg>';
+  root.innerHTML='<style>'+
+    ':host{font:12px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#d4e8ef;color-scheme:dark;white-space:nowrap;user-select:none}'+
+    '*{box-sizing:border-box}.box{display:flex;align-items:center;padding:1px 2px;gap:1px;border:1px solid #57788b75;border-radius:7px;background:#102333ef;color:#d6e8ed;height:32px}'+
+    '.name{font-size:12px;margin:0 2px 0 6px;color:#b2cbd5}button,input{font:inherit;outline:none;min-width:0;line-height:1.4;border:none;color:inherit;background:none}button{cursor:pointer;padding:0 6px;height:26px;display:grid;place-items:center;border-radius:4px}button:hover{background:#294656;color:#fff}button:active{background:#356a67}svg{width:16px;height:16px}'+
+    'label{background:#081b28;display:flex;align-items:center;border:1px solid #365364;border-radius:4px;padding-right:4px;color:#b9f3df;cursor:text}input{width:48px;height:22px;padding:0 2px 0 0;font-variant-numeric:tabular-nums;text-align:right;appearance:textfield;-moz-appearance:textfield;user-select:text}input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;margin:0}label:focus-within,button:focus-visible{outline:2px solid #7addca;outline-offset:1px}'+
+    '.reset{color:#9de7d6}.box:not(.turned) .reset{color:#acc0cd}:host([small]) .name{display:none}:host([small]) button{padding:0 4px}:host([tiny]) .box{height:29px}:host([tiny]) input{width:40px}:host([tiny]) button{padding:0 3px}'+
+    '</style><div class="box"><span class="name">旋转</span>'+
+    '<button type="button" data-turn="left" aria-label="逆时针旋转" title="逆时针 90° · 按住 Shift 微调 1°">'+arrow(true)+'</button>'+
+    '<label title="输入角度后按 Enter，正值顺时针，负值逆时针"><input type="number" step="any" value="0" aria-label="画面旋转角度" autocomplete="off">°</label>'+
+    '<button type="button" data-turn="right" aria-label="顺时针旋转" title="顺时针 90° · 按住 Shift 微调 1°">'+arrow(false)+'</button>'+
+    '<button type="button" class="reset" data-turn="zero" aria-label="旋转归零" title="回正 · 保留当前视角、位置和缩放">回正</button></div>';
+  const field=root.querySelector('input'),box=root.querySelector('.box');
+  const label=()=>String(Math.round(read()*1000)/1000);
+  function update(force=false){
+    const value=label();
+    if(force||root.activeElement!==field)field.value=value;
+    box.classList.toggle('turned',value!=='0');
+    if(bar.dataset.deg!==value)bar.dataset.deg=value;
+  }
+  function change(v){
+    if(Number.isFinite(v)&&Math.abs(v)<1e7)apply(normalTurn(v));
+    update(true);
+  }
+  const commit=()=>change(field.valueAsNumber);
+  field.addEventListener('focus',()=>field.select());
+  field.addEventListener('change',commit);
+  field.addEventListener('blur',()=>update(true));
+  root.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if(e.target!==field)return;
+    if(e.key==='Enter'){e.preventDefault();commit();field.blur();}
+    else if(e.key==='Escape'){e.preventDefault();update(true);field.blur();}
+    else if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault();change(read()+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?.1:1));field.select();
+    }
+  });
+  root.addEventListener('click',e=>{
+    e.stopPropagation();
+    const b=e.target.closest('button');if(!b)return;
+    const dir=b.dataset.turn;
+    change(dir==='zero'?0:read()+(dir==='right'?1:-1)*(e.shiftKey?1:90));
+  });
+  bar.title='俯视时左右拖动旋转 · 任意视角按 Ctrl 加左键左右拖动';
+  container.append(bar);
+  if(which==='report')Object.assign(bar.style,{position:'absolute',right:'12px',top:'12px',zIndex:'3'});
+  if(which==='bundle')bar.style.marginLeft='3px';
+  if(which==='main')bar.style.marginLeft='4px';
+  const size=w=>{
+    const limited=w<({cloud:1130,overlay:820,main:710,bundle:810,report:670,live:850}[which]||700);
+    bar.toggleAttribute('small',limited);bar.toggleAttribute('tiny',w<580);
+    if(which==='main'||which==='overlay'||which==='cloud'||which==='bundle'||which==='live'){
+      const edge={cloud:930,overlay:760,main:545,bundle:595,live:705}[which];
+      const wrap=w<edge;
+      Object.assign(bar.style,{position:wrap?'absolute':'relative',top:wrap?'calc(100% + 6px)':'auto',zIndex:'4',
+        left:wrap&&which==='overlay'?'0':'auto',right:wrap&&which!=='overlay'?'0':'auto'});
+    }
+  };
+  update();
+  return {bar,update,size};
+}
+function controlsFor(view){
+  const el=view.el,parent=el.parentElement;
+  const where={
+    v:['overlay','#bar'],render:['main','.vbuttons'],rtView:['live','.rt-nav'],
+    bundleV:['bundle','.bundleTop>span'],'rp-view':['report',null]
+  }[el.id];
+  if(!where||!parent)return null;
+  const target=where[1]?parent.querySelector(where[1]):parent;
+  if(!target)return null;
+  const controls=mountTurn(target,where[0],()=>view.roll,deg=>view.setRoll(deg));
+  controls.size(el.clientWidth);
+  return controls;
+}
+
+
+
 class View{
   constructor(el,onPick){
     this.el=el;this.onPick=onPick;this.major=1;this.layers={};this.yaw=-1.12;this.pitch=.53;
@@ -129,11 +219,13 @@ class View{
       this.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.draw();});
       this.canvas.addEventListener('webglcontextrestored',()=>{this.lost=false;this.draw();});
     }catch(e){this.gpu=null;}
+    this.roll=0;
+    this.turn=controlsFor(this);
     this.input();
     this.resize=new ResizeObserver(()=>{
       const w=el.clientWidth,h=el.clientHeight;if(w<=0||h<=0)return;
       if(this.w>50&&this.h>50&&!this.fixedScale)this.s*=Math.min(w/this.w,h/this.h);
-      this.w=w;this.h=h;this.gpu?.setSize(w,h,false);
+      this.turn?.size(w);this.w=w;this.h=h;this.gpu?.setSize(w,h,false);
       if(this.model&&this.fitted)this.fit();else this.draw();
     });
     this.resize.observe(el);
@@ -160,6 +252,9 @@ class View{
         const ratio=Math.hypot(now[0]-q[0],now[1]-q[1])/Math.max(2,Math.hypot(p[0]-q[0],p[1]-q[1]));
         this.zoom(clamp(ratio,.7,1.45));this.pan(dx/2,dy/2);this.distance=50;
       }else if(this.panButton||e.shiftKey)this.pan(dx,dy);
+      else if(this.mode==='top'||e.ctrlKey){
+        if(this.distance>3&&dx)this.setRoll(this.roll+dx*.4,true);
+      }
       else{
         this.yaw-=dx*.007;this.pitch=clamp(this.pitch+dy*.007,-PI*.49,PI*.5-.00001);
         this.fitted=false;this.mode='free';this.draw();
@@ -311,9 +406,20 @@ class View{
     }else this.section=getProfile(this.model,id);
     this.draw();
   }
+  setRoll(value,drag=false){
+    if(!this.model)return;
+    this.roll=normalTurn(value);
+    if(drag)this.fitted=false;
+    this.turn?.update();
+    this.axes();
+    if(this.fitted)this.fit();else this.draw();
+  }
   axes(){
     const a=Math.cos(this.yaw),b=Math.sin(this.yaw),s=Math.sin(this.pitch),c=Math.cos(this.pitch);
-    this.right=[-b,a,0];this.down=[s*a,s*b,-c];this.eye=[c*a,c*b,s];
+    const r=[-b,a,0],d=[s*a,s*b,-c],t=rad(this.roll);
+    this.right=add(mul(r,Math.cos(t)),mul(d,-Math.sin(t)));
+    this.down=add(mul(r,Math.sin(t)),mul(d,Math.cos(t)));
+    this.eye=[c*a,c*b,s];
   }
   at(p){
     const q=sub(p,this.centre);
@@ -321,9 +427,10 @@ class View{
   }
   orientation(key){
     if(!this.model)return;
-    this.mode=key;
+    this.mode=key;this.roll=0;this.turn?.update(true);
     if(key==='iso'){this.yaw=this.kind==='road'?-.99:-.92;this.pitch=this.kind==='road'?.84:.90;}
-    if(key==='top'){this.yaw=-PI/2;this.pitch=PI/2-.00001;}
+    if(key==='top'){this.yaw=-PI/2;this.pitch=PI/2;}
+    if(key==='east'){this.yaw=0;this.pitch=0;}
     if(key==='side'){this.yaw=-PI/2;this.pitch=0;}
     if(this.fitted||key==='iso')this.fit();else this.draw();
   }
@@ -402,16 +509,16 @@ class View{
     const dist=this.bounds.diag*6+length(this.centre)+1000,
           a=this.w/(2*this.s),b=this.h/(2*this.s),c=this.camera;
     c.position.set(...add(this.centre,mul(this.eye,dist)));
-    c.lookAt(...this.centre);c.near=.01;c.far=dist*3;c.left=-a;c.right=a;c.top=b;c.bottom=-b;
+    c.up.set(...mul(this.down,-1));c.lookAt(...this.centre);c.near=.01;c.far=dist*3;c.left=-a;c.right=a;c.top=b;c.bottom=-b;
     c.updateProjectionMatrix();c.updateMatrixWorld();
     if(this.gpu&&!this.lost)this.gpu.render(this.scene,c);else this.fallback(g);
     const report=this.kind==='report';
     if(report)this.annotate(g);else if(this.kind==='mine')this.drawMine(g);else this.drawRoad(g);
     this.compass(g);
-    const scale=document.getElementById(report?'reportScale':'scale'),v=nice((this.w>400?91:55)/this.s);
+    const scope=this.el.getRootNode(),scale=scope.getElementById(report?'reportScale':'scale'),v=nice((this.w>400?91:55)/this.s);
     if(!scale)return;
     scale.style.width=(v*this.s)+'px';scale.textContent=v>=1000?number(v/1000,1)+' km':v>=1?Math.round(v)+' m':number(v,3)+' m';
-    if(report)document.querySelectorAll('[data-report-angle]').forEach(el=>el.classList.toggle('active',el.dataset.reportAngle===this.mode));
+    if(report)scope.querySelectorAll('[data-report-angle]').forEach(el=>el.classList.toggle('active',el.dataset.reportAngle===this.mode));
     else document.querySelectorAll('.vbuttons button').forEach(el=>el.classList.toggle('active',el.dataset.do===this.mode));
     this.el.dataset.engine=this.gpu&&!this.lost?'webgl2':'canvas';
     this.el.dataset.painted=this.kind;
@@ -576,5 +683,5 @@ class View{
     });
   }
 }
-window.MineView={View,station,nearest,profile,getProfile,tint,paint,number,flow};
+window.MineView={View,normalTurn,mountTurn,station,nearest,profile,getProfile,tint,paint,number,flow};
 })();

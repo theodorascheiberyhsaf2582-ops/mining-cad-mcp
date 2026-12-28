@@ -26,15 +26,15 @@ function kind(layer){
 }
 const clip=x=>x>=0&&x<=1;
 class ReportView extends window.MineView.View{
-  constructor(el,data,onInfo){
+  constructor(el,data,onInfo,styles=null){
     super(el,()=>{});
     this.clear();this.kind='report';this.model=data;this.onInfo=onInfo;
     this.canvas.setAttribute('aria-label','报告成果三维核对。拖动旋转，滚轮缩放，点选图元读取范围。');
     const all=[];
     this.groups=new Map();
     for(const row of data.layers){
-      const key=kind(row.layer);
-      if(!this.groups.has(key))this.groups.set(key,{key,name:kinds[key][0],color:kinds[key][1],items:[]});
+      const key=styles?row.layer:kind(row.layer),style=(styles||kinds)[key];
+      if(!this.groups.has(key))this.groups.set(key,{key,name:style[0],color:style[1],items:[]});
       const group=this.groups.get(key);
       const put=(points,faces,closed,meta=null)=>{
         if(!points.length)return;
@@ -196,7 +196,7 @@ class ReportView extends window.MineView.View{
     g.restore();
   }
   dispose(){
-    this.resize.disconnect();
+    this.turn?.bar.remove();this.resize.disconnect();
     this.clear();
     cancelAnimationFrame(this.requested);
     this.gpu?.dispose();this.gpu?.forceContextLoss();

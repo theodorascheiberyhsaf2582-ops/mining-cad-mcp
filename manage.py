@@ -50,6 +50,8 @@ def verify():
     required.update("scripts/"+n+".py" for n in ("sync_store","sync_mcp","sync_model","sync_roads","sync_returns","sync_scenarios","sync_geometry"))
     demand(all("skills/mining-cad/scripts/"+f in needed for f in ("desk_api.py","desk_host.py","desk.html","desk.css","desk_view.js",
                "desk.js","desk_live.js","desk_check.py","desk_report.py","desk_plans.js","desk_classroom.py","desk_classroom.js","desk_examples.js","desk_share.js",
+               "project_shelf.py","project_shelf.js","project_shelf.css","mine_scene/__init__.py",
+               "mine_scene/viewer.html","mine_scene/viewer.css","mine_scene/viewer.js",
                "compare.js","compare.css","compare.html","panel_host.py","panel_client.js","vendor/three.min.js","vendor/THREE-LICENSE.txt")),"缺少工作台资源。")
     demand(all("skills/hintcad-control/scripts/"+f in needed for f in ("hint_mesh.py","hint_surface.py")),"缺少道路建模工具。")
     demand({"矿山模型工作台.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll",

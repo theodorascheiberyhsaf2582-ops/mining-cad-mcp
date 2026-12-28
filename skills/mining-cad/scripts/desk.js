@@ -209,7 +209,7 @@ const f5=window.MineF5({$,btn,note,field,esc,txt,tag,option,modal,close,run,call
 const air=window.MineAir({$,btn,esc,field,note,txt,tag,modal,close,call,run,native,number,pathRow,
   guard:draftGuard,state:()=>({session,latest}),home:()=>home,open:openSession});
 const studies=window.MineStudies({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,
-  home:()=>home,guard:draftGuard,fail,open:async(name,addAir=false)=>{await openSession(name);if(addAir)await air.start();}});
+  project:()=>hub?.current(),home:()=>home,guard:draftGuard,fail,open:async(name,addAir=false)=>{await openSession(name);if(addAir)await air.start();}});
 const view=new View($('render'),id=>{
   if(busy||$('dialog').open)return;
   if(kind==='mine')selectSegment(id);else setStation(id);
@@ -305,6 +305,7 @@ function bar(){
     $('stateButtons').innerHTML=btn('fit','全图','fit','framed')+btn('focus','定位','aim','framed');
     return;
   }
+  hub?.updatePicker();
   const monitor=session?.monitor;
   $('stateButtons').innerHTML=ic('refresh','sync','重新加载项目','framed')+
     (mine?(session?ic('paths','folder','查看工作副本与版本文件','framed hideSmall')+
@@ -335,6 +336,7 @@ function statusNote(){
 }
 function showState(data,keep=false){
   const same=keep&&session?.session===data.session&&kind==='mine';
+  hub?.observe('sessions',data.session);
   kind='mine';currentRoad=null;roadItem=null;model=data.model;
   session=data.session?data:null;draft=false;latest=null;editBaseline=null;$('empty').hidden=true;
   if(!same){slim('detail',false);query='';selected=model.segments.find(x=>x.length_editable)?.airway_id??model.segments[0].airway_id;}
@@ -422,6 +424,7 @@ function mineDetails(){
       (s.role==='external'?note('外部计算边界 · 仅作示意，不计入实体长度和体积。','warnbox'):
         s.role?note((s.role==='added'?'补充实体井巷':'源井巷　'+airRole(s))+'　·　'+(model.report_air.variant==='air'?'通风方案':'实体井巷版')):'')+
       (canEdit&&model.kind==='report'?'<div class="gap"></div>'+btn('air-start','补充风网','wind','framed full'):'')+
+      (hub&&hub.canLocate()?'<div class="gap"></div>'+btn('overlayLocate','在全矿中定位','layers','framed full'):'')+
       (!snapshot?examples.reverse(session,s):'')+
       (canEdit&&home?.sessions?.some(t=>plans.canShare(session,t))?
         '<div class="gap"></div>'+btn('share','共用几何','sync','framed full','核对其他会话的节点与断面') :''))+
@@ -526,6 +529,7 @@ function roadEmpty(){
   $('empty').hidden=false;bar();statusNote();footer();shortcuts();
 }
 function showRoad(item,data){
+  if(hub){session=null;hub.observe('roads',item.name);}
   kind='road';currentRoad=data;roadItem=item;track=false;model=null;
   $('empty').hidden=true;$('profile').hidden=false;$('track').classList.remove('active');
   index=0;$('slider').max=data.sections.length-1;
@@ -636,7 +640,7 @@ async function refresh(){
   else if(kind==='road'){
     home=await call('home');
     roadCache=null;
-    await loadRoad(home.roads.find(r=>r.name===roadItem?.name)||home.roads[0]);
+    await loadRoad(home.roads.find(r=>r.name===roadItem?.name)||(hub?hub.filter('roads',home.roads)[0]:home.roads[0]));
   }else await loadHome();
 }
 function chooseNew(){
@@ -673,6 +677,7 @@ async function saveNew(){
       if(args.expected_sha256!==pinBatch.sha256)throw Error('输入的摘要与本批次不符。');
     }
     const data=await call('new',args);
+    if(hub&&!data.teaching)await hub.bind('mine',name,data.source_sha256);
     home=await call('home');close();showState(data);
     if(key==='yunxiu_west'&&data.example==='yunxiu_air'&&!MineLive.message(data)){
       selectSegment(88);view.focus();
@@ -682,6 +687,11 @@ async function saveNew(){
     const result=await call(native?'choose_road':'build_road',{name,project:$('projectFile')?.value.trim()});
     if(result.cancelled){$('derror').hidden=true;return;}
     home=await call('home');close();
+    if(hub){
+      const created=home.roads.find(x=>x.name===name);
+      if(created)await hub.bind('road',name,created.sha256);
+      home=await call('home');
+    }
     await loadRoad(home.roads.find(x=>x.name===name));
     toast('三维道路已生成，共 '+count(result.station_count)+' 个横断面。');
   }
@@ -789,24 +799,24 @@ async function monitor(enabled){
   toast(enabled?'已开启工作副本监听。':'监听已暂停。已开始的写入将完成或回退。');
 }
 async function poll(){
-  if(!appReady||snapshot||busy||polling||$('rt').open||$('dialog').open||!session||kind!=='mine'||document.hidden)return;
+  if((hub&&!hub.main())||!appReady||snapshot||busy||polling||$('rt').open||$('dialog').open||!session||kind!=='mine'||document.hidden)return;
   polling=true;
   const before=session;
   let pulse;
   try{
     const body={session:before.session,include:false,inspect:false};
     let data=await call('state',body);
-    if(before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine')return;
+    if((hub&&!hub.main())||before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine')return;
     pulse=true;
     if(data.revision!==before.revision){
       if(draft){latest=data;statusNote();return;}
       data=await call('state',{...body,include:true,inspect:true,verify:true});
-      if(before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine'||draft)return;
+      if((hub&&!hub.main())||before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine'||draft)return;
       showState(data,true);toast(data.pending?.length?'版本已更新，另有一笔保存等待处理。':'已同步至第 '+data.no+' 版。其他软件可重新载入当前副本。');return;
     }
     if(data.ticket!==before.ticket||(data.state==='interrupted')!==(before.state==='interrupted')){
       if(data.pending.length&&!data.settling)data=await call('state',{...body,inspect:true});
-      if(before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine'||data.revision!==before.revision)return;
+      if((hub&&!hub.main())||before!==session||busy||$('rt').open||$('dialog').open||kind!=='mine'||data.revision!==before.revision)return;
       const {model:md,history}=session;session={...data,model:md,history};
       if(!draft)mineDetails();
     }else if(session.monitor.enabled===data.monitor.enabled&&session.monitor.elsewhere===data.monitor.elsewhere&&session.monitor.phase===data.monitor.phase&&session.monitor.error===data.monitor.error){
@@ -832,7 +842,7 @@ async function changeWorkspace(useDefault){
   if(data.cancelled){$('derror').hidden=true;return;}
   home=data;session=roadItem=roadCache=latest=null;
   close();
-  await loadHome();
+  if(hub)await hub.choose('');else await loadHome();
   toast('已切换本机工作区。');
 }
 async function saveView(){
@@ -888,9 +898,9 @@ function more(){
    option('switch','sync','切换工作区','仅更改本窗口，选择包含各项目的上级目录')+
    option('return','path','回到默认工作区','与默认 MCP 项目目录共用')+
    option('workspace','folder','打开工作区','使用本机资源管理器'):'';
-  const exporting=(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
-  const locations=(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
-  const planning=(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
+  const exporting=(!hub||hub.main())&&(kind==='road'?roadItem:session)?option('export','copy','导出离线网页','在本机生成可独立浏览的三维模型'):'';
+  const locations=(!hub||hub.main())&&(kind==='road'?roadItem:session)?option('paths','folder','文件位置',kind==='road'?'成果目录与核对清单':'工作副本与封存版本'):'';
+  const planning=(!hub||hub.main())&&(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
     (model?.kind==='network'?option('routeOpen','pen','图上改线 · 调坡','拖动节点、平移路线、固定两端调坡与批量改断面'):'')+
     option('quantities','cube','井巷几何量复核','核对原生实体、交汇体积、重复量与合并体积')+
     option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
@@ -941,13 +951,14 @@ function updateDialogProgress(){
 function act(el){
   const action=el.dataset.do;
   if(busy)return;
+  if(hub?.act(el,action))return;
   if(action==='realtime'||action==='facilities'){
     draftGuard();
     if(!mayFollow())throw Error('请先选择一份矩形风网会话。');
     close();return run('读取共享草稿',()=>realtime.open(session,selected,null,action==='facilities'));
   }
   if(action==='slim')return slim(el.dataset.pane);
-  if(['iso','top','side'].includes(action))return view.orientation(action);
+  if(['iso','top','side','east'].includes(action))return view.orientation(action);
   if(action==='fit')return view.fit();
   if(action==='focus')return view.focus();
   if(action==='plus'||action==='minus')return view.zoom(action==='plus'?1.3:1/1.3);
@@ -977,6 +988,7 @@ function act(el){
   if(f5.handle(el,action)||air.handle(el,action)||studies.handle(el,action)||plans.handle(el,action)||classroom.handle(el,action))return;
   if(action==='cancelEdit'){draft=false;if(latest)return run('读取最新版本',refresh);mineDetails();return;}
   if(action==='commit')return run('重新建模并逐项检查',()=>commit('edit',{changes:captureChanges(),reason:$('reason').value.trim()}));
+  if(hub&&action==='refresh'&&!hub.main()){close();return run('刷新项目',async()=>{home=await call('home');await hub.choose(hub.current());});}
   if(action==='refresh'||action==='discard'){
     if(draft&&action!=='discard')return modal('重新读取会话',note('面板里的未提交输入将被放弃。工作副本和历史版本保持不变。','warnbox'),
       cancel+btn('discard','放弃输入并刷新','','danger'));
@@ -998,8 +1010,12 @@ function act(el){
     close();toast('已请求打开第 '+r.no+' 版，请在 3DMine 中核对图层和坐标。');
   });
   if(action==='more')return more();
+  if(hub&&action==='overlayLocate'){
+    draftGuard();
+    return run('打开全矿模型',()=>hub.whole(activeRow()));
+  }
   if(action==='yunxiu'&&!snapshot){
-    close();return window.MiningShowcase().catch(fail);
+    close();if(hub)return run('打开云岫',()=>hub.choose('云岫铜矿'));return window.MiningShowcase().catch(fail);
   }
   if(action==='yxBack')return $('yxCase')?.close();
   if(action==='yxFollow'&&kind==='mine'&&!snapshot){
@@ -1102,11 +1118,11 @@ on(document,'change',e=>{
 on($('dialog'),'close',()=>{if(!$('dialog').open){plans.release();studies.release();}});
 on($('dialog'),'cancel',e=>{if(busy||plans.restorePreview())e.preventDefault();});
 on(document,'keydown',e=>{
-  if(busy||$('rt').open||$('dialog').open||$('yxCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
+  if((hub&&!hub.main())||busy||$('rt').open||$('dialog').open||$('yxCase')?.open||$('overlayCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.target.id==='chainage'&&e.key==='Enter'){e.preventDefault();showStation();return;}
   if(['INPUT','SELECT','BUTTON','TEXTAREA'].includes(e.target.tagName))return;
   if(e.key.toLowerCase()==='f')view.fit();
-  if(['1','2','3'].includes(e.key))view.orientation(['iso','top','side'][+e.key-1]);
+  if(['1','2','3','4'].includes(e.key))view.orientation(['iso','top','side','east'][+e.key-1]);
   if(e.key==='Escape')$('app').classList.remove('wide');
   if(kind==='road'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
     e.preventDefault();setStation(index+(e.key==='ArrowRight'?1:-1));
@@ -1133,6 +1149,11 @@ async function boot(){
         snapshot.road=null;showRoad({name:snapshot.name},data);
       }else showState({model:snapshot.model});
       document.title=snapshot.name+' · 矿山模型工作台';
+    }else if(hub&&!target&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested){
+      home=await call('home');channel();
+      if(home.sessions.length)await loadSession(home.monitored||home.sessions[0].session);
+      else if(home.roads.length)await loadRoad(home.roads[0]);
+      else if(home.projects.length)await hub.choose(home.projects[0].name,'about');
     }else await loadHome(target,true);
     if(!snapshot&&reportRequested){
       $('task').textContent='复核指定报告的基线和原生件';
@@ -1143,6 +1164,9 @@ async function boot(){
     if(native&&!snapshot&&document.body.dataset.reports&&!$('dialog').open){
       try{await studies.showHome();}catch(err){fail(err);}
     }
+    if(hub&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested&&!$('dialog').open){
+      try{await hub.initial();}catch(e){fail(e);}
+    }
     appReady=true;document.documentElement.dataset.ready='true';
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
     if(!snapshot){
@@ -1151,13 +1175,17 @@ async function boot(){
     }
     if(!snapshot&&reportRequested){const t=reportRequested;reportRequested=null;queueMicrotask(()=>applyTarget(t));}
     if(!snapshot&&studyRequested){const t=studyRequested;studyRequested=null;queueMicrotask(()=>applyTarget(t));}
-    if(!snapshot&&caseRequested){caseRequested=false;window.MiningShowcase(null,initialAxis).catch(fail);}
+    if(hub&&document.body.dataset.reports&&!hub.current())await hub.choose(home.projects[0].name,'about');
+    if(!snapshot&&caseRequested){caseRequested=false;
+      if(hub)hub.choose('云岫铜矿').catch(fail);else window.MiningShowcase(null,initialAxis).catch(fail);}
   }catch(err){
     $('empty').hidden=false;
     $('empty').innerHTML=icon('cube')+'<h2>工作台未连接</h2><p>'+esc(err.message)+'</p>'+(snapshot?'':btn('retry','重新连接','sync'));
     document.documentElement.dataset.ready='error';
   }finally{waiting(false);}
 }
+let hub=null;
+/*LOCAL_PROJECTS*/
 boot();
 /* end */
 })();

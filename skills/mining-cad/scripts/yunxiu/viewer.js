@@ -81,7 +81,7 @@ const modes={
   aux:['管线','07 / 辅助系统','井下辅助系统','排水、供电、压风通信、充填干管与分支。仅示意联络关系。']
 };
 const st={
-  mode:'joint',filter:new Set(),level:0,id:null,az:0,el:0,origin:V(),focus:V(),span:1900,angle:'iso',spin:false,labels:true,split:true,clip:false,reverse:false,
+  mode:'joint',filter:new Set(),level:0,id:null,az:0,el:0,roll:0,autoFrame:false,origin:V(),focus:V(),span:1900,angle:'iso',spin:false,labels:true,split:true,clip:false,reverse:false,
   path:null,progress:0,playing:false,left:true,right:true,flow:true,frame:false,ghost:false,alpha:1,solo:false,width:0,height:0
 };
 const get=id=>idx.get(id),meta=id=>get(id)?.userData,press=(id,on,attr='pressed')=>$(id).setAttribute('aria-'+attr,String(on));
@@ -737,12 +737,22 @@ function refreshMeshes() {
       ' · 相对教学原线 '+projected.edited.length+' 段几何变化';
   }
 }
+function rollView(value,drag=false){
+  st.roll=window.MineView.normalTurn(value);
+  if(st.spin){st.spin=false;syncTools();}
+  if(drag)st.autoFrame=false;
+  if(st.autoFrame)fit(null,st.frameMargin);else updateCam();
+}
+const turnBar=window.MineView?.mountTurn?.(root.querySelector('.orient'),'cloud',()=>st.roll,rollView);
 function forward(){
   return V(Math.cos(st.el)*Math.sin(st.az),Math.sin(st.el),Math.cos(st.el)*Math.cos(st.az));
 }
 function basis(){
   const forwardV=forward(),right=V(Math.cos(st.az),0,-Math.sin(st.az));
-  return [right,V().crossVectors(forwardV,right).normalize(),forwardV];
+  const up=V().crossVectors(forwardV,right).normalize(),a=deg(st.roll);
+  const c=Math.cos(a),s=Math.sin(a);
+  return [right.clone().multiplyScalar(c).addScaledVector(up,s),
+     up.clone().multiplyScalar(c).addScaledVector(right,-s),forwardV];
 }
 function bounds(m){
   let out=[];
@@ -780,7 +790,7 @@ function fit(group=null,margin=1.08){
   const [cx,dx]=span(u),[cy,dy]=span(v),[cz]=span(w);
   st.origin.copy(u).multiplyScalar(cx).addScaledVector(v,cy).addScaledVector(w,cz);
   st.span=clamp(Math.max(55,dx*st.width/vp.w,dy*st.width/vp.h)*margin,18,12000);
-  st.frame=!!group;
+  st.frame=!!group;st.autoFrame=!group;st.frameMargin=margin;
   updateCam();
 }
 function updateCam(){
@@ -791,7 +801,8 @@ function updateCam(){
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   const target=q*(small()?48:82),mag=10**Math.floor(Math.log10(target)),m=[1,2,5,10].map(k=>mag*k).filter(k=>k<=target).at(-1)||1;
   $('scale').style.width=(m/q)+'px';$('ruler').querySelector('small').textContent=m>=1000?m/1000+' km':+m.toFixed(3)+' m';
-  const ang=st.az*180/PI;
+  turnBar?.update();
+  const ang=st.az*180/PI+st.roll;
   $('compass').innerHTML='<circle r="25" stroke="#426378" fill="#0a2130" fill-opacity=".6"/><g transform="rotate('+ang+')"><path d="M0-21 6 8 0 3-6 8Z" fill="#63e2cc"/><path d="M0 3 6 8 0 19-6 8Z" fill="#aac9d8"/><text x="0" y="-28" fill="#ade8ed" text-anchor="middle" font-size="11" font-weight="bold" transform="rotate('+(-ang)+' 0 -32)">N</text></g>';
   all('[data-angle]').forEach(b=>b.classList.toggle('active',b.dataset.angle===st.angle));
   redraw();
@@ -799,9 +810,10 @@ function updateCam(){
 function setAngle(k){
   const iso={joint:[22,14],ug:[24,22],air:[24,22],geo:[16,11],aux:[25,19],pad:[-21,33],road:[15,52]}[st.mode];
   const [a,e]=({iso,plan:[0,90],front:[0,0],side:[90,0]})[k];
-  st.az=deg(a);st.el=deg(e);st.angle=k;
+  st.az=deg(a);st.el=deg(e);st.roll=0;st.angle=k;turnBar?.update(true);
 }
 function zoom(ratio,x=null,y=null) {
+  st.autoFrame=false;
   const vp=edges(),old=st.span;
   st.span=clamp(old*ratio,13,13000);
   if(x!=null){
@@ -811,13 +823,14 @@ function zoom(ratio,x=null,y=null) {
   updateCam();
 }
 function pan(x,y){
+  st.autoFrame=false;
   const [u,v]=basis(),ratio=st.span/st.width;
   st.origin.addScaledVector(u,-x*ratio).addScaledVector(v,y*ratio);updateCam();
 }
 function sizes(){
   const old=small(),vw=$('view').clientWidth,vh=$('view').clientHeight;
   if(vw<1||vh<1)return;
-  st.width=vw;st.height=vh;gpu.setSize(vw,vh,false);
+  st.width=vw;st.height=vh;turnBar?.size(vw);gpu.setSize(vw,vh,false);
   if(old!==small()&&small()){st.left=false;st.right=false;}
   panels();
   if(st.frame&&st.id)fit([meta(st.id)],1.4);else fit();
@@ -1354,7 +1367,7 @@ function setLevel(z) {
     if(projected?.entry)liveMode(false);else enter('ug');
   }
   st.level=z;unselect();resetPath();st.clip=false;
-  if(z&&st.mode==='ug') {st.az=deg(18);st.el=deg(42);st.angle='';}
+  if(z&&st.mode==='ug') {st.roll=0;st.az=deg(18);st.el=deg(42);st.angle='';}
   else setAngle('iso');
   if(small())st.left=false;
   updateAll();fit();
@@ -1497,7 +1510,9 @@ cv.onpointermove=e=>{
     const d=v=>Math.max(4,Math.hypot(v[0]-a[0],v[1]-a[1]));
     zoom(d(q)/d(p),(p[0]+a[0])/2,(p[1]+a[1])/2);pan(dx/2,dy/2);
   }else if(e.buttons!==1||e.shiftKey)pan(dx,dy);
-  else if(moved>3){
+  else if(moved>3&&turnBar&&(st.angle==='plan'||e.ctrlKey)){
+    if(dx)rollView(st.roll+dx*.4,true);
+  }else if(moved>3){
     st.az-=dx*.007;st.el=clamp(st.el+dy*.006,-PI*.49,PI*.5);st.angle='';updateCam();
   }
   pts.set(e.pointerId,p);
@@ -1533,7 +1548,7 @@ root.addEventListener('keydown',e=>{
 });
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('图形设备已断开，可刷新页面重试');});
 const init=new URLSearchParams(embedded?'':location.hash.slice(1));
-st.width=$('view').clientWidth;st.height=$('view').clientHeight;
+st.width=$('view').clientWidth;st.height=$('view').clientHeight;turnBar?.size(st.width);
 gpu.setSize(st.width,st.height,false);
 enter(Object.hasOwn(modes,init.get('mode'))?init.get('mode'):'joint');
 if(levels.includes(+init.get('level')))setLevel(+init.get('level'));

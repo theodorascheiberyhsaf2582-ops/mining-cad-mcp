@@ -66,10 +66,15 @@ def html(*,snapshot=None,desktop=False):
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
             continue
         src=(HERE/name).read_text("utf8")
+        if name=="desk.js" and desktop and snapshot is None:
+            src=src.replace("/*LOCAL_PROJECTS*/",(HERE/"project_shelf.js").read_text("utf8"))
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     case="" if snapshot is not None else _case_html(script,desktop)
     import wind_lab
+    if desktop and snapshot is None:
+        import mine_scene
+        case+=mine_scene.shell(script)+'<style>'+(HERE/'project_shelf.css').read_text('utf8')+'</style>'
     design,lab=wind_lab.parts() if snapshot is None else ("","")
     return (page.replace("{{WIND_STYLE}}",design).replace("{{WIND_LAB}}",lab)
             .replace("{{YUNXIU}}",case).replace("{{SNAPSHOT}}",payload))
@@ -104,9 +109,14 @@ class Desk:
         self.watch.close()
 
     def home(self):
-        return dict(ok=True,version=VERSION,desktop=self.desktop,workspace=str(self.work),
+        data=dict(ok=True,version=VERSION,desktop=self.desktop,workspace=str(self.work),
                     sessions=S.catalog(self.work),roads=R.catalog(self.work),batches=R.entries(self.work),
                     monitored=self.watch.selected[0] if self.watch.selected else None)
+
+        if self.desktop:
+            import project_shelf
+            data['projects']=project_shelf.catalog(self.work,data)
+        return data
 
     def attach(self,result):
         session=result["session"]
@@ -173,6 +183,19 @@ class Desk:
             import desk_studies
             if self.studies is None:self.studies=desk_studies.Studies(self.work,self.desktop)
             return self.studies.request(**args)
+        if action=='project_model':
+            need(self.desktop,'项目模型仅在本机桌面版打开。')
+            import project_shelf
+            return project_shelf.model(self.work,self.home(),args)
+        if action in ("project_create","project_attach"):
+            need(self.desktop,"请在桌面版管理本机项目。")
+            import project_shelf
+            method=project_shelf.create if action=="project_create" else project_shelf.attach
+            return method(self.work,self.home(),args)
+        if action=="project_scene":
+            need(self.desktop,"全矿项目仅在本机桌面版开放。")
+            import mine_scene
+            return mine_scene.read_project(self.work,args)
         if action=="case_data":
             need(self.desktop and not args,"本机内置案例不接受路径或项目参数。")
             return decode(S.file(HERE/"yunxiu/scene.json",890000).read_bytes())

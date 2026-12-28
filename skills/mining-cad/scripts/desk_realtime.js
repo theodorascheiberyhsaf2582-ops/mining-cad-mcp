@@ -527,7 +527,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   }
   async function send(act){
     if(writing)return;
-    if(['iso','top'].includes(act))return view.orientation(act);
+    if(['iso','top','side','east'].includes(act))return view.orientation(act);
     if(act==='fit'||act==='focus')return view[act]();
     if(act==='close')return requestClose();
     if(act==='whole')return whole();
