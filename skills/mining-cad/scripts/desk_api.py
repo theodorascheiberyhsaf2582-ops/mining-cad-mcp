@@ -40,19 +40,17 @@ def public_error(exc):
         return str(exc)[:410] or "输入不符合要求。"
     return "未完成。请检查资料是否齐全、版本和文件格式是否正确。"
 
-def _case_html(script,desktop):
+def _case_html(script):
     """Build a fixed, read-only example. Never interpolate a workspace file into HTML."""
     root=HERE/"yunxiu"
     layout=(root/"viewer.html").read_text("utf8").split("<body>",1)[1].split("<noscript>",1)[0]
     css=(root/"viewer.css").read_text("utf8").replace("html,body,#shell",":host,#shell").replace(":root",":host")
-    packed="" if desktop else (root/"scene.json").read_text("utf8")
-    need("<" not in packed and len(packed.encode("utf8"))<=890000,"内置示例数据有误。")
     app="\n".join(script((root/name).read_text("utf8")) for name in ("viewer.js","embed.js"))
     return ('<dialog id="yxCase" aria-label="云岫铜矿 · 井上下联合示范">'
             '<div id="yxWait"><span id="yxStatus">正在加载井上下教学模型…</span>'
             '<button type="button" data-do="yxBack">返回工作台</button></div><div id="yxHost" hidden></div></dialog>'
             '<template id="yxShell"><style>'+css+'</style>'+layout+'</template>'
-            '<script type="application/json" id="yxPacked">'+packed+'</script><script>'+app+'</script>')
+            '<script type="application/json" id="yxPacked"></script><script>'+app+'</script>')
 
 
 def html(*,snapshot=None,desktop=False):
@@ -66,13 +64,13 @@ def html(*,snapshot=None,desktop=False):
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
             continue
         src=(HERE/name).read_text("utf8")
-        if name=="desk.js" and desktop and snapshot is None:
+        if name=="desk.js" and snapshot is None:
             src=src.replace("/*LOCAL_PROJECTS*/",(HERE/"project_shelf.js").read_text("utf8"))
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
-    case="" if snapshot is not None else _case_html(script,desktop)
+    case="" if snapshot is not None else _case_html(script)
     import wind_lab
-    if desktop and snapshot is None:
+    if snapshot is None:
         import mine_scene
         case+=mine_scene.shell(script)+'<style>'+(HERE/'project_shelf.css').read_text('utf8')+'</style>'
     design,lab=wind_lab.parts() if snapshot is None else ("","")
@@ -99,12 +97,14 @@ class Desk:
         self.practice_root=practice_root
         self.work=L.folder(work)
         self.desktop=desktop
+        self.transfers={}
         self.studies=None
         self.live=LiveAPI.Hub(self.work,desktop)
         self.watch=S.Watcher(self.work,lease=None if desktop else 120)
         self.road=R.Road()
 
     def close(self):
+        self.transfers.clear()
         self.live.close()
         self.watch.close()
 
@@ -113,9 +113,8 @@ class Desk:
                     sessions=S.catalog(self.work),roads=R.catalog(self.work),batches=R.entries(self.work),
                     monitored=self.watch.selected[0] if self.watch.selected else None)
 
-        if self.desktop:
-            import project_shelf
-            data['projects']=project_shelf.catalog(self.work,data)
+        import project_shelf
+        data['projects']=project_shelf.catalog(self.work,data)
         return data
 
     def attach(self,result):
@@ -146,6 +145,7 @@ class Desk:
         # Check the new root first. A rejected switch must not disturb the current view.
         S.catalog(dest);R.catalog(dest);R.entries(dest)
         self.watch.close()
+        self.transfers.clear()
         self.work=dest
         self.live=LiveAPI.Hub(dest,self.desktop)
         self.studies=None
@@ -175,6 +175,34 @@ class Desk:
         need(L.sha(S.file(path,128*1024**2))==digest,"离线网页写入后摘要不匹配。")
         return dict(ok=True,file=str(path),sha256=digest)
 
+    def project_transfer(self, args):
+        """Keep model data out of the MCP template and limit each UI reply."""
+        import gzip
+        size=128*1024
+        if set(args)=={'action','body'}:
+            action=args['action']
+            need(action in ('project_model','project_scene','case_data'), '仅支持分片读取项目模型。')
+            raw=encode(self.request(action,args['body'])).encode('utf8')
+            need(len(raw)<=128*1024**2, '模型过大，请拆分后再查看。')
+            buf=gzip.compress(raw,compresslevel=2,mtime=0)
+            key=hashlib.sha256(buf).hexdigest()
+            # More than one app may share the same stdio server.
+            cache=self.transfers
+            cache.pop(key,None)
+            cache[key]=buf
+            while len(cache)>3:
+                cache.pop(next(iter(cache)))
+            offset=0
+        else:
+            need(set(args)=={'key','offset'}, '模型分段参数不完整。')
+            key,offset=args['key'],args['offset']
+            need(type(key) is str and key in self.transfers,'项目数据已更新，请重新打开模型。')
+            buf=self.transfers[key]
+            need(type(offset) is int and 0<=offset<len(buf) and offset%size==0,'模型分段位置无效。')
+        return dict(key=key,offset=offset,bytes=len(buf),
+                    base64=base64.b64encode(buf[offset:offset+size]).decode('ascii'))
+
+
     def request(self,action,args):
         need(type(args) is dict and type(action) is str,"工作台请求无效。")
         if action=="home":return self.home()
@@ -183,21 +211,19 @@ class Desk:
             import desk_studies
             if self.studies is None:self.studies=desk_studies.Studies(self.work,self.desktop)
             return self.studies.request(**args)
+        if action=="project_transfer":return self.project_transfer(args)
         if action=='project_model':
-            need(self.desktop,'项目模型仅在本机桌面版打开。')
             import project_shelf
             return project_shelf.model(self.work,self.home(),args)
         if action in ("project_create","project_attach"):
-            need(self.desktop,"请在桌面版管理本机项目。")
             import project_shelf
             method=project_shelf.create if action=="project_create" else project_shelf.attach
             return method(self.work,self.home(),args)
         if action=="project_scene":
-            need(self.desktop,"全矿项目仅在本机桌面版开放。")
             import mine_scene
             return mine_scene.read_project(self.work,args)
         if action=="case_data":
-            need(self.desktop and not args,"本机内置案例不接受路径或项目参数。")
+            need(not args,"本机内置案例不接受路径或项目参数。")
             return decode(S.file(HERE/"yunxiu/scene.json",890000).read_bytes())
         if action=="self_check":
             need(not args,"教学自检不需要指定项目。")

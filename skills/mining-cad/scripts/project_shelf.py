@@ -1,4 +1,4 @@
-"""Local, desktop-only navigation over separately verified project formats."""
+"""Shared workspace navigation over separately verified project formats."""
 from pathlib import Path
 import hashlib, os, tempfile, json
 import mine_link as L
@@ -35,7 +35,8 @@ def catalog(work,home):
                 base=S.local(root/single(path.name))
                 if not base.is_dir():continue
                 if (base/'3DMine'/'manifest.json').is_file():
-                    group(path.name)['view']='bundle'
+                    bundle=S.file(base/'3DMine'/'manifest.json',4*1024**2).stat()
+                    group(path.name).update(view='bundle',modelStamp=str(bundle.st_mtime_ns))
                 if (base/'项目.json').is_file() and (base/'全矿模型.json').is_file():
                     try:
                         info,_=mine_scene.describe(base)
@@ -153,6 +154,9 @@ def model(work,home,args):
     if 'geometry.3dm' in man['files']:
         for k,pts,faces in ng._read_meshes(read('geometry.3dm')):
             record(k)['solids'].append([pts,faces])
-    need(layers and sum(len(g['solids']) for g in layers.values())==man['meshes'] and
-        sum(len(g['paths']) for g in layers.values())==man['lines'],'图层或几何数量不一致。')
-    return dict(layers=list(layers.values()),scene='overlay',version=version,meshes=man['meshes'],lines=man['lines'])
+    # A point is a one-vertex string. The native manifest counts it separately.
+    lengths=[len(pts) for g in layers.values() for _,pts in g['paths']]
+    need(layers and all(lengths) and sum(len(g['solids']) for g in layers.values())==man['meshes'] and
+         lengths.count(1)==man.get('points',0) and len(lengths)-lengths.count(1)==man['lines'],
+         '图层或几何数量不一致。')
+    return dict(layers=list(layers.values()),scene='overlay',version=version,points=man.get('points',0),meshes=man['meshes'],lines=man['lines'])

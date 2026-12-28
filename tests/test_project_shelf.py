@@ -1,4 +1,4 @@
-"""Exercise desktop project ownership and model integrity without project data."""
+"""Exercise shared project ownership and model integrity without project data."""
 import hashlib
 import json
 from pathlib import Path
@@ -34,15 +34,44 @@ class ProjectShelf(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.call('project_create', {'name': name})
 
-    def test_project_apis_are_desktop_only(self):
+    def test_shared_catalog_and_isolated_native_commands(self):
         app = A.Desk(self.work)
         self.addCleanup(app.close)
-        self.assertNotIn('projects', app.home())
-        for action in ('project_create', 'project_attach', 'project_model', 'project_scene'):
-            with self.assertRaises(ValueError):
-                app.request(action, {'name': 'test'})
-        self.assertNotIn('id="overlayShell"', A.html())
-        self.assertIn('id="overlayShell"', A.html(desktop=True))
+        app.request('project_create', {'name': '侧栏示例'})
+        self.assertEqual(app.home()['projects'], self.desk.home()['projects'])
+        self.call('project_create', {'name': '桌面示例'})
+        self.assertEqual(app.home()['projects'], self.desk.home()['projects'])
+        self.assertEqual(sum(g['created'] for g in app.home()['projects']), 2)
+        with self.assertRaises(ValueError):
+            app.request('workspace', {})
+        for desktop in (False, True):
+            self.assertIn('id="overlayShell"', A.html(desktop=desktop))
+        self.assertNotIn('id="overlayShell"', A.html(snapshot=dict(name='离线')))
+
+    def test_chunked_data_and_point_counts(self):
+        import gzip
+        import base64
+        app = A.Desk(self.work)
+        self.addCleanup(app.close)
+        with self.assertRaises(ValueError):
+            app.request('project_transfer', dict(action='project_create', body={'name':'禁止'}))
+        with self.assertRaises(ValueError):
+            app.request('project_transfer', dict(key='x', offset=0))
+        req = dict(action='case_data', body={})
+        raw = bytearray()
+        while True:
+            part = app.request('project_transfer', req)
+            self.assertEqual(part['offset'], len(raw))
+            raw.extend(base64.b64decode(part['base64'], validate=True))
+            if len(raw) >= part['bytes']:
+                break
+            req = dict(key=part['key'], offset=len(raw))
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), part['key'])
+        self.assertEqual(json.loads(gzip.decompress(raw)), self.call('case_data', {}))
+        self.call('new', dict(session='教学模型', demo=True))
+        model = app.request('project_model', dict(project='教学模型', session='教学模型'))
+        self.assertGreater(model['points'], 0)
+        self.assertEqual(sum(len(g['paths']) for g in model['layers']), model['points']+model['lines'])
 
     def test_ownership_is_bound_to_source(self):
         self.call('project_create', {'name': '示例'})

@@ -69,7 +69,7 @@ function rpc(method,params,timeout=120000){
     else finish(id,false,'此界面需要从桌面程序或 GPT 工作台打开。');
   });
 }
-async function call(action,args={}){
+async function transport(action,args={}){
   if(side)return side.call(action,args);
   if(native)return await rpc(action,args,600000);
   if(!child)throw Error('此视图仅供本地浏览。');
@@ -80,7 +80,28 @@ async function call(action,args={}){
   if(result?.structuredContent)return result.structuredContent;
   try{return JSON.parse(text);}catch{throw Error('宿主未转交工作台数据。请重新加载 MCP 连接。');}
 }
-if(native)window.MiningCaseData=()=>call('case_data');
+async function call(action,args={}){
+  if((!child&&!side)||!['case_data','project_model','project_scene'].includes(action))return transport(action,args);
+  let part=await transport('project_transfer',{action,body:args});
+  const {key,bytes}=part;
+  if(!Number.isSafeInteger(bytes)||bytes<1||bytes>132*1024*1024)throw Error('模型尺寸无效。');
+  const buffer=new Uint8Array(bytes);
+  for(let offset=0;offset<bytes;){
+    if(offset)part=await transport('project_transfer',{key,offset});
+    const piece=b64(part.base64);
+    if(part.key!==key||part.bytes!==bytes||part.offset!==offset||!piece.length||offset+piece.length>bytes)
+      throw Error('项目数据已变动，请刷新。');
+    buffer.set(piece,offset);offset+=piece.length;
+    if(busy)$('task').textContent='载入项目模型　'+Math.round(100*offset/bytes)+'%';
+  }
+  if(globalThis.crypto?.subtle){
+    const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',buffer));
+    if(Array.from(sum,x=>x.toString(16).padStart(2,'0')).join('')!==key)throw Error('项目数据校验失败。');
+  }
+  return new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+}
+if(!snapshot&&(native||child||side))window.MiningCaseData=()=>call('case_data');
+
 function setTheme(dark){
   document.documentElement.classList.toggle('dark',dark);
   if(currentRoad)drawProfile();
@@ -118,13 +139,13 @@ function applyTarget(t){
   if(t?.example==='yunxiu'){
     const axis=Number.isInteger(t.airway_id)&&t.airway_id>=1&&t.airway_id<=238?t.airway_id:null;
     if(!appReady){caseRequested=true;initialAxis=axis;return;}
-    if(!$('yxCase')?.open&&!$('dialog').open&&!busy)window.MiningShowcase(null,axis).catch(fail);
+    if(!$('yxCase')?.open&&!$('dialog').open&&!busy)(hub?hub.choose('云岫铜矿','full',axis):window.MiningShowcase(null,axis)).catch(fail);
     return;
   }
   if(!t?.session&&!t?.road)return;
-  if(!t.alignment&&!t.follow_revision&&!t.live_revision&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
+  if((!hub||hub.mode()==='mine')&&!t.alignment&&!t.follow_revision&&!t.live_revision&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
   if(t.road&&t.road===roadItem?.name&&kind==='road')return;
-  if(appReady&&(draft||$('dialog').open||$('yxCase')?.open)){toast('请先完成当前输入，再切换项目。',true);return;}
+  if(appReady&&(draft||$('dialog').open||(!hub&&$('yxCase')?.open))){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
   if(appReady&&!busy)run('正在切换项目',()=>loadHome(t));
 }
@@ -1142,6 +1163,7 @@ async function boot(){
       const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.15'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
+    let directLaunch=!!target;
     if(snapshot){
       channel();
       if(snapshot.road){
@@ -1151,7 +1173,8 @@ async function boot(){
       document.title=snapshot.name+' · 矿山模型工作台';
     }else if(hub&&!target&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested){
       home=await call('home');channel();
-      if(home.sessions.length)await loadSession(home.monitored||home.sessions[0].session);
+      if(target||home.initial_follow){directLaunch=true;await loadHome(target||home.initial_follow,true);}
+      else if(home.sessions.length)await loadSession(home.monitored||home.sessions[0].session);
       else if(home.roads.length)await loadRoad(home.roads[0]);
       else if(home.projects.length)await hub.choose(home.projects[0].name,'about');
     }else await loadHome(target,true);
@@ -1164,7 +1187,7 @@ async function boot(){
     if(native&&!snapshot&&document.body.dataset.reports&&!$('dialog').open){
       try{await studies.showHome();}catch(err){fail(err);}
     }
-    if(hub&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested&&!$('dialog').open){
+    if(hub&&!target&&!home.initial_follow&&!directLaunch&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested&&!$('dialog').open){
       try{await hub.initial();}catch(e){fail(e);}
     }
     appReady=true;document.documentElement.dataset.ready='true';
@@ -1177,7 +1200,7 @@ async function boot(){
     if(!snapshot&&studyRequested){const t=studyRequested;studyRequested=null;queueMicrotask(()=>applyTarget(t));}
     if(hub&&document.body.dataset.reports&&!hub.current())await hub.choose(home.projects[0].name,'about');
     if(!snapshot&&caseRequested){caseRequested=false;
-      if(hub)hub.choose('云岫铜矿').catch(fail);else window.MiningShowcase(null,initialAxis).catch(fail);}
+      if(hub)hub.choose('云岫铜矿','full',initialAxis).catch(fail);else window.MiningShowcase(null,initialAxis).catch(fail);}
   }catch(err){
     $('empty').hidden=false;
     $('empty').innerHTML=icon('cube')+'<h2>工作台未连接</h2><p>'+esc(err.message)+'</p>'+(snapshot?'':btn('retry','重新连接','sync'));

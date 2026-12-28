@@ -1,18 +1,20 @@
-// Integrated desktop navigation. Use explicit membership only.
-if(native)hub=(()=>{
+// Integrated navigation across desktop, MCP App and loopback panel. Use explicit membership only.
+if(!snapshot&&(native||child||side))hub=(()=>{
  const app=$('app'),tabs=$('tabs'),bar=$('bar'),overlay=$('overlayCase'),yx=$('yxCase');
- let current='',mode='',workspace='',refreshing=false,revision=0;
+ let current='',mode='',workspace='',refreshing=false,syncError=false;
  const remembered=new Map();
  const lines=()=>home.projects||[],pick=()=>lines().find(g=>g.name===current);
  const own=(type,id)=>lines().find(g=>g[type]?.includes(id));
  const el=(id,cls='')=>{const e=document.createElement('div');e.id=id;e.className=cls;return e};
+ const stale=el('modelVersionNotice');
+ stale.hidden=true;stale.textContent='全矿图层与当前井巷版本不同。最新成果请查看「井巷联动」。';
  const tools=el('moduleBar'),page=el('projectPage'),dock=el('projectScene'),newBox=el('newBox'),globalTabs=el('legacyTabs');
  app.classList.add('projectMode');
  globalTabs.hidden=true;globalTabs.append(...tabs.children);app.append(globalTabs);
  tabs.setAttribute('aria-label','项目列表');
  newBox.innerHTML=btn('pc-new','新建项目','plus','framed')+ic('pc-reload','sync','刷新项目列表');
  tabs.after(newBox);
- bar.before(tools);app.append(page,dock);
+ bar.before(tools,stale);app.append(page,dock);
  dock.append(overlay,yx);
  for(const d of [overlay,yx]){
    d.classList.add('embeddedCase');
@@ -39,7 +41,7 @@ if(native)hub=(()=>{
    clearModel();panel.hidden=false;
    panel.innerHTML='<aside><h3>全矿图层 · '+layers.length+'</h3><input id="bundleSearch" aria-label="筛选图层" placeholder="搜索图层">'+
    '<div id="bundleList">'+layers.map(l=>'<label><input type="checkbox" checked data-layer-id="'+l.layer+'"><i style="background:'+styles[l.layer][1]+'"></i><span>'+esc(l.object.id)+'</span></label>').join('')+
-   '</div><div id="bundleStats">'+data.lines+' 条线　'+data.meshes+' 个网体</div></aside><div id="bundleCanvas" tabindex="0"><div id="bundleV"></div>'+
+   '</div><div id="bundleStats">'+(data.points?data.points+' 个点　':'')+data.lines+' 条线　'+data.meshes+' 个网体</div></aside><div id="bundleCanvas" tabindex="0"><div id="bundleV"></div>'+
    '<div class="bundleTop"><b>'+esc(data.version)+'</b><span><button data-report-angle="iso">轴测</button><button data-report-angle="top">俯视</button><button data-report-angle="side">正视</button><button data-report-angle="east">侧视</button><button id="bundleFit">全图</button></span></div>'+
    '<span id="reportScale"></span><div id="bundleDetails">单击模型查看图层及标高</div></div>';
    generic=new MineReportView($('bundleV'),{...data,layers},item=>{
@@ -73,6 +75,7 @@ if(native)hub=(()=>{
    tools.innerHTML=tool('about','项目概览','folder')+(g.view?tool('full','全矿模型','layers'):'')+
        tool('mine','井巷联动','cube')+tool('road','道路三维','road')+tool('report','报告建模','doc')+
        '<div class="spacer"></div><span class="pc-note">'+(home.monitored?'监听中 · '+esc(home.monitored):g.view==='yunxiu'?'教学项目':g.view==='overlay'?'全矿图层 · 空间核对':'本机项目')+'</span>';
+   stale.hidden=!(mode==='full'&&g.session_revision&&home.sessions.some(s=>s.session===g.name&&s.revision!==g.session_revision));
    document.title=g.name+' · 矿山模型工作台';
  }
  tabs.addEventListener('wheel',e=>{
@@ -141,7 +144,7 @@ if(native)hub=(()=>{
  }
  function canLink(g,info){return g?.name===info.project&&!!info.session_revision&&g.sessions.includes(info.project)&&home.sessions.some(s=>s.session===info.project&&s.revision===info.session_revision)&&
      (session?.session!==info.project||MineScene.match(session,g));}
- async function whole(segment=null){
+ async function whole(segment=null,axis=null){
    const g=pick();
    if(!g?.view){overview();return;}
    if(mode==='full'&&(activeCase()?.open||generic))return;
@@ -151,7 +154,7 @@ if(native)hub=(()=>{
        await renderBundle(g);
      }else if(g.view==='yunxiu'){
        if(!yx.open)yx.show();
-       await window.MiningShowcase();
+       await window.MiningShowcase(null,axis);
      }else{
        await window.MineScene.open({call,project:g,segment,available:info=>canLink(g,info),jump:(info,key,n,id)=>run('定位井巷',async()=>{
          draftGuard();
@@ -163,10 +166,10 @@ if(native)hub=(()=>{
      }
    }catch(e){overview();throw e;}
  }
- async function section(next){
+ async function section(next,axis=null){
    const g=pick();if(!g)return;
    if(next==='about')return overview();
-   if(next==='full')return whole();
+   if(next==='full')return whole(null,axis);
    if(next==='report'){
      return reportPage();
    }
@@ -186,12 +189,12 @@ if(native)hub=(()=>{
    }
  }
 
- async function choose(name,prefer=''){
+ async function choose(name,prefer='',axis=null){
    const g=lines().find(p=>p.name===name)||lines()[0];
    if(!g)return;
    use(g.name);
    const next=prefer||(g.view?'full':g.sessions.length?'mine':g.roads.length?'road':'about');
-   try{await section(next);}catch(e){overview();throw e;}
+   try{await section(next,axis);}catch(e){overview();throw e;}
  }
  function updatePicker(){
    const g=pick();if(!g)return;
@@ -209,9 +212,7 @@ if(native)hub=(()=>{
    else updatePicker();
  }
  async function reload(){
-   const data=await call('home');
-   if(!data.projects?.some(g=>g.name===current)){home=data;return choose('');}
-   catalog(data);
+   await reconcile(await call('home'),true);
  }
  async function bind(kind,name,pin,project=current){
    if(!project||!name)return;
@@ -259,20 +260,59 @@ if(native)hub=(()=>{
    if(!pick()||g.view==='overlay'||g.view==='bundle')await choose(g.name);
    else draw();
  }
+ function fingerprint(data){
+   return JSON.stringify([data.projects,data.sessions.map(s=>[s.session,s.revision]),data.roads.map(r=>[r.name,r.sha256]),data.monitored]);
+ }
+ function modelKey(data,g){
+   if(!g)return '';
+   if(g.view!=='session'){
+     const linked=g.session_revision?data.sessions.find(s=>s.session===g.name)?.revision:null;
+     return JSON.stringify([g.view,g.manifest_sha256,g.modelStamp,linked]);
+   }
+   const prev=remembered.get(g.name+':sessions');
+   const name=g.sessions.includes(prev)?prev:g.sessions[0];
+   return JSON.stringify([g.view,name,data.sessions.find(s=>s.session===name)?.revision]);
+ }
+ async function reconcile(data,force=false){
+   const next=data.projects?.find(g=>g.name===current);
+   if(!next){home=data;return choose('');}
+   const before=pick();
+   const changed=modelKey(home,before)!==modelKey(data,next);
+   const road=mode==='road'&&data.roads.find(x=>x.name===roadItem?.name&&next.roads.includes(x.name));
+   home=data;
+   if(mode==='full'&&(changed||force)){
+     leave();
+     return section(next.view?'full':'about');
+   }
+   if(mode==='mine'&&session&&!next.sessions.includes(session.session)){
+     reset();return section('mine');
+   }
+   if(mode==='road'&&(!road||road.sha256!==roadItem?.sha256)){
+     reset();return section('road');
+   }
+   if(mode==='no-mine'&&next.sessions.length)return section('mine');
+   catalog(data);
+ }
+ const idle=()=>appReady&&!busy&&!draft&&!polling&&!document.hidden&&!$('dialog').open&&!$('rt').open;
  async function scan(){
-   if(!appReady||busy||draft||polling||refreshing||document.hidden||$('dialog').open||$('rt').open)return;
-   const prior=home;
+   if(!idle()||refreshing)return;
+   const prior=home,scope=current,sectionName=mode;
    refreshing=true;
    try{
      const data=await call('home');
-     if(home===prior&&!busy&&!draft&&!$('dialog').open&&JSON.stringify(data.projects)!==JSON.stringify(prior.projects)){
-       if(!data.projects.some(g=>g.name===current)){home=data;await choose('');}
-       else catalog(data);
+     if(home===prior&&scope===current&&sectionName===mode&&idle()&&fingerprint(data)!==fingerprint(prior)){
+       await run('同步项目',()=>reconcile(data));
      }
-   }catch{}finally{refreshing=false;}
+   }catch(e){
+     if(!syncError){syncError=true;toast('工作区暂时无法同步，将自动重试。'+e.message,true);}
+     return;
+   }finally{refreshing=false;}
+   syncError=false;
  }
- setInterval(scan,12000);
+ setInterval(scan,3500);
  window.addEventListener('focus',scan);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)scan();});
+
  $('dialog').addEventListener('close',()=>setTimeout(scan,120));
  on(document,'keydown',e=>{
    if(e.key==='Enter'&&e.target.id==='pcName'&&!busy){e.preventDefault();$('dialog').querySelector('[data-do="pc-create"]')?.click();}
