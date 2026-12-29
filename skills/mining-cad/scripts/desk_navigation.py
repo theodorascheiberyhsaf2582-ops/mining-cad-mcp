@@ -89,6 +89,8 @@ def request(engine, args):
     page, item = view['page'], view['item']
     choices = (group['roads'] if page=='road' else group['sessions'] if
                page=='mine' or (page=='full' and group['view']=='session') else [])
+    if group.get('modelStages') and (page=='full' or page.startswith('m-')):
+        choices=group['modelStages'] if item else []
     need(item in choices if choices else not item, '所选成果不属于此项目。')
     record = dict(stamp=uuid.uuid4().hex, view=view)
     return _write(path,record)
@@ -99,7 +101,8 @@ def _write(path,record):
     if path.exists():
         S.file(path,8192)
     # Readers always see a complete choice. Windows can briefly hold a read handle.
-    temp = path.with_suffix('.'+uuid.uuid4().hex+'.tmp')
+    # Keep the sibling shorter than the hashed destination on Windows.
+    temp = path.parent / ('nav-'+uuid.uuid4().hex+'.tmp')
     S.save(temp,record)
     try:
         for retry in range(5):

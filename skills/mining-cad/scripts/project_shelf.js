@@ -115,7 +115,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  function bodyHead(title,ico,detail){
    return '<div class="pc-heading">'+icon(ico)+'<div><h1>'+esc(title)+'</h1><p>'+esc(detail)+'</p></div></div>';
  }
- function rootAt(g){return home.workspace+'\\全矿项目\\'+g.name;}
+ function rootAt(g){return home.workspace+'\\全矿项目\\'+(g.baseProject||g.name);}
  function overview(){
    const g=pick();if(!g)return;
    enter('about');
@@ -123,16 +123,19 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(modules.length)summary.push(modules.length+' 个模型模块',modules.reduce((n,m)=>n+m.count,0)+' 个图层');
    if(g.sessions.length)summary.push(g.sessions.length+' 个井巷会话');
    if(g.roads.length)summary.push(g.roads.length+' 条道路');
-   if(g.report)summary.push('已有报告记录');
+   if(g.report)summary.push(g.reportStages?.length?g.reportStages.length+' 轮报告':'已有报告记录');
    if(g.view==='yunxiu')summary.push('教学项目');
    if(g.view==='overlay')summary.push('全矿分层模型');
    const entries=enabled.map(([k,label,ico,hint])=>btn('pc-'+k,
      '<span><strong>'+esc(label)+'</strong><small>'+esc(summaryOf(g,k,hint))+'</small></span>'+icon('right'),
      ico,'pc-card',label,k.startsWith('m-')?'data-module-id="'+k.slice(2)+'"':'')).join('');
+   const quick=g.quick&&enabled.some(([k])=>k==='mine')?btn('pc-quick',
+     '<span><strong>即时联动 · V'+String(g.quick.airway).padStart(3,'0')+'</strong><small>'+esc(g.quick.session)+'</small></span>'+icon('right'),
+     'sync','pc-card pc-quick','定位并打开即时联动'):'';
    const whole=g.view&&modules.length&&!g.tabs?.hide?.includes('full')&&!enabled.some(([k])=>k==='full')?btn('pc-full','全矿联看','layers','framed'):'';
    page.innerHTML='<div class="pc-width">'+bodyHead(g.name,'folder',summary.join('　·　')||'项目概况')+
      (g.moduleError?note(esc(g.moduleError),'warnbox'):'')+
-     (entries?'<div class="pc-subhead"><h2>项目模块</h2>'+whole+'</div><div class="pc-cards" id="pcEntries">'+entries+'</div>':
+     (entries?'<div class="pc-subhead"><h2>项目模块</h2>'+whole+'</div><div class="pc-cards" id="pcEntries">'+entries+quick+'</div>':
        '<div class="pc-empty"><button class="pc-card framed" data-do="pc-manage">选择项目模块</button>也可以点击项目概况右侧的“＋”。</div>')+
      '<p class="pc-foot">'+icon('folder')+esc(g.created||g.modules||g.view==='bundle'?rootAt(g):home.workspace)+'</p></div>';
  }
@@ -162,7 +165,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        (k==='m-road'?btn('pc-road','导入纬地道路','road','framed'):'')+
        (k==='full'?btn('pc-build','新建井巷会话','plus','framed'):'')+'</div>';
    }else{
-     const last=remembered.get(current+':sessions');
+     const wantAir=['network','facilities','ventsim','route'].includes(k)&&g.reportStages?.length;
+     const last=remembered.get(current+':sessions')||(wantAir&&home.sessions.find(s=>g.sessions.includes(s.session)&&s.air_variant==='air')?.session);
      body=(g.sessions.length?
        '<div class="pc-source">'+field('本项目井巷会话','<select id="pcSession">'+g.sessions.map(v=>option(v,v,v===last)).join('')+'</select>')+'</div>'+
        '<div class="pc-options">'+btn('pc-run','打开'+label,ico,'primary','打开'+label,'data-feature="'+k+'"')+btn('pc-mine','井巷联动','cube','framed')+'</div>':
@@ -370,9 +374,22 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    filterList();show(layers,defaults);
  }
 
+ function stageOf(g){
+   const saved=remembered.get(g.name+':modelStages');
+   return g.modelStages?.includes(saved)?saved:g.modelStages?.[0]||g.name;
+ }
+ async function openStage(name,focus=null){
+   draftGuard();
+   const owner=current;
+   home=await call('home');
+   if(owner!==current||!pick()?.modelStages?.includes(name))throw Error('项目模型已变化，请刷新后重试。');
+   leave();
+   remembered.set(owner+':modelStages',name);
+   await whole(null,null,focus);
+ }
  async function renderBundle(g,focusModule=null){
    const id=remembered.get(g.name+':sessions');
-   const data=await call('project_model',{project:g.name,session:g.view==='session'?(g.sessions.includes(id)?id:g.sessions[0]):null,...(focusModule?{module:focusModule}:{})});
+   const data=await call('project_model',{project:stageOf(g),session:g.view==='session'?(g.sessions.includes(id)?id:g.sessions[0]):null,...(focusModule?{module:focusModule}:{})});
    const styles=Object.create(null);
    const colors=['#71dbc8','#e5aa69','#84bef6','#bf98dd','#8eb792','#fdc086','#88b6c3'];
    const layers=data.layers.map((l,i)=>{
@@ -382,10 +399,14 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    clearModel();panel.hidden=false;
    const modules=data.modules||g.modules||[];
    const groups=g.view==='bundle'&&(modules.length||layers.some(l=>l.module))?bundleGroups(modules,layers):null;
+   const title=g.modelStages?.length>1?
+     '<label class="pc-model-stage">模型阶段<select id="pcModelStage" aria-label="选择模型阶段">'+
+       g.modelStages.map(n=>option(n,n,n===stageOf(g))).join('')+'</select></label>':
+     '<b>'+esc(focusModule?g.name+' · '+labelFor(focusModule):data.version)+'</b>';
    panel.innerHTML=(groups?modulePanel(groups,styles,focusModule):'<aside><h3>全矿图层 · '+layers.length+'</h3><input id="bundleSearch" aria-label="筛选图层" placeholder="搜索图层">'+
    '<div id="bundleList">'+layers.map(l=>'<label><input type="checkbox" checked data-layer-id="'+l.layer+'"><i style="background:'+styles[l.layer][1]+'"></i><span>'+esc(l.object.id)+'</span></label>').join('')+
    '</div>')+'<div id="bundleStats">'+(data.points?data.points+' 个点　':'')+data.lines+' 条线　'+data.meshes+' 个网体</div></aside><div id="bundleCanvas" tabindex="0"><div id="bundleV"></div>'+
-   '<div class="bundleTop"><b>'+esc(focusModule?g.name+' · '+labelFor(focusModule):data.version)+'</b><span>'+(focusModule?btn('pc-full','全矿联看','','bm-whole'):'')+'<button data-report-angle="iso">轴测</button><button data-report-angle="top">俯视</button><button data-report-angle="side">正视</button><button data-report-angle="east">侧视</button><button id="bundleFit">全图</button></span></div>'+
+   '<div class="bundleTop">'+title+'<span>'+(focusModule?btn('pc-full','全矿联看','','bm-whole'):'')+'<button data-report-angle="iso">轴测</button><button data-report-angle="top">俯视</button><button data-report-angle="side">正视</button><button data-report-angle="east">侧视</button><button id="bundleFit">全图</button></span></div>'+
    '<span id="reportScale"></span><div id="bundleDetails">单击模型查看图层及标高</div></div>';
    generic=new MineReportView($('bundleV'),{...data,layers},item=>{
       $('bundleDetails').textContent=item?item.meta.id+'　标高 '+item.world.lo[2].toFixed(2)+' ～ '+item.world.hi[2].toFixed(2)+' m':'单击模型查看图层及标高';
@@ -403,6 +424,12 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
    panel.querySelectorAll('[data-report-angle]').forEach(x=>x.onclick=()=>generic.orientation(x.dataset.reportAngle));
    $('bundleFit').onclick=()=>generic.fit();
+   const select=$('pcModelStage');
+   if(select)select.onchange=()=>{
+     const name=select.value;
+     select.value=stageOf(g);
+     if(!busy&&name!==stageOf(g))run('切换模型阶段',()=>openStage(name,focusModule));
+   };
  }
 
 
@@ -479,12 +506,43 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    current=g.name;remembered.set(current+':'+type,id);enter(type==='sessions'?'mine':'road');
  }
 
+ function stageList(g){
+   if(!g.reportStages?.length)return '';
+   const rows=g.reportStages.map((s,i)=>{
+     const attr='data-stage="'+i+'"';
+     const model=s.model&&!g.tabs?.hide?.includes('full')?btn('pc-view-stage','打开模型','cube','framed','打开'+s.name+'模型',attr):'';
+     return '<div class="pc-stage"><strong>'+esc(s.name)+'</strong><div>'+
+       btn('pc-review-stage','复查报告','doc','framed','复查'+s.name,attr)+
+       (model||(s.model?'':'<small>待补资料</small>'))+'</div></div>';
+   }).join('');
+   return '<section class="pc-stage-list"><h2>报告与模型阶段</h2>'+rows+'</section>';
+ }
+ async function reviewStage(el){
+   const owner=current,stage=pick()?.reportStages?.[Number(el.dataset.stage)];
+   home=await call('home');
+   if(!stage||current!==owner||!pick()?.reportStages?.some(s=>s.key===stage.key&&s.name===stage.name))
+     throw Error('报告记录已更新，请刷新后重试。');
+   await studies.showRecord(stage.key);
+ }
+ async function quickFollow(){
+   const owner=current,q=pick()?.quick;
+   draftGuard();
+   home=await call('home');
+   const fresh=pick()?.quick;
+   if(!q||current!==owner||q.session!==fresh?.session||q.airway!==fresh.airway)
+     throw Error('会话归属已变化，请刷新后重试。');
+   await loadSession(q.session);
+   if(current!==owner||session?.session!==q.session||!mayFollow()||MineLive.message(session)||
+       !model.segments.some(s=>s.airway_id===q.airway))throw Error('请核对风路编号、版本和待处理的保存。');
+   selectSegment(q.airway);view.focus();
+   await realtime.open(session,q.airway,null,false);
+ }
  function reportPage(){
     const g=pick();if(!g)return;
     enter('report');
     page.innerHTML='<div class="pc-width"><div class="pc-heading">'+icon('doc')+'<div><h1>'+esc(g.name)+' · 报告建模</h1>'+
-      '<p>选择地质报告、井巷断面和配套资料，核对输入后生成成果。</p></div></div><div class="pc-cards">'+
-      (g.report?btn('pc-review','<span><strong>复查已有成果</strong><small>模型、原始资料与核对事项</small></span>','cube','pc-card','复查已有成果'):'')+
+      '<p>选择地质报告、井巷断面和配套资料，核对输入后生成成果。</p></div></div>'+stageList(g)+'<div class="pc-cards">'+
+      (g.report&&!g.reportStages?.length?btn('pc-review','<span><strong>复查已有成果</strong><small>模型、原始资料与核对事项</small></span>','cube','pc-card','复查已有成果'):'')+
       btn('rep-blank','<span><strong>从报告建模</strong><small>选择 Word 及工程配套文件</small></span>','doc','pc-card','从报告建模')+
       btn('rep-home','<span><strong>报告记录与工具</strong><small>查看本项目记录或按名称复查项目</small></span>','history','pc-card','报告记录与工具')+
       '</div></div>';
@@ -545,7 +603,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(!g)return;
    use(g.name);
    // Projects with several modules open on their catalog. An explicit saved page still wins.
-   const next=prefer||(g.modules?.length?'about':g.view&&autoTab(g,'full')?'full':g.sessions.length?'mine':g.roads.length?'road':'about');
+   const next=prefer||(g.modules?.length||g.members||g.quick?'about':g.view&&autoTab(g,'full')?'full':g.sessions.length?'mine':g.roads.length?'road':'about');
    if(!prefer&&g.tabs?.hide?.includes(next))return overview();
    try{await section(next,axis);}catch(e){overview();throw e;}
  }
@@ -575,6 +633,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  }
  const actions={
    'pc-manage':manage,
+   'pc-quick':()=>run('打开即时联动',quickFollow),
+   'pc-review-stage':el=>run('复查阶段报告',()=>reviewStage(el)),
+   'pc-view-stage':el=>run('打开阶段模型',()=>openStage(pick()?.reportStages?.[Number(el.dataset.stage)]?.name)),
    'pc-apply':()=>run('保存项目模块',applyTabs),
    'pc-run':el=>runFeature(el).catch(fail),
    'pc-review':()=>run('读取项目报告',()=>studies.showProject({project:current})),
@@ -624,7 +685,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(!g)return '';
    if(g.view!=='session'){
      const linked=g.session_revision?data.sessions.find(s=>s.session===g.name)?.revision:null;
-     return JSON.stringify([g.view,g.manifest_sha256,g.modelStamp,g.modules,linked]);
+     return JSON.stringify([g.view,g.manifest_sha256,g.modelStamp,g.modules,g.reportStages,linked]);
    }
    const prev=remembered.get(g.name+':sessions');
    const name=g.sessions.includes(prev)?prev:g.sessions[0];
@@ -658,11 +719,17 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  const navEnabled=!document.documentElement.hasAttribute('data-self-test');
  let stamp='',localKey='',pending=null,epoch=0,reading=false,sending=false,applying=false;
  let navError=false,sendTimer;
+ function navType(g,page){
+   if(page==='road')return 'roads';
+   if(page==='mine'||(page==='full'&&g.view==='session'))return 'sessions';
+   if(g.modelStages?.length&&(page==='full'||page.startsWith('m-')))return 'modelStages';
+   return '';
+ }
  function selectedView(){
    const g=pick();
    if(!g||!mode)return null;
    const page=activeTab();
-   const type=page==='road'?'roads':page==='mine'||(page==='full'&&g.view==='session')?'sessions':'';
+   const type=navType(g,page);
    const prev=remembered.get(current+':'+type);
    const item=type?(g[type].includes(prev)?prev:g[type][0]||''):'';
    return {project:current,page,item};
@@ -700,9 +767,16 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
  }
  function destination(data,r){
-   const v=r?.view,g=data.projects?.find(x=>x.name===v?.project);
+   if(!r?.view)return null;
+   const v={...r.view},g=data.projects?.find(x=>x.name===v.project)||data.projects?.find(x=>x.members?.includes(v.project));
+   // Versions before grouping saved the physical phase or a single session as a project.
+   if(g&&v.project!==g.name){
+     if(v.page==='full'&&g.view==='bundle'&&g.sessions.includes(v.item))v.page='mine';
+     if(!v.item&&navType(g,v.page)==='modelStages'&&g.modelStages.includes(v.project))v.item=v.project;
+     v.project=g.name;
+   }
    if(!g||v.page!=='about'&&!byId.has(v.page)||g.tabs?.hide?.includes(v.page))return null;
-   const type=v.page==='road'?'roads':v.page==='mine'||(v.page==='full'&&g.view==='session')?'sessions':'';
+   const type=navType(g,v.page);
    if(v.item&&(!type||!g[type].includes(v.item)))return null;
    return {v,g,type};
  }
@@ -714,7 +788,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      use(g.name);
      const key=g.name+':'+type;
      if(type&&v.item){
-       if(mode==='full'&&v.page==='full'&&remembered.get(key)!==v.item)leave();
+       if(mode==='full'&&(v.page==='full'||type==='modelStages')&&remembered.get(key)!==v.item)leave();
        remembered.set(key,v.item);
      }
      await choose(g.name,v.page);

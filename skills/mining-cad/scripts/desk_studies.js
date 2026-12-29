@@ -37,7 +37,9 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
   }
   function start(data){
     const scope=project?.();
-    if(scope)data={...data,rows:data.rows.filter(x=>x.project===scope),current:data.current?.project===scope?data.current:null};
+    const stages=home()?.projects?.find(g=>g.name===scope)?.reportStages||[];
+    const belongs=id=>stages.length?stages.some(s=>s.name===id):id===scope;
+    if(scope)data={...data,rows:data.rows.filter(x=>belongs(x.project)),current:belongs(data.current?.project)?data.current:null};
     const active=data.current;
     const recent=data.rows.map(r=>button('recent','<span><b>'+esc(r.project)+'</b><small>'+
         esc(r.created.replace('T',' ').slice(0,16))+'　'+(r.teaching?'教学资料':'本机资料')+'</small></span><em>'+
@@ -50,7 +52,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
       '<p>整理条件、核对矿量，再按已有资料生成 3DMine 工程、井巷实体和初始风路。</p>'+
       '<div class="rp-row">'+action('blank','新建项目','plus')+button('example','生成林溪练习资料','book')+
       btn('wind-lab','增阻与加宽','wind','framed')+'</div></div>'+
-      '<div class="rp-open">'+entry('project',scope||'','输入已有报告项目名')+button('review','复查项目','search')+'</div>'+
+      '<div class="rp-open">'+entry('project',stages[0]?.name||scope||'','输入已有报告项目名')+button('review','复查项目','search')+'</div>'+
       (recent?'<h3>最近生成</h3><div class="rp-recent-list">'+recent+'</div>':'')+
       info('工作区 · 文件在本机处理')+pathRow(home().workspace)+
       note('练习会在「工作台资料」中新建虚构的 Word 报告和配套 JSON。旧版项目可直接按目录名复查。'),
@@ -303,7 +305,10 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     const name=el.dataset.name;
     if(k.startsWith('sec-'))return sections.handle(el,k);
     if(k==='home'){guard();return run('读取报告记录',async()=>start(await invoke('recent')));}
-    if(k==='blank'){opts={link:true,project:project?.()||''};sample=null;practice='';return edit();}
+    if(k==='blank'){
+      const scope=project?.(),group=home()?.projects?.find(g=>g.name===scope);
+      opts={link:true,project:group?.members?'':scope||''};sample=null;practice='';return edit();
+    }
     if(k==='example')return run('生成林溪 Word 报告和配套附件',async()=>{sample=await invoke('example');demo('all');});
     if(k==='sample')return demo(name);
     if(k==='pick')return run('读取所选资料',async()=>{
@@ -362,6 +367,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
   return {
     release,
     showHome:async()=>start(await invoke('recent')),
+    showRecord:async key=>result(await invoke('review',{key})),
     showProject:async t=>result(await invoke('review',{project:t.project,...(t.baseline_sha256?{baseline_sha256:t.baseline_sha256}:{})})),
     handle(el,action){
       if(!action.startsWith('rep-'))return false;

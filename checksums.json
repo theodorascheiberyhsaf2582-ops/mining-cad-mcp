@@ -1048,7 +1048,7 @@
   "skills/mining-cad/scripts/desk_host.py": "493850eb295df8f061e0ed93f5d301e81d92cf5f2d9bcd43d3252dfe5f477326",
   "skills/mining-cad/scripts/desk_linxi.py": "33a12314e7d505fbcb3ac10c10d09f02b24f590ba7ecdff9bf08a15640c21ac3",
   "skills/mining-cad/scripts/desk_live.js": "177fc3f9e470875d31dfa914a99d8e550edaf5296e70f539582a9badc7377722",
-  "skills/mining-cad/scripts/desk_navigation.py": "edefb6afd0f5b6df92141242919e6767defd80a4cf49d81f33eff9bace96cc59",
+  "skills/mining-cad/scripts/desk_navigation.py": "7dc6a5223fe7de0d66efaa26b50e2a1d6da6ca56f8fc231bf7283889fcaaacd5",
   "skills/mining-cad/scripts/desk_plans.js": "22a5f4258430bf0b4be0a6d903b202f83f428bd72a4f640ace2a415435646697",
   "skills/mining-cad/scripts/desk_quantities.py": "f089273fde2471c07d8686ac850ef7bf7add01f31fc15ba3bf791c74403689d9",
   "skills/mining-cad/scripts/desk_realtime.js": "ed2d7f26662f4f8018e76839cb9944b149f8f179ec5a57a0e00a6275287b7c58",
@@ -1058,7 +1058,7 @@
   "skills/mining-cad/scripts/desk_sections.js": "ffa90d003cb8bf0aa783634abcc1805898f2d7e4f91640a9a3da38e31919565b",
   "skills/mining-cad/scripts/desk_share.js": "5151f76f5b1fdf0206dd197e9a799e3683f9ac5659b47cb39b70b0ab72ddafc8",
   "skills/mining-cad/scripts/desk_studies.css": "94a3efbf453f6641d3d56d977828cd8135d856545a9442642139b16fc08961a6",
-  "skills/mining-cad/scripts/desk_studies.js": "37f527ff842e736703b011325dbafdda5cfeedab2bb826612ac4328aeafa862e",
+  "skills/mining-cad/scripts/desk_studies.js": "7c22c33105e8efe0040c583b63183b1cd057cc0a4e7f09de7f3ef9837b7a2dd2",
   "skills/mining-cad/scripts/desk_studies.py": "955310b148589d2ceee62343c8440253ff2ac5f4e639da0d44175d3c6d6f864a",
   "skills/mining-cad/scripts/desk_view.js": "68579cf0018404ea44ad4b1e87521590db3414654eda348c824de4dc793d9933",
   "skills/mining-cad/scripts/linxi/f5.json": "22b6e9a9acdc561a8ea4a3e076997e8dddefde1791e4fe32eb0ca57031ab8e9f",
@@ -1072,9 +1072,9 @@
   "skills/mining-cad/scripts/panel_client.js": "fecceb22613de0de05448e18868d73e34996c9f769099c75fe0541a23bae7177",
   "skills/mining-cad/scripts/panel_host.py": "a7fdda623bdf3b8485b68d715eecf98ca3aef9d8eecd56887eed68fa7c51c0b8",
   "skills/mining-cad/scripts/project_modules.py": "dcc34acf42d76b96b3fcf6ddb7693af168b354ec749a46be41b5ee49672085f4",
-  "skills/mining-cad/scripts/project_shelf.css": "2fddaf25e8573379002ff862719dcc3e871ed3673faf07a7d8c9311a194f3326",
-  "skills/mining-cad/scripts/project_shelf.js": "9fb4f7ca5870a06324fcbafa761cf1449944d92b39beb460903a86658e553926",
-  "skills/mining-cad/scripts/project_shelf.py": "54d2b0a172b9a2d6545756f0d0b095159aec51e11bcd4e4cb9970d6f4da4bb75",
+  "skills/mining-cad/scripts/project_shelf.css": "57322fa591648139abaca718bcda4593baa7c5c134e81072601cc9c125dc8378",
+  "skills/mining-cad/scripts/project_shelf.js": "e54ac1fcc9d10a147b2c27017cb9acee305ffec872371efb770a1c0dde273a56",
+  "skills/mining-cad/scripts/project_shelf.py": "1fa95a328f359b57bc4a77fc78796cce9098dfa28bf5f1c4248d41fb8a3a0a04",
   "skills/mining-cad/scripts/quantity.css": "c815792f73dd30ed05389d060343287b44882b11906ac6d56fcc82c95f7f0211",
   "skills/mining-cad/scripts/quantity.js": "d32488424dccaa8013a4ed0414a20b4e59705ea4db3d69476ca3d5c3796d5ecb",
   "skills/mining-cad/scripts/realtime.css": "7571c4305de1e3da7f4e9f0cf3204285937f3c13518e01799f70e12ec1b1aa39",
@@ -1140,6 +1140,7 @@
   "连接Codex-MCP.cmd": "9020e50670bc264f4202365e1063d06cde462a7227e14fd12818bd5671f7f63a"
  },
  "id": "3dmine-control",
+ "local_extension": "project-tabs-1",
  "patch": "2.9.16-r1",
  "version": "2.9.16"
 }
