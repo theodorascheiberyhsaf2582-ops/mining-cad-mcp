@@ -190,7 +190,8 @@ class Solid:
         sub = S.local(folder/("SC-"+uuid.uuid4().hex[:12]))
         sub.mkdir()
         exe = sc.verified(sub).with_name("solidcraft.exe")
-        chart = sections.Chart.from_model(self.room.doc,uuid.uuid4().hex[:16].upper())
+        chart = sections.Chart.from_model(self.room.doc,uuid.uuid4().hex[:16].upper(),
+                                          placement=self.room.base["placement"])
         path,proof = live.build(sub,"Mine-"+chart.stamp,chart,spec)
         self.change(phase="opening",model=str(path),initial=proof)
         if self.exit.is_set():

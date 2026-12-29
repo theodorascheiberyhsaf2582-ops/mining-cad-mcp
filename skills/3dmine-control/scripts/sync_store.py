@@ -128,6 +128,9 @@ def _record(root):
     h=L.data(root/RECORD,16*1024**2)
     need(h['schema']=='mine-sync/1' and h['session']==root.name and isinstance(h['history'],list)
          and h['history'] and h['history'][-1]['no']==len(h['history']),"会话记录或目录名不匹配。")
+    if 'layout_origin' in h:
+        import sync_layout
+        sync_layout.verify_origin(h)
     return h
 
 def receipt(root,head,index):
@@ -147,6 +150,9 @@ def version(root,head,index=None,verify=True):
     a=head['history'][index-1]
     need(L.sha(file(path/'model.json'))==rec['files']['model.json'],"联用模型已被外部修改。")
     doc=L.data(path/'model.json',LIMIT)
+    if 'layout_origin' in head or 'layout_origin' in doc or doc.get('source_kind')=='layout_study':
+        import sync_layout
+        sync_layout.verify_origin(head,doc,model=True)
     need(doc["schema"]=="mine-sync-model/1" and set(doc['files'])<=M.NAMES.keys()
          and all(k in M.EXPORT and (p==M.EXPORT[k] or k=='ventsim' and p=='ventsim/saved.vsm')
                  for k,p in doc['files'].items()),"导出文件目录异常。")
@@ -165,6 +171,9 @@ def source(root,head):
     seed=local(root/SEED)
     need(M.digest(tree(seed))==head['seed'],"来源快照被改动。请从原始批次另建会话。")
     base=L.data(seed/'basis.json',192*1024**2)
+    if 'layout_origin' in head or 'layout_origin' in base:
+        import sync_layout
+        sync_layout.verify_origin(head,base)
     example=M.training_id(head)
     if example:M.check_training(example,base)
     return seed,base
@@ -214,7 +223,16 @@ def _put_revision(root,head,base,spec,who,reason,changes,*,last=None,observation
     key=f"v{number:06d}-{uuid.uuid4().hex[:12]}"
     out=location(root,key)
     out.mkdir()
-    doc=M.make(root/SEED,base,spec,out,last=last,observation=observation)
+    try:
+        doc=M.make(root/SEED,base,spec,out,last=last,observation=observation)
+    except Exception:
+        # Validation may reject an axis before any file was produced. Remove
+        # only the empty directory we created; never discard incoming data.
+        try:
+            out.rmdir()
+        except OSError:
+            pass
+        raise
     files=tree(out)
     entry=dict(no=number,key=key,at=datetime.now().astimezone().isoformat(timespec="seconds"),
                source=who,reason=reason,fields=changes,elapsed_s=round(time.monotonic()-tick,3),
@@ -264,6 +282,33 @@ def create(work,session,*,demo=False,batch=None,expected_sha256=None,example=Non
     return new_session(work,session,prepare)
 
 
+def _publish_session(root, dest, head, doc, validate):
+    # A Windows reader may briefly hold the new folder after we close its
+    # files. Keep the staged model and identifiers, never redo preparation.
+    delays = (0, .016, .032, .064, .128, .256)
+    for attempt, delay in enumerate(delays):
+        if delay:
+            time.sleep(delay)
+            need(not os.path.lexists(dest), "已存在同名会话。")
+            need(local(root) == root and local(dest.parent) == root.parent.parent,
+                 "会话暂存目录发生变化。")
+            need(M.digest(L.data(root/RECORD, 16*1024**2)) == M.digest(head)
+                 and M.digest(tree(root/SEED)) == head["seed"]
+                 and scan(root, head) == head["copies"], "发布前会话或工作副本已被改动。")
+            version(root, head)
+        # Check both the pinned parent and the destination on every attempt.
+        # A validation failure is not a rename error and must not be retried.
+        if validate is not None:
+            validate(doc)
+        need(not os.path.lexists(dest), "已存在同名会话。")
+        try:
+            root.rename(dest)
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == len(delays)-1:
+                raise
+
+
 def new_session(work,session,prepare,validate=None):
     """Stage and verify all files before publishing a new session. Never reuse a destination."""
     dest=directory(work,ROOT,session,ensure=True)
@@ -278,6 +323,9 @@ def new_session(work,session,prepare,validate=None):
         head=dict(schema="mine-sync/1",session=session,seed=M.digest(tree(root/SEED)),
                   name=base["name"],kind=base["kind"],teaching=base["teaching"],
                   source=base["source"],source_sha256=base["pin"],history=[])
+        if "layout_origin" in base:
+            import sync_layout
+            head["layout_origin"]=sync_layout.check(base)
         if "report_air" in base:
             head["air_family"]=base["report_air"]["family_sha256"]
             head["air_variant"]=base["report_air"]["variant"]
@@ -287,16 +335,14 @@ def new_session(work,session,prepare,validate=None):
         need(scan(root,head)==head['copies'] and root.resolve()==dest.parent/Path(tmp).name/'new'
              and local(dest.parent)==root.parent.parent and not os.path.lexists(dest),"工作副本校验失败或会话名已被使用。")
         save(root/RECORD,head)
-        if validate is not None:validate(doc)
-        need(not os.path.lexists(dest),"已存在同名会话。")
-        root.rename(dest)
+        _publish_session(root, dest, head, doc, validate)
     return status(work,session,verify=True)
 
 
 def _check(root):
     return root.is_dir() and (root/RECORD).is_file()
 
-def catalog(work):
+def catalog(work, *, forks=None):
     parent=directory(work,ROOT)
     result=[]
     if parent.is_dir():
@@ -307,8 +353,17 @@ def catalog(work):
                 if not _check(root):continue
                 h=_record(root)
                 a=h['history'][-1]
+                # Keep one malformed index entry from breaking every project in the catalog.
+                if (type(a['no']) is not int or type(a['at']) is not str or
+                        not re.fullmatch(r'[0-9a-f]{64}',a['sha256'])):
+                    continue
+                datetime.fromisoformat(a['at'])
                 result.append(dict(session=h['session'],name=h['name'],teaching=h['teaching'],kind=h['kind'],
                                    no=a['no'],at=a['at'],revision=a['sha256'],source_sha256=h['source_sha256']))
+                if forks is not None and isinstance(h['history'][0],dict) and h['history'][0].get('source')=='fork':
+                    forks.add(h['session'])
+                if "layout_origin" in h:
+                    result[-1]["layout_origin"]=h["layout_origin"]
                 if (example:=M.training_id(h)):result[-1]['example']=example
                 if "air_family" in h:result[-1].update(air_family=h["air_family"],air_variant=h["air_variant"])
             except (ValueError,OSError,KeyError,IndexError,TypeError,RuntimeError):continue

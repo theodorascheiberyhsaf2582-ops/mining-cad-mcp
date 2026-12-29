@@ -24,7 +24,7 @@ ACTIONS=frozenset(("home","desk_nav","project_create","project_attach","project_
                    "apply","build_road","export","plan","compare","comparison_export","fork","lesson","self_check",
                    "share_preview","share_fork","study","air_preview","air_template","air_fork",
                    "f5_recent","f5_prepare","f5_check","f5_accept","quantities","quantity_export",
-                   "route_step","route_lesson","route_open","live_guide","live_state","live_controls","live_edit","live_undo","live_publish","live_reset"))
+                   "route_step","route_lesson","route_open","live_guide","live_state","live_controls","live_preview","live_edit","live_undo","live_publish","live_reset"))
 TIMEOUT=240
 
 def page():

@@ -22,3 +22,6 @@ work/
 移交基线.json
 本轮资料.json
 状态.json
+
+# Temporary copies created by the isolated MCP exercise tests.
+/tests/隔离-*/

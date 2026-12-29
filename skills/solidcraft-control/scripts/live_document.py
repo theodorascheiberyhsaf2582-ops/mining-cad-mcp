@@ -84,7 +84,8 @@ class Document:
                 require(row["command"]=="timeline.add", "发现非联动步骤，已暂停。")
                 data = row["params"]["feature"]
                 n = len(actual)
-                require(data["id"]==n+1 and data["type"]==("move" if n%3 else "box")
+                require(n<len(expected) and data["id"]==n+1
+                        and data["type"]==("box" if "corner" in expected[n] else "move")
                         and data["suppressed"] is False, "原生特征顺序或状态已更改。")
                 actual.append({k:v for k,v in data.items() if k not in
                                ("id","name","type","param_names","suppressed")})

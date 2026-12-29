@@ -20,6 +20,8 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 import unicodedata
 
+from mine_publish import publish_folder
+
 if TYPE_CHECKING:
     from native_geometry import Model
 
@@ -369,5 +371,11 @@ def build(model: Model, out: Path, *, crs: str, z_datum: str, scene: str) -> dic
         report = _verify(model, stage, crs, z_datum, scene, prepared, raw)
         if os.path.lexists(out):
             raise FileExistsError(out)
-        stage.rename(out)
+
+        def recheck():
+            _directory(out)
+            _need(_verify(model, stage, crs, z_datum, scene, prepared, raw) == report,
+                  "重试发布前 GIS 文件发生变化。")
+
+        publish_folder(stage, out, recheck)
     return report

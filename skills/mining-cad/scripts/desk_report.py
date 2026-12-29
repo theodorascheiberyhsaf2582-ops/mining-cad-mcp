@@ -24,11 +24,21 @@ def _json(value):
     return json.dumps(value,ensure_ascii=False,allow_nan=False,sort_keys=True,indent=2)+"\n"
 
 
+def _display_number(value):
+    """Keep the original measurement in JSON and remove arithmetic noise in CSV."""
+    if not isinstance(value,float):return value
+    if value==0:return 0
+    rounded=round(value,9)
+    if rounded!=0 and abs(rounded-value)<=5e-13:
+        return int(rounded) if rounded.is_integer() else rounded
+    return value
+
+
 def _cell(value):
     """Guard spreadsheet strings while leaving numbers (including signed deltas) numeric."""
     if value is None:return ""
-    if isinstance(value,(list,tuple)):value=" / ".join(map(str,value))
-    if not isinstance(value,str):return value
+    if isinstance(value,(list,tuple)):value=" / ".join(str(_display_number(v)) for v in value)
+    if not isinstance(value,str):return _display_number(value)
     clean="".join(c if c.isprintable() else " " for c in value)
     check=unicodedata.normalize("NFKC",clean).lstrip()
     if check.startswith(("=","+","-","@")):return "'"+clean

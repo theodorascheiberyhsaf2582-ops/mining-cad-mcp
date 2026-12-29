@@ -1,6 +1,6 @@
 /* Report workflow in the desktop, Codex side panel and MCP App. */
 'use strict';
-window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,home,open,guard,fail,project})=>{
+window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,home,open,guard,fail,project,completed})=>{
   const invoke=(task,args={})=>call('study',{task,args});
   const button=(name,text,icon='',cls='framed',attr='')=>btn('rep-'+name,text,icon,cls,text,attr);
   const back=()=>button('home','报告首页','left');
@@ -8,7 +8,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
   const action=(name,label,ico='right')=>button(name,label,ico,'primary');
   const section=(t,b,expand=false)=>'<details class="rp-fold" '+(expand?'open':'')+'><summary>'+esc(t)+'</summary>'+b+'</details>';
   const line=(k,v)=>'<div class="rp-line"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
-  const names={needs_inputs:'待补依据',native_pending:'待建原生件',native_ready:'已生成 H 版',session:'联用会话',batch:'联用批次',project:'报告项目'};
+  const names={needs_inputs:'待补依据',native_pending:'待建原生件',native_ready:'已生成原生文件',session:'联用会话',batch:'联用批次',project:'报告项目'};
   const info=(file,help='')=>'<small class="rp-caption">'+esc(file)+'</small>'+help;
   const count=x=>Number.isFinite(x)?x.toLocaleString('zh-CN',{maximumFractionDigits:3}):'—';
   const size=n=>n<1024?n+' B':n<1048576?count(n/1024)+' KiB':count(n/1048576)+' MiB';
@@ -50,7 +50,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     show(scope?scope+' · 报告建模':'报告建模',latest+
       '<div class="rp-intro"><small>地质报告　/　方案复核</small><h2>从一份报告开始</h2>'+
       '<p>整理条件、核对矿量，再按已有资料生成 3DMine 工程、井巷实体和初始风路。</p>'+
-      '<div class="rp-row">'+action('blank','新建项目','plus')+button('example','生成林溪练习资料','book')+
+      '<div class="rp-row">'+action('blank','从报告建模','plus')+button('example','生成林溪练习资料','book')+
       btn('wind-lab','增阻与加宽','wind','framed')+'</div></div>'+
       '<div class="rp-open">'+entry('project',stages[0]?.name||scope||'','输入已有报告项目名')+button('review','复查项目','search')+'</div>'+
       (recent?'<h3>最近生成</h3><div class="rp-recent-list">'+recent+'</div>':'')+
@@ -60,7 +60,9 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
   }
   function demo(mode){
     const full=mode==='all',simple=mode==='single';
-    opts={project:'林溪-'+sample.report.split('/').at(-2).slice(-6)+'-'+({all:'联用',single:'查缺',base:'方案'}[mode]),
+    const auto=k=>'林溪-'+sample.report.split('/').at(-2).slice(-6)+'-'+({all:'联用',single:'查缺',base:'方案'}[k]);
+    const custom=practice&&val('project')&&val('project')!==auto(practice)?val('project'):'';
+    opts={project:custom||auto(mode),
           report:simple?sample.report:sample.combined,combined:!simple,link:!simple,connect:full};
     if(full)Object.assign(opts,{drifts:sample.drifts,systems:sample.systems,vent_settings:sample.vent_settings});
     practice=mode;
@@ -72,8 +74,48 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     const filename=Array.isArray(value)?value.join('\n'):value;
     const el=hasMany?'<textarea id="rp-'+k+'" rows="1" placeholder="每行一份，最多 12 份">'+esc(filename)+'</textarea>':
       entry(k,filename,k==='report'?'例如  来源/勘查报告.docx':spec?'工作区内的 JSON 文件':'',240);
-    return '<div class="rp-src"><label for="rp-'+k+'">'+esc(parts[k])+(k==='report'?'<strong> 必填</strong>':spec?'<small> JSON</small>':'')+
-      '</label><div>'+el+(native?button('pick','选文件','folder','framed',where(k)):'')+'</div></div>';
+    return '<div class="rp-src"><label for="rp-'+k+'"><b>'+esc(parts[k])+'</b>'+(spec?' <small>JSON</small>':'')+
+      ' <span id="rp-need-'+k+'"></span></label><div><div class="rp-pathbox">'+el+
+      '<div class="rp-attachments"></div></div>'+(native?button('pick','选文件','folder','framed',where(k)):'')+'</div></div>';
+  }
+  function filesIn(value){
+    return value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  }
+  function attachments(k,update){
+    const input=$('rp-'+k);
+    if(!input)return;
+    const box=input.parentElement.querySelector('.rp-attachments');
+    const edit=()=>{input.hidden=false;box.hidden=true;input.focus();};
+    const show=()=>{
+      const list=filesIn(input.value);
+      input.hidden=!!list.length;box.hidden=!list.length;
+      box.replaceChildren();
+      list.forEach((path,i)=>{
+        const name=path.split(/[\\/]/).at(-1)||path;
+        const part=document.createElement('div');
+        const label=document.createElement('button');
+        label.type='button';label.textContent=name;label.title='编辑路径 · '+path;
+        label.onclick=edit;
+        const remove=document.createElement('button');
+        remove.type='button';remove.textContent='×';
+        remove.title='从本轮移除 '+name;remove.setAttribute('aria-label',remove.title);
+        remove.onclick=()=>{
+          list.splice(i,1);input.value=list.join('\n');show();update();
+          (box.querySelector('button')||input).focus();
+        };
+        part.append(label,remove);box.append(part);
+      });
+    };
+    input.addEventListener('input',update);
+    input.addEventListener('change',()=>{show();update();});
+    input.addEventListener('blur',show);
+    input.closest('.rp-src').querySelector('label').onclick=e=>{e.preventDefault();edit();};
+    show();
+  }
+  function owner(){
+    const name=project?.(),g=home()?.projects?.find(g=>g.name===name);
+    if(!g||g.members||g.report||g.view==='yunxiu'||last?.project===name)return '';
+    return g.name;
   }
   function edit(){
     const prior=opts.previous||opts.existing,reuse=!!opts.existing,add=!!opts.previous;
@@ -81,55 +123,146 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     const fill=k=>locks[k]&&!multi.includes(k)?'':source(k);
     const branch=practice&&!prior?'<div class="rp-demo">'+tag('林溪 · 虚构教学')+['all','single','base'].map((k,i)=>
        button('sample',['完整联用','仅地质报告','报告含条件'][i],'',practice===k?'primary':'framed',where(k))).join('')+'</div>':'';
-    const head=prior?note((add?'从「'+opts.previous+'」续建，继承已核对的报告、附件和选项。本轮只增加未列资料。':
-      '复用「'+opts.project+'」的已核对方案，只建立新批次。')+' 基线 '+numPin(opts.expected_sha256)+'…'):'';
-    show(add?'补资料另建一轮':reuse?'由已有方案联用':'准备建模资料',tabs(0)+branch+head+
-      (!reuse?field('新项目名',entry('project',opts.project,'新建单层目录，保留已有项目')):'')+
-      info(native?'填工作区相对路径，或点「选文件」。外部文件将复制到本机「工作台资料」。':'只填当前工作区相对路径，支持 DOCX、XLSX、文字 PDF、TXT、CSV、TSV。')+
-      pathRow(home().workspace)+
-      (!prior?source('report')+toggle('combined','主报告内已包含本轮设计条件',opts.combined):'')+
-      (!reuse?fill('basis')+'<div class="rp-grid">'+fill('drifts')+fill('systems')+'</div>'+
+    const inherited=Object.entries(locks).filter(([k,n])=>parts[k]&&n>0)
+      .map(([k,n])=>'<span>'+esc(parts[k]+(n>1?' × '+n:''))+'</span>').join('');
+    const urgent=last?.report?.urgent;
+    const head=prior?'<div class="rp-retain">'+
+      '<b>'+esc((add?'续建自「'+opts.previous:'复用「'+opts.project)+'」')+'</b>'+
+      (urgent?'<strong>'+esc(urgent)+' 项优先复核</strong>':'')+
+      '<small title="'+esc(opts.expected_sha256)+'">基线 '+numPin(opts.expected_sha256)+'…</small>'+
+      (add?'<div>沿用原件 '+inherited+'</div><small>只选本轮补充资料，原阶段保留。</small>':'<small>只建立新批次，沿用已核对的方案。</small>')+'</div>':'';
+    const roadLocked=!!locks.road;
+    const selected=opts.connect&&!roadLocked?'connect':reuse||opts.link?'link':'solo';
+    const choices=[['solo','报告建模','查缺与原生场景'],['link',reuse?'联用文件':'＋ 联用文件','供建模软件打开'],['connect','＋ 工作副本','在工作台编辑井巷']];
+    const goal='<fieldset class="rp-level"><legend>本轮生成到哪一步</legend><div>'+
+      choices.slice(reuse?1:0).map(([k,t,h])=>'<label><input type="radio" name="rpLevel" id="rp-'+k+'"'+
+        (selected===k?' checked':'')+(k==='connect'&&roadLocked?' disabled':'')+'><span><b>'+t+'</b><small>'+(k==='connect'&&roadLocked?'已沿用露天道路':h)+'</small></span></label>').join('')+
+      '</div></fieldset><div id="rp-guide" role="status"></div>';
+    const scope=!prior&&owner();
+    const separate=!!scope&&(opts.separate??(opts.project!==scope));
+    const ownerRow=scope?'<div id="rp-owner"><span>当前项目　<b>'+esc(scope)+'</b></span>'+
+      toggle('separate','另列新项目',separate)+'</div>':'';
+    const help=section('文件位置与格式',info(native?'选择本机文件或输入工作区相对路径。外部文件会复制到「工作台资料」。':
+      '请填写当前工作区内的相对路径。')+pathRow(home().workspace)+
+      info('报告和附表支持 DOCX、XLSX、文字 PDF、TXT、CSV、TSV。专题数据使用 JSON。点文件名可编辑路径，移除仅取消本轮选用。'));
+    const main=!prior?source('report')+toggle('combined','主报告已包含本轮设计条件',opts.combined):'';
+    const core='<div id="rp-primary" class="rp-grid">'+(!reuse&&!roadLocked?fill('drifts'):'')+(roadLocked?'':source('vent_settings'))+'</div>';
+    const items=!reuse?'<details id="rp-basis-box" class="rp-fold" '+(opts.basis?.length?'open':'')+'>'+
+      '<summary>另附设计条件 <span></span></summary>'+fill('basis')+'</details>'+
+      '<details class="rp-fold" id="rp-options" '+(opts.systems||(!opts.connect&&opts.drifts)?'open':'')+'>'+
+      '<summary><b id="rp-type"></b> <span></span></summary><div id="rp-extra"></div>'+fill('systems')+
       section('地质附表、钻孔映射与其他选项',extra.map(fill).join('')+(!prior?
         '<div class="rp-grid">'+field('H 版品位列名',entry('grade',opts.grade||'GRADE','GRADE',8))+
-        toggle('basic','只做基础成果，略过 Word 和 PDF',opts.basic)+'</div>':''),extra.some(k=>opts[k])):'')+
-      '<div class="rp-join">'+(!reuse?toggle('link','按已有条件继续生成联用批次',opts.link):'')+
-      '<div id="rp-branch">'+source('vent_settings')+
-      '<div class="rp-grid">'+field('新批次名',entry('batch',opts.batch,reuse?'必填':'默认与新项目同名'))+
-      field('新会话名',entry('session',opts.session,'默认与新批次同名'))+'</div>'+
-      toggle('connect','建立三端联用会话，需要井巷和风路条件',opts.connect)+
-      info('风路条件填写摩擦系数及出处。缺少时仅核对现有资料，系统不会代填。')+'</div></div>',
+        toggle('basic','只生成基础成果，略过 Word 和 PDF',opts.basic)+'</div>':''),extra.some(k=>opts[k]))+'</details>':'';
+    const ids='<div class="rp-grid">'+field('联用批次名'+(reuse?' · 必填':''),entry('batch',opts.batch,reuse?'输入新批次名':'默认同本轮成果名'))+
+       field('工作副本名',entry('session',opts.session,'默认同联用批次名'))+'</div>';
+    show(add?'补件续建':reuse?'由已有方案联用':'准备建模资料',tabs(0)+branch+head+goal+ownerRow+
+      (!reuse?field(add?'续建成果名 · 必填':scope||project?.()?'新项目名 · 必填':'本轮成果名 · 必填',
+        entry('project',opts.project,'新名称，保留已有成果')):'')+
+      main+'<div id="rp-essential">'+core+'</div>'+items+
+      '<div id="rp-branch">'+(reuse?ids:section('自定义批次与副本名称',ids,!!(opts.batch||opts.session)))+'</div>'+help,
       back()+action('preview','预检资料','check'));
-    const sync=()=>{
-      $('rp-branch').hidden=!reuse&&!$('rp-link').checked;
-      $('rp-session').disabled=!$('rp-connect').checked;
+    const resetError=()=>{
+      const panel=$('dcontent');
+      if(!panel.inert)$('derror').hidden=true;
+      for(const e of panel.querySelectorAll('[aria-invalid]')){
+        e.removeAttribute('aria-invalid');e.removeAttribute('aria-describedby');
+      }
     };
-    $('rp-link')?.addEventListener('change',sync);$('rp-connect').addEventListener('change',sync);sync();
+    const sync=()=>{
+      resetError();
+      const copy=$('rp-connect').checked,link=copy||$('rp-link').checked;
+      const missing=[];
+      $('rp-branch').hidden=!link;$('rp-session').disabled=!copy;
+      $('rp-session').closest('label').hidden=!copy;
+      if($('rp-vent_settings'))$('rp-vent_settings').closest('.rp-src').hidden=!link;
+      const group=$('rp-primary'),box=$(copy||reuse?'rp-essential':'rp-extra');
+      if(group.parentElement!==box)box.append(group);
+      for(const k in parts){
+        const input=$('rp-'+k);if(!input)continue;
+        const required=k==='report'||copy&&k==='vent_settings'||k==='drifts'&&link&&(copy||!!val('vent_settings'));
+        input.setAttribute('aria-required',String(required));
+        $('rp-need-'+k).textContent=required?'必填':'选填';
+        if(required&&!val(k))missing.push(parts[k]);
+      }
+      if(!reuse){
+        const count=keys=>keys.reduce((n,k)=>n+filesIn(val(k)).length,0);
+        const mark=(n,fallback)=>n?'已选 '+n+' 份':fallback;
+        const basis=$('rp-basis-box');
+        basis.querySelector('summary span').textContent=mark(count(['basis']),$('rp-combined')?.checked?'可补充':'选填');
+        $('rp-type').textContent=copy?'工况与附表':'井巷、工况与附表';
+        $('rp-options').querySelector('summary span').textContent=mark(count(['systems',...extra,
+          ...(!copy?['drifts']:[]),...(!copy&&link?['vent_settings']:[])]),'选填');
+        if(scope)$('rp-project').closest('label').hidden=!$('rp-separate').checked;
+      }
+      const plan=copy?(reuse?'同时申请联用文件。':'含报告与联用文件。')+'风量需另行解算。':
+        link?reuse?'复用已核对方案生成联用文件。':'含报告成果，资料齐全后生成联用文件。':'先查缺，依据齐全时再生成原生场景。';
+      const conflict=val('road')&&(val('drifts')||locks.drifts||copy||link&&val('vent_settings'));
+      $('rp-guide').textContent=(conflict?'请分轮使用露天道路与井巷断面。':missing.length?'待选 '+missing.join('、')+'。':'')+plan;
+    };
+    for(const k in parts)attachments(k,sync);
+    for(const id of ['project','session','batch','grade'])$('rp-'+id)?.addEventListener('input',resetError);
+    $('rp-combined')?.addEventListener('change',sync);
+    if(scope){
+      let name=separate?val('project'):opts.otherName||'';
+      $('rp-separate').onchange=()=>{
+        const el=$('rp-project'),flag=$('rp-separate').checked;
+        if(!flag)name=el.value;
+        opts.otherName=name;el.value=flag?name:scope;
+        sync();if(flag)el.focus();
+      };
+    }
+    for(const key of ['solo','link','connect'])$('rp-'+key)?.addEventListener('change',sync);
+    sync();
   }
   function gather(){
     if(!opts.existing)opts.project=val('project');
+    if($('rp-separate'))opts.separate=$('rp-separate').checked;
     for(const key in parts){
       if(!$('rp-'+key))continue;
       const v=val(key);
       if(!v)delete opts[key];
       else opts[key]=multi.includes(key)?v.split(/\r?\n/).map(p=>p.trim()).filter(Boolean):v;
     }
-    for(const key of ['combined','basic','connect','link'])if($('rp-'+key))opts[key]=$('rp-'+key).checked;
+    for(const key of ['combined','basic','connect'])if($('rp-'+key))opts[key]=$('rp-'+key).checked;
+    opts.link=opts.connect||$('rp-link').checked;
     if($('rp-grade'))opts.grade=val('grade').toUpperCase()||'GRADE';
     opts.batch=val('batch');opts.session=val('session');
   }
+  function missing(key,message){
+    const el=$('rp-'+key);
+    if(el){
+      for(let p=el.parentElement;p&&p!==$('dialog');p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+      const target=el.hidden?el.closest('.rp-src')?.querySelector('button'):el;
+      if(target){
+        target.setAttribute('aria-invalid','true');target.setAttribute('aria-describedby','derror');
+        target.focus({preventScroll:true});
+        requestAnimationFrame(()=>{if(target.isConnected)target.scrollIntoView({block:'center',inline:'nearest'});});
+      }
+    }
+    throw Error(message);
+  }
   function args(){
     gather();
-    if(!opts.project)throw Error('请填写本轮项目名。');
-    if(!opts.previous&&!opts.existing&&!opts.report)throw Error('请选择主地质报告。');
+    if(!opts.project)missing('project','请填写本轮成果名。');
+    if($('rp-separate')&&(opts.separate===(opts.project===project?.())))missing('project','请为新项目填写其他名称，或取消「另列新项目」。');
+    if(!opts.previous&&!opts.existing&&!opts.report)missing('report','请选择主地质报告。');
+    if(opts.locked?.road&&(opts.connect||opts.link&&opts.vent_settings))
+      throw Error('本阶段已沿用露天道路，不能创建井巷副本或指定初始风路。');
+    if(!opts.existing&&opts.link&&opts.vent_settings&&!opts.drifts&&!opts.locked?.drifts)
+      missing('drifts','初始风路条件需要搭配井巷断面，请补齐断面或先移除风路条件。');
+    if(!opts.existing&&(opts.drifts||opts.locked?.drifts)&&(opts.road||opts.locked?.road))missing(opts.road?'road':'drifts','请分轮使用井巷断面和露天道路资料。');
+    if(opts.previous&&!Object.keys(parts).some(k=>k!=='vent_settings'&&opts[k]))missing('basis','续建请至少添加一份新的附件或条件。');
     const obj={project:opts.project};
     for(const k of ['previous','existing','expected_sha256','grade','combined','basic',...Object.keys(parts)])
       if(k!=='vent_settings'&&opts[k])obj[k]=opts[k];
     if(opts.link||opts.existing){
-      if(opts.existing&&!opts.batch)throw Error('请填写新的联用批次名。');
+      if(opts.existing&&!opts.batch)missing('batch','请填写新的联用批次名。');
       obj.batch=opts.batch||obj.project;
       if(opts.vent_settings)obj.vent_settings=opts.vent_settings;
       if(opts.connect){
-        if(!obj.vent_settings)throw Error('联用会话需填写风路条件。也可以取消建立会话，先生成可核对的几何成果。');
+        if(!opts.existing&&!opts.drifts&&!opts.locked?.drifts)missing('drifts','建立工作副本需要井巷断面，可先选择「报告建模」查缺。');
+        if(!obj.vent_settings)missing('vent_settings','建立工作副本需要初始风路条件。选择「联用文件」可先生成几何成果。');
         obj.session=opts.session||obj.batch;
       }
     }
@@ -137,17 +270,20 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
   }
   function check(a,p){
     proof={...a,input_sha256:p.input_sha256};
-    const files=p.files.map(f=>'<div class="rp-file"><span>'+esc(f.label)+'</span><b>'+esc(f.name)+'</b><small>'+
+    const added=new Set(Object.keys(parts).filter(k=>k!=='report').flatMap(k=>
+      !a.previous||!a[k]?[]:[a[k]].flat().map(v=>v.split(/[\\/]/).at(-1).toLowerCase())));
+    const role=f=>!a.previous?'':added.has(f.name.toLowerCase())?' <em>本轮新增</em>':' <i>沿用</i>';
+    const files=p.files.map(f=>'<div class="rp-file"><span>'+esc(f.label)+'</span><b>'+esc(f.name)+role(f)+'</b><small>'+
       esc((f.records==null?size(f.bytes):f.records+' 条非空记录')+'　·　'+numPin(f.sha256))+'</small></div>').join('');
     const list=section('文件摘要与用途',p.files.map(f=>line(f.label,f.name)+pathRow(f.sha256)).join('')+
       line('本轮预检','SHA-256')+pathRow(p.input_sha256));
     show('核对输入 · '+p.project,tabs(1)+
       (p.prior_sha256?line('已复查基线',numPin(p.prior_sha256)+'…'):'')+
       (files?'<div class="rp-files">'+files+'</div>':'')+
-      line('项目',p.project)+(p.batch?line('联用批次',p.batch):'')+(p.session?line('工作副本',p.session):'')+
+      line('本轮成果',p.project)+(p.batch?line('联用批次',p.batch):'')+(p.session?line('工作副本',p.session):'')+
       (p.plan?line('现有专题',p.plan.applications.join('、')):'')+
       p.notes.map(t=>note(t)).join('')+list+
-      note('只向新目录写入成果，不打开商业软件。原生重算需要在相应软件中另行核对。'),
+      note('仅向新目录生成复核成果，不打开商业软件。'+(p.batch?'本轮不执行 Ventsim 风量解算。':'原生重算须另行核对。'),'rp-alert'),
       button('back','修改资料','left')+action('build','开始生成','play'));
   }
   function waiting(ticket,project){
@@ -161,7 +297,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
         const data=await invoke('poll',{ticket});
         if(id!==generation||!$('dialog').open)return;
         if(data.done){
-          if(data.result)return result(data.result);
+          if(data.result){result(data.result);completed?.(data.result);return;}
           show('本轮待复查',note(data.error||'未能确认建模结果。','warnbox')+
             line('项目名',project)+note('已有目录不会被覆盖。若项目已生成，可按项目名复查。'),back()+
             button('find','复查本轮','search','framed',where(project)));
@@ -183,9 +319,9 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     const r=data.report,n=r.native,l=data.linked,s=data.session,b=l?.results||{},shared=b.shared,vent=b.ventsim;
     const metrics=Object.entries(r.metrics||{}).map(([k,v])=>[k,count(v[0])+' '+v[1]]);
     const state=names[r.stage]||'待核查';
-    const headline='<div class="rp-summary"><div>'+tag(r.teaching?'虚构教学':'本机资料')+' '+tag(state,n?'ok':'')+
-      '<h2>'+esc(data.project)+'</h2><small>'+esc([r.mode,r.balance==='balanced'?'矿量收支相符':'矿量待核',
-       n?n.scene_count+' 个 H 版场景':'',n?n.block_count+' 个原块':''].filter(Boolean).join('　·　'))+'</small></div>'+
+    const headline='<div class="rp-summary"><div>'+tag(r.teaching?'虚构教学':'本机资料')+' '+tag(state)+
+      '<h2>'+esc(data.project)+'</h2><small>'+esc([r.mode,
+       n?n.scene_count+' 个原生场景':'',n?n.block_count+' 个原块':''].filter(Boolean).join('　·　'))+'</small></div>'+
       (n?action('scene','查看三维','cube'):'')+'</div>';
     const prior=r.urgent?' · 优先处理 '+r.urgent+' 项':'';
     const watch=r.tasks?'<div class="rp-job">'+esc('复核事项 '+r.tasks+' 项'+prior)+button('issues','逐项查看','search')+'</div>':'';
@@ -195,25 +331,29 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
       (l?line('联用批次','SHA-256')+pathRow(l.index)+pathRow(l.sha256):'')+
       (s?line('工作副本','第 '+s.no+' 版')+pathRow(s.working)+pathRow(s.revision):'')+
       '<div class="rp-row">'+reveals('report','报告目录')+(n?reveals('native','原生目录'):'')+
-      (l?reveals('linked','联用目录'):'')+'</div>',!n);
+      (l?reveals('linked','联用目录'):'')+'</div>');
     const sectionAction=n&&r.mode==='地下'?
       '<div class="rp-job rp-good"><span>'+esc(r.input_counts?.drifts?'沿用原断面，单独核对风路系数':'按中心线补录断面，无需手写 JSON')+'</span>'+
       button('sec-load',r.input_counts?.drifts?'补录风路条件':'录入井巷断面','pen','framed',
         'data-project="'+esc(data.project)+'" data-pin="'+esc(r.baseline_sha256)+'"')+'</div>':'';
+    const files=l?line('批次核对文件',count(l.files)+' 个')+
+      (shared?line('SolidCraft 总装',shared.assembly_verified?'总装文件已核对':'待核对'):'')+
+      (b.cad?line('CAD','已核对 DXF 文件'):'')+(b.gis?line('GIS','已生成交换文件'):''):'';
     const route=l?'<h3>联用批次　'+esc(l.batch)+'</h3>'+
-      line('已核对文件',count(l.files)+' 个')+
-      (shared?line('共用井巷',count(shared.requested)+' 段　·　'+count(shared.total_length_m)+' m')+
-       line('SolidCraft 总装',shared.assembly_verified?'已核对':'待核对'):'')+
-      (vent?line('Ventsim',vent.initial_verified?'初始 VSM 已核对':'待补条件或组件')+
+      (shared?line('共用井巷',count(shared.requested)+' 段　·　'+count(shared.total_length_m)+' m'):'')+
+      (vent?line('Ventsim 初始模型',vent.initial_verified?'已核对 VSM 文件 · 不含解算结果':'待补条件或组件')+
       line('通风网络',count(vent.metrics?.nodes)+' 节点　·　'+count(vent.metrics?.airways)+' 风路　·　'+count(vent.metrics?.cycles)+' 环')+
-      note(vent.metrics?.cycles===0?'没有闭合回风环路。仅核对初始模型，不能据此判断风量。':'尚未执行原生 F5，须另行核对边界和解算结果。','warnbox')+
+      note(vent.metrics?.cycles===0?'没有闭合回风环路。仅核对初始模型，不能据此判断风量。':'此批次不含原生 F5 复测结果。请另行核对边界和解算结果。','warnbox')+
       section('风路条件与注意事项',[...(vent.missing||[]),...(vent.review||[]),...(vent.warnings||[])].map(s=>note(s)).join('')):'')+
-      (b.cad?line('CAD','DXF 已核对'):'')+(b.gis?line('GIS','已生成交换文件'):''):'';
+      section('联用文件核对记录',files):'';
     const nav=s?'<div class="rp-job rp-good"><span><b>'+esc(s.session)+'</b>　·　第 '+esc(s.no)+' 版</span>'+
-      action('open','进入井巷联动','sync')+action('air','补充风网','wind')+'</div>':'';
-    show('报告成果',tabs(3)+headline+watch+(metrics.length?cards(metrics):'')+
+      action('open','编辑巷道','sync')+action('air','补充风网','wind')+'</div>':'';
+    const totals='<h3>项目计量表</h3>'+info((r.balance==='balanced'?'表内矿量收支相符':'表内矿量待核')+
+      ' · 数据来自建模项目，未按当前三维视图重算。');
+    const needs=!n&&r.stage==='needs_inputs'?note('资料不足，尚未生成三维模型。先查看复核清单，再从本轮补件续建。','rp-alert'):'';
+    show('报告成果',headline+needs+watch+(metrics.length?totals+cards(metrics):'')+
       (data.notes||[]).filter(t=>!vent||!t.includes('未执行 Ventsim')).map(t=>note(t)).join('')+
-      route+nav+sectionAction+section('各阶段状态',(r.step_status||[]).map(v=>line(v.step,v.status)).join(''))+
+      nav+route+sectionAction+section('各阶段状态',(r.step_status||[]).map(v=>line(v.step,v.status)).join(''))+
       output+note('文件核对只说明资料和几何的一致性。工况缺口、许可和专业审查须分别处理。'),
       back()+(n?button('reuse','新建联用批次','layers'):'')+button('add','补件续建','plus',n?'framed':'primary'));
   }
@@ -262,7 +402,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
       section('原生场景来源', (data.evidence?.crs?line('平面坐标',data.evidence.crs)+line('高程基准',data.evidence.z_datum):'')+
         (data.evidence?.blocks?line('按八角点唯一对应的原块',data.evidence.located+' / '+data.evidence.blocks):'')+
         Object.entries(data.sources).map(([k,h])=>line(k,'SHA-256')+pathRow(h)).join('')),
-      button('result','返回成果','left')+(last.session?action('open','进入井巷联动','sync'):'')+done(),true);
+      button('result','返回成果','left')+(last.session?action('open','编辑巷道','sync'):'')+done(),true);
     const showItem=item=>{
       $('rp-selection').classList.toggle('rp-chosen',!!item);
       $('rp-selection').parentElement.scrollTop=0;
@@ -287,6 +427,16 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     $('rp-legend').innerHTML=[...view.groups.values()].map(g=>'<label><input type="checkbox" value="'+esc(g.key)+'" '+
         (view.layers[g.key]?'checked':'')+'><i style="background:'+g.color+'"></i>'+esc(g.name)+'<small>'+g.items.length+'</small></label>').join('');
     $('rp-legend').onchange=e=>view.toggle(e.target.value,e.target.checked);
+    const rows=[...view.groups.values()].map(g=>{
+      const solid=view.layerObjects[g.key]?.find(o=>o.isMesh);
+      return {key:'g-'+g.key,layer:g.key,label:g.name,group:'',hidden:!view.layers[g.key],
+        color:g.color,opacity:solid?Math.round(solid.material.opacity*100):100,
+        wire:g.items.some(i=>i.faces),width:g.items.some(i=>!i.faces)?(g.key==='axis'?2:1):0};
+    });
+    const controls=[...$('rp-legend').querySelectorAll('input')];
+    const cad=window.MineCAD.layers(view,{kind:'report',scope:JSON.stringify([data.project,data.scene]),rows,
+      onPaint:a=>{for(const c of controls){const k=a.keyFor(c.value);c.checked=!a.hidden(k);c.nextElementSibling.style.background=a.tint(k);}}});
+    for(const c of controls)window.MineCAD.swatch(c.nextElementSibling,()=>cad.open(cad.keyFor(c.value)),c.parentElement.textContent);
     $('rp-scene').onchange=e=>{
       const next=e.target.value;e.target.value=data.scene;
       run('复核原生场景',()=>readScene(next));
@@ -306,15 +456,18 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     if(k.startsWith('sec-'))return sections.handle(el,k);
     if(k==='home'){guard();return run('读取报告记录',async()=>start(await invoke('recent')));}
     if(k==='blank'){
-      const scope=project?.(),group=home()?.projects?.find(g=>g.name===scope);
-      opts={link:true,project:group?.members?'':scope||''};sample=null;practice='';return edit();
+      opts={link:false,project:owner()};sample=null;practice='';return edit();
     }
     if(k==='example')return run('生成林溪 Word 报告和配套附件',async()=>{sample=await invoke('example');demo('all');});
     if(k==='sample')return demo(name);
     if(k==='pick')return run('读取所选资料',async()=>{
       const list=(await invoke('choose',{role:name})).paths;
       $('derror').hidden=true;
-      if(list.length)$('rp-'+name).value=multi.includes(name)?[val(name),...list].filter(Boolean).join('\n'):list[0];
+      if(list.length){
+        const input=$('rp-'+name);
+        input.value=multi.includes(name)?[val(name),...list].filter(Boolean).join('\n'):list[0];
+        input.dispatchEvent(new Event('change'));
+      }
     });
     if(k==='preview'){
       const a=args();
@@ -331,10 +484,10 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     });
     if(k==='reuse'||k==='add'){
       const a=last.report;
-      opts={expected_sha256:a.baseline_sha256,link:true};
+      opts={expected_sha256:a.baseline_sha256,link:k==='reuse',locked:a.input_counts||{}};
       if(k==='reuse'){opts.project=last.project;opts.existing=true;}
       else{
-        opts.previous=last.project;opts.locked=a.input_counts||{};
+        opts.previous=last.project;
         if(sample&&practice==='single'&&a.teaching&&proof?.report===sample.report&&last.input_sha256===proof.input_sha256){
           Object.assign(opts,{project:last.project.slice(0,77)+'-补件',basis:[sample.basis],drifts:sample.drifts,systems:sample.systems,
                               vent_settings:sample.vent_settings,connect:true});
@@ -361,13 +514,27 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     if(k==='back')return edit();
     if(k==='open'||k==='air'){
       guard();
-      return run('复查并载入井巷联动',()=>open(last.session.session,k==='air'));
+      return run('复查并载入井巷联动',()=>open(last.session.session,k==='air',last));
     }
   }
   return {
     release,
     showHome:async()=>start(await invoke('recent')),
-    showRecord:async key=>result(await invoke('review',{key})),
+    showRecord:async (key,index_stamp,intent,accept)=>{
+      const data=await invoke('review',{key,index_stamp});
+      if(accept)await accept(data);
+      if(intent==='scene'){
+        if(!data.report.native)throw Error('原生场景已变化，请重新复查。');
+        last=data;page=0;
+        return readScene(last.report.native.block_count?'overlay':'overview');
+      }
+      if(intent==='issues'||intent==='add'){
+        last=data;page=0;
+        if(intent==='issues')return showIssues(data.report,0);
+        return step({dataset:{}},'add');
+      }
+      result(data);
+    },
     showProject:async t=>result(await invoke('review',{project:t.project,...(t.baseline_sha256?{baseline_sha256:t.baseline_sha256}:{})})),
     handle(el,action){
       if(!action.startsWith('rep-'))return false;

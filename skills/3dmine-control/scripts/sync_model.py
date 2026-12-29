@@ -232,7 +232,11 @@ def patch(base,spec,changes):
                 if moved & (a.nodes|b.nodes):
                     need(len(dr.axis_intersection(a,b))==len(a.nodes & b.nodes),
                          f"风路 {a.id} 与 {b.id} 的交点发生变化，须先在设计中重划节点。")
-    if base["kind"]=="report":_report_edits(base,out)
+    if base["kind"]=="report":
+        if "layout_origin" in base:
+            import sync_layout
+            sync_layout.check(base)
+        else:_report_edits(base,out)
     return out
 
 
@@ -262,6 +266,9 @@ def _geometry(seed,base,spec):
     if base["kind"]=="network":
         place=base["placement"]
         return vent_placement.from_network(spec,place,digest(spec),digest(place))
+    if "layout_origin" in base:
+        import sync_layout
+        return sync_layout.geometry(seed,base,spec)
     edits=_report_edits(base,spec)
     data=deepcopy(base['data'])
     if edits:
@@ -485,13 +492,16 @@ def make(seed,base,spec,out,*,last=None,observation=None):
     if not actual:note.append("缺少匹配的 Ventsim 模板，仅生成网络数据。")
     if not assembly['verified']:note.append(assembly['reason']+"，仅生成 SolidCraft 建模命令。")
     if not solve:note.append("未进行独立试算，请核对边界、回路和通风条件。")
-    if base["kind"]=="report":note.append("保留原报告。自由端改变后须复查边界、交汇、采场关系与通风条件。")
+    if base["kind"]=="report" and "layout_origin" not in base:note.append("保留原报告。自由端改变后须复查边界、交汇、采场关系与通风条件。")
     doc=dict(schema="mine-sync-model/1",name=base['name'],kind=base['kind'],teaching=base["teaching"],
              source_kind="report_drifts" if base['kind']=="report" else "explicit_rectangular_network",
              crs=data["crs"],z_datum=data["z_datum"],origin_m=assembly["origin_m"],geometry_sha256=geom,
              segments=rows,spec=spec,generation=generation,metrics=metrics,components=components,files=files,verified=all(components.values()),
              flow_source="saved" if saved else "independent" if flow else "none",native_solver_verified=False,
              production_approval=False,warnings=note)
+    if "layout_origin" in base:
+        doc.update(source_kind="layout_study",layout_origin=base["layout_origin"])
+        note.append("独立巷道设计方案。沿用报告断面，矿界、采场、净距与通风条件待复核。")
     if "report_air" in base:
         doc["report_air"]=base["report_air"]
         doc["source_kind"]="supplemented_report"

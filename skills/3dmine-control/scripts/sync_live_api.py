@@ -182,6 +182,11 @@ class Hub:
         with self.gate:
             req={"session","revision"}
             need(req<=args.keys(),"请先指定会话与发布版本。")
+            if action=="live_preview":
+                need(not tool and args.keys()==req|{"live_revision","changes"},
+                     "仅在工作台按当前草稿摘要预览一组改动。")
+                room=self.select(args["session"],args["revision"])
+                return room.preview(args["live_revision"],args["changes"])
             room=self.select(args["session"],args["revision"])
             pin=args.get("live_revision")
             if action=="live_files_folder":

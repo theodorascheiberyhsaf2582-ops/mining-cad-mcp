@@ -63,6 +63,7 @@ const scene=new T.Scene(),picker=new T.Raycaster(),sky=new T.HemisphereLight(0xe
 const sun=new T.DirectionalLight(0xfff4de,2.05),rim=new T.DirectionalLight(0xc8e8ff,.62);
 sun.position.set(-.63,.96,.55);rim.position.set(.65,.4,-.65);scene.add(sky,sun,rim);
 const items=[], meshes=[],idx=new Map(),labels=[],conn=[],flows=[],trail=[];
+let cad=null;
 const PI=Math.PI,AIR=new Set(['ramp','shaft','drift','access','raise','return']);
 const UG=['ramp','shaft','drift','access','raise','return','ore','service','stope','chamber','collar'];
 const AUX=['water','power','comms','fill'];
@@ -681,6 +682,9 @@ function refreshMeshes() {
     let on=st.filter.has(k)&&(!st.level||st.level===m.level||(!m.level&&k==='body'));
     if(isAir && m.q==null)on=false;
     if(targeted)on=selected;
+    const local=cad?.get(m.id)||{};
+    if(cad?.isolated())on=!cad.hidden(m.id)&&(!isAir||m.q!=null);
+    if(cad?.hidden(m.id))on=false;
     mesh.visible=on;
     if(!on)continue;
     const ug=isUG(m);
@@ -705,6 +709,13 @@ function refreshMeshes() {
     if(pathIds&&!pathIds.has(m.id)&&st.path.kind==='ug')a=Math.min(a,.16);
     if(st.ghost&&!selected)a=Math.min(a,.13);
     if(selected)a=k==='body'?.35:1;
+    // Airflow heatmaps and change markers retain their engineering meanings.
+    const signed=isAir&&projected?.heat||projected?.entries.get(m.id)?.changed;
+    if(local.color&&!signed){
+      mat.color.set(local.color);mat.vertexColors=false;mat.emissive.set(0);
+    }
+    if(local.opacity!==undefined)a=local.opacity/100;
+    mat.wireframe=!!local.wire;
     const trans=a<.999;
     mat.opacity=a;mat.transparent=trans;mat.depthWrite=!trans;
     mat.forceSinglePass=trans;mesh.renderOrder=k==='body'?3:trans?1:0;
@@ -1316,6 +1327,7 @@ function track(id,auto=true){
   }
 }
 function updateAll(tree=true){
+  if(st.id)cad?.selected(st.id);
   syncTools();if(tree)layerTree();refreshMeshes();showSide();tags();updateCam();
 }
 function unselect(){
@@ -1492,7 +1504,7 @@ function at(e){const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.cli
 function hit(e){
   const [x,y]=at(e);
   picker.setFromCamera({x:2*x/st.width-1,y:1-2*y/st.height},cam);
-  const hits=picker.intersectObjects(meshes.filter(o=>o.visible&&o.material.opacity>.005),false);
+  const hits=picker.intersectObjects(meshes.filter(o=>o.visible&&o.material.opacity>.005&&!cad?.locked(o.userData.id)),false);
   const accepted=hits.filter(p=>!st.clip||plane(isUG(p.object.userData)).distanceToPoint(p.point)>=-.001);
   return accepted.find(h=>h.object.material.opacity>=.4)||accepted[0];
 }
@@ -1562,6 +1574,19 @@ if(init.get('quiz')==='list')quizMenu();
 else if(/^0?([1-9]|1[0-2])$/.test(init.get('quiz')||''))beginTask(exams[Number(init.get('quiz'))-1]);
 new ResizeObserver(()=>{if(st.width!==$('view').clientWidth||st.height!==$('view').clientHeight)sizes();}).observe($('view'));
 $('load').hidden=true;
+if(embedded&&window.MineCAD){
+  const rows=items.map(m=>({key:m.id,label:m.id+' · '+m.name,group:groups[m.group]||m.group,
+    color:m.color,opacity:m.group==='body'?16:m.group==='stope'?46:100}));
+  cad=window.MineCAD.appearance({container:$('view'),kind:'case',scope:'yunxiu',caption:'对象',position:'case',
+    rows,selected:st.id||meshes.find(m=>m.visible)?.userData.id,
+    onPick:id=>{if(st.id!==id)select(id,false);},focus:id=>select(id,true),
+    onPaint:()=>{refreshMeshes();tags();redraw();}});
+  const button=document.createElement('button');button.id='yxCadOpen';button.type='button';
+  button.title='设置单个对象或同类模型的外观';
+  button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 1-3.7 2 2 0 0 1 1-3.7h2A3 3 0 0 0 21 10c0-4-4-7-9-7zM7 12h.01M9 8h.01M14 7h.01M17 10h.01"/></svg><span>外观</span>';
+  button.onclick=()=>cad.open(st.id);
+  root.querySelector('.toolrail').append(button);
+}
 anchor.dataset.ready=String(items.length);
 if(embedded){
   function leaveQuestion(){

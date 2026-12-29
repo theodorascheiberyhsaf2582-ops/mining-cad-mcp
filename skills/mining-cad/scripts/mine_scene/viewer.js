@@ -4,7 +4,7 @@
 const dialog=document.getElementById('overlayCase'),host=document.getElementById('overlayHost');
 const root=host.attachShadow({mode:'open'});
 let panel=null;
-function build(DATA,link,go){
+function build(DATA,link,go,project){
 const $=id=>root.getElementById(id),all=s=>[...root.querySelectorAll(s)],T=window.THREE;
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const palette=Object.assign(Object.create(null),{belt:['主、分支胶带斜井','#ff9963'],adit:['辅助平硐','#6eeadf'],return:['回风斜井','#ef91b1'],air:['沿脉及边界回风巷','#d07eae'],ramp:['斜坡道','#ffe788'],pass:['中段溜井','#ebf5fd'],walk:['措施行人斜巷','#c9acd3'],raise:['人行通风天井','#b6c4db'],old:['原巷利用段','#849cae'],site:['工业场地参考面','#f9ce86'],floor:['矿层底板网面','#b28758'],fc:['底板等高线','#eeb267'],topo:['原地形网面','#659c96'],iso:['地形计曲线','#9ad4be'],bnd:['矿权上下界','#7798a8']});
@@ -88,12 +88,13 @@ class OverlayView extends MineReportView{
   const line=(p,col,width,pattern=[])=>{g.strokeStyle=col;g.lineWidth=width;g.beginPath();g.setLineDash(pattern);for(let i=0;i<p.length;i++)i?g.lineTo(p[i][0],p[i][1]):g.moveTo(p[i][0],p[i][1]);g.stroke();g.setLineDash([])};
   const foreground=[];g.save();g.lineJoin='round';g.lineCap='round';
   for(const [key,q] of this.groups)if(this.layers[key]){
-   const r=meta.get(key),selected=this.chosen?.key===key,color=selected?'#fff6be':q.color;
+   const style=this.cad?.get(key)||{};
+   const r=meta.get(key),selected=this.chosen?.key===key,color=style.color||(selected?'#fff6be':q.color);
    for(const item of q.items){
     if(item.faces)continue;const p=item.p.map(x=>this.at(x));
-    if(['fc','iso','bnd','site'].includes(r.g)){line(p,color+(r.g==='fc'?'8a':r.g==='site'?'ff':r.g==='bnd'?'ab':'65'),selected?2.6:r.g==='bnd'?1.15:.85,r.g==='bnd'?[6,4]:[]);continue}
+    if(['fc','iso','bnd','site'].includes(r.g)){line(p,color+(style.opacity!==undefined?Math.round(style.opacity*2.55).toString(16).padStart(2,'0'):r.g==='fc'?'8a':r.g==='site'?'ff':r.g==='bnd'?'ab':'65'),style.width||(selected?2.6:r.g==='bnd'?1.15:.85),r.g==='bnd'?[6,4]:[]);continue}
     if($('axis').checked||!$('skin').checked||!r.meshes.length||selected||!this.gpu){
-     const w=selected?4.8:r.g==='ramp'?3.4:r.g==='belt'?3.3:r.g==='air'?1.95:2.5;
+     const w=style.width||(selected?4.8:r.g==='ramp'?3.4:r.g==='belt'?3.3:r.g==='air'?1.95:2.5);
      foreground.push([selected?8:r.g==='ramp'?5:r.g==='belt'?4:r.g==='air'?0:2,p,color,w,['old','raise'].includes(r.g)?[4,3]:[]])
     }
     if(L.includes(r.g)){
@@ -166,17 +167,27 @@ function detail(o){
 }
 
 const V=new OverlayView($('v'),{scene:'overlay',layers:rows.map(r=>({layer:r.key,paths:r.paths.map(x=>[false,x]),solids:r.meshes,object:{id:r.name},scene:'overlay'}))},detail,layerStyles);
+let solo=null;
 function update(only){
+ solo=only||null;
  $('frame').dataset.preset=active;
  $('legendNote').hidden=!(active==='geo'||active==='land');
  $('legendNote').textContent=active==='geo'?'底板网面和等高线仅表示底板位置':'地表与井口 · 单击图层查看来源';
  $('cut').hidden=active!=='turn';for(const el of all('[data-k]'))el.checked=checked.has(el.dataset.k);
  for(const el of all('[data-p]'))el.classList.toggle('on',active===el.dataset.p);
  for(const r of rows){
-  const on=only?r.key===only:checked.has(r.g);V.layer(r.key,on);
+  const local=V.cad?.get(r.key)||{};
+  const enabled=V.cad?.isolated()|| (only?r.key===only:checked.has(r.g));
+  const on=!!enabled&&!V.cad?.hidden(r.key);V.layer(r.key,on);
+  V.groups.get(r.key).color=local.color||layerStyles[r.key][1];
   for(const obj of V.layerObjects[r.key]||[]){
-   if(opt(r))obj.material.opacity=1-$('fade').value/100;
-   else if(r.g!=='site')obj.visible=on&&$('skin').checked
+   const show=on&&(opt(r)||r.g==='site'||$('skin').checked);
+   if(V.cad)window.MineCAD.painted(obj,local.color,local,show);
+   else obj.visible=show;
+   if(opt(r)&&local.opacity===undefined){
+     obj.material.opacity=1-$('fade').value/100;
+     obj.material.transparent=true;obj.material.depthWrite=false;
+   }
   }
  }
  if(V.chosen&&!V.layers[V.chosen.key])V.select(null);
@@ -236,6 +247,15 @@ $('loading').remove();
 V.w=$('v').clientWidth;V.h=$('v').clientHeight;
 V.gpu?.setSize(V.w,V.h,false);
 preset('full');
+if(window.MineCAD){
+ const list=rows.map(r=>({key:r.key,label:r.name,group:palette[r.g][0],color:layerStyles[r.key][1],
+    wire:!!r.meshes.length,opacity:opt(r)?22:100,width:r.paths.length?2:0}));
+ V.cad=window.MineCAD.appearance({container:$('frame'),kind:'overlay',scope:project,rows:list,caption:'图层',
+   selected:rows.find(r=>V.layers[r.key])?.key,
+   focus:k=>{const r=meta.get(k);checked.add(r.g);active='custom';update();window.MineCAD.focusBounds(V,V.groups.get(k).items);},
+   onPaint:()=>update(solo)});
+ if(V.cad)V.cad.keyFor=key=>key;
+}
 return {V,locate,preset};
 }
 dialog.addEventListener('close',()=>{
@@ -268,7 +288,7 @@ window.MineScene={
      panel=build(scene,ready,(key,n,id)=>{
        dialog.close();
        jump(info,key,n,id);
-     });
+     },info.project);
      if(segment)panel.locate(segment);
      host.dataset.ready=String(panel.V.groups.size);
      root.getElementById('frame').focus({preventScroll:true});

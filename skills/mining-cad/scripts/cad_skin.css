@@ -1,0 +1,259 @@
+/* Scoped inside each viewport. No global dialog or model styles escape the shadow. */
+:host{font:12px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#e5f0f2;color-scheme:dark;container-type:size}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#48606d transparent}
+[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit;min-width:0;max-width:100%;cursor:pointer;outline:none}
+button,select,input[type=search],.hex{background:#263b47;border:1px solid #425965;border-radius:7px}
+button,.heading,.hex,.top,.row,.actions,.styles,#targets{display:flex;align-items:center;gap:6px}
+button{height:30px;justify-content:center;font-weight:500;padding:0 8px;white-space:nowrap}
+button:hover:not(:disabled){color:#fff;background:#38525f;border-color:#63818e}
+button:not(.chip)[aria-pressed=true]{color:#99f5e4;background:#144842;border-color:#419182}
+button:disabled{cursor:default;opacity:1;font-weight:400}
+.ac:not(.attached) .drawer button:not(.chip):disabled{border-color:#384d5a;background:#20323e;color:#a0b2be}
+.ac:not(.attached) .drawer .top button:disabled{border-color:transparent;background:transparent;color:#8ea4b1}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #8ee4d3;outline-offset:1px}
+svg{width:15px;height:15px;flex:none}
+.opener,.drawer{pointer-events:auto;position:absolute;border:1px solid #536b77;background:#142733f5;box-shadow:0 7px 22px #06141f4d}
+.opener{bottom:49px;right:15px;border-radius:9px;height:32px;font-weight:600;color:#e1f1f1;gap:5px;padding:0 11px}
+.opener svg{stroke-width:2.1;color:#8deacf;width:16px;height:16px}
+.opener.changed::after{content:'';position:absolute;top:-2px;right:-2px;width:7px;height:7px;border-radius:50%;background:#ffbd70}
+.drawer{right:12px;top:62px;max-height:calc(100% - 77px);width:min(274px,calc(100% - 24px));overflow:hidden;display:flex;flex-direction:column;border-radius:13px}
+.top{padding:7px 9px 7px 14px;border-bottom:1px solid #38505e;flex:none;gap:3px}
+.heading{font-size:14px;letter-spacing:.15px;font-weight:600;margin-right:auto}
+.heading svg{color:#87e6d1;width:17px;height:17px}
+.top button,.link{background:transparent;border-color:transparent;padding:0 6px;color:#c6d6dc}
+.link{font-size:11px;height:22px;color:#95e2d5}
+.link svg{width:13px;height:13px}
+.scroll{min-height:0;overflow:auto;overscroll-behavior:contain}
+.block{padding:10px 14px;display:grid;gap:8px;border-bottom:1px solid #39515e}
+.first{gap:6px}
+.row{justify-content:space-between}
+select,input[type=search]{width:100%;height:31px;padding:0 7px}
+select{background:#10222d;overflow:hidden;text-overflow:ellipsis}
+input[type=search]{height:28px;cursor:text}
+input::placeholder{color:#adbec6}
+.actions,.styles{gap:5px}
+.actions button,.styles button,#targets button{flex:1;gap:4px;padding:0 4px}
+.actions button{font-size:11.5px}
+.actions svg{width:13px}
+#targets{padding:3px;border-radius:7px;background:#0f1f2a;gap:2px;margin-top:3px}
+#targets button{height:24px;border-color:transparent;background:transparent;color:#afc3ca;font-size:12px}
+#targets button[aria-pressed=true]{background:#39515c;color:white;font-weight:600;border-color:transparent}
+#range{color:#b5cbd1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hex{height:28px;padding:2px 6px 2px 3px}
+#swatch,#hex{background:transparent;border:0;padding:0}
+#swatch{width:22px;height:21px}
+#swatch::-webkit-color-swatch-wrapper{padding:0}
+#swatch::-webkit-color-swatch{border:1px solid #fff4;border-radius:4px}
+#hex{font:12px/1.4 Consolas,monospace;width:62px;letter-spacing:.2px;cursor:text}
+.swatches{display:grid;grid-template-columns:repeat(9,1fr);gap:7px;padding:3px 1px}
+.chip{height:auto;aspect-ratio:1;border-radius:5px;padding:0;border:1px solid #ffffff30;background:var(--chip)}
+.chip:hover:not(:disabled),.chip[aria-pressed=true]{background:var(--chip);outline:1.5px solid white;outline-offset:2px}
+label{font-weight:600}
+output{font-variant-numeric:tabular-nums;font-weight:500;color:#9be4d6}
+input[type=range]{accent-color:#75dfc9;width:100%;height:14px;margin:0}
+#stroke{display:grid;grid-template-columns:85px 1fr;gap:14px;align-items:center}
+.bottom{padding:8px 13px 12px;background:#142732}
+.bottom .row:first-child{min-height:22px;margin-bottom:5px}
+#message{font-size:11px;color:#a9c1c8}
+#message.error{color:#ffcc89}
+.save{color:#102e30;background:#83e4ce;font-weight:600;border-color:#8adbc9}
+.bottom button:not(.link){flex:1}
+.left .opener{right:auto;left:14px;bottom:47px}
+.left .drawer{left:12px;right:auto}
+.corner .opener{bottom:13px;right:14px}
+@container (max-height:550px){.drawer{top:10px;max-height:calc(100% - 20px)}.opener{bottom:9px}}
+@container (max-height:390px){.drawer{top:4px;max-height:calc(100% - 8px)}.bottom{padding:3px 12px}.bottom .row:first-child{margin:0}.top{padding-block:2px}.opener{font-size:11px;height:27px;padding-inline:7px}}
+@container (max-width:350px){.drawer{right:4px;left:4px;width:auto}.block{padding-inline:9px}.swatches{gap:5px}.opener{right:8px}.opener svg{width:13px}}
+
+.case .opener{display:none}
+.case .drawer{top:70px;right:16px;max-height:calc(100% - 90px)}
+@container (max-height:550px){.case .drawer{top:10px;max-height:calc(100% - 20px)}}
+
+/* On the main screen use a dedicated inspector instead of covering the geometry. */
+.attached{height:100%;color:var(--ink);color-scheme:light dark}
+.attached .drawer{position:absolute;inset:0;width:100%;max-height:100%;border:0;border-radius:0;background:var(--paper);box-shadow:none}
+.attached .top,.attached .block{border-color:var(--border)}
+.attached .top{padding:10px 11px 10px 14px}
+.attached .heading{font-size:15px}
+.attached .heading svg{color:var(--brand)}
+.attached .scroll{flex:1;scrollbar-color:var(--border) transparent}
+.attached .block{padding:14px;gap:10px}
+.attached .block.first{gap:8px}
+.attached .bottom{background:var(--paper);padding:8px 14px 14px;border-top:1px solid var(--border)}
+.attached .bottom .row:first-child{margin-bottom:8px}
+.attached button:not(.chip),.attached select,.attached input[type=search],.attached .hex{background:var(--paper);border-color:var(--border);color:var(--ink);height:34px}
+.attached .chip{border-color:#18313a17}
+.attached .chip:hover,.attached .chip[aria-pressed=true]{outline-color:var(--brand)}
+.attached .top button,.attached .link:not(.chip){background:transparent;border-color:transparent;color:var(--muted);height:29px}
+.attached .link:not(.chip){color:var(--brand);height:21px}
+.attached button:not(.chip):is(:hover,[aria-pressed=true]):not(:disabled){
+ color:var(--brand);border-color:color-mix(in srgb,var(--brand) 50%,var(--border));background:var(--sel)}
+.attached .actions button,.attached .styles button{font-size:12px}
+.attached #targets{background:var(--tint);padding:4px}
+.attached #targets button{color:var(--muted);background:none;height:27px}
+.attached #targets button[aria-pressed=true]{background:var(--paper);border-color:var(--border);color:var(--brand);box-shadow:0 1px 3px #05150d12}
+.attached #range,.attached #message{color:var(--muted);font-size:12px}
+.attached #message.error{color:var(--bad)}
+.attached output{color:var(--brand)}
+.attached input::placeholder{color:var(--muted)}
+.attached input[type=range]{accent-color:var(--accent,var(--brand))}
+.attached input:focus-visible,.attached button:focus-visible,.attached select:focus-visible{outline-color:var(--brand)}
+.attached .bottom button.save{color:white;background:var(--cta);border-color:var(--cta)}
+.attached .bottom button.save:hover:not(:disabled){background:var(--cta);color:#fff;filter:brightness(1.15)}
+.attached .swatches{gap:8px}
+.attached .hex{height:29px}
+.attached .hex input{color:var(--ink)}
+.attached select{background:var(--paper);color-scheme:inherit}
+.attached select option{background:var(--paper);color:var(--ink)}
+@container (max-width:270px){
+ .attached .block{padding:11px}
+ .attached .actions button{gap:3px;padding:0 2px;font-size:11px}
+ .attached .actions button svg{width:12px}.attached .swatches{gap:6px}
+}
+@container (max-height:540px){
+ .attached .block{padding-block:8px;gap:7px}
+ .attached .top{padding-block:6px}
+ .attached .bottom{padding-block:6px}
+ .attached .swatches{grid-template-columns:repeat(9,minmax(0,26px));justify-content:space-between}
+}
+@container (min-width:350px){
+ .attached .swatches{grid-template-columns:repeat(9,minmax(0,28px));justify-content:space-between}
+}
+
+/* Multi-selection uses real form controls so keyboard and touch work alike. */
+#batch{display:flex;flex-direction:column;gap:8px;padding:12px;min-height:0;height:100%}
+#batch input[type=search]{margin:0;flex:none;width:100%;min-width:0}
+#batch .batch-head,.batch-links,.batch-buttons{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#batch .batch-head{font-size:13px}
+#batch .batch-head small{font-size:12px}
+#batchItems{overflow-y:auto;min-height:0;flex:1;overscroll-behavior:contain;scroll-padding:5px}
+#batchItems label{display:flex;align-items:center;padding:8px 6px;gap:8px;cursor:pointer;font-weight:400;overflow-wrap:anywhere}
+#batchItems input{width:15px;height:15px;flex:none;accent-color:var(--brand,#15856f);margin:0}
+#batchItems label:has(input:checked){background:#2e5457;color:#c3f7eb;border-radius:6px}
+.attached #batchItems label:has(input:checked){background:var(--sel);color:var(--brand)}
+.batch-buttons button{flex:1 1 auto}
+#batch .batch-links button{height:25px;font-size:12px}
+.attached #batch .save{color:white;background:var(--cta)}
+.drawer.choosing .scroll,.drawer.choosing .bottom,.drawer.choosing .top button:not([data-ac=close]){display:none}
+.drawer.choosing{height:100%}
+#targets{gap:2px}
+#targets button{font-size:12px;padding:0 3px}
+#targets button[data-scope=picked]{font-weight:600}
+#targets button[aria-pressed=true]{box-shadow:0 1px 6px #16283421}
+#targets button[data-scope=picked]:hover:not(:disabled){text-decoration:underline;text-underline-offset:2px}
+.actions button[aria-pressed=mixed]{border-style:dashed}
+.heading.unsaved::after{content:"";width:7px;height:7px;border-radius:50%;background:#f9b94b;outline:1px solid #7d440d33}
+#hex{width:88px;height:30px;padding-inline:4px;font-size:13px}
+#swatch{height:28px;width:28px}
+.hex,.attached .hex{height:36px;padding:2px 3px}
+#hex::placeholder{font:12px 'Microsoft YaHei UI',sans-serif}
+.attached .hex input::placeholder{color:var(--muted);opacity:1}
+.read-confirm{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-bottom:5px;font-size:12px}
+.read-confirm span{flex:1 0 100%}
+.status #message{min-width:0;overflow-wrap:anywhere}
+.status .link{flex:none}
+.actions svg{flex:none}
+.block{grid-template-columns:minmax(0,1fr)}
+@container (max-width:277px){
+ .actions button{min-width:0;gap:2px;padding-inline:1px;font-size:11px}
+ .actions button svg{display:none}
+ #batch{padding:9px}
+}
+@container (max-height:415px){
+ .attached .top{padding:4px 9px}
+ .attached .bottom{padding:4px 12px 7px}
+ .bottom .row.status{margin:0 0 3px}
+ .attached .block,.attached .block.first{padding:7px 11px;gap:6px}
+ .attached :is(select,input[type=search],button:not(.chip):not(.link)){height:29px}
+ .attached .first{grid-template-columns:minmax(0,1fr);gap:5px}
+ .attached .first #targets{padding:2px}
+ .attached #targets button{height:25px}
+ .attached .scroll{scroll-padding:6px}
+ #batch{gap:5px;padding-block:4px}
+}
+@container (min-width:370px) and (max-height:415px){
+ .attached .block.first{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .attached .first :is(.row,#filter,#range){grid-column:1/-1}
+ .attached .first #range{grid-area:4/2/5/3;align-self:center}
+ .attached .first .actions{grid-area:4/1/5/2}
+ .attached .actions button{font-size:11px}
+ .attached .actions button svg{display:none}
+}
+
+:host([data-cad=mine]) .right .opener,:host([data-cad=road]) .right .opener{bottom:46px}
+@container (max-height:475px){
+ :host([data-cad=mine]) .right .opener,:host([data-cad=road]) .right .opener{bottom:40px;right:10px}
+}
+@container (max-height:310px){
+ :host([data-cad=mine]) .right .opener,:host([data-cad=road]) .right .opener{right:48px;bottom:39px}
+}
+
+@container (max-height:250px){
+ .attached .top{padding-block:1px}
+ .attached .top button:not(.chip):not(.link){height:26px}
+ .attached .bottom{padding:3px 9px 5px}
+ .attached .bottom button:not(.link){height:27px}
+ .attached .bottom .row.status{margin-bottom:1px}
+ .attached #message{font-size:11px}
+ .attached .block,.attached .block.first{padding-block:4px;gap:4px}
+ .attached #batch{padding-block:1px;gap:2px}
+ .attached #batch .batch-head{display:none}
+}
+
+/* Compare one divergent property at a time. Keep model controls out of tab order. */
+.drawer.resolving{height:100%}
+.resolving :is(#batch,.scroll,.bottom),.resolving .top button:not([data-ac=close]){display:none!important}
+.resolve{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:13px}
+.resolve .row{justify-content:space-between;font-size:13px}
+.of-object{display:grid;gap:5px;overflow-wrap:anywhere}
+.of-object span,.resolve small{opacity:.85;font-size:12px}
+.of-actions{display:grid;gap:8px}
+.of-actions button,.attached .of-actions button:not(.chip){justify-content:space-between;gap:4px;height:auto;min-height:41px;padding:7px 10px;flex-wrap:wrap;text-align:left}
+.of-actions strong,.resolve label{display:flex;align-items:center;gap:6px}
+.of-actions strong{font-weight:600;font-variant-numeric:tabular-nums}
+.of-actions i{border-radius:4px;box-shadow:0 0 0 1px #7b929640 inset;width:18px;height:18px}
+.resolve input{width:15px;height:15px;accent-color:var(--brand,#168872);margin:0}
+.resolve label{cursor:pointer}
+.attached .of-actions button:not(.chip):focus-visible{outline-color:var(--brand)}
+@container (max-height:340px){
+ .resolve{gap:6px;padding:8px 12px}
+ .of-actions{gap:5px}
+ .of-actions button,.attached .of-actions button:not(.chip){min-height:30px;padding:3px 7px}
+}
+
+/* Palette, focus and disabled state follow the workbench in attached panels. */
+.attached :is(button,input,select):focus-visible,.attached .of-actions button:not(.chip):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.attached .bottom button.save,.attached #batch .save{color:var(--cta-text)}
+.attached .bottom button.save:hover:not(:disabled),.attached #batch .save:hover:not(:disabled){background:var(--cta-hover);color:var(--cta-text);filter:none}
+.attached .bottom button.save:disabled,.attached #batch .save:disabled{background:var(--disabled-bg);color:var(--disabled);border-color:var(--border);opacity:1}
+.attached #targets button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent);color:var(--brand);background:var(--sel)}
+
+.hex.mixed{position:relative}
+.hex.mixed #swatch::-webkit-color-swatch{background:repeating-linear-gradient(135deg,var(--colour-a) 0 5px,var(--colour-b) 5px 10px)!important}
+.hex.mixed:after{content:"";position:absolute;pointer-events:none;inset-inline-start:3px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:5px;box-shadow:inset 0 0 0 1px #778e9a55;background:repeating-linear-gradient(135deg,var(--colour-a) 0 5px,var(--colour-b) 5px 10px)}
+#targetLabel{margin-right:auto}
+.heading #appearanceTitle{font:inherit;white-space:nowrap;letter-spacing:0}
+#targets button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #85d5c6}
+@media(min-width:891px){.attached [data-ac=move]{display:none}}
+
+:host-context(.dark) .attached .bottom button.save:disabled{background:var(--paper);border-color:var(--border);color:var(--disabled)}
+.attached .bottom button.save:disabled{font-weight:400}
+
+.brush{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.brush button{padding-inline:4px;min-width:0;font-size:12px;gap:5px}
+.brush button svg{width:14px;height:14px}
+.brush i{display:block;width:13px;height:13px;border-radius:4px;box-shadow:inset 0 0 0 1px #8292a27a}
+.brush i[hidden]{display:none}
+@container (max-width:258px){
+ .brush button{gap:4px;font-size:11px}
+ .brush svg,.brush button:has(i:not([hidden])) svg{display:none}
+}
+
+/* Keep inactive commands legible in both the dock and the dark overlay. */
+.attached button:not(.chip):disabled{background:var(--tint);border-color:transparent;color:var(--disabled)}
+.attached .top button:disabled,.attached .link:not(.chip):disabled{background:transparent;color:var(--disabled)}
+.attached .top button:disabled svg{opacity:.68}
+.brush button:disabled i{opacity:.78}
+
+:host([data-cad=mine]) .opener[data-isolated=false]:not(.changed){display:var(--mine-open,flex)}

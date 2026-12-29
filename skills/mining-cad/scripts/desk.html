@@ -6,7 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>矿山模型工作台</title>
-<style>{{desk.css}}
+<template id="cadSkin">{{cad_skin.css}}</template>
+<style id="cadStyle">{{cad_ui.css}}</style>
+<style id="deskBase">{{desk.css}}
 {{compare.css}}
 {{quantity.css}}
 {{route.css}}
@@ -33,24 +35,31 @@
     <button data-do="yunxiu" id="yxLaunch" title="云岫铜矿 · 井下、工业广场、道路及通风"><i data-i="layers"></i>云岫全矿</button>
   </nav>
   <div class="spacer"></div>
+  <button id="cadPending" data-do="cadReview" type="button" aria-haspopup="dialog" hidden><i data-i="paint"></i><span>外观待存</span><b></b></button>
   <div class="channel" id="channel"></div>
   <button class="icon" data-do="expand" id="expand" title="全屏" hidden><i data-i="max"></i></button>
   <button class="icon" data-do="theme" title="切换明暗主题"><i data-i="sun"></i></button>
   <button class="icon" data-do="help" title="使用说明"><i data-i="help"></i></button>
-  <button class="icon" data-do="more" title="更多工具" id="more"><i data-i="more"></i></button>
+  <button class="icon" data-do="more" title="工作台菜单" aria-label="工作台菜单" id="more"><i data-i="more"></i></button>
 </header>
 <div class="tools" id="bar">
   <div class="chooser" id="picker">
-    <i data-i="folder"></i><select id="project" aria-label="当前项目"></select><i data-i="down"></i>
+    <i data-i="layers"></i><select id="project" aria-label="当前项目内的方案"></select><i data-i="down"></i>
   </div>
-  <button class="icon framed" id="add" data-do="new" title="新建会话"><i data-i="plus"></i></button>
+  <button class="icon framed" id="add" data-do="new" title="新建方案" aria-label="新建方案"><i data-i="plus"></i><span>新建方案</span></button>
   <div id="subtitle"></div><div class="spacer"></div>
+  <div id="cadModes" role="group" aria-label="巷道编辑模式" hidden>
+    <button id="cadModeInfo" data-do="cadProperties" title="查看所选巷道的属性" aria-pressed="true"><i data-i="adjust"></i>属性</button>
+    <button id="cadModeStyle" data-do="cadStyle" title="调整颜色、透明度、线宽与显隐" aria-pressed="false"><i data-i="paint"></i>外观</button>
+    <button id="cadModeMove" data-do="cadMove" title="移动所选巷道（M）" aria-pressed="false"><i data-i="move"></i>移动</button>
+  </div>
   <div id="stateButtons"></div>
 </div>
 <div id="notice" hidden></div>
 <main>
 <aside class="list" id="tree"></aside>
 <section id="center">
+  <div id="measureBadge" role="status" hidden></div>
   <div id="viewport" tabindex="0" role="region" aria-label="交互三维模型">
     <div id="render"></div>
     <div id="viewTop">
@@ -68,6 +77,7 @@
       <button data-do="minus" title="缩小"><i data-i="minus"></i></button>
       <button data-do="screen" title="收起或展开侧栏"><i data-i="max"></i></button>
     </div>
+    <div id="shadeReadout" hidden></div>
     <div id="vBottom"><div id="legend"></div><span id="scale"></span></div>
     <div id="empty" hidden></div>
     <div id="overlay" hidden><div class="spin"></div><span id="task"></span></div>
@@ -87,22 +97,33 @@
 <div id="slim" role="group" aria-label="查看模型信息">
  <button id="slimList" data-do="slim" data-pane="list" aria-controls="tree">列表</button>
  <button id="slimDetail" data-do="slim" data-pane="detail" aria-controls="detail">属性</button>
+ <button id="slimStyle" data-do="cadStyle" aria-controls="cadInspector" title="调整颜色、透明度及显隐">外观</button>
+ <button id="slimMove" data-do="cadMove" aria-controls="detail" title="移动巷道">移动</button>
  <button id="slimData" data-do="slim" data-pane="data" aria-controls="detail">风量</button>
 </div>
 <aside class="detail" id="detail"></aside>
+<aside id="cadInspector" aria-label="外观检查器" hidden></aside>
 </main>
 <footer>
  <div id="footerText"></div><div class="spacer"></div>
- <div id="footerHint">拖动旋转 · 右键平移 · 滚轮缩放 · 双击定位</div>
+ <div id="footerHint">右击操作 · 右拖平移 · 滚轮缩放 · 双击定位</div>
 </footer>
 </div>
 {{realtime.html}}
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dhead"><h2 id="dialogTitle"></h2>
 <button class="icon" data-do="close" title="关闭"><i data-i="x"></i></button></div>
-<div id="dcontent"></div><div id="derror" hidden></div><div id="dactions"></div></dialog>
+<div id="dcontent"></div><div id="derror" role="status" aria-live="polite" aria-atomic="true" hidden></div><div id="dactions"></div></dialog>
 <div role="status" aria-live="polite" hidden id="toast"></div>
 <script type="application/json" id="snapshot">{{SNAPSHOT}}</script>
 <script>{{vendor/three.min.js}}</script>
+<script>{{project_cover.js}}</script>
+<script>{{project_report.js}}</script>
+<script>{{project_atlas.js}}</script>
+<script>{{project_segments.js}}</script>
+<script>{{project_landing.js}}</script>
+<script>{{cad_tools.js}}</script>
+<script>{{desk_clearance.js}}</script>
+<script>{{cad_move.js}}</script>
 <script>{{desk_view.js}}</script>
 <script>{{compare.js}}</script>
 <script>{{quantity.js}}</script>
@@ -116,10 +137,18 @@
 <script>{{route_lesson.js}}</script>
 <script>{{desk_plans.js}}</script>
 <script>{{desk_classroom.js}}</script>
+<script>{{desk_cut.js}}</script>
+<script>{{desk_contour.js}}</script>
+<script>{{desk_depth.js}}</script>
+<script>{{desk_lens.js}}</script>
+<script>{{desk_marks.js}}</script>
 <script>{{report_scene.js}}</script>
 <script>{{desk_sections.js}}</script>
 <script>{{desk_studies.js}}</script>
 <script>{{desk_live.js}}</script>
+<script>{{desk_live_profile.js}}</script>
+<script>{{desk_station.js}}</script>
+<script>{{desk_facility_map.js}}</script>
 <script>{{desk_controls.js}}</script>
 <script>{{desk_saved_flows.js}}</script>
 <script>{{desk_realtime.js}}</script>

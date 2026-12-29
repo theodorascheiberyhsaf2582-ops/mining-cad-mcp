@@ -3,9 +3,10 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 import time
 import uuid
-from mine_link import need
+from mine_link import api, need
 import sync_store as S
 from project_modules import NAMES
 
@@ -53,11 +54,101 @@ def save_tabs(engine,args):
 
 
 
+def workspace_id(work):
+    return hashlib.sha256(os.path.normcase(str(work.resolve())).encode()).hexdigest()
+
+
 def location(work):
     # Never take a filename from the WebView, or put a UI preference in a project.
     base = Path(os.environ.get('LOCALAPPDATA') or (Path.home()/'.local/share'))
-    key = hashlib.sha256(os.path.normcase(str(work.resolve())).encode()).hexdigest()
+    key = workspace_id(work)
     return S.local(base/'MiningCAD'/'Navigation'/(key+'.json'))
+
+
+# Leave room for the workspace ID and transport envelope in a 64 KiB request.
+BAR_BYTES = 60 * 1024
+BAR_COUNT = 512
+BAR_LISTS = ('pinned', 'hidden')
+
+
+def _bar_path(work):
+    base = location(work)
+    return S.local(base.parent / 'ProjectBar' / base.name)
+
+
+def _check_bar(record):
+    from project_shelf import single
+    need(type(record) is dict and set(record) == {'stamp', *BAR_LISTS} and
+         type(record['stamp']) is str and re.fullmatch('[0-9a-f]{32}', record['stamp']) and
+         all(type(record[k]) is list for k in BAR_LISTS), '项目栏设置格式无效。')
+    need(sum(len(record[k]) for k in BAR_LISTS) <= BAR_COUNT,
+         f'项目栏固定和隐藏的项目合计不能超过 {BAR_COUNT} 个。')
+    names = record['pinned'] + record['hidden']
+    need(all(type(n) is str and 0 < len(n) <= 80 and not re.search(r'[\ud800-\udfff]', n)
+             for n in names), '项目栏名称无效。')
+    need(len({single(n).casefold() for n in names}) == len(names),
+         '项目不能重复，也不能同时固定和隐藏。')
+    need(len(json.dumps(record, ensure_ascii=False, separators=(',', ':')).encode()) <= BAR_BYTES,
+         '项目栏设置超过 60 KiB，请减少固定或隐藏的项目。')
+
+
+def _read_bar(path):
+    if not path.exists():
+        return dict(stamp='', pinned=[], hidden=[])
+    codec = api()
+    record = json.loads(S.file(path, BAR_BYTES).read_text('utf8'),
+                        object_pairs_hook=codec.unique, parse_constant=codec.invalid_constant)
+    _check_bar(record)
+    return record
+
+
+def _visible_bar(record, known):
+    return dict(stamp=record['stamp'], **{k: [n for n in record[k] if n in known] for k in BAR_LISTS})
+
+
+def project_bar(work, projects):
+    try:
+        return _visible_bar(_read_bar(_bar_path(work)), {p['name'] for p in projects})
+    except (ValueError, OSError, RuntimeError):
+        return dict(stamp='', pinned=[], hidden=[], invalid=True)
+
+
+def save_project_bar(engine, args):
+    from desk_appearance import _init_lock
+    spec = args['project_bar']
+    need(set(args) == {'project_bar'} and type(spec) is dict and
+         set(spec) == {'workspace_id', 'stamp', *BAR_LISTS}, '项目栏请求无效。')
+    path = _bar_path(engine.work)
+    need(spec['workspace_id'] == path.stem, '工作区已切换，请刷新项目栏。')
+    need(type(spec['stamp']) is str and (not spec['stamp'] or re.fullmatch('[0-9a-f]{32}', spec['stamp'])),
+         '项目栏版本无效，请刷新后重试。')
+    record = dict(stamp=uuid.uuid4().hex, pinned=spec['pinned'], hidden=spec['hidden'])
+    _check_bar(record)
+    home = engine.home()
+    need(home['workspace_id'] == path.stem, '工作区已切换，请刷新项目栏。')
+    known = {p['name'] for p in home['projects']}
+    need(all(n in known for k in BAR_LISTS for n in spec[k]), '项目列表已变化，请刷新项目栏。')
+    current = home['project_bar']
+    need(not current.get('invalid'), '本机项目栏设置损坏或不可用，已保留原文件。')
+    stale = '另一窗口已修改项目栏，请刷新后再保存。'
+    need(current['stamp'] == spec['stamp'], stale)
+    if all(current[k] == spec[k] for k in BAR_LISTS):
+        return current
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _init_lock(path.parent)
+    with S.locked(path.parent, wait=.65):
+        previous = _read_bar(path)
+        need(previous['stamp'] == spec['stamp'], stale)
+        # Keep absent projects in their old slots across a partial catalog scan.
+        present = {n.casefold() for n in known}
+        for key in BAR_LISTS:
+            record[key] = list(spec[key])
+            for index, name in enumerate(previous[key]):
+                if name.casefold() not in present:
+                    record[key].insert(index, name)
+        _check_bar(record)
+        return _visible_bar(_write(path, record, limit=BAR_BYTES), known)
 
 
 def valid(view):
@@ -67,7 +158,180 @@ def valid(view):
             and (view['page']=='about' or view['page'] in TABS))
 
 
+def _preview_work(engine, body, items):
+    """Resolve the entire selection against a single catalog before reading models."""
+    work = engine.work
+    changed = '工作区已切换，请刷新项目概况。'
+    need(body['workspace_id'] == workspace_id(work), changed)
+    data = engine.home()
+    need(data['workspace_id'] == body['workspace_id'] and engine.work == work, changed)
+    group = next((g for g in data['projects'] if g['name'] == body['project']), None)
+    current = {s['session']: (s['no'], s['revision']) for s in data['sessions']}
+    need(group and all(i['session'] in group['sessions'] and
+                       current.get(i['session']) == (i['no'], i['revision']) for i in items),
+         '项目版本已变动，请刷新概况。')
+    if 'items' in body:
+        need('mine' not in group.get('tabs', {}).get('hide', []), '此项目已隐藏井巷模块。')
+    return work
+
+
+def _preview_line(row):
+    need(all(type(row.get(k)) is list and len(row[k]) == 3 and all(map(S.M.finite, row[k]))
+             for k in ('start_m', 'end_m')) and
+         all(S.M.finite(row.get(k)) and row[k] > 0 for k in ('width_m', 'height_m')),
+         '井巷轴线坐标或宽高无效。')
+    return [*row['start_m'], *row['end_m'], row['width_m'], row['height_m']]
+
+
+def _endpoint_name(value):
+    # Only actual node identifiers can link segments. A missing label is
+    # never synthesized from display order, coordinates, or a truncated ID.
+    if type(value) is str and 0 < len(value) <= 128 and value.strip() and value.isprintable():
+        return value
+    if type(value) is int and abs(value) < 2**53:
+        return value
+    return None
+
+
+def _wind_mark(row):
+    # The overview needs the direction alone. Do not fall back to the
+    # independent trial, even when the stored reading was exactly zero.
+    q = row.get('saved_m3s')
+    if not S.M.finite(q):
+        return None
+    if abs(q) <= 1e-7:
+        return 'trace' if q else 'zero'
+    return 'forward' if q > 0 else 'reverse'
+
+
+def _outline(doc):
+    # Selection resolves against the entire revision, including unsampled and external rows.
+    rows, seen = [], set()
+    for row in doc['segments']:
+        external = row.get('role') == 'external'
+        if external and 'airway_id' not in row:
+            continue
+        key = row.get('airway_id')
+        need(type(key) is int and 0 < key < 2**53 and key not in seen,
+             '风路号无效或重复，无法定位预览巷段。')
+        seen.add(key)
+        if not external:
+            rows.append(row)
+    stride = max(1, (len(rows)+1399)//1400)
+    sample = rows[::stride]
+    lines = [_preview_line(x) for x in sample]
+    nodes = {x[k] for x in rows for k in ('start_node', 'end_node') if type(x.get(k)) in (str, int)}
+    ends = [[_endpoint_name(x.get(k)) for k in ('start_node', 'end_node')] for x in sample]
+    return dict(total=len(rows), lines=lines, ids=[x['airway_id'] for x in sample],
+                ends=ends, wind=[_wind_mark(x) for x in sample], nodes=len(nodes)), sample
+
+
+def project_outline(engine, args):
+    """An immutable, bounded centre-line preview. No scan or writes to a live copy."""
+    body = args.get('outline')
+    need(set(args) == {'outline'} and type(body) is dict
+         and set(body) == {'project', 'session', 'revision', 'no', 'workspace_id'}
+         and type(body['no']) is int and body['no'] > 0
+         and all(isinstance(body[k], str) and 0 < len(body[k]) <= 255
+                 for k in ('project', 'session', 'revision')), '项目预览参数无效。')
+    work = _preview_work(engine, body, [body])
+    ref = S.status(work, body['session'], revision_no=body['no'])
+    need(ref['revision'] == body['revision'], '井巷版本已更新，请刷新。')
+    preview, _ = _outline(ref['model'])
+    return dict(workspace_id=body['workspace_id'], revision=ref['revision'], **preview)
+
+
+def _atlas_scope(doc):
+    """Canonical by ID, preserving design direction and all external branches."""
+    def label(value):
+        return type(value) is str and bool(value.strip())
+
+    spec = doc.get('spec')
+    if (type(spec) is not dict or type(spec.get('airways')) is not list
+            or type(doc.get('teaching')) is not bool
+            or not all(label(doc.get(k)) for k in ('kind', 'crs', 'z_datum'))):
+        return None
+    surface = spec.get('surface_elevation_m')
+    if surface is not None and not S.M.finite(surface):
+        return None
+    edges = spec['airways']
+    if len(edges) != len(doc['segments']) or any(type(e) is not dict or type(e.get('id')) is not int for e in edges):
+        return None
+    ways = S.M.ways(spec)
+    if len(ways) != len(edges):
+        return None
+    mapping = []
+    for row in doc['segments']:
+        key = row.get('airway_id')
+        edge = ways.get(key)
+        if (not edge or not all(label(row.get(k)) for k in ('start_node', 'end_node', 'route', 'axis_layer', 'body'))
+                or type(row.get('segment')) is not int or row['segment'] <= 0
+                or (edge.get('from'), edge.get('to')) != (row['start_node'], row['end_node'])):
+            return None
+        mapping.append([key, row.get('role') == 'external', row['start_node'], row['end_node'],
+                        row['route'], row['segment'], row['axis_layer'], row['body']])
+    return S.M.digest([doc['kind'], doc['teaching'], doc['crs'], doc['z_datum'],
+                       'surface_elevation_m' in spec, surface, sorted(mapping)])
+
+
+def _settings(row):
+    control = row.get('control') or {}
+    need(type(control) is dict, '封存的通风设施参数无效。')
+    return S.M.digest([row.get('k_kg_m3'), row.get('fixed_flow_m3s'), row.get('vent_area_m2'),
+                       control.get('kind'), control.get('state'), control.get('position'),
+                       control.get('resistance_ns2_m8')])
+
+
+def project_atlas(engine, args):
+    body = args['atlas']
+    invalid = '项目对照参数无效。'
+    need(set(args) == {'atlas'} and type(body) is dict and set(body) == {'workspace_id', 'project', 'items'}
+         and type(body['workspace_id']) is str and type(body['project']) is str and 0 < len(body['project']) <= 255
+         and type(body['items']) is list and 1 <= len(body['items']) <= 12, invalid)
+    items = body['items']
+    need(all(type(i) is dict and set(i) == {'session', 'revision', 'no'}
+             and type(i['session']) is str and 0 < len(i['session']) <= 255
+             and type(i['revision']) is str and re.fullmatch('[0-9a-f]{64}', i['revision'])
+             and type(i['no']) is int and i['no'] > 0 for i in items)
+         and len({i['session'] for i in items}) == len(items), invalid)
+    work = _preview_work(engine, body, items)
+    result = []
+    remaining = 3200
+    for item in items:
+        root = S.directory(work, S.ROOT, item['session'])
+        head = S._record(root)
+        need(len(head['history']) == item['no'] and head['history'][-1]['sha256'] == item['revision'],
+             '井巷版本已更新，请刷新。')
+        # Validate the receipt and model digest without opening native exports or working copies.
+        _, doc = S.version(root, head, item['no'], verify=False)
+        preview, sample = _outline(doc)
+        remaining -= len(sample)
+        need(remaining >= 0, '项目对照超过 3200 条轴线，请减少方案。')
+        scope = _atlas_scope(doc) if sample and len(sample) == preview['total'] else None
+        fields = ('shape', 'section_xy_mm', 'equivalent')
+        result.append(dict(item, **preview, scope=scope,
+                           profiles=[S.M.digest([r.get(k) for k in fields]) for r in sample],
+                           frames=[S.M.digest([r.get('u_axis'), r.get('v_axis')]) for r in sample],
+                           settings=[_settings(r) for r in sample]))
+    return dict(workspace_id=body['workspace_id'], project=body['project'], items=result)
+
+
 def request(engine, args):
+    if 'stage_locate' in args:
+        import project_shelf
+        return project_shelf.stage_locate(engine, args)
+    if 'stage_preview' in args:
+        import project_shelf
+        return project_shelf.stage_preview(engine, args)
+    if 'atlas' in args:return project_atlas(engine,args)
+    if 'project_bar' in args:return save_project_bar(engine,args)
+    if 'outline' in args:return project_outline(engine,args)
+    if 'appearance_part' in args:
+        from desk_style_parts import receive
+        return receive(engine,args)
+    if 'appearance' in args:
+        from desk_appearance import appearance
+        return appearance(engine,args)
     if 'tabs' in args:return save_tabs(engine,args)
     path = location(engine.work)
     if not args:
@@ -91,27 +355,36 @@ def request(engine, args):
                page=='mine' or (page=='full' and group['view']=='session') else [])
     if group.get('modelStages') and (page=='full' or page.startswith('m-')):
         choices=group['modelStages'] if item else []
+    if page=='report' and item and 'report' not in group.get('tabs',{}).get('hide',[]):
+        choices=[s['name'] for s in group.get('reportStages',()) if s.get('brief',{}).get('key')==s['key']]
     need(item in choices if choices else not item, '所选成果不属于此项目。')
     record = dict(stamp=uuid.uuid4().hex, view=view)
     return _write(path,record)
 
 
-def _write(path,record):
+def _write(path,record,*,limit=8192):
     path.parent.mkdir(exist_ok=True, parents=True)
     if path.exists():
-        S.file(path,8192)
+        S.file(path,limit)
     # Readers always see a complete choice. Windows can briefly hold a read handle.
     # Keep the sibling shorter than the hashed destination on Windows.
     temp = path.parent / ('nav-'+uuid.uuid4().hex+'.tmp')
-    S.save(temp,record)
+    created = False
     try:
+        with temp.open('x', encoding='utf8', newline='\n') as handle:
+            created = True
+            json.dump(record, handle, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+            handle.flush()
+            os.fsync(handle.fileno())
         for retry in range(5):
             try:
                 os.replace(temp,path)
+                created = False
                 return record
             except PermissionError:
                 if retry==4:
                     raise
                 time.sleep(.015)
     finally:
-        temp.unlink(missing_ok=True)
+        if created:
+            temp.unlink(missing_ok=True)

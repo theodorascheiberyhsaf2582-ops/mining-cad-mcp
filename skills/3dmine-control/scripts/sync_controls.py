@@ -83,11 +83,16 @@ def _preview(room,spec,changes):
                  key=lambda i:(-abs(q1[i]-q0[i]),i))
     new=M.ways(updated)
     detail=[dict(flow(i),before=control(edges[i],q0[i]),after=control(new[i],q1[i])) for i in sorted(ids)]
-    return patch,dict(rows=detail,affected_elsewhere=len(other),largest=[flow(i) for i in other[:8]],
+    summary=dict(rows=detail,affected_elsewhere=len(other),largest=[flow(i) for i in other[:8]],
                       airways=len(edges),control_count=sum("control" in e for e in new.values()),
                       before_check=check0,after_check=check1,flow_source="independent",
                       basis="两次独立试算均采用当前风网边界。正负号按设计方向，完全密闭无通流。"
                             "风窗仅计等效附加风阻。实施与实际选型须另行复核。")
+    # Carry the full signed solution to the viewport. The ranking is intentionally
+    # partial and cannot be used to infer unchanged flows on unlisted branches.
+    trial=dict(rates=[[i,q1[i]] for i in sorted(q1)],baseline=[[i,q0[i]] for i in sorted(q0)],
+               controls=[control(new[i],q1[i]) for i in sorted(q1) if "control" in new[i]])
+    return patch,summary,trial
 
 
 # Native references are sanitized, signed by design direction and indexed by airway UID.
@@ -217,8 +222,8 @@ def exchange(room,args,*,tool):
     state,spec=room.snapshot(verify=True)
     head=state["live_revision"]
     need(args["live_revision"]==head,"草稿已更新，请重新预览设施。")
-    delta,summary=_preview(room,spec,args["changes"])
-    ticket=M.digest(["vent-controls/1",room.name,room.revision,head,args["changes"],summary])
+    delta,summary,trial=_preview(room,spec,args["changes"])
+    ticket=M.digest(["vent-controls/3",room.name,room.revision,head,args["changes"],summary,trial])
     if mode=="apply":
         need(ticket==args["preview_sha256"],"设施、依据或试算结果已经变化，请重新预览。")
         pair=room.edit(head,actor="facilities",native=delta)
@@ -227,4 +232,6 @@ def exchange(room,args,*,tool):
         need(room.snapshot()[0]["live_revision"]==head,"试算期间草稿已更新，请重新预览。")
         result=dict(ok=True,session=room.name,revision=room.revision,live_revision=head,
                     seq=state["seq"],native_solver_verified=False,production_approval=False)
+        if not tool:
+            result["trial_map"]=trial
     return dict(result,applied=mode=="apply",preview_sha256=ticket,preview=summary)

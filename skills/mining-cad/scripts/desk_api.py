@@ -53,29 +53,85 @@ def _case_html(script):
             '<script type="application/json" id="yxPacked"></script><script>'+app+'</script>')
 
 
+
+def _desktop_script(source):
+    """Fit desktop and self-contained MCP scripts while preserving lines and strings.
+
+    Only local .js sources pass through here. A template literal or a
+    continued string can contain significant indentation on the next line,
+    so leave that entire file unchanged if either construct is possible.
+    """
+    if "`" in source or "\\\n" in source or "\r" in source:
+        return source
+    def compact(line):
+        line=line.lstrip(" \t")
+        # Keep line numbering, block-comment boundaries, directives, credits,
+        # and any code following a Unicode line terminator.
+        if (line.startswith("// ") and "*/" not in line and "\u2028" not in line
+                and "\u2029" not in line and "@" not in line and "©" not in line
+                and not any(key in line.lower() for key in ("copyright","license","spdx"))):
+            return ""
+        return line
+    return "\n".join(compact(line) for line in source.split("\n"))
+
+
+def _pack_styles(page):
+    """Leave room for startup arguments within WebView2's UTF-16 limit.
+
+    Only pack the known local stylesheets, preserving order and DOM nodes.
+    Shadow CSS lives inside inert templates and is restored before cloning.
+    Never include a session, snapshot, executable script or application data.
+    """
+    import gzip
+    parts=[]
+    anchors = ['<style id="'+k+'">' for k in ('cadStyle','deskBase','deskShelf','deskWind')]
+    anchors += ['<template id="'+k+'"><style>' for k in ('yxShell','overlayShell','cadSkin')]
+    for tag in anchors:
+        lead,sep,tail=page.partition(tag)
+        style,end,rest=tail.partition('</style>')
+        need(sep and end and style and tag not in style and tag not in rest
+             and '<script' not in style.lower() and '</template' not in style.lower(),
+             '工作台样式入口不完整。')
+        parts.append(style)
+        page=lead+sep+end+rest
+    raw=encode(parts).encode('utf8')
+    value=base64.b64encode(gzip.compress(raw,compresslevel=6,mtime=0)).decode('ascii')
+    return page.replace('</head>',
+        '<style id="deskWait">html{visibility:hidden}</style>'
+        '<script id="desktopCSS" type="application/octet-stream">'+value+'</script></head>',1)
+
 def html(*,snapshot=None,desktop=False):
     # Snapshots and MCP Apps are standalone. The desktop preloads the pinned graphics bundle.
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
-    for name in ["desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
+    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
             continue
         src=(HERE/name).read_text("utf8")
+        if desktop and snapshot is None and name=="cad_skin.css":
+            # Same textContent contract as the original inert CSS template.
+            src='<style>'+src+'</style>'
         if name=="desk.js" and snapshot is None:
             src=src.replace("/*LOCAL_PROJECTS*/",(HERE/"project_shelf.js").read_text("utf8"))
+        if snapshot is None and name.endswith(".js") and not name.startswith("vendor/"):
+            src=_desktop_script(src)
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
-    case="" if snapshot is not None else _case_html(script)
+    case="" if snapshot is not None else _case_html(lambda src:script(_desktop_script(src)))
     import wind_lab
     if snapshot is None:
         import mine_scene
-        case+=mine_scene.shell(script)+'<style>'+(HERE/'project_shelf.css').read_text('utf8')+'</style>'
+        case+=mine_scene.shell(script)+'<style id="deskShelf">'+(HERE/'project_shelf.css').read_text('utf8')+'</style>'
     design,lab=wind_lab.parts() if snapshot is None else ("","")
-    return (page.replace("{{WIND_STYLE}}",design).replace("{{WIND_LAB}}",lab)
-            .replace("{{YUNXIU}}",case).replace("{{SNAPSHOT}}",payload))
+    if desktop and snapshot is None:
+        need(design.startswith('<style>') and design.endswith('</style>'),'通风样式入口不完整。')
+        design=design.replace('<style>','<style id="deskWind">',1)
+    page=(page.replace("{{WIND_STYLE}}",design).replace("{{WIND_LAB}}",lab)
+          .replace("{{YUNXIU}}",case).replace("{{SNAPSHOT}}",payload))
+    return _pack_styles(page) if desktop and snapshot is None else page
 
 @functools.lru_cache(maxsize=1)
 def resource():
@@ -90,7 +146,48 @@ def offline_road(work,name,sha):
 
 def offline_mine(work,session):
     result=S.status(work,session,verify=True)
+    viewport_frames(work,result)
     return html(snapshot=dict(name=session,model=result['model'],no=result['no']))
+
+def section_directions(base,segments):
+    """Release only route orientation vectors to the in-memory CAD viewport."""
+    if base.get('kind')=='network':
+        info=base['placement']
+        custom=info.get('up_by_id',{})
+        def direction(row):
+            return custom.get(str(row['airway_id']),info['up'])
+    else:
+        conditions=base['data']['conditions']['routes']
+        up={r['id']:r['up'] for r in conditions}
+        need(len(up)==len(conditions),"报告巷道的断面方向重复。")
+        def direction(row):
+            return up[row['route']]
+    result={}
+    for row in segments:
+        vector=direction(row)
+        need(isinstance(vector,(tuple,list)) and len(vector)==3 and all(M.finite(v) for v in vector)
+             and any(vector),"断面方向无效。")
+        result[str(row['airway_id'])]=list(vector)
+    need(len(result)==len(segments),"风路编号重复，无法匹配断面。")
+    return result
+
+
+def viewport_frames(work,result):
+    """Attach directions to a response copy. Never rewrite sealed version files."""
+    model=result.get('model')
+    if not model or 'segments' not in model:return
+    try:
+        root=S.directory(work,S.ROOT,result['session'])
+        head=S._record(root)
+        need(head['history'][-1]['sha256']==result['revision'],"当前版本已更新，请重新读取。")
+        _,base=S.source(root,head)
+        directions=section_directions(base,model['segments'])
+        result['model']=dict(model,section_up=directions)
+    except (KeyError,TypeError,IndexError,ArithmeticError,OSError,ValueError,RuntimeError,L.LinkError):
+        # A failed optional display enhancement must not hide an earlier commit
+        # or make a successful fork appear to have failed.
+        result['model']=dict(model,section_warning="未核对断面方向，已暂停移动。请刷新并核对来源。")
+
 
 class Desk:
     def __init__(self,work=DEFAULT,*,desktop=False,practice_root=None):
@@ -98,6 +195,7 @@ class Desk:
         self.work=L.folder(work)
         self.desktop=desktop
         self.transfers={}
+        self.style_parts={}
         self.studies=None
         self.live=LiveAPI.Hub(self.work,desktop)
         self.watch=S.Watcher(self.work,lease=None if desktop else 120)
@@ -105,16 +203,22 @@ class Desk:
 
     def close(self):
         self.transfers.clear()
+        self.style_parts.clear()
         self.live.close()
         self.watch.close()
 
-    def home(self):
+    def home(self, *, report_preview=False):
+        forks=set()
         data=dict(ok=True,version=VERSION,desktop=self.desktop,workspace=str(self.work),
-                    sessions=S.catalog(self.work),roads=R.catalog(self.work),batches=R.entries(self.work),
+                    sessions=S.catalog(self.work,forks=forks),roads=R.catalog(self.work),batches=[] if report_preview else R.entries(self.work),
                     monitored=self.watch.selected[0] if self.watch.selected else None)
 
         import project_shelf
-        data['projects']=project_shelf.catalog(self.work,data)
+        import desk_navigation
+        data['workspace_id']=desk_navigation.workspace_id(self.work)
+        data['projects']=project_shelf.catalog(self.work,data,forks=forks,report_preview=report_preview)
+        if not report_preview:
+            data['project_bar']=desk_navigation.project_bar(self.work,data['projects'])
         return data
 
     def attach(self,result):
@@ -122,6 +226,7 @@ class Desk:
         info=self.watch.info(session)
         info['elsewhere']=not info['enabled'] and S.watch_elsewhere(self.work,session)
         result['monitor']=info
+        viewport_frames(self.work,result)
         return result
 
     def monitor(self,session,enabled):
@@ -146,6 +251,7 @@ class Desk:
         S.catalog(dest);R.catalog(dest);R.entries(dest)
         self.watch.close()
         self.transfers.clear()
+        self.style_parts.clear()
         self.work=dest
         self.live=LiveAPI.Hub(dest,self.desktop)
         self.studies=None
@@ -162,6 +268,7 @@ class Desk:
         else:
             name=args["session"]
             data=S.status(self.work,name,verify=True)
+            viewport_frames(self.work,data)
             need(data['state']=='clean' and args.get("revision")==data['revision'],
                  "当前副本有变化，请先核对后再导出。")
             page=html(snapshot=dict(name=name,model=data["model"],no=data["no"]))
@@ -186,8 +293,10 @@ class Desk:
         size=128*1024
         if set(args)=={'action','body'}:
             action=args['action']
-            need(action in ('project_model','project_scene','case_data'), '仅支持分片读取项目模型。')
             body=args['body']
+            need(action in ('project_model','project_scene','case_data') or
+                 (action=='desk_nav' and type(body) is dict and set(body)=={'stage_preview'}),
+                 '仅支持分片读取项目模型。')
             data=self._case_data(body) if action=='case_data' else self.request(action,body)
             raw=encode(data).encode('utf8')
             need(len(raw)<=128*1024**2, '模型过大，请拆分后再查看。')
@@ -224,7 +333,22 @@ class Desk:
         if action=="project_transfer":return self.project_transfer(args)
         if action=='project_model':
             import project_shelf
-            return project_shelf.model(self.work,self.home(),args)
+            if 'layer_link' not in args:
+                return project_shelf.model(self.work,self.home(),args)
+            # Recheck on disk without sending the entire mine mesh through
+            # the WebView / MCP channel a second time.
+            body=dict(args)
+            code=body.pop('layer_link')
+            need(type(code) is str and 0<len(code)<=256 and body.get('session') is None and
+                 set(body)=={'project','session'},'请从全矿总览选择井巷图层。')
+            current=project_shelf.model(self.work,self.home(),body)
+            hits=[r for r in current['layers'] if r['layer']==code]
+            need(current.get('sessionName') and current.get('sessionRevision') and
+                 len(hits)==1 and hits[0].get('airwayIds') and
+                 hits[0].get('displayGroup') in ('巷道中心线','巷道断面','巷道实体'),
+                 '报告阶段或巷道关联已变化，请刷新全矿总览。')
+            return dict(sessionName=current['sessionName'],sessionRevision=current['sessionRevision'],
+                        layer=code,displayGroup=hits[0]['displayGroup'],airwayIds=hits[0]['airwayIds'])
         if action in ("project_create","project_attach"):
             import project_shelf
             method=project_shelf.create if action=="project_create" else project_shelf.attach
@@ -377,6 +501,10 @@ class Desk:
             need(required<=args.keys()<=required|optional,"请指定来源、目标及对应的版本摘要，写入时还需新会话名和预览摘要。")
             if action=="share_preview":return G.preview(self.work,**args)
             return self.attach(G.fork(self.work,**args))
+        if action in ("plan","fork") and "layout" in args:
+            import sync_layout
+            result=sync_layout.layout_action(self.work,args,publish=action=="fork")
+            return self.attach(result) if action=="fork" else result
         if action=="plan":return C.preview(self.work,name,args["revision"],args["changes"])
         if action in ("compare","comparison_export"):
             options={k:args[k] for k in ("from_no","to_no","other_session","other_revision") if k in args}
@@ -400,6 +528,10 @@ class Desk:
                           expected_sha256=args.get("expected_sha256"),example=args.get("example"))
             return self.attach(data)
         if action=="apply":
+            need("layout" not in args, "报告巷道移动只能预览后另建独立方案，不能直接更新原会话。")
+            optional = {"ticket", "changes", "choice", "revision_no", "reason", "preview_sha256"}
+            required = {"session", "revision", "mode"}
+            need(required <= args.keys() <= required | optional, "版本操作参数不完整或含未知字段。")
             mode=args["mode"]
             need(mode in ("edit","sync","restore","resolve","reset","recover"),"请选择明确的版本操作。")
             data=S.apply(self.work,name,args['revision'],mode=mode,

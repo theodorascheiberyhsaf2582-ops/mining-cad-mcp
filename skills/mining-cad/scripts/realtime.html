@@ -1,6 +1,8 @@
 <dialog id="rt" aria-labelledby="rtTitle">
   <div class="rt-head">
-    <div class="rt-ident"><h2 id="rtTitle">即时联动</h2><span id="rtSession"></span></div>
+    <div class="rt-ident"><h2 id="rtTitle">即时联动</h2><span id="rtSession"></span>
+      <button id="rtJump" type="button" aria-controls="rtView rtDock">改参数</button>
+    </div>
     <div class="rt-actions">
       <button id="rtUndo" data-rt="undo" title="撤回上一步联动修改">撤回</button>
       <button id="rtReset" data-rt="reset" title="将草稿恢复至当前发布版，可撤回">恢复基准</button>
@@ -21,20 +23,59 @@
     <div class="rt-stage">
       <div class="rt-viewport" tabindex="0" role="region" aria-label="即时联动模型">
         <div id="rtView"></div>
+        <div id="vcPin" role="slider" tabindex="0" aria-label="沿所选风路拖动设施位置" aria-valuemin="0" aria-valuemax="100" hidden></div>
+        <span id="vcPinText" hidden></span><span id="rtScale"></span>
         <div class="rt-nav"><button data-rt="iso">轴测</button><button data-rt="top">俯视</button><button data-rt="side">正视</button><button data-rt="east">侧视</button>
           <button data-rt="fit" title="缩放到整个模型">全图</button><button data-rt="focus">定位</button>
-          <button type="button" data-rt="vent_toggle" id="rtVentMode" aria-controls="rtVent" aria-pressed="false" hidden>通风设施</button></div>
-        <div class="rt-plate"><b id="rtBadge"></b><span id="rtFlow"></span><small id="rtSource"></small></div>
+        </div>
+        <div class="rt-plate"><b id="rtBadge"></b><span id="rtFlow"></span><span id="rtDirection" hidden></span><small id="rtSource"></small></div>
         <div class="rt-overlay" id="rtNetwork"></div>
       </div>
-      <div class="rt-strip">
+      <div class="rt-strip" id="rtStrip">
         <button id="rtWhole" data-rt="whole" hidden title="保留当前联动，在完整井上下场景内跟随草稿">全矿跟随</button>
+        <button id="riToggle" type="button" data-rt="impact" aria-expanded="false" aria-controls="riPanel" hidden>全网风量对照</button>
         <div id="rtStep"></div><div id="rtImpact"></div>
       </div>
+      <section id="riPanel" hidden aria-label="全网独立试算对照">
+        <div class="ri-chips" role="group" aria-label="筛选风量变化">
+          <button type="button" id="riAll" data-rt="impact_all" aria-pressed="true">全网</button>
+          <button type="button" id="riGain" data-rt="impact_gain" aria-pressed="false">增风</button>
+          <button type="button" id="riLoss" data-rt="impact_loss" aria-pressed="false">减风</button>
+          <button type="button" id="riReverse" data-rt="impact_reverse" aria-pressed="false">反向</button>
+          <button type="button" id="riNear" data-rt="impact_near" aria-pressed="false">近似不变</button>
+        </div>
+        <div class="ri-picker">
+          <select id="riPick" aria-label="按设计方向的风量绝对差从大到小核对"></select>
+          <button type="button" data-rt="impact_locate" id="riLocate">定位</button>
+          <button type="button" data-rt="impact_next" id="riNext">下一条</button>
+        </div>
+        <div id="riInfo" role="status">
+          <b id="riLabel"></b><span id="riPair"></span><span id="riDelta"></span><span id="riDirection"></span>
+        </div>
+        <small id="riHelp">两次独立试算 · 正负号按设计方向 · 增减按风量大小，差值不超过 0.0001 m³/s 归入灰色，反向单列。</small>
+      </section>
       <details class="rt-log"><summary id="rtLast">最近更改</summary><div id="rtEvents"></div></details>
     </div>
     <div class="rt-panel">
-      <section class="rt-files">
+      <nav id="rtDock" aria-label="联动面板">
+        <button id="rtModeAxis" type="button" data-rt="pane_geometry" aria-controls="rtForm" aria-pressed="true">断面节点</button>
+        <button id="rtVentMode" type="button" data-rt="vent_toggle" aria-controls="rtVent" aria-pressed="false" hidden>通风设施</button>
+        <button id="rtModeLink" type="button" data-rt="pane_link" aria-controls="rtFilePanel rtSolidPanel" aria-pressed="false">软件连接</button>
+        <button id="rtModeGuide" type="button" data-rt="pane_guide" aria-controls="rtCheckPanel" aria-pressed="false">原生核对</button>
+      </nav>
+      <div id="rtSelection">
+        <div class="rt-line"><label for="rtPick">风路</label><select id="rtPick"></select>
+          <button type="button" title="定位当前风路" data-rt="locate">定位</button>
+          <button type="button" id="rtDetails" aria-expanded="false" aria-controls="rtExtras">详情</button>
+        </div>
+        <div id="rtExtras">
+        <div id="rtAttr"></div>
+        <button id="rtConnectStrip" type="button" data-rt="pane_status" title="查看连接状态与副本">
+          <span>3DMine / Ventsim <b id="rtPairLabel"></b></span><span>SolidCraft <b id="rtParamLabel"></b></span>
+        </button>
+        </div>
+      </div>
+      <section id="rtFilePanel" class="rt-files" hidden>
         <div class="rt-line"><h3>3DMine · Ventsim</h3><span id="rtFilePhase" role="status">未连接</span></div>
         <p id="rtFileNote">在任一软件保存专用副本后，后台合并改动并生成下一组文件。</p>
         <div class="rt-actions">
@@ -127,7 +168,7 @@
           <p>可以在旧窗口继续编辑。查看合并结果请看工作台或打开新组。后台不改写已打开的窗口。3DP 只供查看，VSM 从零风量开始，需另做 F5。最小化到托盘继续，退出联动会停止同步。</p>
         </details>
       </section>
-      <section class="rt-link">
+      <section id="rtSolidPanel" class="rt-link" hidden>
         <div class="rt-line"><h3>SolidCraft</h3><span id="rtStatus"></span><button data-rt="connect" id="rtConnect">连接副本</button></div>
         <p id="rtInfo"></p>
         <button type="button" data-rt="resume" id="rtResume" class="rt-major" hidden>续接原窗口</button>
@@ -135,9 +176,7 @@
           <div class="rt-actions"><button data-rt="keep_draft">保留工作台值</button><button data-rt="keep_native">保留原生值</button></div>
         </div>
       </section>
-      <section class="rt-entry">
-        <div class="rt-line"><label for="rtPick">风路</label><select id="rtPick"></select></div>
-        <div id="rtAttr"></div>
+      <section id="rtEditPanel" class="rt-entry">
         <div id="rtVent" hidden>
           <div class="rt-line">
             <h3 id="vcTitle">通风设施</h3>
@@ -167,38 +206,57 @@
               <label>距设计起点 %<input type="number" id="vcPosition" min="0" max="100" step="any" required></label>
               <label>附加风阻 N·s²/m⁸<input type="number" id="vcLoss" min="0" step="any" required></label>
             </div>
+            <div id="vcStation" role="group" aria-label="沿风路定位">
+              <div class="vc-stops"><span id="vcFrom"></span><span id="vcTo"></span></div>
+              <input type="range" id="vcTrack" min="0.1" max="99.9" step="0.1" aria-label="距设计起点百分比">
+              <div id="vcPoint"></div>
+              <div id="vcMapTip"></div>
+            </div>
             <label>取值依据<input id="vcBasis" autocomplete="off" maxlength="96" placeholder="如试验记录编号或教学假设" required></label>
             <p id="vcHelp"></p>
-            <div class="rt-actions">
+          </div>
+          <div id="vcResult" role="status" hidden></div>
+          <div id="vcList" hidden></div>
+          <p class="vc-foot">风量正负按设计方向判断。仅作模型试算，不连接现场设备。</p>
+          <div id="vcFooter">
+            <div class="rt-actions" id="vcChoices">
               <button type="button" data-rt="vent_remove" id="vcRemove" hidden>预览拆除</button>
               <button type="button" data-rt="vent_preview" id="vcPreview">试算选中风路</button>
             </div>
+            <div class="rt-actions" id="vcActions" hidden>
+              <button type="button" data-rt="vent_cancel" id="vcCancel">取消输入</button>
+              <button type="button" data-rt="vent_apply" class="rt-major" id="vcApply" hidden>应用到草稿</button>
+            </div>
           </div>
-          <div id="vcResult" role="status" hidden></div>
-          <div class="rt-actions" id="vcActions" hidden>
-            <button type="button" data-rt="vent_cancel" id="vcCancel">取消输入</button>
-            <button type="button" data-rt="vent_apply" class="rt-major" id="vcApply" hidden>应用到草稿</button>
-          </div>
-          <div id="vcList" hidden></div>
-          <p class="vc-foot">在工作台预览后再应用。按设计方向显示风量，负值表示反向。仅作模型试算，不连接现场设备。</p>
         </div>
         <div id="rtForm" role="group" aria-label="编辑所选风路">
           <div class="rt-fields">
-            <label>宽度 m<input type="number" step="any" required id="rtW"></label>
-            <label>高度 m<input type="number" step="any" required id="rtH"></label>
-            <label title="摩擦系数，单位 kg/m³">摩擦系数 k<input type="number" step="any" required id="rtK"></label>
+            <label>宽度 / m<input type="number" step="any" required id="rtW"></label>
+            <label>高度 / m<input type="number" step="any" required id="rtH"></label>
+            <label title="摩擦系数，单位 kg/m³">k / kg·m⁻³<input type="number" step="any" required id="rtK"></label>
           </div>
           <div id="rtNodes"></div>
+          <section id="rtCross" aria-label="矩形断面与纵坡">
+            <svg viewBox="0 0 116 100" aria-hidden="true">
+              <path d="M8 9H108V91H8Z M8 50H108 M58 9V91" class="rt-cross-grid"/>
+              <rect id="rtRect" rx=".7"/>
+              <rect id="rtBaseRect" visibility="hidden"/>
+              <path id="rtAxisMark" d="M-6 0H6 M0-6V6"/>
+            </svg>
+            <div><b id="rtCrossTitle"></b><span id="rtCrossSpan"></span><span id="rtCrossSlope"></span><span id="rtCrossAnchor"></span></div>
+          </section>
+          <div id="rtPreviewSummary" role="status" hidden></div>
           <p id="rtHint"></p>
           <div class="rt-actions">
             <button type="button" data-rt="revert" id="rtRevert" disabled>取消输入</button>
+            <button type="button" data-rt="preview_geometry" id="rtPreview" aria-pressed="false" disabled>预览改动</button>
             <button type="button" data-rt="edit" class="rt-major" id="rtApply" disabled>更新草稿</button>
           </div>
         </div>
       </section>
-      <section class="rt-extra">
-        <div class="rt-line"><h3>原窗口辅助复读</h3><span>MCP</span></div>
-        <p id="rtJoint">可在原窗口逐项核对端点和断面。复读回执不代表后台已收到保存的文件。</p>
+      <section id="rtCheckPanel" class="rt-extra" hidden>
+        <div class="rt-line"><h3>在原生软件中核对</h3><span>MCP</span></div>
+        <p id="rtJoint">可在原窗口逐项核对端点和断面。读取记录与后台同步记录分开显示。</p>
         <details id="rtGuide"><summary>查看原生核对清单</summary>
           <div class="rt-line"><label for="rtEndpoint">共用节点</label>
             <select id="rtEndpoint"><option value="start">起点</option><option value="end">终点</option></select>

@@ -21,6 +21,15 @@ FIELDS = {
     "independent_m3s": ("独立试算", "m³/s"), "saved_m3s": ("VSM 存档", "m³/s"),
     "profile_change": ("断面轮廓或朝向", ""), "name": ("风路名", ""),
 }
+CONTROLS = {
+    "control_kind": ("设施类型", ""), "control_state": ("设施状态", ""),
+    "control_position": ("设施位置（自设计起点起算）", "比例"),
+    "control_point_m": ("设施坐标", "m"),
+    "control_resistance_ns2_m8": ("设施附加风阻", "N·s²/m⁸"),
+}
+JOINTS = {
+    "start_cut_normal": ("起点接头法向量", ""), "end_cut_normal": ("终点接头法向量", ""),
+}
 MEASURES = {
     "gross_m3":("分段毛量", "m³"), "exclusive_m3":("独占空间", "m³"),
     "deduction_m3":("分摊扣减", "m³"), "allocated_m3":("分摊后体积", "m³")
@@ -80,9 +89,22 @@ def _values(s):
     return out
 
 
+def _control_values(row):
+    # Only compare design fields and the ENZ location. The basis may contain
+    # private source names, and derived losses and flows are not settings.
+    item=row.get("control")
+    if not item:return dict.fromkeys(CONTROLS)
+    name,_,states=L.mod("vent_bridge").VC.LABELS[item["kind"]]
+    state=item["state"]
+    return dict(control_kind=name,control_state=states[state],control_position=item["position"],
+                control_point_m=item["point_m"],
+                control_resistance_ns2_m8=None if state=="sealed" else item["resistance_ns2_m8"])
+
+
 def _different(k,a,b):
     if a is None or b is None:return a is not b
-    if k in ("start_m","end_m"):return not M.same(a,b)
+    if k in ("start_m","end_m","control_point_m"):return not M.same(a,b)
+    if k in CONTROLS:return a!=b
     if isinstance(a,str):return a!=b
     if k in ("saved_m3s","independent_m3s"):return abs(a-b)>1e-8
     return not M.same(a,b)
@@ -90,8 +112,35 @@ def _different(k,a,b):
 
 def _delta(k,a,b):
     if a is None or b is None or isinstance(a,str):return None
-    if k in ("start_m","end_m"):return [j-i for i,j in zip(a,b)]
+    if k in ("start_m","end_m","control_point_m"):return [j-i for i,j in zip(a,b)]
     return b-a
+
+
+def _cut_planes(rows,kind):
+    """Return only common bisector planes for successive pieces of one sweep."""
+    if kind!="report":return {}
+    routes={}
+    for i,row in rows.items():
+        routes.setdefault(row["route"],[]).append((i,row))
+    def unit(v):
+        size=math.hypot(*v)
+        need(math.isfinite(size) and size>1e-12,"井巷轴线或接头方向无法确定。")
+        return [x/size for x in v]
+    planes={}
+    for parts in routes.values():
+        if len(parts)<2:continue
+        parts.sort(key=lambda p:p[1]["segment"])
+        origin=parts[0][1]["start_m"]
+        def tangent(row):
+            return unit([(b-o)-(a-o) for a,b,o in zip(row["start_m"],row["end_m"],origin)])
+        for (i,left),(j,right) in zip(parts,parts[1:]):
+            need(left["segment"]+1==right["segment"] and left["end_node"]==right["start_node"]
+                 and M.same(left["end_m"],right["start_m"]),"巷道分段或共用端点不连续，不能核对接头。")
+            t,w=tangent(left),tangent(right)
+            normal=unit([a+b for a,b in zip(t,w)])
+            planes.setdefault(i,{})["end_cut_normal"]=normal
+            planes.setdefault(j,{})["start_cut_normal"]=normal
+    return planes
 
 
 def _pair(first,second,kind):
@@ -101,6 +150,7 @@ def _pair(first,second,kind):
          "项目类型、教学标识、平面坐标系或高程基准不一致，不能直接比较。")
     a,b=_rows(old),_rows(new)
     need(a.keys()==b.keys(),"两个方案的风路编号不一致。")
+    cuts_a,cuts_b=_cut_planes(a,old["kind"]),_cut_planes(b,new["kind"])
     changed=[]
     summary=dict(airways=len(a),changed=0,geometry=0,parameters=0,independent=0,saved=0,
                  max_move_m=0.,max_independent_delta_m3s=None,max_saved_delta_m3s=None)
@@ -128,11 +178,20 @@ def _pair(first,second,kind):
         need(all(x[k]==y[k] for k in ("start_node","end_node","route","segment","axis_layer","body")),
              f"风路 {i} 的端点、图层或实体映射有变化，需先核对分段和方向。")
         before,after=_values(x),_values(y)
+        if x.get("control") or y.get("control"):
+            before.update(_control_values(x))
+            after.update(_control_values(y))
         fields={}
         for key,p in before.items():
             q=after[key]
             if _different(key,p,q):
                 fields[key]=dict(before=p,after=q,delta=_delta(key,p,q))
+        # An unchanged axis can still acquire a different cut when a neighbour moves.
+        for key,p in cuts_a.get(i,{}).items():
+            q=cuts_b.get(i,{}).get(key)
+            need(q is not None,"两个方案的接头映射不一致。")
+            if max(abs(u-v) for u,v in zip(p,q))>1e-10:
+                fields[key]=dict(before=p,after=q,delta=[v-u for u,v in zip(p,q)])
         # Equal areas do not imply identical section shape, position or orientation.
         def frame(s):
             return [s["shape"],s["section_xy_mm"],s["u_axis"],s["v_axis"],s["equivalent"]]
@@ -149,10 +208,12 @@ def _pair(first,second,kind):
         groups=[]
         geometry=bool(set(fields)&{"start_m","end_m","mesh_area_m2","prism_m3","length_m","profile_change"})
         parameters=bool(set(fields)&{"width_m","height_m","k_kg_m3","fixed_flow_m3s","vent_area_m2"})
-        for tag,hit in (("geometry",geometry),("parameters",parameters),("quantity",bool(fields.keys() & MEASURES.keys())),
+        for tag,hit in (("geometry",geometry),("parameters",parameters),("controls",bool(fields.keys() & CONTROLS.keys())),
+                        ("joints",bool(fields.keys() & JOINTS.keys())),
+                        ("quantity",bool(fields.keys() & MEASURES.keys())),
                         ("independent","independent_m3s" in fields),("saved","saved_m3s" in fields)):
             if hit:
-                summary[tag]+=1
+                summary[tag]=summary.get(tag,0)+1
                 groups.append(tag)
         for name in ("saved","independent"):
             key=name+"_m3s"
@@ -167,12 +228,23 @@ def _pair(first,second,kind):
                             body=x["body"],axis_layer=x["axis_layer"],nodes=[x["start_node"],x["end_node"]],
                             groups=groups or ["name"],fields=fields,before_axis=[x[k] for k in coords],
                             after_axis=[y[k] for k in coords],moved_m=moved))
+        if "controls" in groups:
+            # A change to the state or resistance alone still needs a type
+            # and a location on the map. Do not include private references.
+            changed[-1]["facility"] = dict(label=after["control_kind"] or before["control_kind"],
+                                           before=before["control_point_m"],after=after["control_point_m"])
     summary["changed"]=len(changed)
     report=dict(ok=True,schema="mine-comparison/1",mode=kind,base=left,target=right,summary=summary,
                 crs=old["crs"],z_datum=old["z_datum"],teaching=old["teaching"],kind=old["kind"],
                 changes=changed,labels={**FIELDS,**MEASURES},notes=list(NOTES),native_solver_verified=False,
                 axes=[[i,a[i]["start_m"],a[i]["end_m"]] for i in sorted(a)],
                 production_approval=False)
+    if summary.get("joints"):
+        report["labels"].update(JOINTS)
+        report["notes"].append("同一条井巷的连续分段共用接头。法向量依次列东、北、高分量，接头变化按受影响的巷段计数。")
+    if summary.get("controls"):
+        report["labels"].update(CONTROLS)
+        report["notes"].append("设施位置按设计起点到终点的比例计，坐标依次为东、北、高。完全密闭按零通流处理，不列有限附加风阻。")
     if measure_a and measure_b:
         report["quantity_basis"]=[measure_a["basis"],measure_b["basis"]]
     if external:

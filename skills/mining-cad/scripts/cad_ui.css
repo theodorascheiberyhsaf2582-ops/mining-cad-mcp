@@ -1,0 +1,654 @@
+/* Local movement tools share the active desk theme. */
+#cadStart{display:flex;padding:8px 11px;gap:8px;color:var(--brand);background:var(--sel);font-weight:600;border:1px solid color-mix(in srgb,var(--brand) 24%,var(--border));justify-content:flex-start}
+#cadStart:hover{border-color:var(--brand)}
+#cadStart kbd{font:600 11px 'Segoe UI',sans-serif;margin-left:auto;color:var(--brand);padding:0 5px;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--border));background:var(--paper);border-radius:4px;box-shadow:0 1px 0 var(--border)}
+#cadMove{min-width:0;display:flex;flex-direction:column;min-height:100%;font-variant-numeric:tabular-nums}
+#cadMove .mv-head,#cadMove .mv-actions,#cadMove .mv-facts,#cadMoveBar{display:flex;align-items:center;gap:6px}
+#cadMove .mv-head{padding:10px 13px;background:var(--paper);z-index:2;border-bottom:1px solid var(--border);position:sticky;top:0}
+#cadMove .mv-head b{font-size:15px}
+#cadMove .mv-head span{background:var(--sel);color:var(--brand);border-radius:5px;font:600 12px Consolas,monospace;padding:3px 6px}
+#cadMove .mv-head button{font-size:20px;line-height:1;margin-left:auto;padding:5px 8px}
+#cadMove .mv-intro{padding:10px 14px;background:var(--tint);overflow-wrap:anywhere}
+#cadMove .mv-intro strong{font-size:13px;font-weight:600}
+#cadMove .mv-block{padding:12px 14px;border-top:1px solid var(--border)}
+#cadMove .mv-seg,#cadMove .mv-two,#cadMove .mv-offset,#cadMove .mv-coords{display:grid;gap:6px;align-items:center;min-width:0}
+#cadMove .mv-seg,#cadMove .mv-offset{grid-template-columns:repeat(3,minmax(0,1fr))}
+#cadMove .mv-seg{background:var(--tint);padding:3px;border-radius:8px;gap:2px}
+#cadMove .mv-seg button{height:29px;font-size:12px;padding:0 3px;white-space:nowrap}
+#cadMove .mv-seg button[aria-pressed=true]{border:1px solid var(--border);box-shadow:0 1px 5px #16343310;color:var(--brand);background:var(--paper);font-weight:600}
+#cadMove .mv-two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px}
+#cadMove .mv-coords{grid-template-columns:14px repeat(2,minmax(0,1fr));font-size:11px;color:var(--muted);margin-top:8px}
+#cadMove .mv-offset{margin-top:4px}
+#cadMove input,#cadMove select{padding:5px 7px;font-size:12.5px;height:31px;width:100%;min-width:0;color:var(--ink);font-variant-numeric:tabular-nums}
+#cadMove input[type=number]::-webkit-inner-spin-button{appearance:none}
+#cadMove input[type=number]:focus{border-color:var(--brand);outline:2px solid var(--sel)}
+#cadMove select,#cadMove label input{margin-top:3px}
+#cadMove select{background:var(--paper)}
+#cadMove label,#cadMove small{display:block;font-size:11.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+#cadMove small{margin-top:5px}
+#cadMove summary,#cadMove .mv-caption,#mvCount{cursor:pointer;font-weight:600;font-size:12.5px}
+#cadMove .mv-caption{margin-top:11px}
+#cadMove .mv-facts{justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+#cadMove .mv-facts b{color:var(--ink);font-weight:600}
+#mvCount{cursor:default;color:var(--brand)}
+#mvRows{margin:0 0 8px}
+#cadMove #mvAlert{color:var(--bad)}
+#cadMove #mvAlert:empty{display:none}
+#cadMove .mv-actions{background:var(--paper);padding:10px 12px;border-top:1px solid var(--border);position:sticky;bottom:0;z-index:2;margin-top:auto;justify-content:space-between;flex-wrap:wrap;gap:3px}
+#cadMove .mv-actions button{padding:7px 5px;font-size:12px}
+#cadMove .mv-actions [data-move=preview]{background:var(--brand);color:var(--paper);padding:7px 10px;font-weight:600}
+#cadMoveBar{position:absolute;z-index:5;max-width:calc(100% - 20px);bottom:49px;left:50%;transform:translateX(-50%);border-radius:10px;background:#0e212bed;border:1px solid #78c1c281;color:#e2f6ff;padding:5px 6px 5px 12px;box-shadow:0 5px 20px #00151f52;white-space:nowrap;font-size:12px}
+#cadMoveBar b{color:#95f5df;font:600 13px Consolas,monospace}
+#cadMoveBar span{min-width:0;overflow:hidden;text-overflow:ellipsis;padding-right:4px}
+#app.cad-moving #detail{overscroll-behavior:contain}
+#app.cad-moving .vside button[data-do=screen]{display:none}
+@media(max-width:1200px){
+ #cadMove .mv-block{padding:10px}
+ #cadMove .mv-actions{padding:8px}
+ #cadMove .mv-coords input{font-size:11.5px;padding:4px}
+}
+
+#detail .cad-object-row{display:flex;align-items:stretch;gap:7px;margin-top:12px;flex-wrap:wrap}
+.cad-object-row #cadStart{flex:1 1 auto;width:auto}
+#cadStyleOpen{font-size:12px;padding:5px 10px;white-space:nowrap;gap:6px}
+#cadStyleOpen .sw,#segments .sw{border:1px solid #172b3620}
+#segments .sw{cursor:pointer;transition:transform .12s}
+#segments .sw:hover{transform:scale(1.45);box-shadow:0 0 0 1px var(--paper),0 0 0 2px var(--brand)}
+#segments button.cad-off{opacity:.6;text-decoration:line-through}
+#segments button.cad-locked .sw{outline:2px dashed var(--muted);outline-offset:1px}
+#app.cad-moving .cad-surface{display:none}
+#app.cad-moving #segments button:not(.active):not(.cad-picked){opacity:.6}
+
+#bundleList i[role=button],#rp-legend i[role=button]{cursor:pointer;border:1px solid #23373e25;transition:transform .12s}
+:is(#bundleList,#rp-legend) i[role=button]:is(:focus-visible,:hover){outline:1px solid var(--brand);outline-offset:2px;transform:scale(1.35)}
+
+#cadInspector{position:relative;overflow:hidden;background:var(--paper)}
+#app.inspecting #detail{display:none!important}
+#app.inspecting #cadInspector{display:block;min-width:0}
+#app.inspecting .vside [data-do=screen]{display:none}
+
+/* Keep the canvas and the current editing command visible together. */
+#app.cad-moving #detail{display:flex;min-height:0;overflow:hidden}
+#cadMove{width:100%;height:100%;min-height:0;flex:1}
+#cadMove .mv-head,#cadMove .mv-actions,#cadMove .mv-intro,#cadMove #mvAlert{position:static;flex:none}
+#cadMove .mv-head{flex-wrap:nowrap;gap:7px;padding:8px 12px}
+#cadMove .mv-head strong{min-width:0;font-size:12px;white-space:nowrap;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+#cadMove .mv-head button{flex:none;border-radius:7px}
+#cadMove .mv-intro{padding:9px 14px}
+#cadMove .mv-intro>div{display:flex;justify-content:space-between;align-items:center;gap:5px}
+#cadMove .mv-intro small{margin-top:2px}
+#cadMove #mvCount{flex:none;font-size:12px}
+#cadMove .mv-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding:10px}
+#cadMove .mv-scroll:focus-visible{outline:1px solid var(--brand);outline-offset:-1px}
+#cadMove .mv-reason{padding-bottom:16px}
+#cadMove .mv-actions{flex-wrap:nowrap;padding:9px;gap:3px}
+#cadMove .mv-actions button{white-space:nowrap;min-width:0}
+#cadMove .mv-actions [data-move=preview]{padding-inline:8px;background:var(--cta,var(--brand));color:#fff}
+#cadMove .mv-actions [data-move=reset]{color:var(--muted)}
+#cadMove #mvAlert{padding:8px 12px;margin:0;line-height:1.45;border-top:1px solid var(--border);background:var(--tint)}
+#cadMoveBar{pointer-events:none;bottom:45px;gap:8px;padding:6px 11px;border-radius:8px;max-width:calc(100% - 74px)}
+#cadMoveBar span{padding-right:0}
+#app:is(.inspecting,.cad-moving) main{overflow-anchor:none}
+@media(max-width:1000px){
+ #app:not(.wide):is(.inspecting,.cad-moving) #tree,
+ #app:not(.wide):is(.inspecting,.cad-moving) #slim,
+ #app:not(.wide):is(.inspecting,.cad-moving) #profile,
+ #app:not(.wide):is(.inspecting,.cad-moving) footer{display:none!important}
+ #app:not(.wide):is(.inspecting,.cad-moving) main{
+  flex:none;grid-template-columns:minmax(0,1fr) clamp(255px,32vw,310px);grid-template-rows:minmax(0,1fr);
+  gap:8px;height:calc(100dvh - 141px);min-height:300px;margin-bottom:7px
+ }
+ #app:not(.wide):is(.inspecting,.cad-moving) #center{grid-area:1/1/2/2;min-height:0}
+ #app:not(.wide):is(.inspecting,.cad-moving) :is(#detail,#cadInspector){
+  grid-area:1/2/2/3;min-height:0;max-height:none;height:auto;min-width:0
+ }
+ #app:is(.inspecting,.cad-moving) #viewTitle{max-width:35%}
+}
+@media(max-width:735px){
+ #app:not(.wide):is(.inspecting,.cad-moving) main{
+   grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,40%) minmax(0,1fr);
+   gap:7px;min-height:318px;height:calc(100dvh - 135px)
+ }
+ #app:not(.wide):is(.inspecting,.cad-moving) :is(#detail,#cadInspector){grid-area:2/1/3/2}
+ #app:not(.wide):is(.inspecting,.cad-moving) #viewport{min-height:0}
+ #app:is(.inspecting,.cad-moving) #viewTitle{display:none}
+ #app:is(.inspecting,.cad-moving) #viewTop{justify-content:flex-start;left:8px;right:8px;top:7px;pointer-events:none}
+ #app:is(.inspecting,.cad-moving) #viewTop .vbuttons{pointer-events:auto}
+ #app:is(.inspecting,.cad-moving) .vside{right:6px;gap:0}
+ #app:is(.inspecting,.cad-moving) .vside button{padding:5px}
+ #app:is(.inspecting,.cad-moving) #vBottom{bottom:6px;left:7px;right:7px}
+ #app:is(.inspecting,.cad-moving) #legend{gap:1px}
+ #app:is(.inspecting,.cad-moving) #legend button{padding:2px 4px;font-size:11px}
+ #app.cad-moving #legend{display:none}
+ #app.cad-moving #cadMoveBar{bottom:6px;left:8px;transform:none;padding:3px 8px;font-size:11px}
+ #app.cad-moving #scale{margin-left:auto}
+ #cadMove .mv-head{padding:4px 10px}
+ #cadMove .mv-head b{font-size:14px}
+ #cadMove .mv-intro{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:5px 12px}
+ #cadMove .mv-intro>div{gap:8px}
+ #cadMove .mv-intro small{margin:0}
+ #cadMove .mv-block{padding:8px 11px}
+ #cadMove .mv-reason{padding-bottom:14px}
+ #cadMove .mv-two,#cadMove .mv-caption{margin-top:6px}
+ #cadMove .mv-actions{padding:6px 10px}
+ #cadMove .mv-actions button{flex:1;font-size:13px;min-height:32px}
+ #cadMove .mv-actions [data-move=preview]{flex:2}
+}
+@media(max-width:415px){
+ #app:is(.inspecting,.cad-moving) #scale{display:none}
+ #app:is(.inspecting,.cad-moving) .vside button{padding:4px}
+ #app:is(.inspecting,.cad-moving) #cadMoveBar b{display:inline}
+}
+
+#segments button.cad-picked{background:var(--sel);color:var(--brand);box-shadow:inset 3px 0 0 var(--accent)}
+#segments button.cad-picked .sw{outline:1.5px solid var(--brand);outline-offset:1.5px}
+#segments button.cad-picked.cad-locked .sw{outline-style:dashed}
+
+#viewport{container:cad-screen / size}
+#viewTitle{pointer-events:none;position:relative;isolation:isolate;text-shadow:0 1px 3px #0e2434}
+#viewTitle::before{content:"";position:absolute;z-index:-1;inset:-6px -10px;border-radius:7px;background:#102330d9}
+#viewport #scale{background:#102330ac;text-shadow:0 1px 3px #081b2a;border-radius:3px 3px 0 0}
+#viewTitle small{color:#d3e5ec;text-shadow:0 1px 4px #00111f}
+@container cad-screen (max-width:545px){
+ #viewport #viewTop .vbuttons{position:static}
+ #viewport #viewTop [data-view-turn=main]{position:absolute!important;top:1px!important;right:0!important;left:auto!important;margin-left:0!important}
+ #viewport #viewTop{left:10px;right:10px;top:10px;justify-content:space-between}
+ #viewport #viewTitle{display:none}
+ #viewport #viewTop .vbuttons button{padding-inline:7px}
+ #viewport #vBottom{left:10px;right:10px;bottom:9px}
+ #viewport #legend{gap:1px}
+ #viewport #legend button{padding:3px}
+}
+@container cad-screen (max-height:278px){
+ #app #viewport .vside{top:calc(50% + 5px);gap:0}
+ #app #viewport .vside button{padding:4px}
+ #app #viewport .vside svg{width:14px;height:14px}
+ #app #viewport #viewTop{top:6px}
+}
+@container cad-screen (max-width:370px){
+ #app #viewport #viewTop{left:5px;right:5px}
+ #app #viewport #viewTop .vbuttons button{font-size:11px;padding-inline:4px}
+ #app #viewport #legend button{font-size:10px;padding:2px}
+}
+@container cad-screen (max-width:276px){
+ #app #viewport #viewTop [data-view-turn=main]{top:calc(100% + 4px)!important;left:0!important;right:auto!important}
+ #app #viewport #scale{display:none}
+}
+
+@media(max-width:1000px) and (max-height:555px){
+ #app:not(.wide):is(.inspecting,.cad-moving){min-height:0;height:100dvh;overflow:hidden}
+ #app:not(.wide):is(.inspecting,.cad-moving)>:is(#moduleBar,#bar,#modelVersionNotice,#notice){display:none!important}
+ #app:not(.wide):is(.inspecting,.cad-moving) main{height:auto;min-height:0;flex:1 1 0%;margin:0 0 6px;padding-top:4px}
+}
+@media(max-width:1000px) and (max-height:445px){
+ #app:not(.wide):is(.inspecting,.cad-moving)>header{display:none}
+ #app.cad-moving #cadMove .mv-intro small{display:none}
+ #app.cad-moving #cadMove .mv-head{padding-block:1px}
+ #app.cad-moving #cadMove .mv-head button{padding-block:4px}
+ #app.cad-moving #cadMove .mv-actions{padding:4px 6px}
+}
+@container cad-screen (max-height:191px){
+ #app #viewport .vside{top:42px;transform:none;right:4px;gap:0}
+ #app #viewport .vside button{height:21px;padding:3px}
+ #app #viewport #scale{display:none}
+ #app #viewport #viewTop{top:4px}
+ #app #viewport #vBottom{bottom:3px}
+ #app #viewport #cadMoveBar{bottom:4px;padding:2px 5px}
+}
+
+#cadGeometryHint{padding:7px 9px;border-left:3px solid var(--brand);background:var(--sel);color:var(--brand);font-size:12px}
+#detail [data-geometry-edit][readonly]{cursor:not-allowed}
+
+#app #legend .dirGlyph{width:16px;height:13px;stroke:#0b1620;stroke-width:1.6;fill:#e2f6ff}
+#app #legend .off .dirGlyph{fill:none;stroke:#b9d5e3}
+#app #legend [data-layer=axis] .sw{height:2px;width:11px}
+#app #legend [data-layer=nodes] .sw{border-radius:50%}
+#app #legend .flow-empty{display:flex;align-items:center;color:#c5d4de;font-size:11px;padding:3px 6px;white-space:nowrap;border:1px dashed #58707f;border-radius:6px;line-height:1.4;background:#111e28a8}
+#app.cad-moving #legend :is(.flow-empty,[data-layer=flow]){display:none}
+#cadFlowDirection{font-variant-numeric:tabular-nums}
+@container cad-screen (max-width:480px){
+ #app #legend .flow-empty{font-size:10px;padding:1px 3px}
+}
+@container cad-screen (max-width:338px){#app #viewport #scale{display:none}}
+
+/* A temporary elevation band affects the current view, never the saved layers. */
+#levelFilterBar{display:flex;flex:none;margin:7px 12px 2px;gap:5px;container:cad-filter / inline-size}
+#levelFilterBar button{font-size:12px;padding:4px 8px;min-height:29px;min-width:0}
+#levelFilterBar [data-do=cadLevels]{flex:1;color:var(--muted);justify-content:flex-start;gap:6px}
+#levelFilterBar button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#levelFilterBar [data-do=cadLevels].levelOn,#levelChoices [aria-pressed=true]{background:var(--sel);border-color:var(--accent);color:var(--brand)}
+#levelFilterBar [data-do=cadClear]{flex:none;color:var(--brand)}
+#levelFilterBar svg{width:14px;height:14px}
+#app.cad-moving #levelFilterBar{display:none}
+#levelChoices{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0 16px}
+#levelChoices button{padding:5px 9px;font-size:12px}
+.levelBounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.levelBounds .field{min-width:0}
+.levelBounds input{font-size:16px;width:100%}
+#levelResults{padding:10px 14px;font-weight:600;border-radius:9px;color:var(--brand);background:var(--sel);margin:0 0 7px}
+#levelResults.invalid{color:var(--alert);background:var(--warn)}
+@media(max-width:1200px){
+ #levelFilterBar{margin-inline:9px}
+ #levelFilterBar button{padding-inline:6px}
+}
+@media(max-width:560px){
+ #levelFilterBar{margin-inline:6px}
+ #levelChoices button{font-size:11px;padding:6px}
+}
+#cadMove #mvRows.mv-band{display:block;background:var(--warn);color:var(--alert);border-radius:7px;padding:8px;white-space:normal;overflow-wrap:anywhere;max-height:110px;overflow:auto}
+
+#cadMove[data-group] .mv-block [hidden]{display:none!important}
+#cadMove[data-group] #mvRows,#mvMembers small{max-height:110px;overflow:auto;overflow-wrap:anywhere;white-space:normal;line-height:1.65}
+#mvMembers small{display:block;color:var(--muted);margin-top:7px}
+#cadMove[data-group] #mvCount{cursor:help}
+#cadMove[data-group] .mv-head span{font-family:inherit;font-weight:600}
+
+/* Window-local appearance drafts survive switching projects until the app closes. */
+#app #cadPending{height:29px;padding:0 8px;gap:5px;flex:none;font-size:12px;color:#7a4608;background:#fff2cf;border:1px solid #e2c88e;border-radius:7px}
+#app #cadPending:hover{background:#fce7af}
+#app #cadPending svg{width:15px;height:15px}
+#cadPending b{font-variant-numeric:tabular-nums;font-size:12px}
+.dark #app #cadPending{background:#3d311b;color:#ffd88b;border-color:#6a5126}
+.dark #app #cadPending:hover{background:#56401d}
+#app #cadPending.attention{background:var(--paper);border-color:var(--bad);color:var(--bad)}
+#cadReview{display:grid;gap:11px;min-width:0}
+.cp-tip,#cadReviewState,.cp-name small,.cp-choice>span{font-size:13px;color:var(--muted);line-height:1.55}
+.cp-tip{margin:0 0 14px}
+#cadReviewState{display:block;margin-top:12px}
+.cp-entry{border:1px solid var(--border);border-radius:10px;padding:13px 14px;min-width:0;overflow-wrap:anywhere}
+.cp-name,.cp-ok,.cp-pages,.cp-choice>div,.cp-prop{display:flex;align-items:center;gap:8px}
+.cp-name,.cp-pages{justify-content:space-between}
+.cp-name>div{display:grid;min-width:0;gap:3px}
+.cp-name button,.cp-ok{flex:none;min-width:64px}
+.cp-name button{color:var(--brand);font-weight:600}
+.cp-name .cp-ok,.cp-result{color:var(--brand);font-size:13px;gap:4px}
+.cp-ok svg{width:17px;height:17px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2;fill:none}
+.cp-entry button{font-size:13px;height:31px;padding:0 9px}
+.cp-entry details{margin-top:8px}
+.cp-entry summary{cursor:pointer;font-size:13px;color:var(--brand);width:fit-content;padding:3px 1px}
+.cp-items{margin-top:7px;display:grid;padding:0 12px;background:var(--tint);border-radius:7px;font-size:13px}
+.cp-items>div{padding:9px 0}
+.cp-items>div+div{border-top:1px solid var(--border)}
+.cp-prop{font-size:12px;gap:6px;flex-wrap:wrap;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.cp-prop>span:first-child{min-width:52px}
+.cp-prop strong,.cp-prop s{display:inline-flex;align-items:center;gap:4px}
+.cp-prop strong{font-weight:600;color:var(--ink)}
+.cp-prop s{text-decoration:none}
+.cp-entry i{display:inline-block;width:13px;height:13px;border:1px solid #74879380;border-radius:4px}
+.cp-choice{background:var(--tint);padding:12px;border-radius:8px;display:grid;gap:6px;font-size:13px}
+.cp-choice>div{flex-wrap:wrap}
+.cp-warning,.cp-result{margin:6px 0;font-size:13px}
+.cp-warning{color:var(--bad)}
+.cp-pages{margin-top:7px;font-size:12px;color:var(--muted)}
+@media(min-width:1171px){#cadPending{margin-right:5px}}
+@media(max-width:1170px){#app #cadPending span{display:none}}
+@media(max-width:600px){
+ #app #cadPending{padding:0 5px;gap:3px}
+ .cp-entry{padding:10px}.cp-items{padding:0 7px}
+ .cp-pages{flex-wrap:wrap}.cp-pages>span{order:-1;flex-basis:100%}
+}
+@media(max-width:389px){#app #cadPending svg{display:none}#app #cadPending span{display:inline;font-size:0}#app #cadPending span:before{content:'外观';font-size:11px}}
+
+#cadDisplay{display:flex;align-items:center;flex-wrap:wrap;gap:5px;justify-content:space-between;padding-block:9px}
+#cadDisplay .check{margin:0;display:flex;align-items:center;gap:6px;min-height:28px;min-width:0;font-size:13px}
+#cadDisplay .check span{white-space:nowrap}
+#cadDisplay .check small{display:none}
+:is(#cadLabelOpen,#cadMeasure){font-size:12px;min-height:28px;padding:3px 7px;gap:4px;color:var(--muted)}
+:is(#cadLabelOpen,#cadMeasure) svg{height:14px;width:14px}
+#cadLabelOpen.custom,#cadMeasure[aria-pressed=true],:is(#cadLabelOpen,#cadMeasure):hover{color:var(--brand);background:var(--sel);border-color:var(--brand)}
+#cadLabels{display:grid;min-width:0;gap:18px}
+#cadLabels fieldset{margin:0;padding:0;border:0;min-inline-size:0}
+#cadLabels legend{font-weight:600;margin-bottom:9px;padding:0}
+#cadLabels fieldset>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#cadLabels label{position:relative;display:flex;cursor:pointer;margin:0;min-width:0}
+#cadLabels label input{position:absolute;width:1px;height:1px;opacity:0;left:50%;top:50%}
+#cadLabels label span{display:flex;min-height:37px;flex:1;align-items:center;justify-content:center;gap:4px;border-radius:8px;border:1px solid var(--border);font-size:13px;text-align:center;background:var(--paper)}
+#cadLabels label input:enabled:hover+span,#cadLabels label:hover input:enabled+span{border-color:var(--brand);color:var(--brand)}
+#cadLabels label input:checked+span{font-weight:600;background:var(--sel);border-color:var(--brand);color:var(--brand)}
+#cadLabels label input:checked+span:before{content:'';height:6px;width:6px;border-radius:50%;background:currentColor}
+#cadLabels label input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+#cadLabels label input:disabled+span{color:var(--disabled);background:var(--disabled-bg);border-color:transparent;cursor:default}
+#labelSample{border-radius:11px;background:#142631;color:#dbedef;display:grid;gap:10px;padding:15px 12%;text-align:center;min-width:0;border:1px solid #425862}
+#labelSample .cl-text{font-size:13px;min-height:21px;display:grid;justify-content:center;overflow-wrap:anywhere}
+#labelSample b{color:#342411;border-radius:5px;background:#ffd166;padding:3px 8px;font-weight:600}
+#labelSample .cl-axis{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#70d6c7,#319789);height:12px;position:relative;box-shadow:inset 0 1px #b8fbef,inset 0 -1px #269e8e}
+#labelSample .cl-axis:before{content:'';position:absolute;left:0;right:0;top:50%;border-bottom:1px dashed #fff5cda6}
+#labelSample i{width:10px;height:10px;border-radius:50%;background:#eff9ff;border:1px solid #294855;position:relative}
+#labelSample i{flex:none}
+#labelSample .cl-names{font-size:12px;display:flex;justify-content:space-between;gap:10px;min-height:17px;overflow-wrap:anywhere}
+#labelSample .cl-names span{min-width:0}
+#labelHelp{font-size:13px;color:var(--muted);margin:-9px 0 0;line-height:1.65}
+#dialog:has(#cadLabels) [data-do=labelDefault]{margin-right:auto;padding-inline:6px}
+@media(max-width:400px){
+ #cadLabels fieldset>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #labelSample{padding:12px}
+ #cadLabels{gap:13px}
+ #cadLabels label span{min-height:32px}
+ #cadLabels legend{margin-bottom:6px}
+ #dialog:has(#cadLabels) #dactions{padding-inline:10px;gap:5px}
+ #dialog:has(#cadLabels) #dactions button{font-size:13px;padding-inline:7px}
+ #dialog:has(#cadLabels) #dactions svg{display:none}
+}
+
+#cadStackButton{display:flex;width:100%;padding:7px 9px;border-radius:8px;justify-content:flex-start;gap:6px;font-size:13px;font-weight:600;color:var(--brand);background:var(--sel);margin:9px 0 2px}
+#cadStackButton[hidden]{display:none}
+#cadStackButton:hover{box-shadow:inset 0 0 0 1px var(--brand)}
+#cadStackButton small{font-size:12px;font-weight:400;color:var(--brand);margin-left:auto}
+#cadStackList{display:grid;gap:8px;min-width:0}
+.cs-tip,.cs-hint{font-size:13px;color:var(--muted);line-height:1.65}
+.cs-tip{margin:0 0 13px}
+.cs-hint{margin:13px 0 0}
+#cadStackList .cs-item{display:grid;align-items:start;justify-content:stretch;gap:5px;height:auto;min-width:0;text-align:left;padding:11px 14px;background:var(--paper);border:1px solid var(--border);border-radius:10px;white-space:normal;overflow-wrap:anywhere}
+#cadStackList .cs-item[aria-pressed=true]{background:var(--sel);border-color:var(--brand)}
+#cadStackList .cs-item:hover:enabled{border-color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
+#cadStackList .cs-name{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cadStackList .cs-name span{flex:none;color:var(--brand);font-size:12px;font-weight:600}
+#cadStackList .cs-height{font-size:14px;font-weight:500;color:var(--ink)}
+#cadStackList small{font-size:12px;color:var(--muted)}
+#cadStackList button:disabled{opacity:1;background:var(--tint);color:var(--disabled)}
+#cadStackList :disabled .cs-name span{color:var(--disabled)}
+@media(max-width:345px){#cadStackList .cs-item{padding:10px}#cadStackList .cs-height{font-size:13px}}
+
+/* A temporary legend lives inside the view and does not write CAD overrides. */
+#levelFilterBar #shadeOpen{flex:none;gap:5px;color:var(--ink)}
+#shadeOpen i{width:13px;height:12px;display:block;border-radius:3px;background:linear-gradient(90deg,#8866d3 33%,#398ee7 33% 66%,#2baa84 66%)}
+#levelFilterBar #shadeOpen.levelOn{background:var(--sel);color:var(--brand);border-color:var(--accent)}
+#levelFilterBar:has([data-do=cadClear]) #shadeOpen i{display:none}
+#levelFilterBar [data-do=cadLevels].levelOn span{white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.3}
+@container cad-filter (max-width:205px){
+ #levelFilterBar [data-do=cadLevels].levelOn svg{display:none}
+ #levelFilterBar [data-do=cadLevels].levelOn{font-size:11px;padding-inline:4px;justify-content:center}
+ #levelFilterBar :is([data-do=cadClear],#shadeOpen){padding-inline:5px}
+}
+#shadeReadout:not([hidden]){position:absolute;z-index:3;left:14px;bottom:48px;display:flex;align-items:stretch;gap:3px;max-width:calc(100% - 119px);background:#102331f2;border:1px solid #4c636f;border-radius:9px;padding:3px;color:#dfedf4;box-shadow:0 3px 12px #08131b36}
+#shadeReadout button{background:transparent;color:inherit;border:0;padding:3px 6px;font-size:12px;line-height:1.28;min-width:0}
+#shadeReadout button:is(:hover,:focus-visible){background:#324856}
+#shadeReadout [data-do=shadeClear]{flex:none;width:27px;height:auto;border-left:1px solid #516571;border-radius:0 4px 4px 0}
+#shadeReadout [data-do=shade]{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:4px;width:288px;text-align:left;font-variant-numeric:tabular-nums}
+#shadeReadout [data-do=shade]>span{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}
+#shadeReadout strong{overflow:hidden;text-overflow:ellipsis;font-weight:500;color:#ffe1a0}
+#shadeReadout .shade-range{font-size:11px;color:#d2e2e9;gap:4px;line-height:1.25}
+#shadeReadout .shade-range span{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#shadeReadout .shade-range span:not(.shade-mid){flex-shrink:0}
+#shadeReadout .shade-mid{color:#b7d0dc}
+#shadeReadout [data-do=shade]>.shade-swatch{height:9px;display:flex;gap:2px;margin-top:3px}
+#shadeReadout .shade-swatch i{position:relative;height:100%;border-radius:2px}
+#shadeReadout .shade-swatch i.current{outline:1px solid #fff3c9;outline-offset:0}
+#shadeReadout .shade-swatch i.current::before{content:"";position:absolute;left:50%;top:-5px;transform:translateX(-50%);width:0;height:0;border:5px solid transparent;border-top:7px solid #fff7d7;filter:drop-shadow(0 1px 1px #042237)}
+#shadeReadout .shade-swatch i.current::after{content:"";position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);width:6px;height:5px;border-radius:1px;background:#102331}
+.shade-swatch i{flex:1}
+#shadePanel{display:grid;gap:14px;font-size:13px}
+#shadePanel fieldset{min-width:0;border:0;padding:0;margin:0}
+#shadePanel legend{font-weight:600;margin:0 0 9px;padding:0}
+#shadePanel fieldset>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#shadePanel label{position:relative;cursor:pointer;min-width:0;margin:0;display:flex;align-items:stretch}
+#shadePanel label input{position:absolute;width:1px;height:1px;opacity:0}
+#shadePanel label>span{display:flex;flex:1;align-items:center;justify-content:center;flex-direction:column;min-height:46px;color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:5px 4px;font-weight:600;line-height:1.4}
+#shadePanel input:checked+span,#shadePanel label:hover input:enabled+span{color:var(--brand);background:var(--sel);border-color:var(--accent)}
+#shadePanel input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+#shadePanel input:disabled+span{color:var(--muted);font-weight:400;cursor:default}
+#shadePanel label small{font-size:11px;line-height:1.35}
+#shadeGroups{border:1px solid var(--border);border-radius:10px;padding:13px;font-variant-numeric:tabular-nums}
+#shadeGroups .shade-top{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 4px 8px}
+#shadeGroups .shade-top span{color:var(--brand)}
+#shadeGroups .shade-row{display:flex;align-items:center;gap:10px;min-height:32px;padding:4px 7px;border-radius:6px}
+#shadeGroups .shade-row i{flex:none;height:12px;width:29px;border:1px solid #11253425;border-radius:3px}
+#shadeGroups .shade-row span{overflow-wrap:anywhere}
+#shadeGroups .shade-row small{margin-left:auto;font-size:12px;white-space:nowrap;color:var(--muted)}
+#shadeGroups .shade-row b{font-size:11px;color:var(--brand);white-space:nowrap}
+#shadeGroups .shade-row.mine{background:var(--sel)}
+#shadePanel p{font-size:13px;line-height:1.7;margin:0;color:var(--muted)}
+#shadeGroups .shade-row+p{margin:9px 4px 0}
+@container cad-screen (max-width:467px){
+ #shadeReadout .shade-mid{display:none}
+}
+@container cad-screen (max-width:427px){
+ #shadeReadout:not([hidden]){left:7px;max-width:calc(100% - 124px);bottom:45px;padding:2px}
+ #shadeReadout button{font-size:11px;padding:2px 4px}
+ #shadeReadout [data-do=shade]{gap:3px}
+ #shadeReadout .shade-range{font-size:10px}
+ #shadeReadout [data-do=shadeClear]{width:22px}
+ #shadeReadout strong{display:none}
+}
+@container cad-screen (max-height:415px){
+ #shadeReadout:not([hidden]){bottom:45px;left:8px}
+}
+@media(max-width:500px){
+ #shadePanel fieldset>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shadePanel label>span{min-height:38px}
+ #shadePanel{gap:10px}
+ #shadeGroups{padding:8px}
+}
+
+#segments button.treeItem:has(.seg-sub){display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px;row-gap:3px;text-align:left;line-height:1.34}
+#segments :is(.seg-name,.seg-sub){display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#segments .seg-name{text-align:left}
+#segments .seg-sub{grid-column:2/-1;font-size:11px;color:var(--muted);font-weight:400}
+#segments button.active .seg-sub,#segments button.cad-picked .seg-sub{color:var(--brand)}
+#segments button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+#segments button .sw{flex:none}
+#segments button small{white-space:nowrap}
+#segments .seg-no-match{text-align:center;color:var(--muted);font-size:12px;padding:7px 10px}
+#tree #filter{padding-right:6px}
+@media(max-width:1100px){
+ #segments button.treeItem:has(.seg-sub){column-gap:5px}
+}
+
+/* A native modal keeps focus, pointer events and project navigation on one action. */
+#dialog:has(#cadContext){position:fixed;inset:var(--quick-y,8px) auto auto var(--quick-x,8px);margin:0;width:min(246px,calc(100vw - 18px));max-height:calc(100dvh - 18px);border-radius:11px;box-shadow:0 10px 36px #08141b40;overscroll-behavior:contain}
+#dialog:has(#cadContext)::backdrop{background:transparent;backdrop-filter:none}
+#dialog:has(#cadContext) .dhead{border:0;padding:6px 9px 2px 13px;gap:8px}
+#dialog:has(#cadContext) .dhead h2{font-size:14px;line-height:1.45;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dialog:has(#cadContext) .dhead button{height:27px;width:27px;padding:4px;flex:none}
+#dialog:has(#cadContext) #dcontent{padding:0 6px 6px}
+#cadContext .cq-description{display:grid;gap:4px;line-height:1.5;font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:0 0 5px;border-bottom:1px solid var(--border);padding:1px 7px 8px}
+#cadContext .cq-description b{font-weight:500;color:var(--ink)}
+#cadContext button{width:100%;justify-content:flex-start;gap:10px;min-width:0;padding:7px 9px;font-size:13px;line-height:1.5;text-align:left}
+#cadContext button>span:not(.sw){min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis}
+#cadContext button>small{color:var(--muted)}
+#cadContext button:enabled:is(:hover,:focus-visible),#cadContext button[aria-current]{background:var(--sel);color:var(--brand)}
+#cadContext button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#cadContext button:disabled{color:var(--muted);background:transparent;border-color:transparent;opacity:.68}
+#cadContext button b,#cadContext button small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cadContext button small{font-size:12px;font-variant-numeric:tabular-nums}
+#cadContext hr{border:0;border-bottom:1px solid var(--border);margin:5px 6px}
+#cadQuick{flex:none}
+@media(max-height:470px){
+ #cadContext button{padding-block:5px}
+ #cadContext .cq-description{gap:1px;padding-bottom:5px}
+}
+
+/* Transient node measurement stays outside the projection and legend. */
+#cadDisplay{container:cad-settings / inline-size}
+#cadDisplay .measure-actions{display:flex;gap:4px;align-items:center;margin-left:auto}
+#cadDisplay .measure-actions button{padding-inline:6px}
+@container cad-settings (max-width:202px){
+ #cadDisplay .measure-actions svg{display:none}
+ #cadDisplay .measure-actions button{padding-inline:5px}
+ #cadDisplay .check{font-size:12px}
+}
+#measureBadge:not([hidden]){display:flex;align-items:center;flex:none;gap:8px;min-width:0;background:#122936;color:#cfdfeb;font:500 12px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;padding:4px 8px;border-bottom:1px solid #395866;font-variant-numeric:tabular-nums}
+#measureBadge strong{color:#97f4ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#measureBadge span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#measureBadge button{font-size:12px;color:#d2ebf1;padding:3px 6px;white-space:nowrap;min-height:26px;background:#1d3a48;border-color:#43606d;flex:none}
+#measureBadge button:hover{background:#2d5362}
+#measureBadge button:first-of-type{margin-left:auto}
+#measureBadge button.icon{padding:4px}
+#measureBadge svg{width:15px;height:15px;flex:none}
+#measureBadge>svg{fill:none;stroke:#97f4ff;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#center:has(#measureBadge:not([hidden])){container:cad-meter / inline-size}
+@container cad-meter (max-width:380px){#measureBadge span{display:none}}
+@container cad-meter (max-width:295px){#measureBadge>svg{display:none}#measureBadge:not([hidden]){gap:4px;padding-inline:4px}}
+#viewport.measuring #render canvas{cursor:crosshair}
+#dialog:has(#meterPanel){width:min(580px,calc(100% - 20px))}
+#meterPanel{display:grid;gap:16px;font-variant-numeric:tabular-nums}
+#meterPanel .mp-end{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+#meterPanel label{display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px}
+#meterPanel label b{display:grid;place-items:center;color:#0a2a35;background:#8df5ff;line-height:1;font-size:13px;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px #09233328}
+#meterPanel .mp-end:nth-child(2) b{background:#c7c6ff}
+#meterPanel select{width:100%;min-width:0;font-size:14px;min-height:34px;text-overflow:ellipsis}
+#meterPanel .mp-end button{min-height:34px;font-size:13px}
+#meterPanel .mp-end>div{grid-column:2/-1;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#mpResult{background:var(--sel);border-radius:10px;padding:16px;color:var(--brand);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+#mpResult>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#mpResult small{font-size:12px;display:block;font-weight:500;color:var(--ink)}
+#mpResult b{font-weight:650;font-size:18px}
+#mpResult>small{border-top:1px solid color-mix(in srgb,var(--brand) 20%,transparent);padding-top:9px;margin-top:10px}
+#meterSwap{margin-right:auto}
+#meterHits{display:grid;gap:6px;margin-top:8px}
+#meterHits button{justify-content:space-between;text-align:left;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:510px){
+ #meterPanel{gap:11px}
+ #dialog:has(#meterPanel) :is(#dactions,#dcontent){padding-inline:12px;gap:6px}
+ #dialog:has(#meterPanel) :is(#dactions,#meterPanel) button{font-size:12px;padding-inline:7px}
+ #dialog:has(#meterPanel) button:not(.icon) svg{display:none}
+ #meterPanel .mp-end{gap:4px 7px}
+ #meterPanel label{font-size:12px;gap:3px}
+ #meterPanel .mp-end>div{grid-column:1/-1}
+ #meterPanel select{font-size:12px;padding-inline:4px}
+ #mpResult{padding:12px}
+ #mpResult>div{grid-template-columns:minmax(0,1fr);gap:5px}
+ #mpResult>div span{display:flex;align-items:baseline;justify-content:space-between;gap:5px}
+ #mpResult b{font-size:15px}
+}
+
+#measureBadge b{max-width:21%;font-weight:550;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#measureBadge small{color:#cbc9ff;white-space:nowrap}
+@container cad-meter (max-width:510px){
+ #measureBadge small,#measureBadge b{display:none}
+}
+
+/* Direction input in the local move editor. */
+#cadMove #mvSurveyLaunch{width:100%;margin-top:10px;padding:6px 10px;justify-content:space-between;font-size:13px;background:var(--sel);color:var(--brand);border:1px solid transparent}
+#cadMove #mvSurveyLaunch:hover{border-color:var(--brand)}
+#mvSurvey{display:grid;gap:13px;min-width:0;font-variant-numeric:tabular-nums}
+#mvSurvey .sv-fix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:4px;background:var(--tint);gap:4px;border-radius:10px}
+#mvSurvey .sv-fix button{height:auto;padding:7px 9px;min-width:0;gap:7px;color:var(--muted)}
+#mvSurvey .sv-fix b{font-size:13px}
+#mvSurvey .sv-fix small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.45}
+#mvSurvey .sv-fix [aria-pressed=true]{color:var(--brand);background:var(--paper);border:1px solid var(--border);box-shadow:0 1px 5px #19333916}
+#mvSurvey .sv-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(96px,30%);align-items:center;gap:20px}
+#mvSurvey .sv-form>div:first-child{display:grid;gap:10px}
+#mvSurvey .sv-rise,#mvSurvey .sv-form label{display:grid;grid-template-columns:103px minmax(0,1fr);align-items:center;gap:7px;font-size:13px;color:var(--muted);margin:0}
+#mvSurvey .sv-form label span{padding-left:9px}
+#mvSurvey :is(select,input){min-width:0;width:100%;height:36px;font-variant-numeric:tabular-nums;font-size:14px}
+#mvSurvey select{padding:5px 3px 5px 6px;font-size:13px;cursor:pointer}
+#mvSurvey input:disabled{color:var(--disabled);background:var(--disabled-bg)}
+#mvSurvey .sv-compass{display:grid;justify-items:center;gap:5px;color:var(--muted);text-align:center;font-size:12px}
+#mvSurvey .sv-compass svg{width:100%;height:auto;max-width:112px}
+#mvSurvey .sv-compass b{overflow-wrap:anywhere;color:var(--brand)}
+#mvSurvey .sv-note,#svNote{font-size:13px;color:var(--muted);line-height:1.55;margin:0}
+.sv-result{padding:5px 12px;background:var(--tint);border-radius:8px}
+.sv-result>div{display:grid;grid-template-columns:minmax(47px,auto) minmax(0,1fr) minmax(0,1fr);align-items:baseline;gap:8px;color:var(--muted);font-size:13px;text-align:right;line-height:1.55;padding:4px 0}
+.sv-result>div:first-child{border-bottom:1px solid var(--border);margin-bottom:3px}
+.sv-result>div>:first-child{text-align:left}
+.sv-result>div>*{overflow-wrap:anywhere}
+.sv-result b,.sv-values b{color:var(--ink);font-weight:600}
+.sv-result>div:not(:first-child) b{color:var(--brand)}
+.sv-values{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:12px;gap:4px 10px;color:var(--muted);overflow-wrap:anywhere}
+#svNote[data-error=true]{color:var(--alert);font-weight:600}
+@media(max-width:540px){
+ #mvSurvey{gap:10px}#mvSurvey .sv-fix button{flex-direction:column;gap:2px}#mvSurvey .sv-fix small{max-width:100%}
+ #mvSurvey .sv-form{gap:9px;grid-template-columns:minmax(0,1fr) 95px}
+ #mvSurvey .sv-rise,#mvSurvey .sv-form label{grid-template-columns:minmax(0,1fr);gap:2px}
+ #mvSurvey .sv-form label span{padding-left:0}
+ #mvSurvey .sv-form>div:first-child{gap:5px}
+ #mvSurvey .sv-rise select{max-width:140px;height:30px;padding:2px 5px}
+ #mvSurvey .sv-result{padding:5px 7px}
+ #mvSurvey .sv-result>div{grid-template-columns:42px 1fr 1fr;gap:4px;font-size:12px}
+}
+
+@media(max-width:405px){
+ #mvSurvey .sv-result>div{grid-template-columns:44px minmax(0,1fr);gap:1px 5px}
+ #mvSurvey .sv-result>div:first-child span{display:none}
+ #mvSurvey .sv-result>div:first-child b{grid-column:1 / -1}
+ #mvSurvey .sv-result>div:not(:first-child)>:first-child{align-self:center;grid-row:span 2}
+ #mvSurvey .sv-result>div:not(:first-child)>:nth-child(2):before{content:'当前 ';font-size:11px}
+ #mvSurvey .sv-result>div:not(:first-child)>b:before{content:'改后 ';font-size:11px}
+ #mvSurvey .sv-result>div+div{border-top:1px solid var(--border)}
+ #mvSurvey .sv-result>div:first-child{border-bottom:0}
+}
+
+/* The measurement only exists while the moving geometry differs. */
+#cadMove #mvGap{border-block:1px solid var(--border);background:color-mix(in srgb,#729fc9 9%,var(--paper));padding:9px 13px;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+#cadMove #mvGap[hidden],#cadMove #mvGap [hidden]{display:none!important}
+#cadMove #mvGap .gap-top,#cadMove #mvGapValues>div{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:2px 5px}
+#cadMove #mvGapFocus{color:var(--brand);padding:3px 6px;border-radius:5px;border:1px solid var(--border);background:var(--paper);font-size:11.5px}
+#cadMove #mvGapFocus:hover,#cadMove #mvGapFocus:focus-visible{border-color:var(--brand);background:var(--sel)}
+#cadMove #mvGapNote{color:var(--muted);margin:3px 0 0}
+#cadMove #mvGapValues{font-variant-numeric:tabular-nums;margin-top:5px}
+#cadMove #mvGapValues>div+div{color:var(--muted);font-size:11.5px;margin-top:2px}
+#cadMove #mvGapDelta{font-weight:500}
+#cadMove #mvGapNow{font-size:14px}
+#cadMove #mvGapScope{font-size:11px}
+#cadMove #mvGap:not([hidden])+.mv-reason{border-top:0}
+#cadMove #mvGapScope{margin-top:4px;color:var(--muted)}
+#cadMove #mvGapScope summary,#cadMove #mvGapVector summary{font-weight:500;font-size:11.5px;padding:3px 0}
+#cadMove #mvGapScope small{display:block;font-size:11px;padding:3px 2px}
+#cadMove #mvGapVector{margin-top:4px;color:var(--brand)}
+#cadMove #mvGap details summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:3px}
+#cadMove #mvGap details summary:hover{color:var(--brand);text-decoration:underline}
+#cadMove #mvGapDiagram{margin-top:3px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;border-radius:7px;background:#142c43;color:#eff7ff;line-height:1.58;font-size:11.5px;padding:6px 8px}
+#cadMove #mvGapDiagram svg{width:38%;min-width:66px;max-width:120px;background-image:radial-gradient(#58728e 0.6px,transparent 0.7px);background-size:8px 8px}
+#cadMove #mvGapDiagram div{flex:1 0 96px;min-width:0;display:grid}
+#cadMove #mvGapDiagram b{font-weight:500}
+#cadMove #mvGapDiagram span{color:#c7d9ec;font-size:11px}
+
+/* The wider layout has a persistent mode switch. Keep inline actions for small
+   windows and a visible way to unlock or show the selected item. */
+@media(min-width:891px){
+  #app:not(.wide):has(#cadModes:not([hidden])) #viewport{--mine-open:none}
+  #app:not(.wide):has(#cadModes:not([hidden])) #detail .cad-object-row:not(.cad-blocked){display:none}
+}
+#tree .heading:has(#directOnly){flex-wrap:wrap;gap:5px;padding-block:10px}
+#tree .heading:has(#directOnly) strong{font-size:13px}
+#tree #directOnly{min-height:25px;font-weight:600;line-height:1.35;padding:3px 7px;border-radius:6px;font-size:11px;white-space:nowrap}
+#directOnly[aria-pressed=true]{background:var(--brand);color:var(--paper);border-color:var(--brand)}
+#directOnly:disabled{display:none}
+#segments .treeItem small{font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+#segments .treeItem .seg-name{min-width:0}
+#detail .cad-object{padding-block:12px}
+.cad-object .row .big{font-size:20px;min-width:0;flex:1;letter-spacing:0}
+#detail .cad-object .pills{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
+#detail .cad-object .pills .tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.cad-caption{font-size:12px;line-height:1.4;color:var(--muted);margin:2px 0 7px;overflow-wrap:anywhere}
+.cad-reading{font-size:12px;margin-top:9px;font-variant-numeric:tabular-nums}
+#detail .cad-reading>.row{line-height:1.45;min-height:22px;gap:7px;align-items:baseline}
+.cad-reading .row span{color:var(--muted);white-space:nowrap;flex:none}
+.cad-reading .row b{text-align:right;overflow-wrap:anywhere;min-width:0}
+.cad-reading .row:first-child{padding:0 9px;margin:0 0 3px}
+#cadWind{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;border-radius:7px;background:var(--sel);color:var(--brand);gap:4px 10px;padding:7px 9px;line-height:1.45}
+#cadWind b{text-align:right;overflow-wrap:anywhere;font-weight:600}
+#cadWind>span{font-size:11px}
+#cadWind .cad-reading-q{font-size:14px}
+#cadLinks{margin-top:9px}
+#cadLinks summary{display:list-item;cursor:pointer;color:var(--muted);font-weight:500;font-size:12px;padding:4px 0}
+#cadLinks summary:hover,#cadLinks[open] summary{color:var(--brand)}
+#cadLinks .gap{height:5px}
+#cadLinks button{font-size:12px;min-height:29px;margin-top:3px}
+#mvRows [data-mv-id]{display:inline-block;cursor:crosshair;font:600 12px Consolas,monospace;border-bottom:1px dotted currentColor;color:var(--brand);border-radius:2px}
+#mvRows.mv-band [data-mv-id]{color:inherit}
+#mvRows [data-mv-id]:is(:hover,:focus-visible){outline:2px solid var(--brand);background:#fff383;color:#142434}
+
+#cadWind small{grid-column:1/-1;font-size:11px;color:var(--ink);padding-top:3px}
+#cadWind.waiting{background:var(--tint);color:var(--muted)}
+:root.dark #cadWind:not(.waiting){color:#94eada}
+#detail [data-edit]:read-only{color:var(--ink);opacity:1}
+#cadReading .row{font-variant-numeric:tabular-nums}
+#cadReading .row b{text-align:right;overflow-wrap:anywhere}
+#slim :is(#slimStyle,#slimMove){display:none}
+@media(max-width:600px){
+  #app:not(.wide):has(#cadModes:not([hidden])) #viewport{--mine-open:none}
+  #app:not(.wide):has(#cadModes:not([hidden])) #detail .cad-object-row:not(.cad-blocked){display:none}
+  #app:has(#cadModes:not([hidden])) #slim :is(#slimStyle,#slimMove){display:flex}
+  #app:has(#cadModes:not([hidden])) #slim button{flex:1 1 auto;padding-inline:2px;min-height:30px;overflow:hidden;text-overflow:ellipsis}
+  #app #slim [disabled]{background:none;opacity:1;color:var(--disabled);text-decoration:line-through}
+}
+@media(max-width:360px){
+  #app:has(#cadModes:not([hidden])) #slim button{font-size:11px;gap:0;padding-inline:1px}
+}
+
+#render canvas[data-target]{cursor:pointer}
+#segments button[data-pointed]:not(.active){box-shadow:inset 0 0 0 1px #1888a1;background:#def4fb;color:#104e6b}
+#segments button[data-pointed]:not(.active) :is(small,.seg-sub){color:inherit}
+:root.dark #segments button[data-pointed]:not(.active){box-shadow:inset 0 0 0 1px #74d8ef;background:#173949;color:#baf1ff}

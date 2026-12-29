@@ -11,6 +11,7 @@ import re
 from tempfile import TemporaryDirectory
 
 import h_session
+from mine_publish import publish_folder
 import native_blocks
 import native_geometry as geometry
 import native_scene
@@ -212,7 +213,12 @@ def prepare(project_dir, expected_sha256=None, progress=lambda text: None):
         answer = _checked(p, data, scenes, tmp, sig, progress, False)
         if os.path.lexists(dest):
             raise FileExistsError("已有未核对过的同名原生成果，保留两边现状。")
-        tmp.rename(dest)
+
+        def recheck():
+            need(_target(p) == dest, "原生成果位置发生变化。")
+            _checked(p, data, scenes, tmp, sig, progress, False)
+
+        publish_folder(tmp, dest, recheck)
     answer.update(folder=str(dest), index=str(dest / "index.html"))
     return answer
 

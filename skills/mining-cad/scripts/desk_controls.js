@@ -61,6 +61,10 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   const has=()=>!!row&&row.role!=='external'&&row.fixed_flow_m3s==null;
   function buttons(){
     $('vcActions').hidden=!editing;
+    if(on&&row&&has())$('vcSelection').textContent=(editing?'原稿 · ':'')+
+      (row.control?caption(row.control):'未布置 · 从 '+row.start_node+' 向 '+row.end_node+' 量取');
+    $('vcChoices').hidden=!has()||!!preview||!!editing&&editing!==head;
+    $('vcFooter').hidden=$('vcActions').hidden&&$('vcChoices').hidden;
     $('vcApply').hidden=!preview;
     $('vcApply').disabled=locked||!preview||editing!==head;
     $('vcPreview').disabled=locked||!has()||!!editing&&editing!==head;
@@ -107,11 +111,10 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     if(!model||!row){toggle.hidden=true;return;}
     const list=model.segments.filter(v=>v.control);
     toggle.hidden=!model.controls_available;
-    toggle.textContent=(on?'返回断面':'通风设施')+(list.length?' · '+list.length:'');
+    toggle.title=(list.length?'已布置 '+list.length+' 处。':'')+(on?'再次点击返回断面':'布置风门、密闭、调节风窗和风帘');
     if(!on)return;
     $('vcTitle').textContent=tag(row.airway_id)+' · 通风设施';
-    $('vcSelection').textContent=!has()?'该段为计算边界，请选择实际井巷。':
-        row.control?caption(row.control):'未布置 · 从 '+row.start_node+' 向 '+row.end_node+' 量取';
+    if(!has())$('vcSelection').textContent='该段为计算边界，请选择实际井巷。';
     $('vcForm').hidden=!has();
     $('vcDemo').hidden=!model.control_lesson||list.length>0;
     $('vcRemove').hidden=!row.control;
@@ -148,14 +151,14 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   }
   function render(summary,demo){
     const dst=$('vcResult');dst.replaceChildren();dst.hidden=false;
-    dst.append(el('b',demo?demo+' · 教学假设':'全网试算 · 待应用'));
+    dst.append(el('b',demo?demo+' · 待应用':'全网试算 · 待应用'));
     dst.append(el('p','改前 → 改后 · m³/s · '+summary.airways+' 条风路'));
     for(const v of summary.rows){
       const x=el('div','');x.className='vc-row';
       const c=v.after;
       x.append(el('span',tag(v.airway_id)+'　'+(c?c.label:'拆除'+v.before.label)+
         (c?' · '+num(100*c.position)+'%':'')+(c?.resistance_ns2_m8?' · R '+c.resistance_ns2_m8:'')),
-        el('strong',num(v.before_m3s)+' → '+num(v.after_m3s)+(v.direction_changed?'　反向':'')));
+        el('strong',v.before_m3s.toFixed(6)+' → '+v.after_m3s.toFixed(6)+(v.direction_changed?'　反向':'')));
       dst.append(x);
     }
     if(summary.largest.length){
@@ -188,7 +191,6 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   async function send(act,pin){
     if(act==='vent_toggle'&&!editing){
       on=!on;display();panel.scrollTop=0;
-      if(on)$('rtVent').scrollIntoView?.({block:'nearest'});
       return;
     }
     if(act==='vent_cancel'){
@@ -217,10 +219,22 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     invalidate();editing=head;
     const p=await call('live_controls',{...pin,mode:'preview',changes:batch});
     if(p.applied||p.live_revision!==head||!p.preview_sha256)throw Error('草稿已有变化，请重新预览。');
-    preview={sha:p.preview_sha256,changes:batch};render(p.preview,act==='vent_demo'?'西翼四设施':act==='vent_example'?(lesson.id==='V03'?'V02 八态起点':lesson.title):'');
-    buttons();$('vcActions').scrollIntoView?.({block:'nearest'});
+    if(p.trial_map&&(p.session!==pin.session||p.revision!==pin.revision))throw Error('设施试算与当前方案不符。');
+    const trial=window.MineStation?.trialModel(model,p,batch);
+    preview={sha:p.preview_sha256,changes:batch,model:trial};
+    render(p.preview,act==='vent_demo'?'西翼四设施':act==='vent_example'?(lesson.id==='V03'?'V02 八态起点':lesson.title):'');
+    buttons();$('vcResult').scrollIntoView?.({block:'nearest'});
   }
   return {send,caption,dirty:()=>!!editing,active:()=>on,
+    current:()=>editing===head,trial:()=>editing===head?preview:null,
+    station(){
+      if(!on||!has())return null;
+      const pending=preview?.changes;
+      const group=pending&&(pending.length!==1||pending[0].airway_id!==row.airway_id||pending[0].kind==='remove');
+      const stale=!!editing&&editing!==head;
+      return {row,head,trial:!!preview?.model,enabled:!locked&&!stale&&!group,
+        note:stale?'请先取消输入，重新核对风路。':group?'正在预览其他操作，取消后可调整位置。':''};
+    },
     reset(){on=false;lesson=graded=null;$('vcLessons').open=false;editing=null;model=row=head=null;invalidate();display();},
     show(m,r,rev){model=m;row=r;head=rev;display();},
     lock(disabled,writing){

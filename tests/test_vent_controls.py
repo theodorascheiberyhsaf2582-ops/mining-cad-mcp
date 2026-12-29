@@ -166,6 +166,34 @@ class Draft(unittest.TestCase):
         self.assertEqual(back["controls"],out["controls"])
         self.assertFalse(self.call("undo",live_revision=back["live_revision"])["dirty"])
 
+    def test_complete_trial_map_is_view_only_and_matches_applied_network(self):
+        batch=[dict(airway_id=3,**control()),dict(airway_id=5,**control("curtain","lowered",.12))]
+        args=dict(self.ref,live_revision=self.zero,changes=batch)
+        tool=self.batch(batch,apply=False)
+        self.assertNotIn("trial_map",tool)
+        first=self.hub.request("live_controls",dict(args,mode="preview"))
+        self.assertEqual(first["preview_sha256"],tool["preview_sha256"])
+        trial=first["trial_map"]
+        self.assertEqual(len(trial["rates"]),first["preview"]["airways"])
+        self.assertEqual(set(dict(trial["baseline"])),set(dict(trial["rates"])))
+        for row in first["preview"]["rows"]+first["preview"]["largest"]:
+            self.assertEqual(dict(trial["baseline"])[row["airway_id"]],row["before_m3s"])
+        self.assertFalse(self.room.file.exists())
+        applied=self.hub.request("live_controls",dict(args,mode="apply",preview_sha256=first["preview_sha256"]))
+        self.assertNotIn("trial_map",applied)
+        def check(data,result):
+            rates={s["airway_id"]:s["independent_m3s"] for s in result["model"]["segments"]}
+            self.assertEqual(dict(data["rates"]),rates)
+            self.assertEqual(data["controls"],result["controls"])
+        check(trial,applied)
+        args.update(live_revision=applied["live_revision"],changes=[dict(airway_id=3,kind="remove")])
+        second=self.hub.request("live_controls",dict(args,mode="preview"))
+        self.assertEqual([c["airway_id"] for c in second["trial_map"]["controls"]],[5])
+        self.assertEqual(second["trial_map"]["baseline"],trial["rates"])
+        self.assertEqual(self.call("state")["control_count"],2)
+        final=self.hub.request("live_controls",dict(args,mode="apply",preview_sha256=second["preview_sha256"]))
+        check(second["trial_map"],final)
+
     def test_stale_preview_changes_or_basis_must_not_commit(self):
         c=[dict(airway_id=3,**control())]
         p=self.batch(c,apply=False)

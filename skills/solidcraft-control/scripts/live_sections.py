@@ -1,13 +1,13 @@
 """Parametric straight rectangular airways for a live SolidCraft document.
 
-Each section uses Y across and Z high before the grade and azimuth rotations.
+Each section uses Y across and Z high before roll, grade and azimuth rotations.
 The axis X joins two named nodes. Native length and orientation update from the
 same node parameters. These are separate calculation prisms, not excavated union.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from math import dist, hypot, isfinite, copysign
+from dataclasses import dataclass, field
+from math import atan2, degrees, dist, hypot, isfinite
 import re
 
 from solid_live import require
@@ -27,12 +27,53 @@ def segment_id(i):
     return f"V{i:03d}"
 
 
-def exactly_rectangular(s):
+def exactly_rectangular(s, axis_position="centre"):
     w, h = 500*s["width_m"], 500*s["height_m"]
-    ref = [[-w,-h],[w,-h],[w,h],[-w,h]]
+    bottom,top = (0.,2*h) if axis_position=="floor_centre" else (-h,h)
+    ref = [[-w,bottom],[w,bottom],[w,top],[-w,top]]
     points = s["section_xy_mm"]
     return (s["shape"] == "rectangle" and not s["equivalent"] and len(points) == 4
-            and all(dist(a,b) < 1e-5 for a,b in zip(points,ref)))
+            and all(len(a)==2 and all(number(x) for x in a) and dist(a,b)<1e-5 for a,b in zip(points,ref)))
+
+
+def direction(value):
+    require(isinstance(value,(list,tuple)) and len(value)==3 and
+            all(number(x) and abs(x)<=1e6 for x in value) and hypot(*value)>1e-8,
+            "缺少有效的断面朝向。")
+    norm = hypot(*value)
+    return tuple(x/norm for x in value)
+
+
+def frame(a, b, up, edge):
+    """Right-handed ENZ axes. Use the same projected up as the source mesh."""
+    length = dist(a,b)
+    require(number(length) and 1e-5<=length<=1e5, "巷道两端距离无效。")
+    x,y,z = [(q-p)/length for p,q in zip(a,b)]
+    # Only old, unplaced charts use the historic shaft fallback.
+    p,q,r = up if up is not None else ((0.,0.,1.) if x or y else (0.,1.,0.))
+    across = (q*z-r*y, r*x-p*z, p*y-q*x)
+    size = hypot(*across)
+    require(size>1e-6, f"{segment_id(edge)} 的断面朝向与轴线平行或过于接近，请核对定位依据。")
+    i,j,k = u = tuple(m/size for m in across)
+    v = y*k-z*j,z*i-x*k,x*j-y*i
+    return length,u,v
+
+
+def roll_angle(up, x, y, z, h, length):
+    """Rotate about local X before grade and yaw. Keep the formula live on node edits."""
+    if up is None:
+        return None
+    a,b,c = up
+    if not a and not b:
+        return None if c>0 else "180 deg"
+    # The ordinary yaw frame uses horizontal U=(-dy,dx,0)/h and V=axis cross U.
+    # atan2(-up.U,up.V), multiplied through by length*h, avoids small divisors.
+    # A vertical shaft instead uses U=(sign(dz),0,0) and V=(0,1,0).
+    vertical = degrees(atan2(-a,b))
+    A,B,C = (f"({v:.17g})" for v in up)
+    return (f"if(eq({h},0 mm),if(gt({z},0 mm),{vertical:.17g} deg,{-vertical:.17g} deg),"
+            f"atan2(({A}*{y}-{B}*{x})*{length},"
+            f"{C}*({x}*{x}+{y}*{y})-({A}*{x}+{B}*{y})*{z}))")
 
 
 @dataclass
@@ -41,16 +82,33 @@ class Chart:
     nodes: dict
     edges: dict
     stamp: str
+    axis_position: str = "centre"
+    ups: dict = field(default_factory=dict)
 
     @classmethod
-    def from_model(cls, model, stamp, ids=None):
+    def from_model(cls, model, stamp, ids=None, *, placement=None):
         require(model.get("kind") == "network", "仅支持独立矩形网络。报告断面请继续用原工程。")
         require(re.fullmatch("[A-F0-9]{16}", stamp), "联动文档代号无效。")
         unique = set(ids) if ids is not None else None
         segs = [s for s in model["segments"] if unique is None or s["airway_id"] in unique]
         require(1 <= len(segs) <= 250 and (unique is None or len(segs)==len(ids)==len(unique)),
                 "未找到完整的巷道范围。")
-        require(all(exactly_rectangular(s) for s in segs), "只对中心对齐的真实矩形断面生成联动参数。")
+        axis,ups = "centre",{}
+        if placement is not None:
+            require(isinstance(placement,dict) and placement.get("axis_position") in ("centre","floor_centre")
+                    and isinstance(placement.get("up_by_id",{}),dict), "断面定位依据不完整。")
+            axis = placement["axis_position"]
+            default = placement.get("up")
+            direction(default)
+            custom = placement.get("up_by_id",{})
+            for s in segs:
+                i = s["airway_id"]
+                ups[i] = direction(custom.get(str(i),default))
+                if "u_axis" in s or "v_axis" in s:
+                    _,u,v = frame(s["start_m"],s["end_m"],ups[i],i)
+                    require(all(k in s and len(s[k])==3 and dist(s[k],ref)<1e-7
+                                for k,ref in (("u_axis",u),("v_axis",v))), "定位朝向与已发布断面不一致。")
+        require(all(exactly_rectangular(s,axis) for s in segs), "断面与中心或底板中点定位不符，或不是真实矩形。")
         origin = tuple(model["origin_m"])
         require(len(origin)==3 and all(number(x) for x in origin), "缺少局部坐标基点。")
         edges = {s["airway_id"]:(s["start_node"],s["end_node"],s["body"]) for s in segs}
@@ -64,18 +122,28 @@ class Chart:
         safe = len(short)==len(names)==len({n.lower() for n in short})
         nodes = {n: tuple(c+"_"+(n if safe else f"MC{j:04d}") for c in "ENZ")
                  for j,n in enumerate(names,1)}
-        return cls(origin, nodes, edges, stamp)
+        return cls(origin, nodes, edges, stamp, axis, ups)
+
+    def sections(self, spec):
+        pts = {p["id"]:[p[k] for k in "xyz"] for p in spec["nodes"]}
+        ways = {w["id"]:w for w in spec["airways"]}
+        for i,(a,b,body) in self.edges.items():
+            edge = ways[i]
+            require((a,b)==(edge["from"],edge["to"]), "风路两端与联动基准不符。")
+            w,t = edge["width"],edge["height"]
+            A,B = pts[a],pts[b]
+            require(all(number(n) for n in (*A,*B,w,t)) and min(w,t)>0, "节点或断面参数无效。")
+            length,u,v = frame(A,B,self.ups.get(i),i)
+            yield i,body,A,B,w,t,length,u,v
 
     def parameters(self, spec):
         points = {n["id"]:n for n in spec["nodes"]}
-        ways = {w["id"]:w for w in spec["airways"]}
         result = {p:points[n][axis] for n,names in self.nodes.items()
                   for p,axis in zip(names,"xyz")}
-        for i, (start,end,_) in self.edges.items():
-            w = ways[i]
-            require((start,end)==(w["from"],w["to"]), "风路两端与联动基准不符。")
-            result["W_"+segment_id(i)] = w["width"]
-            result["H_"+segment_id(i)] = w["height"]
+        # Preflight every incident axis before a parameter transaction can start.
+        for i,_,_,_,w,h,*_ in self.sections(spec):
+            result["W_"+segment_id(i)] = w
+            result["H_"+segment_id(i)] = h
         return result
 
     def commands(self, spec):
@@ -95,25 +163,19 @@ class Chart:
             width, height = "W_"+tag, "H_"+tag
             put("solid.box", name="Drift_"+tag+("_MC_"+self.stamp if idx==0 else ""),
                 body_name=body,operation="new",length=length,width=width,height=height,
-                corner=[0,"-"+width+"/2","-"+height+"/2"])
+                corner=[0,"-"+width+"/2",0 if self.axis_position=="floor_centre" else "-"+height+"/2"])
+            roll = roll_angle(self.ups.get(i),x,y,z,h,length)
+            if roll is not None:
+                put("solid.move",name="Roll_"+tag,bodies=[body],axis=[1,0,0],angle=roll)
             put("solid.move",name="Grade_"+tag,bodies=[body],axis=[0,1,0],angle=tilt)
             put("solid.move",name="Place_"+tag,bodies=[body],axis=[0,0,1],angle=yaw,translate=pos)
         return out
 
     def geometry(self, spec):
-        pts = {p["id"]:[p[k] for k in "xyz"] for p in spec["nodes"]}
-        ways = {w["id"]:w for w in spec["airways"]}
         result = {}
-        for i,(a,b,body) in self.edges.items():
-            A,B = pts[a],pts[b]
-            length = dist(A,B)
-            require(number(length) and length>0, "巷道两端必须是不同的有效坐标。")
-            x,y,z = [(q-p)/length for p,q in zip(A,B)]
-            h = hypot(x,y)
-            u = [-y/h,x/h,0] if h else [copysign(1,z),0,0]
-            v = [-z*u[1],z*u[0],x*u[1]-y*u[0]]
-            w,t = ways[i]["width"],ways[i]["height"]
-            centre = [((p+q)*.5-o)*1000 for p,q,o in zip(A,B,self.origin)]
+        for _,body,A,B,w,t,length,u,v in self.sections(spec):
+            offset = t*500 if self.axis_position=="floor_centre" else 0.
+            centre = [((p+q)*.5-o)*1000+n*offset for p,q,o,n in zip(A,B,self.origin,v)]
             span = [(abs(q-p)+abs(m*w)+abs(n*t))*500 for p,q,m,n in zip(A,B,u,v)]
             result[body] = dict(center=centre,
                  bbox={"min":[c-r for c,r in zip(centre,span)],"max":[c+r for c,r in zip(centre,span)]},
@@ -146,20 +208,18 @@ class Chart:
     def verify(self, spec, report):
         """Independent ENZ check, including vertical shafts and every incident branch."""
         count = len(self.edges)
+        features = [c for c in self.commands(spec) if c['command'].startswith('solid.')]
         require(report["units"]=="mm" and not report["truncated"] and not report["bodies_truncated"]
-                and not report["timeline_truncated"] and report["marker"]==3*count
-                and report["timeline_total"]==len(report["timeline"])==3*count
+                and not report["timeline_truncated"] and report["marker"]==len(features)
+                and report["timeline_total"]==len(report["timeline"])==len(features)
                 and report["bodies_total"]==len(report["bodies"])==count and not report["active_sketch"],
                 "联动文档的单位、历史位置或实体清单已变。")
         require(not self.read_parameters(spec,report), "SolidCraft 数值和拟应用版本不一致。")
-        for j,i in enumerate(self.edges):
-            for k,(prefix,kind) in enumerate((("Drift_","BoxFeature"),("Grade_","MoveFeature"),("Place_","MoveFeature"))):
-                index = 3*j+k
-                step = report["timeline"][index]
-                tag = prefix+segment_id(i)+("_MC_"+self.stamp if not index else "")
-                require(step["id"]==index+1 and step["name"]==tag and step["type"]==kind
-                        and not any(step.get(f) for f in ("error","warning","suppressed","rolled_back")),
-                        "发现非联动特征、失效或隐藏的历史步骤。")
+        for index,(step,cmd) in enumerate(zip(report["timeline"],features)):
+            kind = "BoxFeature" if cmd["command"]=="solid.box" else "MoveFeature"
+            require(step["id"]==index+1 and step["name"]==cmd["params"]["name"] and step["type"]==kind
+                    and not any(step.get(f) for f in ("error","warning","suppressed","rolled_back")),
+                    "发现非联动特征、失效或隐藏的历史步骤。")
         pos = rel = 0.
         remaining = self.geometry(spec)
         for body in report["bodies"]:
@@ -174,7 +234,7 @@ class Chart:
             require(number(body["volume_mm3"]) and g["volume_mm3"] > 0, "SolidCraft 体积无效。")
             rel = max(rel,abs(body["volume_mm3"]/g["volume_mm3"]-1))
         require(not remaining and pos <= .001 and rel <= 1.e-7, "包围盒、形心或体积复核未通过。")
-        return dict(bodies=count, parameters=len(report["params"]), features=3*count,
+        return dict(bodies=count, parameters=len(report["params"]), features=len(features),
                     max_position_error_mm=pos, max_relative_volume_error=rel)
 
     def definitions(self, spec):

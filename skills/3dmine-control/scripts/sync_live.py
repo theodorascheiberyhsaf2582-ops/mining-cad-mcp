@@ -164,12 +164,13 @@ class Room:
         self.last_seen = state
         return state
 
-    def _resolve(self,state):
+    def _resolve(self,state,*,remember=True):
         for pin,spec in self.states:
             if pin==state["live_revision"]:
                 return spec
         spec = self.patch(self.spec,state["delta"])
-        self.states.append((state["live_revision"],spec))
+        if remember:
+            self.states.append((state["live_revision"],spec))
         return spec
 
     def snapshot(self, *, verify=False):
@@ -209,6 +210,30 @@ class Room:
         self.states.append((new["live_revision"],candidate))
         return new
 
+    def _manual(self,spec,changes):
+        need(type(changes) is list and all(type(k) is dict and k.get("field") in
+             ("width_m","height_m","k_kg_m3","start_m","end_m") for k in changes),
+             "请选择端点、实际矩形宽高或风阻摩擦系数。")
+        return self.patch(spec,M.manual(self.doc,changes))
+
+    def preview(self,live_revision,changes):
+        """Rebuild the canonical candidate without publishing a draft revision or caching it."""
+        _require_pin(live_revision)
+        with self.gate, C._current(self.work,self.name,self.revision,wait=LOCK_WAIT):
+            state = self._read()
+            need(live_revision==state["live_revision"],"联动草稿已更新，请核对后重新预览。")
+            spec = self._resolve(state,remember=False)
+            candidate = self._manual(spec,changes)
+            actual = M.diff(spec,candidate)
+            # Mirror _store: keep the current draft on a no-op and drop sub-tolerance
+            # differences from the published input before deriving geometry and flows.
+            delta = M.diff(self.spec,candidate) if actual else state["delta"]
+            model = self._model(self.patch(self.spec,delta),bool(delta))
+            need(self._read()["live_revision"]==live_revision,"预览期间草稿已更新，请重新核对。")
+            return dict(ok=True,preview=True,session=self.name,revision=self.revision,
+                        live_revision=live_revision,model=model,affected=changed_ids(spec,actual),
+                        count=len(actual),native_solver_verified=False,production_approval=False)
+
     def edit(self, live_revision, *, changes=None, actor="desk", native=None):
         _require_pin(live_revision)
         need(actor in ACTORS,"编辑来源无效。")
@@ -225,10 +250,7 @@ class Room:
                 if actor=="reset":
                     candidate = self.spec
                 elif actor in ("desk","mcp"):
-                    need(type(changes) is list and all(type(k) is dict and k.get("field") in
-                         ("width_m","height_m","k_kg_m3","start_m","end_m") for k in changes),
-                         "请选择端点、实际矩形宽高或风阻摩擦系数。")
-                    candidate = self.patch(spec,M.manual(self.doc,changes))
+                    candidate = self._manual(spec,changes)
                 else:
                     candidate = self.patch(spec,native)
             stable()
@@ -253,11 +275,17 @@ class Room:
                              reason.strip() or f"联动草稿第 {state['seq']} 步另建方案",check)
 
     def project(self,state,spec):
-        """No CAD I/O. Keep published flow only if every original input is restored."""
         if self.cache and self.cache[0]==state["live_revision"]:
             return self.cache[1]
+        result = self._model(spec,bool(state["delta"]))
+        result["live_revision"] = state["live_revision"]
+        self.cache = state["live_revision"],result
+        return result
+
+    def _model(self,spec,dirty):
+        """No CAD I/O. Keep published flow only if every original input is restored."""
         doc = self.doc
-        if not state["delta"]:
+        if not dirty:
             rows,flow = doc["segments"],doc["flow_source"]
             check = None
         else:
@@ -281,12 +309,14 @@ class Room:
                 edge = edges[i]
                 need((prev["start_node"],prev["end_node"])==(edge["from"],edge["to"])
                      and M.shared._pair(item)==M.shared._pair(prev), "草稿拓扑与源风网不一致。")
+                # Match vent_placement.from_network even when the axis follows the invert.
                 w,h = edge["width"]*500,edge["height"]*500
+                low,high = (0.,2*h) if self.base["placement"]["axis_position"]=="floor_centre" else (-h,h)
                 rows.append(dict(prev,start_m=seg["start"],end_m=seg["end"],length_m=seg["length_m"],
                     width_m=edge["width"],height_m=edge["height"],k_kg_m3=edge["k"],saved_m3s=None,
                     independent_m3s=values.get(i),mesh_area_m2=seg["normal_area_m2"],
                     vent_area_m2=item["area_m2"],u_axis=seg["u_axis"],v_axis=seg["v_axis"],
-                    prism_m3=seg["prism_m3"],section_xy_mm=[[-w,-h],[w,-h],[w,h],[-w,h]],mine_error_m=None))
+                    prism_m3=seg["prism_m3"],section_xy_mm=[[-w,low],[w,low],[w,high],[-w,high]],mine_error_m=None))
                 M.mark_control(rows[-1],edge)
             need(len(rows)==len(self.index) and {s["airway_id"] for s in rows}==self.index.keys(),
                  "未能生成完整模型。")
@@ -295,14 +325,12 @@ class Room:
         rows = [dict(s,display_route=f"V{s['airway_id']:03d}",
                      role="external" if s["airway_id"] in self.external
                      else s.get("role","physical")) for s in rows]
-        result = dict(segments=rows,flow_source=flow,independent_check=check,crs=doc["crs"],
+        return dict(segments=rows,flow_source=flow,independent_check=check,crs=doc["crs"],
                       z_datum=doc["z_datum"],teaching=doc["teaching"],kind=doc["kind"],
-                      name=doc["name"],live_revision=state["live_revision"],control_lesson=self.control_lesson,
+                      name=doc["name"],axis_position=self.base["placement"]["axis_position"],control_lesson=self.control_lesson,
                       controls_available=bool(doc["kind"]=="network" and len(rows)<=250 and
                                               any(s.get("fixed_flow_m3s") is not None for s in rows)),
                       effective_length_m=math.fsum(s["length_m"] for s in rows))
-        self.cache = state["live_revision"],result
-        return result
 
     def describe(self, pair=None, *, since=None, airway_id=None, include=False):
         state,spec = pair if pair is not None else self.snapshot()

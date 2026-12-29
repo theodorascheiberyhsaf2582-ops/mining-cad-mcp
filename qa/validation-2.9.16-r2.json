@@ -1,0 +1,219 @@
+{
+  "version": "2.9.16-r2",
+  "base": "2.9.16",
+  "base_commit": "2f59d924acc037b06ebafda2b4ece068d5ea3ed8",
+  "previous_main": "cfffeb21febfb8ee46bdc2dd7e4e64d7a67935bb",
+  "tested_local": "2026-12-30",
+  "platform": "Windows x64",
+  "distribution": "Cumulative update for 2.9.16, r1 and the project-tab preview. Same desktop executable and Python runtime.",
+  "update": {
+    "file": "updates/mining-cad-mcp-2.9.16-r2-Win64-Update.zip",
+    "sha256": "23fdbcb07770f53402072729f9b2ada00cce40f2f2c4527df3009938ae7f20cc",
+    "bytes": 588335,
+    "modules": 60
+  },
+  "regression": {
+    "python_passed": 635,
+    "python_command": "python -I -B -X utf8 tools/test_nonroad.py",
+    "excluded_road_tests": 25,
+    "node_passed": 344,
+    "node_files": [
+      "test_desk_transport.mjs",
+      "test_view_turn.mjs",
+      "test_live_files_ui.mjs",
+      "test_live_follow.js",
+      "test_native_readback.mjs",
+      "test_cad_move.mjs",
+      "test_cad_styles.mjs",
+      "test_cad_display.mjs",
+      "test_cad_translation.mjs",
+      "test_cad_frames.mjs",
+      "test_cad_compare.mjs",
+      "test_cad_station.mjs",
+      "test_cad_live_profile.mjs",
+      "test_cad_cut.mjs",
+      "test_cad_clearance.mjs",
+      "test_cad_contour.mjs",
+      "test_cad_lens.mjs",
+      "test_cad_depth.mjs",
+      "test_cad_marks.mjs",
+      "test_cad_landing.mjs",
+      "test_cad_atlas.mjs",
+      "test_cad_atlas_arrows.mjs",
+      "test_cad_segments.mjs",
+      "test_cad_locator.mjs",
+      "test_cad_stage_reader.mjs",
+      "test_cad_report_inputs.mjs"
+    ],
+    "unittest_skips": 0,
+    "node_skips": 0
+  },
+  "windows": {
+    "packages": [
+      "Portable",
+      "Complete"
+    ],
+    "base_variants_per_package": 3,
+    "installation_checks": [
+      "preflight",
+      "apply",
+      "repeat apply",
+      "verify original backup",
+      "restore",
+      "repeat restore",
+      "original file hashes"
+    ],
+    "updated_files": {
+      "Portable": 1160,
+      "Complete": 2965
+    },
+    "abrupt_exit": {
+      "files": 1137,
+      "restored": true,
+      "os_exit": 81,
+      "changed_at": 6,
+      "directions": [
+        "apply",
+        "restore"
+      ]
+    },
+    "transient_directory_locks": {
+      "steps": [
+        "native project",
+        "GIS",
+        "linked batch"
+      ],
+      "winerror": 32,
+      "successful_retries": 3,
+      "report_to_working_copy_verified": true
+    },
+    "desktop_self_test": {
+      "report_page": true,
+      "mine_page": true,
+      "webview2": true,
+      "overflow": false,
+      "original_executable": true
+    }
+  },
+  "workbench": {
+    "project_tabs": {
+      "projects": 2,
+      "report_stages_in_first": 5,
+      "working_sessions": [
+        8,
+        7
+      ],
+      "network_airways": 199
+    },
+    "checked_controls": [
+      "project search, pin, hide and reorder",
+      "tool groups and search",
+      "layer and object styles, selection and locks",
+      "endpoint, segment and linked movement preview",
+      "undo and redo",
+      "section and clearance views",
+      "thematic coloring, labels and measurement",
+      "draft overlay and press to view saved values",
+      "report stage comparison, return and latest copy"
+    ],
+    "mcp_app": {
+      "transport": "Local stdio, WebView2 sandbox iframe test host, scripted DOM events",
+      "protocol": "2025-11-25",
+      "resource_bytes": 2053379,
+      "tool_calls": {
+        "home": 20,
+        "desk_nav": 43,
+        "state": 8,
+        "project_transfer": 9,
+        "plan": 2,
+        "apply": 1,
+        "compare": 1
+      },
+      "tool_errors": 0,
+      "viewport_widths_css_px": [
+        300,
+        322,
+        338,
+        358,
+        370,
+        390,
+        420,
+        480,
+        510,
+        610,
+        628,
+        650,
+        670,
+        700,
+        740,
+        770,
+        771,
+        810,
+        940,
+        960,
+        1280
+      ],
+      "checks": 22,
+      "comparison_map_first_at_or_below_container_px": 690,
+      "overflow": false
+    },
+    "first_to_second": {
+      "airway": "V005",
+      "length_m": [
+        25,
+        27.35
+      ],
+      "friction_kg_m3": [
+        0.012,
+        0.009
+      ],
+      "model_rows": 8,
+      "untouched_report_inputs": true,
+      "reopened": true,
+      "independent_flow_comparison_unavailable": true,
+      "model_max_errors_m": {
+        "ledger": 0.0,
+        "mine": 0.0,
+        "vent": 0.0,
+        "sc": 0.0,
+        "ring": 0.0
+      }
+    },
+    "synthetic_exchange": {
+      "working_copies": 4,
+      "segments": 234,
+      "endpoints": 468,
+      "formats": [
+        "3DP",
+        "3DS",
+        "VSM",
+        "SolidCraft SC"
+      ],
+      "max_errors_m": {
+        "ledger": 0.0,
+        "mine": 0.0,
+        "vent": 0.0,
+        "sc": 8.987733679556355e-14,
+        "ring": 2.2989524033125404e-10
+      }
+    },
+    "flow_comparisons": {
+      "fixture_pairs": 2,
+      "airways_each": 199,
+      "arrows": 397,
+      "zero_no_arrow": 1,
+      "reversed_flow_cases": 3,
+      "max_display_rounding_m3_s": 4.995535665131001e-07
+    },
+    "unchanged_fixture_files": [
+      47,
+      1816
+    ]
+  },
+  "limits": [
+    "Single Windows PC with fresh extraction in a second directory.",
+    "The iframe harness used the installed server and an emulated MCP host. No direct clicks inside the Codex sidebar.",
+    "File readbacks and archived ventilation runs do not certify new native F5 calculations, live synchronization in external editors, or engineering suitability.",
+    "Road tests and proprietary road imports are outside this run."
+  ]
+}

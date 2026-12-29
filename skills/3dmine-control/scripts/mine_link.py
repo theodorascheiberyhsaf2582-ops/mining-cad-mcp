@@ -15,6 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 import native_project
+from mine_publish import publish_folder
 import native_view
 import project_check
 import project_inputs
@@ -234,7 +235,13 @@ def _publish(work,batch,fn):
         digest=sha(out/MANIFEST)
         need(_inventory(out)==files and digest==sha(out/MANIFEST),"输出文件发生变化。")
         need(_dest(work,batch)==path and not os.path.lexists(path),"同名批次已生成，停止发布。")
-        out.rename(path)
+
+        def recheck():
+            need(_dest(work,batch)==path and _inventory(out)==files and
+                 digest==sha(api().regular(out/MANIFEST,16*1024**2)),
+                 "重试发布前批次位置或内容发生变化。")
+
+        publish_folder(out,path,recheck)
     return _response(path,m,digest)
 
 def _verified(work,batch,expected_sha256=None,*,kind=None,verify_source=True):

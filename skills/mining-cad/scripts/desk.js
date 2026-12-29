@@ -1,11 +1,40 @@
 /* Mining CAD workbench. */
-(() => {
+(async () => {
 'use strict';
 const $=id=>document.getElementById(id);
+// The desktop host uses NavigateToString. Restore static styles before
+// creating a camera or reading layout. Standalone pages keep inline CSS.
+const sheet=$('desktopCSS');
+if(sheet){
+  try{
+    const stream=new Blob([Uint8Array.from(atob(sheet.textContent),c=>c.charCodeAt(0))]).stream();
+    const css=await new Response(stream.pipeThrough(new DecompressionStream('gzip'))).json();
+    const tags=['cadStyle','deskBase','deskShelf','deskWind'].map($);
+    for(const id of ['yxShell','overlayShell','cadSkin'])tags.push($(id).content.querySelector('style'));
+    if(!Array.isArray(css)||css.length!==tags.length||css.some(x=>!x||typeof x!=='string')||
+       tags.some(el=>el?.tagName!=='STYLE'||el.textContent))throw Error();
+    tags.forEach((el,i)=>{el.textContent=css[i];});
+    sheet.remove();
+  }catch{
+    document.documentElement.dataset.ready='error';
+    document.body.textContent='无法读取工作台样式，请核对本机安装文件与 WebView2 运行库。';
+    return;
+  }finally{$('deskWait')?.remove();}
+}
 const {View,station,nearest,profile,tint,paint,number,flow}=window.MineView;
 const on=(node,event,fn)=>node.addEventListener(event,fn);
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const icons={
+  lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2',
+  unlock:'M7 11V8a5 5 0 0 1 10-2M5 11h14v10H5zM12 15v2',
+  pin:'M8 3h8m-7 0v6l-3 3v2h12v-2l-3-3V3m-3 11v7',
+  eye:'M2 12C7 3 17 3 22 12 17 21 7 21 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  hide:'M3 3l18 18M10 6Q17 5 22 12l-3 4M6 7 2 12Q9 20 16 18M10 10l4 4',
+  ruler:'M3 15 15 3l6 6L9 21ZM6 12l3 3m0-6 2 2m1-5 3 3',
+  mark:'M4 8V5h16v3M12 5v14M8 19h8',
+  move:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  paint:'M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 1-3.7 2 2 0 0 1 1-3.7h2A3 3 0 0 0 21 10c0-4-4-7-9-7zM7 12h.01M9 8h.01M14 7h.01M17 10h.01',
+  adjust:'M3 6h9m4 0h5M3 12h4m4 0h10M3 18h12m4 0h2M12 4h4v4h-4zM7 10h4v4H7zM15 16h4v4h-4z',
  cube:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
  road:'m7 3-5 18M17 3l5 18M12 3v3m0 4v4m0 4v3',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 4.5 2.6C12 12.4 12 13 12 14m0 3h.01',
@@ -81,7 +110,7 @@ async function transport(action,args={}){
   try{return JSON.parse(text);}catch{throw Error('宿主未转交工作台数据。请重新加载 MCP 连接。');}
 }
 async function call(action,args={}){
-  if((!child&&!side)||!['case_data','project_model','project_scene'].includes(action))return transport(action,args);
+  if((!child&&!side)||(!['case_data','project_model','project_scene'].includes(action)&&!(action==='desk_nav'&&args?.stage_preview)))return transport(action,args);
   let part=await transport('project_transfer',{action,body:args});
   const {key,bytes}=part;
   if(!Number.isSafeInteger(bytes)||bytes<1||bytes>132*1024*1024)throw Error('模型尺寸无效。');
@@ -139,6 +168,7 @@ function applyTarget(t){
   if(t?.example==='yunxiu'){
     const axis=Number.isInteger(t.airway_id)&&t.airway_id>=1&&t.airway_id<=238?t.airway_id:null;
     if(!appReady){caseRequested=true;initialAxis=axis;return;}
+    if(draft){toast('请先完成当前编辑，再打开云岫全矿。',true);return;}
     if(!$('yxCase')?.open&&!$('dialog').open&&!busy)(hub?hub.choose('云岫铜矿','full',axis):window.MiningShowcase(null,axis)).catch(fail);
     return;
   }
@@ -168,6 +198,7 @@ if(child)on(window,'message',e=>{
     send({jsonrpc:'2.0',id:m.id,result:{}});appReady=false;
   }
 });
+let connectionIndex,directOnly=false;
 let userTheme=false,home={},kind='mine',session=null,model=null,selected=11,query='',draft=false;
 let currentRoad=null,roadItem=null,index=0,track=false,polling=false,latest=null,pinBatch=null,editBaseline=null;
 let roadCache=null;
@@ -179,20 +210,19 @@ const examples=window.MineExamples({$,btn,esc,field,note,txt,option,pathRow,moda
     if(id!==null){selectSegment(id);view.focus();}
   },
   refreshCatalog:async()=>{home=await call('home');if(model||currentRoad)bar();return home;}});
-if(!snapshot&&(native||child||side))window.MiningCaseEdit=arg=>$('rt')?.open?'请先退出即时联动，再创建新会话。':examples.start(arg);
+if(!snapshot&&(native||child||side))window.MiningCaseEdit=arg=>$('rt')?.open?'请先退出即时联动，再创建新方案。':examples.start(arg);
 const plans=window.MinePlans({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
-  state:()=>({session,kind,latest,model,selected,native,home}),history,coords,coordChanges,captureChanges,draftGuard,
+  state:()=>({session,kind,latest,model,selected,native,home}),guardGeometry:verifyGeometry,history,coords,coordChanges,captureChanges,draftGuard,
   opened:async (data,id)=>{
-    home.sessions=[data,...home.sessions.filter(s=>s.session!==data.session)];
+    try{home=await call('home');}catch{home.sessions=[data,...home.sessions.filter(s=>s.session!==data.session)];}
     showState(data);
-    if(id!=null){selectSegment(id);view.focus();}
-    try{home=await call('home');bar();}catch{statusNote();}
+    if(id!=null&&model.segments.some(s=>s.airway_id===id)){selectSegment(id);view.focus();}
   }});
 // Following an edition is read-only. Only the same explicit consent dialog as the main view starts a watcher.
 if(!snapshot&&(native||child||side))window.MiningCaseWatch=async(entry,oldState)=>{
   if(draft||busy||kind!=='mine'||!appReady||!$('yxCase')?.open||$('dialog').open||
      session?.session!==entry.session||session?.source_sha256!==entry.source||
-     MineLive.watcher(session)!==oldState||oldState==='elsewhere')throw Error('请在当前会话复核监听状态。');
+     MineLive.watcher(session)!==oldState||oldState==='elsewhere')throw Error('请在当前方案复核监听状态。');
   if(oldState==='here'){
     await run('暂停监听',()=>monitor(false));
     return;
@@ -230,18 +260,563 @@ const f5=window.MineF5({$,btn,note,field,esc,txt,tag,option,modal,close,run,call
 const air=window.MineAir({$,btn,esc,field,note,txt,tag,modal,close,call,run,native,number,pathRow,
   guard:draftGuard,state:()=>({session,latest}),home:()=>home,open:openSession});
 const studies=window.MineStudies({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,
-  project:()=>hub?.current(),home:()=>home,guard:draftGuard,fail,open:async(name,addAir=false)=>{await openSession(name);if(addAir)await air.start();}});
-const view=new View($('render'),id=>{
+  project:()=>hub?.current(),completed:r=>hub?.built(r),home:()=>home,guard:draftGuard,fail,open:async(name,addAir=false,data)=>{await openSession(name);if(data)hub?.afterOpen(data);if(addAir)await air.start();}});
+const view=new View($('render'),(id,extend)=>{
   if(busy||$('dialog').open)return;
+  if(extend&&!draft&&kind==='mine'&&view.cad)return view.cad.extend('v'+id);
   if(kind==='mine')selectSegment(id);else setStation(id);
 });
+view.onShade=shadeBar;
+// A pointer trace is transient. It cannot select, scroll a list, write a draft
+// or change the camera. The keyboard can also trace a row before choosing it.
+function pointerTrace(){
+  const canvas=view.canvas;
+  let queued=0,tag=null;
+  const ready=()=>kind==='mine'&&!!model&&!draft&&!busy&&!view.drag.size&&!view.meter?.picking()&&
+     !$('app').classList.contains('inspecting')&&!document.querySelector('dialog[open]')&&canvas.clientWidth>0;
+  function clear(){
+    if(queued){cancelAnimationFrame(queued);queued=0;}
+    if(!view.pointed)return;
+    if(tag)delete tag.dataset.pointed;
+    tag=view.pointed=null;delete canvas.dataset.target;
+    view.draw();
+  }
+  function set(id,count=1){
+    if(!id||view.shade?.muted?.has('v'+id))return clear();
+    if(view.pointed?.id===id&&view.pointed.count===count)return;
+    clear();
+    view.pointed={id,count};
+    canvas.dataset.target=String(id);
+    tag=$('segments')?.querySelector('[data-segment="'+id+'"]');
+    if(tag)tag.dataset.pointed='true';
+    view.draw();
+  }
+  on(canvas,'pointermove',e=>{
+    if(e.pointerType==='touch'||e.buttons||view.drag.size)return clear();
+    if(queued)cancelAnimationFrame(queued);
+    queued=requestAnimationFrame(()=>{
+      queued=0;
+      if(!ready())return clear();
+      const box=canvas.getBoundingClientRect();
+      const x=(e.clientX-box.left)*view.w/box.width,y=(e.clientY-box.top)*view.h/box.height;
+      const [id]=view.targets(x,y);
+      set(id,id?view.targets(x,y,true).length:0);
+    });
+  });
+  for(const root of [$('tree'),$('detail')]){
+    const point=e=>{
+      const btn=e.target.closest('[data-segment],[data-neighbor]');
+      if(!btn||e.pointerType==='touch'||e.buttons||!ready()||view.cad?.guard?.())return clear();
+      const id=Number(btn.dataset.segment||btn.dataset.neighbor);
+      const row=model.segments.find(s=>s.airway_id===id);
+      if(row&&view.pickable(row))set(id);else clear();
+    };
+    on(root,'pointerover',point);on(root,'focusin',point);
+    on(root,'focusout',clear);
+    root.addEventListener('scroll',clear,true);
+  }
+  for(const elem of [canvas,$('tree'),$('detail')]){
+    on(elem,'pointerleave',clear);on(elem,'pointercancel',clear);
+  }
+  for(const type of ['pointerdown','wheel','keydown'])document.addEventListener(type,clear,true);
+  on(window,'blur',clear);on(window,'resize',clear);
+  return clear;
+}
+const unpoint=pointerTrace();
+
+window.MineCAD.configure(!snapshot&&(native||child||side)?appearance=>window.MineCAD.requestStyles(call,appearance):null,()=>home?.workspace_id||'',styleIndicator);
+// A model may no longer have a canvas after the user switches projects.
+// Only explicit saves are sent, each with that model's original revision.
+function styleIndicator(){
+  const drafts=window.MineCAD.pendingStyles(),n=drafts.length,b=$('cadPending');
+  b.hidden=!n;
+  b.querySelector('b').textContent=String(n);
+  b.title=n+' 份外观尚未保存，查看改动';
+  b.setAttribute('aria-label',b.title);
+  b.classList.toggle('attention',drafts.some(store=>store.status().conflict));
+}
+function styleReview(){
+  const rows=window.MineCAD.pendingStyles();
+  if(!rows.length||$('dialog').open)return;
+  modal('待保存的外观',
+    '<div class="cp-tip">外观保存在本机，不修改模型。关闭工作台会丢失未保存的设置。</div>'+
+    '<div id="cadReview"></div><span id="cadReviewState" role="status"></span>',
+    btn('close','关闭','','framed','','id="cadDone"')+'<button type="button" id="cadSaveAll" class="primary">全部保存</button>');
+  const container=$('cadReview'),all=$('cadSaveAll'),dialog=$('dialog');
+  const pageSize=20,formats=rows.map(()=>({page:0,open:rows.length===1}));
+  const value=t=>/^#[a-f0-9]{6}$/i.test(t)?'<i style="background:'+t+'" aria-hidden="true"></i>'+esc(t):esc(t);
+  const line=x=>'<span class="cp-prop"><span>'+esc(x.title)+'</span><s>'+value(x.was)+'</s><span aria-hidden="true">→</span><strong>'+value(x.now)+'</strong></span>';
+  const action=(k,t,c='',other='')=>'<button type="button" class="'+c+'" data-cp="'+k+'" '+other+'>'+t+'</button>';
+  function box(store,i){
+    const s=store.status(),{title,changes,difference:d}=store.review(),f=formats[i];
+    const count=changes.length,pages=Math.ceil(count/pageSize);
+    f.page=Math.max(0,Math.min(pages-1,f.page));
+    const a=f.page*pageSize,b=Math.min(a+pageSize,count);
+    const changed=d?'需要选择':s.waiting?'正在保存':count?count+' 个对象':'';
+    const tip=s.invalid||d?'<div class="cp-warning">'+esc(s.message)+'</div>':
+      s.message&&count&&!s.waiting?'<div class="cp-result">'+esc(s.message)+'</div>':'';
+    const mark=!s.waiting&&!d&&!count?'<span class="cp-ok">'+icon('check')+(s.message==='已保存到本机'?'已保存':'与本机一致')+'</span>':
+      d?'':!s.loaded&&!s.waiting?action('recheck','重新核对','framed'):
+        action('save',s.waiting?'处理中…':'保存','framed',s.waiting?'disabled':'');
+    const diff=d?'<div class="cp-choice"><b>'+esc(d.name)+' · '+esc(d.field)+'</b><span>原设置 '+esc(d.was)+
+      '　'+s.position+' / '+s.count+'</span><div>'+action('mine','保留本窗口 '+value(d.mine),'framed')+
+      action('theirs','采用已存 '+value(d.theirs),'framed')+'</div></div>':'';
+    const pager=pages<2?'':'<div class="cp-pages">'+action('prev','上一页','framed',!a?'disabled':'')+
+      '<span>'+(a+1)+' – '+b+' / '+count+'</span>'+action('next','下一页','framed',b===count?'disabled':'')+'</div>';
+    const list=count?'<details'+(f.open?' open':'')+'><summary>查看改动</summary><div class="cp-items">'+
+      changes.slice(a,b).map(row=>'<div><b>'+esc(row.name)+'</b>'+row.values.map(line).join('')+'</div>').join('')+'</div>'+pager+'</details>':'';
+    return '<section class="cp-entry" data-index="'+i+'"><div class="cp-name"><div><b>'+esc(title)+
+      '</b>'+(changed?'<small>'+changed+'</small>':'')+'</div>'+mark+'</div>'+tip+diff+list+'</section>';
+  }
+  function paint(){
+    if(!dialog.open||!container.isConnected)return;
+    const active=document.activeElement,ix=active.closest('.cp-entry')?.dataset.index,cmd=active.dataset.cp;
+    for(const el of container.querySelectorAll('.cp-entry details'))formats[el.closest('.cp-entry').dataset.index].open=el.open;
+    const states=rows.map(row=>row.status()),left=states.filter(s=>s.dirty||s.conflict).length;
+    all.hidden=left<2;
+    $('cadDone').textContent=left?'关闭':'完成';
+    $('cadDone').title=$('cadDone').textContent;
+    $('cadDone').className=left?'framed':'primary';
+    all.disabled=states.some(s=>s.conflict||s.waiting||!s.loaded);
+    all.textContent='全部保存（'+left+'）';
+    container.innerHTML=rows.map(box).join('');
+    $('cadReviewState').textContent=left?'还有 '+left+' 份外观尚未保存':'已全部与本机设置一致';
+    if(active===all&&all.hidden)$('cadDone').focus({preventScroll:true});
+    if(ix!==undefined&&cmd){
+      const entry=container.children[ix];
+      (entry.querySelector('[data-cp="'+cmd+'"]:not(:disabled)')||entry.querySelector('button:not(:disabled)')||
+        $('dactions').querySelector('button')).focus({preventScroll:true});
+    }
+  }
+  async function save(stores){
+    if(busy)return;
+    await run('保存外观',async()=>{
+      for(const store of stores){
+        if(!window.MineCAD.pendingStyles().includes(store)||store.blocked())continue;
+        await store.transfer(true);
+      }
+    });
+    paint();
+  }
+  all.onclick=()=>save(rows);
+  on(container,'click',e=>{
+    const button=e.target.closest('button[data-cp]');
+    if(!button||button.disabled||busy)return;
+    const item=button.closest('.cp-entry'),i=+item.dataset.index,k=button.dataset.cp;
+    if(k==='save')return save([rows[i]]);
+    if(k==='recheck')return rows[i].recheck();
+    if(k==='mine'||k==='theirs')rows[i].choose(k==='mine');
+    if(k==='prev'||k==='next')formats[i].page+=k==='next'?1:-1;
+    paint();
+    if(k==='prev'||k==='next')container.children[i].querySelector('summary').scrollIntoView({block:'nearest'});
+  });
+  const refresh=()=>{if(!busy)paint();};
+  for(const store of rows)store.listeners.add(refresh);
+  dialog.addEventListener('close',()=>{for(const store of rows)store.listeners.delete(refresh);},{once:true});
+  paint();
+}
+function stackStatus(ids){
+  const b=$('cadStackButton');
+  if(!b||kind!=='mine')return;
+  const k=ids.join(',');
+  if(b.dataset.ids===k)return;
+  b.dataset.ids=k;b.hidden=ids.length<2;
+  if(!b.hidden){
+    b.querySelector('span').textContent='投影重叠 · '+ids.length+' 段';
+    b.setAttribute('aria-label',b.querySelector('span').textContent+'，按标高选择巷道');
+  }
+}
+view.onStack=stackStatus;
+function airwayMenu(ids,x,y){
+  if(busy||kind!=='mine'||!model||!view.cad||$('dialog').open||$('rt').open||hub&&!hub.main())return;
+  if(draft||mover.current()){toast('编辑中的巷道保持不变。请先完成当前输入。');return;}
+  const a=view.cad,source=model,owner=session,dialog=$('dialog');
+  const valid=()=>a===view.cad&&model===source&&session===owner&&kind==='mine'&&!draft&&!busy;
+  const location=s=>{
+    const lo=Math.min(s.start_m[2],s.end_m[2]),hi=Math.max(s.start_m[2],s.end_m[2]);
+    return '标高 '+number(lo,2)+(hi-lo<.005?'':' ～ '+number(hi,2))+' m';
+  };
+  const set=new Set(ids);
+  const rows=source.segments.filter(s=>set.has(s.airway_id)&&!a.excluded('v'+s.airway_id));
+  if(!rows.length)return;
+  if($('cadInspector')?.querySelector('[data-cad]')?.shadowRoot?.querySelector('.choosing'))return;
+  const button=(name,label,i,reason='',tail='')=>'<button type="button" data-quick="'+name+'" title="'+
+    esc(reason||label)+'"'+(reason?' disabled':'')+'>'+icon(i)+'<span>'+esc(label)+'</span>'+tail+'</button>';
+  modal('巷道快捷操作','<div id="cadContext"></div>');
+  const box=$('cadContext');
+  function place(){
+    const r=dialog.getBoundingClientRect(),w=innerWidth,h=innerHeight,b=7;
+    dialog.style.setProperty('--quick-x',Math.round(Math.max(b,Math.min(w-r.width-b,x+r.width+b>w?x-r.width-3:x+3)))+'px');
+    dialog.style.setProperty('--quick-y',Math.round(Math.max(b,Math.min(h-r.height-b,y)))+'px');
+    dialog.scrollTop=0;
+    box.querySelector('button:enabled')?.focus({preventScroll:true});
+  }
+  function actions(s){
+    const id=s.airway_id,k='v'+id,locked=a.locked(k),hidden=a.hidden(k),isolated=a.isolated();
+    const off=a.guard()||'',outside=s.role==='external';
+    const blocked=off||(hidden?'请先恢复显示':locked?'这段巷道已锁定':'');
+    const reason=blocked||model.section_warning||(outside?'外部边界不能移动':snapshot?'离线快照仅供查看':
+      !session||session.state!=='clean'||session.pending?.length||latest?'请先核对最新版本及工作副本':'');
+    const title=window.MineView.airwayName(s,true);
+    $('dialogTitle').textContent=title;
+    const detail=window.MineView.airwaySubtitle(s);
+    const restore=a.rows.filter(r=>a.masked(r.key)).length;
+    box.innerHTML='<div class="cq-description">'+(detail?'<b>'+esc(detail)+'</b>':'')+
+      '<span>'+esc([s.start_node+' → '+s.end_node,number(s.length_m,3)+' m'].join('　'))+'</span></div>'+
+      button('focus','定位并放大','aim',hidden?'请先恢复显示':'')+
+      (!outside?button('measure','测量两端距离','ruler',blocked||(!canPick(s)?'请先显示巷道体或轴线':'')):'')+
+      button('style','编辑外观','paint','',sw(a.tint(k)))+
+      (!snapshot&&!outside?button('move','移动这段巷道','move',reason):'')+
+      '<hr>'+button('isolate',isolated?'退出隔离':'只看这段巷道','cube',isolated?'':off||(hidden?'请先恢复显示':''))+
+      button('visible',a.masked(k)?'显示巷道':'隐藏巷道',a.masked(k)?'eye':'hide',off||(isolated?'请先退出隔离':''))+
+      button('lock',locked?'解锁巷道':'锁定巷道',locked?'unlock':'lock',off)+
+      (restore?button('show','恢复本范围隐藏项','layers',off,'<small>'+restore+'</small>'):'')+
+      (rows.length>1?'<hr>'+button('back','返回重叠巷道','left'):'');
+    box.onclick=e=>{
+      const b=e.target.closest('[data-quick]');if(!b||b.disabled)return;
+      const op=b.dataset.quick;
+      try{
+        if(!valid()||a.excluded(k))throw Error('巷道已变化，请重新选择。');
+        if(op==='back'){list();return;}
+        close();
+        if(op==='measure')return measureDialog(id);
+        if(op==='style'){selectSegment(id);a.open(k);return;}
+        if(a.guard())throw Error(a.guard());
+        if(op==='focus'||op==='move'||op==='isolate'&&!a.isolated()){
+          if(a.hidden(k))throw Error('巷道已隐藏，请先恢复显示。');
+          selectSegment(id);
+          if(selected!==id)return;
+          if(op==='focus'){view.focus();$('viewport').focus({preventScroll:true});return;}
+          if(op==='move'){mover.start();return;}
+        }
+        if(!a.quick(k,op))throw Error('操作范围已变化，请重新选择。');
+        if(op==='isolate'||op==='show')view.fit();
+      }catch(error){close();fail(error);}
+    };
+    place();
+  }
+  function list(){
+    $('dialogTitle').textContent='选择巷道 · '+rows.length+' 段';
+    const z=s=>(s.start_m[2]+s.end_m[2])*.5;
+    rows.sort((a,b)=>z(b)-z(a)||a.airway_id-b.airway_id);
+    box.innerHTML='<p class="cq-description">按中点标高从高到低排列</p>'+rows.map((s,i)=>
+      '<button type="button" data-candidate="'+i+'"'+(s.airway_id===selected?' aria-current="true"':'')+'>'+
+      sw(view.shade?.colors.get('v'+s.airway_id)||a.tint('v'+s.airway_id))+
+      '<span><b>'+esc(window.MineView.airwayName(s,true))+'</b><small>'+esc(location(s))+'</small></span></button>').join('');
+    box.onclick=e=>{
+      const el=e.target.closest('[data-candidate]');if(!el)return;
+      if(!valid()){close();return;}
+      actions(rows[Number(el.dataset.candidate)]);
+    };
+    place();
+  }
+  box.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();return;}
+    if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    const buttons=[...box.querySelectorAll('button:enabled')],n=buttons.length,i=buttons.indexOf(document.activeElement);
+    const j=e.key==='Home'?0:e.key==='End'?n-1:(i+(e.key==='ArrowDown'?1:-1)+n)%n;
+    buttons[j]?.focus();
+  };
+  if(rows.length===1)actions(rows[0]);else list();
+}
+view.onContext=airwayMenu;
+function menuByButton(el){
+  const r=el.getBoundingClientRect();
+  airwayMenu([Number(el.dataset.segment||selected)],r.right,r.top);
+}
+on($('tree'),'contextmenu',e=>{
+  const el=e.target.closest('[data-segment]');
+  if(!el)return;
+  e.preventDefault();airwayMenu([Number(el.dataset.segment)],e.clientX,e.clientY);
+});
+on($('dialog'),'click',e=>{
+  if(e.target!==$('dialog')||!$('cadContext')||!$('dialog').open)return;
+  const r=e.target.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
+});
+on($('dialog'),'contextmenu',e=>{if($('cadContext'))e.preventDefault();});
+on(window,'resize',()=>{if($('cadContext')&&$('dialog').open)close();});
+function canPick(s){return view.pickable(s);}
+// Measurements are transient. Use original endpoint coordinates for numbers,
+// and only project to the viewport for hit testing and drawing.
+function measureDialog(target=null){
+  if(kind!=='mine'||!model||busy||$('dialog').open)return;
+  draftGuard();
+  const blocked=view.cad?.guard();if(blocked)throw Error(blocked);
+  const base=model,a=view.cad,bar=$('measureBadge');
+  const allowed=()=>model===base&&kind==='mine'&&a===view.cad&&!draft&&!mover.current()&&!a?.guard();
+  const eligible=()=>base.segments.filter(s=>s.role!=='external'&&canPick(s));
+  const segments=eligible(),{nodes,conflicts}=window.MineMove.measureNodes(segments);
+  if(nodes.size<2)throw Error('至少需要两个可见、未锁定且坐标一致的实体节点。请核对图层和标高范围。');
+  const active=segments.find(s=>s.airway_id===(target??selected));
+  if(target!=null&&!active)throw Error('这段巷道已发生变化，请重新选择。');
+  const list=[...nodes.values()].sort((x,y)=>x.id.localeCompare(y.id,'zh-CN',{numeric:true}));
+  const previous=target==null?view.meter?.pair():null;
+  const pair=previous?previous.map(n=>nodes.get(n?.id)):[nodes.get(String(active?.start_node??'')),nodes.get(String(active?.end_node??''))];
+  const description=n=>n.id+'　·　标高 '+number(n.point[2],3)+' m';
+  const project=p=>view.at(p.map((v,i)=>v-view.origin[i]));
+  const valid=()=>pair[0]&&pair[1]&&pair[0]!==pair[1];
+  const measure=()=>window.MineMove.measurePair(pair[0].point,pair[1].point);
+  const signed=v=>(v>=.0005?'+':'')+number(Math.abs(v)<.0005?0:v,3);
+  const m=v=>number(v,3)+' m',names=['起点 A','终点 B'];
+  let picking=-1;
+  function edit(){
+    if(!allowed())return stop();
+    const select=i=>'<div class="mp-end"><label for="mp'+i+'"><b>'+('AB'[i])+'</b>'+names[i].slice(0,2)+'</label>'+
+      '<select id="mp'+i+'">'+option('','选择节点',!pair[i])+list.map((n,k)=>option(k,description(n),pair[i]===n)).join('')+'</select>'+
+      '<button type="button" class="framed" data-end="'+i+'" aria-label="在图上选'+names[i]+'">'+icon('aim')+'图上选</button>'+
+      '<div id="mpPoint'+i+'"></div></div>';
+    modal('节点量距','<div id="meterPanel">'+select(0)+select(1)+
+      '<div id="mpResult" aria-live="polite"></div>'+
+      note('按模型坐标计算两点直距，不沿巷道累加。仅列出可见、未锁定的实体巷道节点。'+
+        (conflicts?' 已跳过 '+conflicts+' 个坐标冲突的节点。':''))+'</div>',
+      '<button type="button" id="meterSwap" class="framed">'+icon('sync')+'互换起终点</button>'+btn('close','取消','','framed')+
+      '<button type="button" id="meterView" class="primary">'+icon('aim')+'在图中查看</button>');
+    function update(){
+      for(const [i,n] of pair.entries()){
+        $('mp'+i).value=n?String(list.indexOf(n)):'';
+        $('mpPoint'+i).textContent=n?n.point.map((v,k)=>'ENZ'[k]+' '+number(v,3)).join('　'):'';
+      }
+      const stats=$('mpResult');
+      $('meterView').disabled=!valid();
+      $('meterSwap').disabled=!pair[0]&&!pair[1];
+      if(!valid()){stats.textContent=pair[0]&&pair[1]?'起终点相同，请选择另一个节点。':'选好起点和终点后显示量距结果。';return;}
+      const r=measure();
+      const cell=(k,v)=>'<span><small>'+esc(k)+'</small><b>'+esc(v)+'</b></span>';
+      stats.innerHTML='<div>'+cell('空间直距',m(r.distance))+cell('水平距',m(r.plan))+cell('高差 ΔZ',signed(r.rise)+' m')+'</div>'+
+        '<small>从 A 到 B　ΔE '+signed(r.east)+' m　ΔN '+signed(r.north)+' m</small>';
+    }
+    const panel=$('meterPanel');
+    panel.onchange=()=>{
+      for(let i=0;i<2;i++){const k=$('mp'+i).value;pair[i]=k===''?undefined:list[+k];}
+      update();
+    };
+    panel.onclick=e=>{
+      const b=e.target.closest('[data-end]');if(!b)return;
+      start(+b.dataset.end);
+    };
+    $('meterSwap').onclick=()=>{pair.reverse();update();};
+    $('meterView').onclick=()=>{if(valid())start(-1);};
+    update();
+  }
+  function stop(){
+    if(view.meter!==tool)return;
+    view.meter=null;bar.hidden=true;bar.replaceChildren();
+    $('viewport').classList.remove('measuring');
+    $('cadMeasure')?.setAttribute('aria-pressed','false');
+    view.draw();
+  }
+  function frame(){
+    if(view.meter!==tool||!valid()||picking>=0)return;
+    const s=measure(),[a,b]=pair.map(n=>n.point);
+    view.centre=a.map((v,i)=>((v-view.origin[i])+(b[i]-v)*.5));
+    view.s=Math.min(3100,Math.min(view.w,view.h)*.60/Math.max(.1,s.distance));
+    view.fitted=false;view.draw();
+  }
+  function start(index){
+    if(!allowed())throw Error('模型已发生变化，请重新量距。');
+    close();view.meter?.stop();view.cad?.close();
+    view.meter=tool;picking=index;
+    const prompt=picking>=0?'点选'+names[index]:'直距 '+m(measure().distance);
+    const detail=picking>=0?'可拖动旋转，滚轮缩放':'高差 '+signed(measure().rise)+' m';
+    const desc=picking>=0?'':pair[0].id+' → '+pair[1].id;
+    bar.innerHTML=icon('ruler')+(desc?'<b title="'+esc(desc)+'">'+esc(desc)+'</b>':'')+'<strong>'+esc(prompt)+'</strong><span>'+esc(detail)+'</span>'+
+      (desc?'<small hidden>投影重合</small>':'')+
+      (picking<0?ic('measureFrame','aim','定位起终点'):'')+btn('measure','详情','','framed','查看节点与坐标（D）')+ic('measureExit','x','退出量距（Esc）');
+    bar.hidden=false;
+    $('cadMeasure')?.setAttribute('aria-pressed','true');
+    $('viewport').classList.toggle('measuring',picking>=0);
+    $('viewport').focus({preventScroll:true});
+    if(matchMedia('(max-width:600px)').matches)$('viewport').scrollIntoView({block:'nearest'});
+    const out=([x,y])=>x<36||x>view.w-55||y<62||y>view.h-(view.shade?102:64);
+    if(picking<0&&pair.some(n=>out(project(n.point))))frame();
+    else view.draw();
+  }
+  function accept(id){
+    if(view.meter!==tool||!allowed()||picking<0||!nodes.has(id))return;
+    pair[picking]=nodes.get(id);picking=-1;
+    stop();edit();
+  }
+  function pick(x,y){
+    if(picking<0)return false;
+    if(busy||$('dialog').open||$('rt').open)return true;
+    if(!allowed()){stop();return true;}
+    const hits=window.MineMove.measureHits(nodes,project,x,y,12);
+    if(!hits.length){toast('请点选青色圆点，或在详情中按编号选择。');return true;}
+    if(hits.length===1){accept(hits[0]);return true;}
+    modal('选择'+names[picking],note('附近有多个节点，按编号和标高选择。')+
+      '<div id="meterHits">'+hits.map((k,i)=>'<button type="button" class="framed" data-hit="'+i+'">'+
+        esc(description(nodes.get(k)))+icon('right')+'</button>').join('')+'</div>',btn('close','返回图中','','framed'));
+    $('meterHits').onclick=e=>{
+      const b=e.target.closest('[data-hit]');if(!b)return;
+      accept(hits[+b.dataset.hit]);
+    };
+    return true;
+  }
+  function markers(){
+    const pts=pair.map((n,i)=>n&&picking!==i?project(n.point):null);
+    const overlap=pts[0]&&pts[1]&&Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1])<23;
+    return {pts,overlap};
+  }
+  function reserve(){
+    const {pts,overlap}=markers();
+    return pts.filter(Boolean).map(([x,y])=>overlap?[x-27,y-30,x+27,y+6]:[x-12,y-12,x+12,y+12]);
+  }
+  function draw(g){
+    g.save();
+    const circle=([x,y],r,ink)=>{
+      g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=ink;g.fill();
+      g.strokeStyle='#071a27';g.lineWidth=r>=9?2.6:1.8;g.stroke();
+    };
+    if(picking>=0){
+      for(const n of nodes.values())circle(project(n.point),4.4,'#69ebff');
+    }
+    const {pts,overlap}=markers();
+    if(pts[0]&&pts[1]){
+      const marker=bar.querySelector('small');
+      if(marker&&marker.hidden===!!overlap)marker.hidden=!overlap;
+      const [[x,y],[u,v]]=pts;
+      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);
+      g.lineWidth=4;g.strokeStyle='#082531';g.stroke();g.setLineDash([7,4]);
+      g.lineWidth=2.3;g.strokeStyle='#8df5ff';g.stroke();g.setLineDash([]);
+    }
+    g.textAlign='center';g.textBaseline='middle';g.font='700 12px "Segoe UI",sans-serif';
+    for(const [i,p] of pts.entries()){
+      if(!p)continue;
+      const [x,y]=p,ink=i?'#c7c6ff':'#8df5ff';
+      if(overlap){
+        const dx=i?14:-14;
+        g.beginPath();g.moveTo(x,y);g.lineTo(x+dx,y-17);g.strokeStyle=ink;g.lineWidth=2;g.stroke();
+        circle(p,3,ink);circle([x+dx,y-17],10,ink);
+        g.fillStyle='#092333';g.fillText('AB'[i],x+dx,y-17);
+      }else{
+        circle(p,10,ink);g.fillStyle='#092333';g.fillText('AB'[i],x,y);
+      }
+    }
+    g.restore();
+  }
+  function recheck(){
+    if(!allowed()||segments.some(s=>!canPick(s))||eligible().length!==segments.length)stop();
+  }
+  const tool={stop,frame,reserve,pair:()=>pair.slice(),pick,draw,recheck,picking:()=>picking>=0};
+  edit();
+}
+function chooseAt(ids,projected=false){
+  if(busy||kind!=='mine'||$('dialog').open)return;
+  draftGuard();
+  const problem=view.cad?.guard();
+  if(problem)throw Error(problem);
+  const target=new Set(ids);
+  const list=model.segments.filter(s=>target.has(s.airway_id)&&!view.cad?.hidden('v'+s.airway_id));
+  const height=r=>(r.start_m[2]+r.end_m[2])/2;
+  list.sort((a,b)=>height(b)-height(a)||a.airway_id-b.airway_id);
+  if(list.length<2){toast('当前没有可切换的重叠巷道。');return;}
+  const cards=list.map(s=>{
+    const a=s.start_m[2],b=s.end_m[2],id=s.airway_id;
+    const z=(a===b?number(a,3):number(a,3)+' → '+number(b,3))+' m';
+    const name=window.MineView.airwayName(s,true);
+    const q=Number.isFinite(flow(s))?window.MineView.branchText(s,'flow',false).split(' · ').pop():'';
+    const current=id===selected,enabled=canPick(s);
+    return btn('cadPickAt','<span class="cs-name"><b>'+esc(name)+'</b><span>'+(current?'当前':enabled?'选择':'已锁定')+'</span></span>'+
+      '<span class="cs-height">标高 '+esc(z)+'</span><small>'+esc(s.start_node)+' → '+esc(s.end_node)+
+      '　'+number(s.length_m,3)+' m'+(q?'　'+esc(q):'')+'</small>','','cs-item',
+      name+' · '+z+(q?' · '+q:''),'data-airway="'+id+'" aria-pressed="'+current+'"'+(enabled?'':' disabled'));
+  }).join('');
+  const desc=projected?'这些巷道在当前视角下重叠，实际空间位置可能不同。':'这些巷道经过点选位置附近。';
+  modal('选择巷道 · '+list.length+' 段','<div class="cs-tip">'+desc+'按中点标高从高到低排列。</div>'+
+    '<div id="cadStackList">'+cards+'</div><div class="cs-hint">也可以按住 Alt 点选模型，查看附近的巷道。</div>',
+    btn('close','取消','','framed'));
+  const active=$('cadStackList').querySelector('[aria-pressed="true"]:enabled');
+  if(active){active.focus({preventScroll:true});active.scrollIntoView({block:'nearest'});}
+}
+view.onCandidates=ids=>{try{chooseAt(ids);}catch(err){fail(err);}};
+function selectAt(id){
+  draftGuard();
+  const row=model?.segments.find(s=>s.airway_id===id);
+  if(view.cad?.guard()||!row||!canPick(row))throw Error('这段巷道已锁定、隐藏或发生变化，请重新点选。');
+  close();
+  selectSegment(id);
+  $('viewport').focus({preventScroll:true});
+}
+function cadMode(name){
+  for(const key of ['Info','Style','Move'])$('cadMode'+key).setAttribute('aria-pressed',String(name===key));
+}
+function cadList(a){
+  if(kind!=='mine'||!a)return;
+  view.meter?.recheck();
+  if(view.shade)shadeBar();
+  for(const e of document.querySelectorAll('#segments [data-segment]')){
+    const k='v'+e.dataset.segment;
+    e.querySelector('.sw').style.background=view.shade?.colors.get(k)||a.tint(k);
+    e.classList.toggle('cad-picked',a.picked(k)||!!view.moveMembers?.has(+e.dataset.segment));
+    e.querySelector('.sw').title=view.shade?'退出分色并编辑外观':'编辑外观，按 Ctrl 点选多段';
+    e.classList.toggle('cad-off',a.hidden(k));e.classList.toggle('cad-locked',a.locked(k));
+  }
+  const k='v'+selected,button=$('cadStyleOpen'),move=$('cadStart'),problem=a.guard?.()||'';
+  if(button){
+    button.querySelector('.sw').style.background=a.tint(k);
+    button.closest('.cad-object-row').classList.toggle('cad-blocked',!!(a.locked(k)||a.hidden(k)||problem));
+    button.title=problem|| (a.hidden(k)?'巷道已隐藏，点击恢复显示':a.locked(k)?'巷道已锁定，点击解锁':'颜色、透明度与线框');
+    button.querySelector('span:last-child').textContent=a.hidden(k)?'已隐藏':a.locked(k)?'已锁定':'外观';
+  }
+  const locked=a.locked(k)||!!problem,geometry=$('cadGeometryHint');
+  if(geometry){
+    geometry.hidden=!locked;
+    geometry.textContent=problem||'几何已锁定。在外观中解锁后可编辑，摩擦系数仍可修改。';
+  }
+  for(const el of $('detail').querySelectorAll('[data-geometry-edit]')){
+    el.readOnly=locked;el.title=problem||(locked?'先在外观中解锁几何编辑':'');
+  }
+  const coords=$('detail').querySelector('[data-do=coords]');
+  if(coords)coords.disabled=locked;
+  if(move){move.disabled=a.hidden(k)||locked||!!model.section_warning;move.title=problem||model.section_warning||(move.disabled?'先在外观中显示或解锁所选巷道':'拖动起点、终点或整段巷道，按 M 开始');}
+  const moving=!!$('cadMove'),entry=$('cadModeMove');
+  const list=a.explicit(),multiple=list?.length>1;
+  const blocked=multiple&&list.some(k=>a.hidden(k)||a.locked(k)||a.boundary(k));
+  entry.disabled=!moving&&(!move||move.disabled||!list||!!blocked);
+  entry.title=moving?'当前正在移动巷道':!list?'选择“当前”或应用“多选”后可移动巷道':
+    blocked?'请移出隐藏、锁定或外部边界项':multiple?'整体平移已选 '+list.length+' 段巷道':move?.title||'当前巷道不可移动';
+  $('slimMove').disabled=entry.disabled;$('slimMove').title=entry.title;
+  cadMode(moving?'Move':$('cadInspector').hidden?'Info':'Style');
+}
+const mover=window.MineMove.attach({view,$,esc,state:()=>({session,kind,latest,selected,model,busy}),
+  paint:mineDetails,guard:()=>{
+    draftGuard();
+    if(model?.section_warning)throw Error(model.section_warning);
+    if(session&&!model?.section_up)throw Error('请刷新模型，重新核对断面方向后再移动。');
+  },mark:v=>{draft=v;if(v){view.meter?.stop();clearShade();cadMode('Move');$('app').classList.remove('wide');slim('detail',false);}},
+  run,plan:(...args)=>plans.move(...args),toast,modal,close,
+  confirm:(reset,row,count,apply,group)=>{
+    const text=reset?'复位到原位置':'放弃移动并退出';
+    modal(reset?'要复位这次移动吗？':'要放弃未提交的移动吗？',
+      note((group?'整组平移 '+group.members.size+' 段，涉及 '+group.nodes.size+' 个选中节点':row.route+'　·　'+row.start_node+' → '+row.end_node)+(count?'　·　影响 '+count+' 段':''))+
+      note(reset?'恢复原始坐标，保留调整说明。可以撤销这次复位。':'退出会丢弃本次坐标调整和说明，模型文件不会改变。','warnbox'),
+      btn('close','继续编辑','','framed','继续编辑','id="mvKeep"')+
+      '<button type="button" class="danger" id="mvConfirm">'+text+'</button>');
+    $('mvConfirm').onclick=()=>{if(!busy){close();apply();}};
+    $('mvKeep').focus();
+  }});
 function toast(message,error=false){
   clearTimeout(toastTimer);$('toast').textContent=message;$('toast').classList.toggle('error',error);
   $('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?9000:3600);
 }
+if('ResizeObserver' in window){
+  const dlg=$('dialog'),observeSize=new ResizeObserver(changes=>{
+    for(const {target:t} of changes){
+      const name=t.id==='dactions'?'actions':t.id==='derror'?'msg':'head';
+      dlg.style.setProperty('--dlg-'+name,t.offsetHeight+'px');
+    }
+  });
+  for(const t of [dlg.querySelector('.dhead'),$('derror'),$('dactions')])if(t)observeSize.observe(t);
+}
 function fail(err){
   const msg=err?.message||String(err);
-  if($('dialog').open){$('derror').hidden=false;$('derror').textContent=msg;}
+  if($('dialog').open){
+    const el=$('derror');
+    delete el.dataset.wait;el.hidden=false;el.textContent=msg;el.scrollTop=0;
+  }
   else toast(msg,true);
 }
 function waiting(value,label='处理中'){
@@ -254,7 +829,10 @@ function waiting(value,label='处理中'){
   $('app').inert=value;
   $('dcontent').inert=value;$('dactions').inert=value;
   $('overlay').hidden=!value;$('task').textContent=label;
-  if(value&&$('dialog').open){$('derror').hidden=false;$('derror').textContent=label+'…';}
+  if(value&&$('dialog').open){
+    const el=$('derror');
+    el.dataset.wait=label+'…';el.textContent=el.dataset.wait;el.hidden=false;el.scrollTop=0;
+  }
 }
 async function run(label,fn){
   if(busy)return;
@@ -275,18 +853,30 @@ function close(){if($('dialog').open)$('dialog').close();}
 const cancel=btn('close','取消','','framed');
 function pathRow(text){return '<code class="path">'+esc(text)+'</code>';}
 function legend(k,c,t){
-  return btn('layer',sw(c)+esc(t),'',view.layers[k]===false?'off':'',t,'data-layer="'+esc(k)+'"');
+  const graphic=k==='flow'?'<svg aria-hidden="true" class="dirGlyph" viewBox="0 0 20 16"><path d="m2 1 16 7-16 7 4-7Z"/></svg>':sw(c);
+  const tooltip=k==='flow'?'切换风向箭头，密集区域可放大查看':t;
+  return btn('layer',graphic+esc(t),'',view.layers[k]===false?'off':'',tooltip,
+    'data-layer="'+esc(k)+'" aria-pressed="'+(view.layers[k]!==false)+'"');
+}
+function windLegend(){
+  const flows=model.segments.map(flow);
+  if(flows.some(window.MineView.flowSign))return legend('flow','#e2f6ff','风向');
+  const none=flows.every(x=>!Number.isFinite(x));
+  const zero=flows.every(Number.isFinite);
+  return '<span class="flow-empty" title="仅在有非零风量的风路上显示方向">'+
+    (none?'暂无风量':zero?'风量为零':'无风向数据')+'</span>';
 }
 function check(k,label,c='',tail=''){
   return '<label class="check"><input type="checkbox" data-layer="'+esc(k)+'" '+(view.layers[k]===false?'':'checked')+'>'+
     (c?sw(c):'')+'<span>'+esc(label)+'</span><small>'+esc(tail)+'</small></label>';
 }
-function titleText(name,detail){$('viewTitle').innerHTML=esc(name)+'<small>'+esc(detail)+'</small>';}
+function titleText(name,detail){$('viewTitle').title=detail;$('viewTitle').innerHTML=esc(name)+'<small>'+esc(detail)+'</small>';}
 function shortcuts(){
   const mine=kind==='mine';
   $('app').dataset.mode=kind;
-  $('slimList').textContent=mine?'列表 · '+model.segments.length:'图层';
-  $('slimDetail').textContent=mine?'属性 · '+selected:'断面';
+  if(!mine)$('slimList').textContent='图层';
+  else segmentCount($('segments').querySelectorAll('[data-segment]').length);
+  $('slimDetail').textContent=mine?'属性 V'+String(selected).padStart(3,'0'):'断面';
   $('slimData').textContent=mine?'风量':currentRoad?.check.ground_checked?'待核 · '+currentRoad.gaps.length:'端点';
   $('slimData').disabled=!mine&&!currentRoad;
   slim('detail',false);
@@ -301,25 +891,25 @@ function slim(name,scroll=true){
   if($('slim').getBoundingClientRect().bottom>innerHeight-96)$('slim').scrollIntoView({block:'start'});
 }
 const realtime=window.MineRealtime({$,call,View,flow,child,native,onBranch:()=>{
-  run('更新会话列表',async()=>{home=await call('home');bar();});
+  run('更新方案列表',async()=>{home=await call('home');bar();});
 }});
-function mayFollow(){
-  return !snapshot&&kind==='mine'&&session&&model?.kind==='network'&&model.segments.length<=250&&
-    model.segments.every(s=>s.shape==='rectangle'&&!s.equivalent);
-}
-function mayPlace(){
-  return mayFollow()&&model.segments.some(s=>s.fixed_flow_m3s!=null);
-}
+const supportsFollow=m=>m?.kind==='network'&&m.segments.length<=250&&
+  m.segments.every(s=>s.shape==='rectangle'&&!s.equivalent);
+const supportsFacilities=m=>supportsFollow(m)&&m.segments.some(s=>s.fixed_flow_m3s!=null);
+function mayFollow(){return !snapshot&&kind==='mine'&&session&&supportsFollow(model);}
+function mayPlace(){return !snapshot&&kind==='mine'&&session&&supportsFacilities(model);}
 function bar(){
   const mine=kind==='mine';
   $('mineTab').classList.toggle('active',mine);$('roadTab').classList.toggle('active',!mine);
   $('project').innerHTML=mine?((session?'':option('','内置样例 · 星岚矿',true))+
       (home.sessions||[]).map(s=>option(s.session,s.session,session?.session===s.session)).join('')):
       (home.roads?.length?home.roads.map(s=>option(s.name,s.name,roadItem?.name===s.name)).join(''):option('','选择道路项目'));
-  $('subtitle').textContent=mine?(session?'第 '+session.no+' 版  ·  '+(session.teaching?'教学会话':'联用会话'):'只读预览'):
+  $('subtitle').textContent=mine?(session?'第 '+session.no+' 版  ·  '+(model?.kind==='report'?'工作副本':session.teaching?'教学方案':'联用方案'):'只读预览'):
       (roadItem?'纬地横断面  ·  开放曲面':'读取同名配套数据');
   $('profile').hidden=mine||!currentRoad;
-  $('add').title=mine?'新建联用会话':'导入纬地项目';
+  $('cadModes').hidden=snapshot||!mine||!session;
+  $('add').hidden=!mine||!session;
+  $('add').title=mine?'新建井巷方案':'导入纬地项目';
   if(snapshot){
     $('tabs').hidden=true;$('picker').hidden=true;$('more').hidden=true;$('add').hidden=true;
     $('subtitle').style.display='block';$('subtitle').textContent=snapshot.name+(snapshot.no?'  ·  第 '+snapshot.no+' 版':'');
@@ -328,15 +918,23 @@ function bar(){
   }
   hub?.updatePicker();
   const monitor=session?.monitor;
-  $('stateButtons').innerHTML=ic('refresh','sync','重新加载项目','framed')+
+  $('stateButtons').innerHTML=ic('refresh','sync',mine?'重载当前井巷方案':'重载道路数据','framed')+
     (mine?(session?ic('paths','folder','查看工作副本与版本文件','framed hideSmall')+
-    (mayFollow()?btn('realtime','联动','sync','framed rt-launch','即时联动 · 工作台、MCP 与 SolidCraft 原生文档'):'')+btn('plans','方案','layers','framed plan-tab','对比、批量调整或另建方案')+btn('history','历史','history','framed')+
+    (mayFollow()?btn('realtime','联动','sync','framed rt-launch','即时联动 · 工作台、MCP 与 SolidCraft 原生文档'):'')+btn('plans','方案管理','layers','framed plan-tab','对比、批量调整或另建方案')+btn('history','历史','history','framed')+
     btn('watch',monitor?.enabled?'暂停监听':monitor?.elsewhere?'其他窗口监听':'开启监听',monitor?.enabled?'pause':'play',
-      monitor?.enabled?'green':'primary','保存后校验并同步当前会话',monitor?.elsewhere?'disabled':''):
-    btn('new','新建会话','plus','primary')):((roadItem?ic('paths','folder','道路成果位置','framed'):'')+btn('new','导入纬地','plus','primary')));
+      monitor?.enabled?'green':'framed','保存后校验并同步当前方案',monitor?.elsewhere?'disabled':''):
+    btn('new','新建方案','plus','primary')):((roadItem?ic('paths','folder','道路成果位置','framed'):'')+btn('new','导入纬地','plus','primary')));
 }
 function channel(){
-  $('channel').innerHTML='<span class="dot live"></span>'+ (snapshot?'离线浏览':native?'本机工作区':side?'本机侧栏':'GPT 工作台');
+  styleIndicator();
+  const where=snapshot?'离线浏览':native?'本机工作区':side?'本机侧栏':'GPT 工作台';
+  const local=hub?.independent();
+  $('more').classList.toggle('pc-independent',!!local);
+  $('more').title=local?'工作台菜单 · 本窗口独立浏览':'工作台菜单';
+  $('channel').innerHTML=hub?.navEnabled?
+    btn('pageMode','<span>'+(local?'独立浏览':'页面联动')+'</span>',local?'layers':'sync','pc-link-mode',
+      where+' · '+(local?'本窗口独立浏览':'跟随工作区')+'，点击设置','id="pcLinkMode" aria-haspopup="dialog" data-local="'+local+'"'):
+    '<span class="dot live"></span>'+where;
 }
 function statusNote(){
   const m=session?.monitor,notice=$('notice');
@@ -356,15 +954,22 @@ function statusNote(){
   if(text){notice.innerHTML='<span>'+esc(text)+'</span>'+btn(action,label);notice.hidden=false;}
 }
 function showState(data,keep=false){
+  unpoint();
+  mover.release(false);
   const same=keep&&session?.session===data.session&&kind==='mine';
   hub?.observe('sessions',data.session);
   kind='mine';currentRoad=null;roadItem=null;model=data.model;
+  if(model.section_up){
+    try{model.segments=window.MineMove.sectionFrames(model,model.segments);}
+    catch(err){model.section_warning='断面方向或接头未通过核对，已暂停移动。'+String(err.message||'');}
+  }
   session=data.session?data:null;draft=false;latest=null;editBaseline=null;$('empty').hidden=true;
-  if(!same){slim('detail',false);query='';selected=model.segments.find(x=>x.length_editable)?.airway_id??model.segments[0].airway_id;}
+  connectionIndex=window.MineSegments.editorGraph(model.segments);
+  if(!same){directOnly=false;slim('detail',false);query='';selected=model.segments.find(x=>x.length_editable)?.airway_id??model.segments[0].airway_id;}
   view.mine(model,selected,same);
+  window.MineCAD.network(view,session?.session||model.name,{onPaint:cadList,beforeStyle:()=>{view.meter?.stop();clearShade();}});
   bar();statusNote();mineTree();mineDetails();shortcuts();$('detail').scrollTop=0;
-  titleText(model.name,model.crs+'  ·  m');
-  $('legend').innerHTML=legend('solid','#5ac7b8','实体')+legend('axis','#d8effb','轴线')+legend('flow','#ffe3a9','风向')+legend('nodes','#c1bfef','节点')+
+  $('legend').innerHTML=legend('solid','#5ac7b8','巷道体')+legend('axis','#d8effb','轴线')+windLegend()+legend('nodes','#c1bfef','节点')+
     (model.metrics.external_airways?legend('external','#f49b70','外部'):'');
   footer();
 }
@@ -372,7 +977,7 @@ function footer(){
   const m=session?.monitor;
   if(kind==='mine'&&model){
     const a=model.metrics;
-    $('footerText').textContent=(m?.elsewhere?'其他窗口监听':m?phase[m.phase]||'本机会话':snapshot?'离线模型':'预览')+'    ·    '+a.airways+' 条风路  /  '+a.nodes+' 个节点    ·    '+
+    $('footerText').textContent=(m?.elsewhere?'其他窗口监听':m?phase[m.phase]||'本机方案':snapshot?'离线模型':'预览')+'    ·    '+a.airways+' 条风路  /  '+a.nodes+' 个节点    ·    '+
       (a.external_airways?'实体 '+number(a.physical_length_m,2)+' m　外部 '+number(a.external_length_m,2):'总长 '+number(a.total_length_m,2))+' m    ·    '+(model.teaching?'教学数据':'待工程复核');
   }else if(currentRoad){
     const a=currentRoad.check;
@@ -380,30 +985,344 @@ function footer(){
   }else $('footerText').textContent='工作区内的数据保留在本机';
   $('footerText').title=$('footerText').textContent;
 }
+// The elevation band belongs to this viewport. Reloading a model discards it.
+// Axis crossings are included intact. The editing graph is never filtered.
+// Temporary thematic colours do not enter object styles or the engineering model.
+// The scale always uses the full scheme so a filter cannot move its breakpoints.
+function shadeNumber(x){
+  if(!Number.isFinite(x))return '无数据';
+  if(x&&Math.abs(x)<.001)return x.toExponential(2);
+  return String(Number(x.toFixed(3)));
+}
+function shadeSpan(b){
+  const lo=shadeNumber(b.low),hi=shadeNumber(b.high);
+  if(b.low!==b.high&&lo===hi)return '约 '+lo;
+  return lo===hi?lo:lo+' – '+hi;
+}
+function shadeValue(scale){
+  const k='v'+selected;
+  if(!scale.colors.has(k))return '外部边界';
+  if(!scale.values.has(k))return '主选缺值';
+  return shadeNumber(scale.values.get(k))+' '+scale.unit;
+}
+function shadeBand(scale){
+  return '<span class="shade-swatch" aria-hidden="true">'+scale.bins.map(b=>
+    '<i style="background:'+b.color+'" title="'+esc(shadeSpan(b)+' '+scale.unit+' · '+b.count+' 段')+'"></i>').join('')+'</span>';
+}
+function shadeBar(){
+  const scale=view.shade,box=$('shadeReadout'),entry=$('shadeOpen');
+  if(entry){
+    entry.classList.toggle('levelOn',!!scale);
+    entry.setAttribute('aria-label',scale?'分色查看 · '+scale.title:'按标高、宽度或风量分色');
+    entry.title=scale?'正在按'+scale.title+'分色，点击更换':'按标高、宽度或风量分色';
+  }
+  if(!box)return;
+  box.hidden=!scale;
+  const swatch=$('legend')?.querySelector('[data-layer=solid] .sw');
+  if(swatch){
+    if(scale)swatch.style.background='linear-gradient(to right,'+scale.bins.map(b=>b.color).concat(scale.bins.at(-1).color).join(',')+')';
+    else swatch.style.background='#5ac7b8';
+  }
+  if(!scale){
+    box.replaceChildren();delete box.dataset.mode;box.scale=null;return;
+  }
+  if(box.dataset.mode!==scale.mode||box.scale!==scale){
+    const lo=shadeNumber(scale.bins[0].low),hi=shadeNumber(scale.bins.at(-1).high);
+    // These are discrete groups with different widths in model units. A
+    // marker identifies the whole group, never an interpolated numeric value.
+    const mid=scale.bins.length>=3&&scale.bins[Math.floor((scale.bins.length-1)/2)];
+    const tick=mid?'中档 '+shadeSpan(mid)+' '+scale.unit:'';
+    box.dataset.mode=scale.mode;box.scale=scale;
+    box.innerHTML='<button type="button" data-do="shade" aria-haspopup="dialog" title="查看色阶、数量或更换分色方式">'+
+      '<span><b>'+esc(scale.title)+(scale.mode==='flow'?' · 绝对值':'')+'</b><strong></strong></span>'+
+      shadeBand(scale)+'<span class="shade-range"><span>'+esc(lo+' '+scale.unit)+'</span>'+
+      (tick?'<span class="shade-mid">'+esc(tick)+'</span>':'')+'<span>'+esc(hi+' '+scale.unit)+'</span></span></button>'+
+      ic('shadeClear','x','退出分色，恢复对象原色');
+  }
+  const text=shadeValue(scale),value=scale.values.get('v'+selected);
+  const idx=scale.bins.findIndex(b=>value>=b.low&&value<=b.high);
+  const current=idx<0?'':'第 '+(idx+1)+' 档，'+shadeSpan(scale.bins[idx])+' '+scale.unit;
+  const button=box.querySelector('[data-do=shade]');
+  box.querySelector('strong').textContent=Number.isFinite(value)?'主选 '+text:text;
+  box.querySelectorAll('.shade-swatch i').forEach((el,n)=>el.classList.toggle('current',idx===n));
+  button.title=[scale.title+(scale.mode==='flow'?'绝对值':''),'主选 '+text,current,'打开完整图例'].filter(Boolean).join('，');
+  button.setAttribute('aria-label',button.title);
+}
+function clearShade(){
+  if(!view.shade)return;
+  view.shade=null;shadeBar();view.cad?.refresh();
+  if(view.fitted)view.fit();
+}
+function showShade(){
+  if(kind!=='mine'||!model||mover.current()||$('dialog').open)return;
+  draftGuard();
+  const base=model;
+  const scales=new Map(['level','width','flow'].map(k=>[k,window.MineCAD.shadeScale(base.segments,k)]));
+  const modes=['off',...scales.keys()];
+  const start=view.shade?.mode||[...scales].find(([,s])=>s.bins.length>1)?.[0]||
+    [...scales].find(([,s])=>s.bins.length)?.[0]||'off';
+  const buttons=modes.map(key=>{
+    const item=scales.get(key),title=item?.title||'对象原色',empty=item&&!item.bins.length;
+    return '<label'+(empty?' title="当前方案没有这类数据"':'')+'><input type="radio" name="metric" value="'+key+'" '+
+      (key===start?'checked ':'')+(empty?'disabled':'')+'><span>'+esc(title)+(empty?'<small>暂无数据</small>':'')+'</span></label>';
+  }).join('');
+  modal('分色查看',
+    '<div id="shadePanel"><fieldset><legend>按什么显示颜色</legend><div>'+buttons+'</div></fieldset>'+
+    '<section id="shadeGroups" aria-live="polite"></section>'+
+    '<p class="shade-note">临时显示，不改图层外观。切换方案、编辑外观或移动巷道会恢复对象原色。</p></div>',
+    cancel+btn('shadeApply','应用分色','check','primary','','id="shadeApply"'));
+  const panel=$('shadePanel'),out=$('shadeGroups'),button=$('shadeApply');
+  const current=()=>scales.get(panel.querySelector('input:checked')?.value);
+  const draw=()=>{
+    const scale=current();
+    button.textContent=scale?'应用分色':'恢复对象原色';
+    button.disabled=scale?!scale.bins.length:!view.shade;
+    if(!scale){
+      out.innerHTML='<p>使用每个对象的自定义颜色。未单独设置的对象使用原始配色。</p>';return;
+    }
+    const focus=scale.values.get('v'+selected);
+    const info=scale.mode==='level'?'取巷段两端标高的平均值。':
+      scale.mode==='flow'?(scale.source==='saved'?'只取存档风量的绝对值，缺值保留为灰色。':'取独立试算风量的绝对值，结果未经 Ventsim 原生复算。')+
+        '方向见箭头。':'按本版模型的宽度分色。';
+    const row=(color,label,count,active)=>'<div class="shade-row'+(active?' mine':'')+'">'+
+      '<i style="background:'+color+'"></i><span>'+esc(label)+'</span>'+(active?'<b>主选</b>':'')+'<small>'+count+' 段</small></div>';
+    out.innerHTML='<div class="shade-top"><b>'+esc(scale.title)+' / '+esc(scale.unit)+'</b><span>主选　'+esc(shadeValue(scale))+'</span></div>'+
+      scale.bins.map(b=>row(b.color,shadeSpan(b),b.count,focus>=b.low&&focus<=b.high)).join('')+
+      (scale.missing?row('#8794a3','缺少数值',scale.missing,!scale.values.has('v'+selected)&&scale.colors.has('v'+selected)):'')+
+      '<p>'+info+'按整个方案分档，筛选后色阶不变。三角标记指向主选巷道所在的色档。'+
+      (scale.external?'另有 '+scale.external+' 段外部边界沿用原色。':'')+'</p>';
+  };
+  on(panel,'change',draw);
+  button.onclick=()=>{
+    if(busy||button.disabled||!$('dialog').open)return;
+    const scale=current();
+    if(model!==base||kind!=='mine'||!view.cad||mover.current()){
+      fail(Error('方案已切换，请重新打开分色查看。'));return;
+    }
+    view.cad.close();
+    view.shade=scale||null;
+    close();shadeBar();view.cad.refresh();
+    if(view.fitted)view.fit();
+    $('viewport').focus({preventScroll:true});
+  };
+  draw();
+}
+
+function levelStatus(){
+  const a=view.cad,band=a?.band(),n=model.segments.length;
+  const label=band?band.low+' – '+band.high+' m':'按标高查看';
+  const desc=band?'标高 '+label+' · '+a.rows.length+' / '+n+' 段':'按轴线标高筛选井巷';
+  $('levelFilterBar').innerHTML=btn('cadLevels','<span>'+esc(label)+'</span>','layers',band?'framed levelOn':'framed',desc,
+    'aria-haspopup="dialog" aria-label="'+esc(desc)+'"') +(band?btn('cadClear','全部','','framed','退出标高筛选，显示全部标高'):'')+
+    btn('shade','<i aria-hidden="true"></i><span>分色</span>','','framed','按标高、宽度或风量分色','id="shadeOpen" aria-haspopup="dialog"');
+  shadeBar();
+  segmentCount($('segments').querySelectorAll('[data-segment]').length);
+  const crs=String(model.crs||'').trim(),unit=/(?:米|\bm\b)/i.test(crs)?crs:[crs,'m'].filter(Boolean).join(' · ');
+  titleText(session?.session||model.name,band?desc:unit);
+  $('viewTitle').title=[session?.session,model.name,band&&desc,unit].filter(Boolean).join(' · ');
+}
+function levelDialog(){
+  draftGuard();
+  const a=view.cad,s=activeRow(),b=a.band();
+  const z=[s.start_m[2],s.end_m[2]];
+  const near=[Math.floor(Math.min(...z))-5,Math.ceil(Math.max(...z))+5];
+  const bins=new Map();
+  for(const r of model.segments)for(const point of [r.start_m,r.end_m]){
+    const middle=Math.round(point[2]/10)*10;
+    if(Number.isFinite(middle))bins.set(middle,(bins.get(middle)||0)+1);
+  }
+  const presets=[...bins].sort((m,n)=>n[1]-m[1]||n[0]-m[0]).slice(0,6).map(t=>t[0]).sort((m,n)=>n-m);
+  const choice=(low,high,name)=>btn('cadBandPreset',esc(name),'','framed',low+' 至 '+high+' m',
+    'data-low="'+low+'" data-high="'+high+'" aria-pressed="false"');
+  const input=(key,label,value)=>field(label,'<input id="'+key+'" value="'+value+'" type="number" step="any" required autocomplete="off">');
+  modal('按标高查看',
+    '<div class="levelBounds">'+input('levelLow','最低标高 / m',b?.low??near[0])+input('levelHigh','最高标高 / m',b?.high??near[1])+'</div>'+
+    '<div id="levelChoices">'+choice(...near,'当前巷道附近')+presets.map(c=>choice(c-5,c+5,c+' ± 5 m')).join('')+'</div>'+
+    '<div id="levelResults" role="status" aria-live="polite"></div>'+
+    '<label class="check"><input type="checkbox" id="levelPlan" checked>切到俯视图</label>'+
+    note('与标高范围相交的巷道会整段显示。切换或重新载入方案后恢复全部标高。')+
+    note('仅筛选视图和外观操作范围。移动共享节点仍会带动相邻巷道。'),
+    cancel+btn('cadApply','应用筛选','check','primary','','id="levelApply"'));
+  levelPreview();
+}
+function levelPreview(){
+  const a=view.cad,low=$('levelLow').valueAsNumber,high=$('levelHigh').valueAsNumber;
+  const msg=$('levelResults');
+  let text='',rows=[],available=[];
+  if(!Number.isFinite(low)||!Number.isFinite(high))text='请填写最低和最高标高。';
+  else if(low>high)text='最低标高不能大于最高标高。';
+  else{
+    rows=window.MineCAD.elevationRows(model.segments,low,high);
+    available=rows.filter(s=>!a.masked('v'+s.airway_id)&&(s.role!=='external'||view.layers.external!==false));
+    if(!rows.length)text='范围内没有井巷，请调整标高。';
+    else if(!available.length)text='范围内的井巷均已隐藏，请先在外观或图层中恢复显示。';
+    else text='符合 '+rows.length+' / '+model.segments.length+' 段'+
+      (available.length<rows.length?'，其中 '+(rows.length-available.length)+' 段已隐藏':'')+
+      (a.isolated()?'。应用后将退出临时隔离。':'');
+  }
+  for(const btn of $('levelChoices').children)btn.setAttribute('aria-pressed',String(+btn.dataset.low===low&&+btn.dataset.high===high));
+  $('levelApply').disabled=!available.length;
+  msg.textContent=text;msg.classList.toggle('invalid',!available.length);
+  if(available.length)return {bounds:{low,high},rows,main:available.find(s=>s.airway_id===selected)||available[0]};
+}
+function setLevels(clear){
+  draftGuard();
+  const next=clear?{bounds:null,rows:[],main:activeRow()}:levelPreview();
+  if(!next)return;
+  const top=!clear&&$('levelPlan').checked,a=view.cad;
+  a.close();
+  const id=next.main.airway_id;
+  if(!a.setBand(next.bounds,next.rows.map(r=>'v'+r.airway_id),'v'+id))return;
+  query='';$('filter').value='';
+  selected=id;view.select(id);segmentList();mineDetails();cadList(a);shortcuts();levelStatus();
+  close();
+  if(top)view.orientation('top');
+  view.fit();
+  const list=$('segments'),item=list.querySelector('.active');
+  if(item)list.scrollTop+=item.getBoundingClientRect().top-list.getBoundingClientRect().top-list.clientHeight*.35;
+  if(!clear&&matchMedia('(max-width:600px)').matches)$('viewport').scrollIntoView({block:'nearest'});
+}
+const lineLabels={selected:'只标主选',name:'巷道名称',length:'轴线长度',flow:'风量',none:'不标巷道'};
+const nodeLabels={auto:'自动疏密',ends:'主选两端',number:'节点编号',height:'节点标高',points:'仅显示点',off:'关闭节点'};
+function labelButton(){
+  const b=$('cadLabelOpen');if(!b||kind!=='mine')return;
+  const {line,nodes}=view.annotation;
+  const opts=lineLabels[line]+' · '+nodeLabels[view.layers.nodes?nodes:'off'];
+  b.title='图上标注（L） · '+opts;
+  b.setAttribute('aria-label',b.title);
+  b.classList.toggle('custom',line!=='selected'||nodes!=='auto'||!view.layers.nodes);
+}
+function labelDialog(){
+  if(kind!=='mine'||!model||$('dialog').open||mover.current())return;
+  const enabled=model.segments.some(s=>Number.isFinite(flow(s)));
+  const source=model.segments.some(s=>Number.isFinite(s.saved_m3s)),row=activeRow();
+  const group=(name,title,values,picked)=>'<fieldset><legend>'+title+'</legend><div>'+
+    Object.entries(values).map(([key,text])=>'<label><input type="radio" name="'+name+'" value="'+key+'" '+
+      (picked===key?'checked ':'')+(key==='flow'&&!enabled?'disabled ':'')+'><span>'+text+'</span></label>').join('')+'</div></fieldset>';
+  modal('图上标注',
+    '<div id="cadLabels">'+group('lineNote','巷道',lineLabels,view.annotation.line==='flow'&&!enabled?'selected':view.annotation.line)+
+    group('nodeNote','节点',nodeLabels,view.layers.nodes?view.annotation.nodes:'off')+
+    '<div id="labelSample" aria-live="polite"></div><p id="labelHelp"></p></div>',
+    btn('labelDefault','恢复默认','','link')+btn('close','取消','','framed')+
+    btn('labelApply','应用标注','check','primary'));
+  const pane=$('cadLabels');
+  const draw=()=>{
+    const {line,nodes}=labelInput();
+    const a=window.MineView.nodeText(row.start_node,row.start_m[2],nodes,true);
+    const b=window.MineView.nodeText(row.end_node,row.end_m[2],nodes,true);
+    const title=window.MineView.branchText(row,line,true);
+    const dot=nodes==='off'?'':'<i></i>';
+    $('labelSample').innerHTML='<div class="cl-text">'+(title?'<b>'+esc(title)+'</b>':'')+'</div>'+
+      '<div class="cl-axis">'+dot+dot+'</div><div class="cl-names"><span>'+esc(a)+'</span><span>'+esc(b)+'</span></div>';
+    const note=line==='flow'?(source?'优先显示 VSM 存档。':'本模型显示独立试算值。')+'负值表示风向从终点到起点。':
+      !enabled?'当前模型暂无风量。':'';
+    $('labelHelp').textContent=note+(nodes==='height'?'标高按模型坐标显示。':'')+'标注拥挤时会自动避让，放大可看更多。';
+    $('labelSample').setAttribute('aria-label','主选巷道示意，'+(title||'无巷道标注')+'，'+(a?a+' 到 '+b:nodeLabels[nodes]));
+  };
+  on(pane,'change',draw);
+  draw();
+}
+function labelInput(){
+  const selected=n=>$('cadLabels').querySelector('input[name="'+n+'"]:checked')?.value;
+  const line=selected('lineNote'),nodes=selected('nodeNote');
+  if(!Object.hasOwn(lineLabels,line)||!Object.hasOwn(nodeLabels,nodes))throw Error('请选择巷道和节点标注方式。');
+  return {line,nodes};
+}
+function applyLabels(){
+  const {line,nodes}=labelInput();
+  view.annotation={line,nodes:nodes==='off'?'auto':nodes};
+  chooseLayer('nodes',nodes!=='off');
+  close();labelButton();
+  $('viewport').focus({preventScroll:true});
+}
 function mineTree(){
   const parts=model.components||{};
   const bottom=['3dmine','ventsim','solidcraft'].map(k=>'<div class="row"><span>'+({['3dmine']:'3DMine',ventsim:'Ventsim',solidcraft:'SolidCraft'})[k]+'</span>'+
     tag(parts[k]?({'3dmine':'3DP · 3DS',ventsim:'VSM',solidcraft:'SC · STEP'})[k]:session?'待配置':'预览',parts[k]?'ok':'')+'</div>').join('');
-  $('tree').innerHTML=heading(model.metrics.external_airways?'风路与边界':'井巷列表',tag(model.segments.length))+
-    '<label class="search">'+icon('search')+'<input id="filter" value="'+esc(query)+'" aria-label="搜索风路、井巷或实体" placeholder="搜索井巷、编号"></label>'+
-    '<div class="grow" id="segments"></div>'+block('软件文件',bottom,'topline')+
-    '<div class="block topline">'+check('grid','参考网格')+'</div>';
-  segmentList();
+  $('tree').innerHTML=heading(model.metrics.external_airways?'风路与边界':'井巷列表',
+    btn('directOnly','','','framed','仅在列表中查看所选段与直接连接的井巷','id="directOnly" aria-pressed="false" aria-controls="segments"')+tag(model.segments.length))+
+    '<label class="search">'+icon('search')+'<input id="filter" type="search" value="'+esc(query)+'" autocomplete="off" aria-controls="segments" aria-label="搜索井巷、节点或设施" title="用空格组合编号、名称、节点或设施。Ctrl+F 查找，Enter 定位，Esc 清除。" placeholder="搜编号、井巷或节点"></label>'+
+    '<div id="levelFilterBar"></div><div class="grow" id="segments"></div>'+block('软件文件',bottom,'topline')+
+    '<div class="block topline" id="cadDisplay">'+check('grid','网格')+
+      '<div class="measure-actions">'+btn('cadLabels','标注','mark','framed','图上标注（L）','id="cadLabelOpen" aria-haspopup="dialog"')+
+      btn('measure','量距','ruler','framed','节点量距（D）','id="cadMeasure" aria-haspopup="dialog" aria-pressed="false"')+'</div></div>';
+  on($('filter'),'keydown',listKey);on($('segments'),'keydown',listKey);
+  segmentList();levelStatus();labelButton();
 }
 function airRole(s){
   return s.role==='external'?'外部':s.role==='added'?'新增':s.role==='retained'?s.source_route+' / '+s.source_segment:'';
 }
+function segmentCount(n){
+  const tag=$('tree').querySelector('.heading .tag'),total=model.segments.length,band=view.cad?.band();
+  const search=!!query.trim();
+  if(tag){
+    tag.textContent=search||band||directOnly?n+' / '+total:String(total);
+    tag.title=(search?'搜索匹配 ':directOnly?'当前和直连 ':band?'当前标高内 ':'共 ')+n+' 段';
+  }
+  $('slimList').textContent=(search?'匹配':directOnly?'直连':band?'标高':'列表')+' '+(directOnly?Math.max(0,n-1):n);
+}
 function segmentList(){
-  const token=query.trim().toLowerCase();
-  const list=model.segments.filter(x=>[x.route,x.airway_name,x.start_node,x.end_node,x.body,x.source_route,airRole(x),x.axis_layer,'V'+x.airway_id,'V'+String(x.airway_id).padStart(3,'0')].join(' ').toLowerCase().includes(token));
-  $('segments').innerHTML=list.map(x=>btn('segment',sw(tint(x))+'<span>'+esc(x.route)+(x.segment>1?' / '+x.segment:'')+(x.role?' · '+esc(airRole(x)):'')+'</span>'+
-    '<small>'+number(x.length_m,1)+' m</small>','','treeItem '+(selected===x.airway_id?'active':''),
-    x.airway_name+'  /  '+x.start_node+' → '+x.end_node,'data-segment="'+x.airway_id+'"')).join('')||note('没有匹配的井巷。');
+  unpoint();
+  const rows=model.segments.filter(s=>!view.cad?.excluded('v'+s.airway_id));
+  const group=window.MineSegments.connected(connectionIndex,selected,rows,directOnly);
+  const filter=$('directOnly');
+  directOnly=group.active;
+  filter.disabled=!group.ids.size;
+  filter.setAttribute('aria-pressed',String(directOnly));
+  filter.textContent='直连 '+group.ids.size;
+  filter.title='V'+String(selected).padStart(3,'0')+' · '+(directOnly?'返回全部列表':group.ids.size?'只列出当前段和直连的 '+group.ids.size+' 段，保留标高范围':'当前范围内没有其他直连巷道');
+  const list=window.MineView.airwayMatches(group.rows,query);
+  segmentCount(list.length);
+  $('segments').innerHTML=list.map(x=>{
+    const title=window.MineView.airwayName(x,true)+(x.segment>1?' / '+x.segment:'')+(x.role?' · '+airRole(x):'');
+    const sub=window.MineView.airwaySubtitle(x);
+    const tip=[title,x.airway_name,x.start_node+' → '+x.end_node,x.control?.label].filter(Boolean).join('  /  ');
+    return btn('segment',sw(tint(x))+'<span class="seg-name">'+esc(title)+'</span>'+
+      '<small>'+number(x.length_m,3)+' m</small>'+(sub?'<span class="seg-sub">'+esc(sub)+'</span>':''),
+      '','treeItem '+(selected===x.airway_id?'active':''),tip,'data-segment="'+x.airway_id+'" aria-pressed="'+(selected===x.airway_id)+'"');
+  }).join('')||'<p class="seg-no-match">'+(view.cad?.band()?'当前标高范围内没有匹配项。':'没有匹配的井巷。')+'</p>';
+  cadList(view.cad);
+}
+function resetSearch(){
+  directOnly=false;query='';$('filter').value='';segmentList();
+}
+function listKey(e){
+  if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+  const rows=Array.from($('segments').querySelectorAll('[data-segment]'));
+  const input=$('filter'),editing=e.target===input;
+  if(e.key==='Escape'){
+    e.preventDefault();e.stopPropagation();
+    if(query.trim()||directOnly||!editing){resetSearch();input.focus({preventScroll:true});}
+    else $('viewport').focus({preventScroll:true});
+    return;
+  }
+  if(!rows.length)return;
+  if(e.key==='Enter'&&editing){
+    e.preventDefault();
+    if(busy||draft||e.repeat)return;
+    if(rows.length>1){rows[0].focus();return;}
+    const el=rows[0];
+    selectSegment(Number(el.dataset.segment));
+    if(!view.cad?.hidden('v'+selected))view.focus();
+    else toast('已选中隐藏的巷道，可在外观中恢复显示。');
+    $('viewport').focus({preventScroll:true});return;
+  }
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    if(editing&&e.key==='ArrowUp')return;
+    e.preventDefault();e.stopPropagation();
+    const next=editing?0:rows.indexOf(e.target.closest('[data-segment]'))+(e.key==='ArrowUp'?-1:1);
+    if(next<0)input.focus();
+    else rows[Math.min(next,rows.length-1)].focus();
+  }
 }
 function selectSegment(id){
-  if(selected===id){slim('detail');return;}
+  if(!draft&&query&&$('filter')&&!$('segments').querySelector('[data-segment="'+Number(id)+'"]'))resetSearch();
+  if(selected===id){view.cad?.selected('v'+id);view.cad?.refresh();slim('detail');return;}
   if(draft){toast('请先提交或撤销当前输入。',true);return;}
-  selected=id;view.select(id);segmentList();mineDetails();shortcuts();slim('detail');
+  if(view.cad?.excluded('v'+id)){
+    setLevels(true);toast('已退出标高筛选，定位到相邻巷道。');
+  }
+  selected=id;view.select(id);segmentList();mineDetails();cadList(view.cad);shortcuts();slim('detail');
   const item=$('segments').querySelector('.active');
   if(item){
     const a=item.getBoundingClientRect(),b=$('segments').getBoundingClientRect();
@@ -412,60 +1331,78 @@ function selectSegment(id){
 }
 const activeRow=()=>model.segments.find(s=>s.airway_id===selected);
 function adjacent(s){
-  const group=(node,label)=>{
-    if(!node)return '';
-    const rows=model.segments.filter(x=>x.airway_id!==s.airway_id&&(x.start_node===node||x.end_node===node))
+  const group=(node,label,port)=>{
+    if(node==null||node==='')return '';
+    const linked=connectionIndex.adjacent(s.airway_id,port);
+    const rows=model.segments.filter(x=>linked.has(x.airway_id))
         .sort((a,b)=>a.airway_id-b.airway_id);
     const links=rows.map(x=>{
       const code='V'+String(x.airway_id).padStart(3,'0');
       const other=x.start_node===node?x.end_node:x.start_node;
-      return btn('neighbor','<b>'+code+'</b><span>'+esc(other)+'</span><small>'+number(x.length_m,1)+' m</small>',
+      return btn('neighbor','<b>'+code+'</b><span>'+esc(other)+'</span><small>'+number(x.length_m,3)+' m</small>',
         '','framed',code+' · '+x.airway_name+' · '+x.start_node+' → '+x.end_node,'data-neighbor="'+x.airway_id+'"');
     }).join('');
     return '<div class="neighbors"><div>'+label+' · '+esc(node)+'　'+(rows.length?rows.length+' 段':'无其他连接')+'</div>'+links+'</div>';
   };
-  const body=group(s.start_node,'起点')+group(s.end_node,'终点');
+  const body=group(s.start_node,'起点',0)+group(s.end_node,'终点',1);
   return body?block('相邻井巷',body):'';
 }
-function mayTest(){
-  return kind==='mine'&&session&&model.kind==='network'&&model.components?.ventsim&&
-    model.metrics.cycles&&model.metrics.fixed_branches&&model.flow_source!=='none';
-}
+const supportsTest=m=>m?.kind==='network'&&m.components?.ventsim&&m.metrics.cycles&&m.metrics.fixed_branches&&m.flow_source!=='none';
+function mayTest(){return kind==='mine'&&session&&supportsTest(model);}
 function mineDetails(){
+  if(view.lengthDraft){view.lengthDraft=null;view.draw();}
   const s=activeRow();if(!s)return;
   const canEdit=!snapshot&&session&&!session.pending?.length&&session.state==='clean'&&!latest;
   const rect=model.kind==='network',saved=Number.isFinite(s.saved_m3s);
-  const num=(key,label,enabled)=>field(label,'<input type="number" step="any" min="0.0000001" id="'+key+'" data-edit="'+key+'" value="'+val(s[key])+'" '+(enabled&&canEdit?'':'readonly')+'>');
-  const value=flow(s);
-  $('detail').innerHTML=heading('对象属性',tag('风路 '+s.airway_id))+
-    block('','<div class="row"><div class="big cut" title="'+esc(s.route)+'">'+esc(s.route)+'</div>'+ic('focus','aim','定位到这段井巷','framed')+'</div>'+
-    '<p class="muted">'+esc(s.start_node)+' → '+esc(s.end_node)+'　'+esc(s.airway_name)+'</p>'+
-      '<div class="pills">'+tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':'')+tag(s.equivalent?'等效通风断面':rect?'矩形断面':s.profile||'报告断面')+'</div>'+
-      (model.report_air&&model.report_air.surface_elevation_m==null?note('地表未声明，不能沿用模板环境。','warnbox'):'')+
-      (s.role==='external'?note('外部计算边界 · 仅作示意，不计入实体长度和体积。','warnbox'):
-        s.role?note((s.role==='added'?'补充实体井巷':'源井巷　'+airRole(s))+'　·　'+(model.report_air.variant==='air'?'通风方案':'实体井巷版')):'')+
-      (canEdit&&model.kind==='report'?'<div class="gap"></div>'+btn('air-start','补充风网','wind','framed full'):'')+
+  const num=(key,label,enabled)=>field(label,'<span class="edit-cell" data-base="'+esc(s[key])+'"><input type="number" step="any" min="0.0000001" id="'+key+'" data-edit="'+key+'" title="'+val(s[key])+'" value="'+
+    (key==='length_m'&&!enabled&&s[key]>=.001?number(s[key],3):val(s[key]))+'" '+(enabled&&canEdit?(key==='k_kg_m3'?'':'data-geometry-edit'):'readonly')+'></span>');
+  const value=flow(s),reading=window.MineView.segmentReading(s);
+  const label=window.MineView.airwayName(s,true),caption=window.MineView.airwaySubtitle(s);
+  const links=(canEdit&&model.kind==='report'?'<div class="gap"></div>'+btn('air-start','补充风网','wind','framed full'):'')+
       (hub&&hub.canLocate()?'<div class="gap"></div>'+btn('overlayLocate','在全矿中定位','layers','framed full'):'')+
       (!snapshot?examples.reverse(session,s):'')+
       (canEdit&&home?.sessions?.some(t=>plans.canShare(session,t))?
-        '<div class="gap"></div>'+btn('share','共用几何','sync','framed full','核对其他会话的节点与断面') :''))+
+        '<div class="gap"></div>'+btn('share','共用几何','sync','framed full','核对其他方案的节点与断面') :'');
+  const showWind=!!(reading.source||model.components?.ventsim||model.report_air?.variant==='air');
+  const flowValue=q=>(q&&Math.abs(q)<.0001?q.toExponential(3):number(q,6))+' m³/s';
+  const shape=window.MineMove.lineSurvey([s.start_m,s.end_m]);
+  const slope=shape.distance<1e-7?(shape.rise?'竖直':'零长度'):Math.abs(shape.rise)<1e-7?'水平':
+    '轴线坡度 '+(shape.percent>0?'+':'')+(Math.abs(shape.percent)<.005?shape.percent.toExponential(2):number(shape.percent,2))+'%';
+  const airflow=showWind?'<div id="cadWind" class="'+(reading.source?'':'waiting')+'" title="'+esc(saved?'VSM 存档读数，未验证本次 F5 解算':reading.source?'工作台独立试算，非原厂解算结果':'暂无风量结果')+'">'+
+    '<span>'+reading.source+'风向</span><b'+(reading.sign?' id="cadFlowDirection"':'')+'>'+esc(reading.wind)+'</b>'+
+    (reading.source?'<span>'+reading.source+'风量</span><b class="cad-reading-q">'+esc(reading.value)+'</b><small>'+(saved?'VSM 读数 · 未核对本次 F5 解算':'工作台试算 · 未核对原厂解算')+'</small>':'')+'</div>':'';
+  $('detail').innerHTML=heading(s.role==='external'?'边界属性':'巷道属性',tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':''))+
+    block('','<div class="row"><div class="big cut" title="'+esc(label)+'">'+esc(label)+'</div>'+ic('focus','aim','定位到这段井巷','framed')+
+      btn('cadQuick','','more','icon framed','巷道快捷操作','id="cadQuick" aria-label="巷道快捷操作" aria-haspopup="dialog"')+'</div>'+
+      (caption?'<p class="cad-caption">'+esc(caption)+'</p>':'')+
+      '<div class="pills">'+tag(s.equivalent?'等效通风断面':rect?'矩形断面':s.profile||'报告断面')+tag(slope)+'</div>'+
+      '<div class="cad-reading">'+row('轴线方向',reading.axis)+airflow+'</div>'+
+      (model.report_air&&model.report_air.surface_elevation_m==null?note('地表未声明，不能沿用模板环境。','warnbox'):'')+
+      (s.role==='external'?note('外部计算边界 · 仅作示意，不计入实体长度和体积。','warnbox'):
+        s.role?note((s.role==='added'?'补充实体井巷':'源井巷　'+airRole(s))+'　·　'+(model.report_air.variant==='air'?'通风方案':'实体井巷版')):'')+
+      btn('cadStack','<span></span><small>按标高选</small>','layers','','按标高切换当前视角下的巷道，或按住 Alt 点选',
+        'id="cadStackButton" aria-haspopup="dialog" hidden')+
+      '<div class="cad-object-row">'+(canEdit&&s.role!=='external'?btn('cadMove','移动巷道<kbd>M</kbd>','move','full cad-start','拖动起点、终点或整段巷道，按 M 开始','id="cadStart"'):'')+
+      btn('cadStyle',sw(view.cad?.tint('v'+selected)||tint(s))+'<span>外观</span>','','framed','颜色、透明度与线框','id="cadStyleOpen"')+'</div>'+
+      (hub?.fromReport?.()||'')+(links?'<details id="cadLinks"><summary>全矿与方案联动</summary>'+links+'</details>':''),'cad-object')+
     block('几何与风阻'+(canEdit&&rect?btn('coords','节点坐标','pen','link'):''),
-      '<div class="pair">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
+      '<p id="cadGeometryHint" role="status" hidden></p>'+
+      '<div class="pair" id="editValues">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
       num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div>'+
       (canEdit&&rect?'<div class="gap"></div>'+btn('routeOpen','图上改线 · 调坡','pen','framed full','平面、立面和沿线纵断面'):'')+
-      (canEdit?'<div id="editControls" hidden>'+field(session.teaching?'说明（选填）':'变更依据（必填）',txt('reason','记录这次调整',256))+
+      (canEdit?'<div id="editControls" hidden>'+
+        '<div class="draft-line"><span>本版差值 · 点按恢复</span><button type="button" id="holdOriginal" aria-pressed="false" title="按住或长按空格查看此版本保存的数值，松开继续编辑">按住看原值</button></div>'+
+        '<div id="draftDiff" aria-live="polite"></div>'+field(session.teaching?'说明（选填）':'变更依据（必填）',txt('reason','记录这次调整',256))+
         '<div class="gap"></div>'+btn('previewForm','预览差异 · 可另建方案','layers','framed full')+
         '<div class="gap"></div><div class="row">'+btn('cancelEdit','撤销输入','','framed')+btn('commit','生成新版','check','primary')+'</div></div>'+
-        '<p class="muted" id="editHint">'+(s.length_editable?'可直接修改轴长和摩擦系数。':rect?'调整节点坐标可联动连接段。':'断面与轴线受报告资料约束。')+'</p>':
-        !session&&!snapshot?btn('new','新建会话后编辑','plus','framed full'):'')+
+        '<p class="muted" id="editHint">'+(s.length_editable?(rect?'可直接修改轴长和摩擦系数。':'只改工作副本的轴长和摩擦系数，报告原件保留。'):rect?'调整节点坐标可联动连接段。':'报告原件只读。此处可调摩擦系数，移动巷道须另建方案。')+'</p>':
+        !session&&!snapshot?btn('new','新建方案后编辑','plus','framed full'):'')+
       (s.equivalent?note('等效通风宽高仅用于风网。开挖轮廓以报告断面为准。','warnbox'):''))+
-    block(saved?'VSM 存档风量':'独立风网试算',
-       '<div class="row"><div class="big">'+(Number.isFinite(value)?number(value,2):'—')+'<small>m³/s</small></div>'+
-       (s.fixed_flow_m3s!=null?tag('固定风量'):'')+'</div>'+
-       (saved&&Number.isFinite(s.independent_m3s)?row('独立试算',number(s.independent_m3s,3)+' m³/s')+
-        row('存档与试算绝对差',(Math.abs(value-s.independent_m3s)>0&&Math.abs(value-s.independent_m3s)<.0001?
-          Math.abs(value-s.independent_m3s).toExponential(3):number(Math.abs(value-s.independent_m3s),6))+' m³/s'):'')+
-       '<p class="muted">'+(Number.isFinite(value)?(saved?'文件读数，未验证本次 F5 解算。':'工作台试算，原厂 F5 结果待核对。'):'暂无风量结果。')+'</p>'+
+    block(saved?'存档与试算核对':Number.isFinite(value)?'独立风网试算':'风量记录',
+       '<div id="cadReading">'+(s.fixed_flow_m3s!=null?tag('固定风量'):'')+
+       (Number.isFinite(value)?row(saved?'VSM 存档':'独立试算',flowValue(value)):note('暂无风量结果。'))+
+       (saved&&Number.isFinite(s.independent_m3s)?row('独立试算',flowValue(s.independent_m3s))+
+        row('绝对差',flowValue(Math.abs(value-s.independent_m3s))):'')+'</div>'+
        (canEdit&&mayTest()?btn('f5-start','复测 F5 · 核对存档','wind','framed full'):''),'dataStop')+
     (s.control||canEdit&&mayPlace()?block('通风设施',
        (s.control?row('类型与状态',s.control.label)+row('距设计起点',number(100*s.control.position,3)+'%')+
@@ -479,18 +1416,82 @@ function mineDetails(){
       (s.length_editable?row('长度参数',s.length_parameter):''),'props')+
     block('起止点 · 东 / 北 / 高','<div class="mono">'+esc(val(s.start_m))+'<br>'+esc(val(s.end_m))+'</div><p class="muted">'+esc(model.z_datum)+'</p>')+
     adjacent(s);
+  bindOriginal();
+  cadList(view.cad);
 }
-function captureChanges(){
-  const s=activeRow(),changes=[];
-  for(const el of $('detail').querySelectorAll('[data-edit]:not([readonly])')){
-    const field=el.dataset.edit;
-    if(el.value!==val(s[field])){
-      const value=el.valueAsNumber;
-      if(!Number.isFinite(value)||value<=0)throw Error('所有长度和系数须填写正数。');
-      if(s[field]!==value)changes.push({airway_id:s.airway_id,field,value});
-    }
+function draftRows(){
+  const s=activeRow(),rows=[];
+  for(const el of $('detail').querySelectorAll('[data-edit]:not([readonly]),[data-geometry-edit]')){
+    const key=el.dataset.edit,base=s[key],d=window.MineSegments.editDiff(base,val(base),el.value,el.valueAsNumber);
+    if(d)rows.push({el,key,base,...d});
   }
+  return rows;
+}
+function editAudit(){
+  const rows=draftRows(),list=$('draftDiff');
+  list.replaceChildren();
+  const s=activeRow(),r=rows.find(x=>x.key==='length_m'),preview=r&&window.MineView.proposedAxis(s,r.value);
+  if(r&&!preview)r.invalid=true;
+  view.lengthDraft=preview?{row:s,preview}:null;view.draw();
+  for(const el of $('editValues').querySelectorAll('[data-edit]'))el.parentElement.classList.toggle('altered',rows.some(x=>x.el===el));
+  const symbols={length_m:'轴长',width_m:'宽',height_m:'高',k_kg_m3:'摩擦系数'};
+  for(const r of rows){
+    const b=document.createElement('button'),k=symbols[r.key];
+    b.type='button';b.dataset.undoField=r.key;b.className='framed';
+    b.textContent=k+' '+(r.invalid?'待修正':r.caption+(r.key==='k_kg_m3'?'':' m'))+' ↶';
+    b.title='仅恢复'+k+' · 本版原值 '+r.base+(r.invalid&&r.key==='length_m'?' · 允许 0.00001 至 100000 m':'');
+    b.setAttribute('aria-label',b.title);
+    b.onclick=()=>{
+      r.el.value=val(r.base);r.el.focus();
+      editAudit();
+    };
+    list.append(b);
+  }
+  if(!rows.length){
+    list.textContent='输入与本版相同';
+    if(!latest&&!$('reason').value){draft=false;$('editControls').hidden=true;$('editHint').hidden=false;}
+  }
+  for(const b of $('editControls').querySelectorAll('[data-do=commit],[data-do=previewForm]'))
+    b.disabled=!rows.length||rows.some(x=>x.invalid);
+}
+function bindOriginal(){
+  const hold=$('holdOriginal');
+  if(!hold)return;
+  const pair=$('editValues');
+  let pointer=null;
+  function press(active){
+    pair.classList.toggle('show-base',active);
+    if(view.lengthDraft){view.lengthDraft.held=active;view.draw();}
+    hold.setAttribute('aria-pressed',String(active));
+    hold.textContent=active?'本版原值':'按住看原值';
+  }
+  const stop=()=>{pointer=null;press(false);};
+  hold.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    try{hold.setPointerCapture(e.pointerId);}catch{}
+    pointer=e.pointerId;press(true);
+  };
+  hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=hold.onpointerleave=e=>{
+    if(e.pointerId===pointer)stop();
+  };
+  hold.oncontextmenu=e=>e.preventDefault();
+  hold.onkeydown=e=>{
+    if(e.key==='Escape')stop();
+    if(e.key===' '||e.key==='Enter'){e.preventDefault();press(true);}
+  };
+  hold.onkeyup=e=>{if(e.key===' '||e.key==='Enter')stop();};
+  hold.onblur=hold._release=stop;
+}
+function releaseOriginal(){$('holdOriginal')?._release?.();}
+on(window,'blur',releaseOriginal);
+on(document,'visibilitychange',releaseOriginal);
+function captureChanges(){
+  const changes=draftRows().map(({key,value,invalid})=>{
+    if(invalid)throw Error('所有长度和系数须填写正数。');
+    return {airway_id:activeRow().airway_id,field:key,value};
+  });
   if(!changes.length)throw Error('当前输入与原数值一致。');
+  window.MineCAD.checkGeometry(view.cad,model,changes);
   return changes;
 }
 function coords(){
@@ -512,6 +1513,7 @@ function coordChanges(){
     if(value.some((x,i)=>x!==s[field][i]))changes.push({airway_id:s.airway_id,field,value});
   }
   if(!changes.length)throw Error('坐标未变化。');
+  window.MineCAD.checkGeometry(view.cad,model,changes);
   return changes;
 }
 async function unpack(bytes,key){
@@ -555,6 +1557,7 @@ function showRoad(item,data){
   $('empty').hidden=true;$('profile').hidden=false;$('track').classList.remove('active');
   index=0;$('slider').max=data.sections.length-1;
   view.road(data,index);
+  window.MineCAD.road(view,item.name,paint);
   titleText(data.name,'设计横断 · 东 / 北 / 高');
   const a=data.check;
   $('tree').innerHTML=heading('道路图层',tag(data.groups.length))+
@@ -600,6 +1603,7 @@ function setStation(i,focus=false){
 }
 new ResizeObserver(drawProfile).observe($('section'));
 function draftGuard(){
+  if(mover.current())throw Error('请先预览巷道调整，或按 Esc 退出移动。');
   if(draft)throw Error('当前还有未提交的输入。请先生成新版或撤销输入。');
 }
 async function loadSession(name,keep=false){
@@ -635,22 +1639,22 @@ async function loadHome(t,first=false){
          Number.isInteger(id)&&id>0&&id<=238&&model.segments.some(r=>r.airway_id===id)){
         selectSegment(id);view.focus();
         await examples.locate(session,activeRow(),true);
-      }else toast('全矿跟随尚未开启。请核对指定会话、井巷编号和待处理的保存。',true);
+      }else toast('全矿跟随尚未开启。请核对指定方案、井巷编号和待处理的保存。',true);
     }else if(t?.session&&t.follow_revision&&!snapshot){
       if(t.follow_revision!==session?.revision||t.source_sha256!==session?.source_sha256||
          t.version_no!==session.no||!Number.isInteger(t.airway_id)||t.airway_id>238||
-         !MineLive.capable(session)||MineLive.message(session))throw Error('会话或副本有变化，请复核后重新进入全矿跟随。');
+         !MineLive.capable(session)||MineLive.message(session))throw Error('方案或副本有变化，请复核后重新进入全矿跟随。');
       if(!model.segments.some(s=>s.airway_id===t.airway_id))throw Error('没有对应的实体井巷。');
       selectSegment(t.airway_id);view.focus();
       await examples.locate(session,activeRow(),true);
     }else if(t?.session&&t.alignment&&!snapshot){
       try{
         const line=await call('route_open',{session:t.session,alignment:t.alignment});
-        if(line.session!==session.session||line.revision!==session.revision)throw Error('会话已变更，改线草案未打开。');
+        if(line.session!==session.session||line.revision!==session.revision)throw Error('方案已变更，改线草案未打开。');
         selectSegment(line.airway_id);view.focus();plans.openRoute(line);
       }catch(err){fail(err);}
     }else if(t?.session&&Number.isInteger(t.airway_id)){
-      if(!model.segments.some(s=>s.airway_id===t.airway_id))throw Error('当前会话中未找到指定风路。');
+      if(!model.segments.some(s=>s.airway_id===t.airway_id))throw Error('当前方案中未找到指定风路。');
       selectSegment(t.airway_id);view.focus();
     }
   }else if(home.roads.length)await loadRoad(home.roads[0]);
@@ -664,8 +1668,8 @@ async function refresh(){
     await loadRoad(home.roads.find(r=>r.name===roadItem?.name)||(hub?hub.filter('roads',home.roads)[0]:home.roads[0]));
   }else await loadHome();
 }
-function chooseNew(){
-  if(kind==='road'){
+function chooseNew(target=kind){
+  if(target==='road'){
     modal('从纬地项目生成三维道路',field('新成果名称',txt('newName','例如 矿区进场路 01'))+
       (native?'<p>下一步在本机选择 Prj、PM 或 3DR，程序会读取同名的平面线形、设计横断和可用的地面资料。</p>':
        field('工作区内相对路径',txt('projectFile','例如 道路资料/进场路.Prj',240))+pathRow(home.workspace))+
@@ -674,9 +1678,9 @@ function chooseNew(){
     return;
   }
   const options=option('demo','星岚教学矿 · 12 条风路')+examples.options()+(home.batches||[]).map((b,k)=>option(k,b.name+' · '+b.count+' 段')).join('');
-  modal('新建井巷联用会话',field('会话名称',txt('newName','例如 星岚方案 02'))+
+  modal('新建井巷方案',field('方案名称',txt('newName','例如 星岚方案 02'))+
     field('基础模型','<select id="seed">'+options+'</select>')+
-    '<div id="batchPin" hidden></div>'+note('为每个会话准备独立的工作副本，并核对可用的 3DMine、Ventsim 和 SolidCraft 文件。')+
+    '<div id="batchPin" hidden></div>'+note('为每个方案准备独立的工作副本，并核对可用的 3DMine、Ventsim 和 SolidCraft 文件。')+
     (home.batches?.length?'':note('要使用自己的工程，先将已复核的联合建模批次放进当前工作区。'))+
     pathRow(home.workspace),cancel+btn('create','创建并核对','plus','primary'));
   pinBatch=null;$('newName').focus();
@@ -687,10 +1691,10 @@ function loadBatchPin(){
   el.hidden=!pinBatch;el.innerHTML=pinBatch?'<small>当前检测到的清单摘要</small>'+pathRow(pinBatch.sha256)+
       field('请按原交接记录核对并输入 SHA-256',txt('pin','64 位摘要',64)):'';
 }
-async function saveNew(){
+async function saveNew(target){
   const name=$('newName').value.trim();
   if(!name)throw Error('请填写未使用的名称。');
-  if(kind==='mine'){
+  if(target==='mine'){
     const key=$('seed').value;
     const args=examples.known(key)?{session:name,example:key}:{session:name,demo:key==='demo'};
     if(pinBatch){
@@ -703,7 +1707,7 @@ async function saveNew(){
     if(key==='yunxiu_west'&&data.example==='yunxiu_air'&&!MineLive.message(data)){
       selectSegment(88);view.focus();
       await examples.locate(data,activeRow(),true);
-    }else toast('会话已创建。可在“文件位置”中查看副本。');
+    }else toast('方案已创建。可在“文件位置”中查看副本。');
   }else{
     const result=await call(native?'choose_road':'build_road',{name,project:$('projectFile')?.value.trim()});
     if(result.cancelled){$('derror').hidden=true;return;}
@@ -795,13 +1799,22 @@ function diff(){
   modal('核对软件保存',html,btn('confirmReset','归档并还原副本','','framed')+
     (accept?btn('sync',conflicting.length?'按选择合并':'发布新版','check','primary'):btn('close','关闭','','primary')));
 }
+async function verifyGeometry(changes){
+  if(!changes?.some(c=>['start_m','end_m','length_m','width_m','height_m'].includes(c.field)))return;
+  const cad=view.cad,src=model;
+  await cad?.recheck?.();
+  if(cad!==view.cad||src!==model)throw Error('模型已切换，请重新核对井巷。');
+  window.MineCAD.checkGeometry(cad,src,changes);
+  mover.checkFrames();
+}
 async function commit(mode,more={}){
   const before=session.no;
+  if(mode==='edit')await verifyGeometry(more.changes);
   const args={session:session.session,revision:session.revision,mode,...more};
   if(['sync','resolve','reset'].includes(mode))args.ticket=session.ticket;
   const data=await call('apply',args);
   close();home.sessions=home.sessions.map(s=>s.session===data.session?{...s,no:data.no,revision:data.revision}:s);
-  showState(data,true);toast(data.pending?.length?'已有另一笔保存等待核对。请先查看差异。':before===data.no?'已重新核对副本。':'已生成并核对第 '+data.no+' 版，原版本保留。');
+  hub?.published(session,data);showState(data,true);toast(data.pending?.length?'已有另一笔保存等待核对。请先查看差异。':before===data.no?'已重新核对副本。':'已生成并核对第 '+data.no+' 版，原版本保留。');
 }
 function watchDialog(){
   const s=session;
@@ -861,7 +1874,7 @@ async function poll(){
 async function changeWorkspace(useDefault){
   const data=await call('workspace',{default:useDefault});
   if(data.cancelled){$('derror').hidden=true;return;}
-  home=data;session=roadItem=roadCache=latest=null;
+  home=data;session=roadItem=roadCache=latest=null;channel();
   close();
   if(hub){if(!await hub.restore())await hub.choose('');}else await loadHome();
   toast('已切换本机工作区。');
@@ -875,7 +1888,7 @@ async function saveView(){
 }
 function quantities(number=null,sc=false){
   draftGuard();
-  if(snapshot||kind!=='mine'||!session||latest||session.state!=='clean')throw Error('请先核对联用会话和工作副本，再复核井巷体积。');
+  if(snapshot||kind!=='mine'||!session||latest||session.state!=='clean')throw Error('请先核对联用方案和工作副本，再复核井巷体积。');
   const args={session:session.session,revision:session.revision,revision_no:number??session.no,solidcraft:sc};
   const saved=selected;
   return run(sc?'用 SolidCraft 复查相交与合并体积':'读取原生断面并核对多重覆盖',async()=>{
@@ -910,6 +1923,17 @@ function quantities(number=null,sc=false){
     window.MineQuantities.mount($('qRoot'),data,hooks);
   });
 }
+function pageMode(){
+  if(!hub?.navEnabled)return;
+  const local=hub.independent();
+  const row=(key,mark,title,tip,active)=>'<button type="button" data-do="'+key+'" class="pc-link-choice" aria-pressed="'+active+'">'+
+    icon(mark)+'<span><b>'+title+'</b><small>'+tip+'</small></span>'+(active?icon('check'):'')+'</button>';
+  modal('本窗口的页面联动','<div id="pcLinkChoices">'+
+    row('linkPages','sync','跟随工作区','与同一工作区的其他窗口同步项目、工具和方案。重新开启会跟随最近页面。',!local)+
+    row('isolatePages','layers','独立浏览','只在本窗口切换，方便在另一窗口对照图纸或方案。',local)+
+    '</div><p class="pc-link-note">仅对本窗口生效。各窗口独立调整视角，保存、监听和软件连接不受影响。</p>',
+    btn('close','关闭','','framed'));
+}
 function more(){
   const option=(code,ic,label,desc)=>btn(code,'<span>'+label+'<small>'+desc+'</small></span>',ic,'tool',label);
   const actions=native?
@@ -924,13 +1948,15 @@ function more(){
   const planning=(!hub||hub.main())&&(kind==='mine'&&session)?option('plans','layers','方案与版本','预览批量修改、另建方案、对比差异与导出')+
     (model?.kind==='network'?option('routeOpen','pen','图上改线 · 调坡','拖动节点、平移路线、固定两端调坡与批量改断面'):'')+
     option('quantities','cube','井巷几何量复核','核对原生实体、交汇体积、重复量与合并体积')+
-    option('share','sync','共用几何','在两个会话间核对节点和断面，保留各自的通风条件')+
+    option('share','sync','共用几何','在两个方案间核对节点和断面，保留各自的通风条件')+
     (mayFollow()?option('realtime','sync','即时联动','更新共享草稿，在桌面端连接 SolidCraft 参数副本')+
      option('history','history','历史版本','查阅已发布版本与取回记录')+option('refresh','sync','重新读取项目','核对磁盘上的最新版本'):'')+
     (mayPlace()?option('facilities','wind','通风设施','布置风门、密闭、调节风窗和风帘，试算前后变化'):'')+
-    (mayTest()?option('f5-start','wind','Ventsim 复测','准备会话初值、核对 F5.vsm、将存档读数接收为新版'):'')+
+    (mayTest()?option('f5-start','wind','Ventsim 复测','准备方案初值、核对 F5.vsm、将存档读数接收为新版'):'')+
     (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
-  modal('工作区与工具',option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用会话')+planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前会话与可用批次')+
+  const navigation=hub?.navEnabled?option('pageMode',hub.independent()?'layers':'sync','页面联动',
+    hub.independent()?'本窗口独立浏览 · 设置跟随':'跟随工作区 · 设置独立浏览'):'';
+  modal('工作区与工具',navigation+option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用方案')+planning+option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度')+locations+exporting+actions+option('refresh','sync','重新读取项目','检查当前方案与可用批次')+
     option('selfCheck','check','非道路自检','用内置教学数据检查练习、3DP、实体映射与风网')+
     option('help','help','联用说明','支持的文件、方向与限制')+
     (side?option('stopPanel','x','关闭临时面板','停止本机侧栏与本窗口的监听，保留项目和历史'):'')+'<h3>本机工作区</h3>'+pathRow(home.workspace)+
@@ -938,8 +1964,8 @@ function more(){
 }
 function help(){
   modal('工作台使用说明',
-    '<h3>观察模型</h3><p>窄屏可在主视图下切换列表、属性、风量，或在道路页切换图层、断面与待核项。左键拖动旋转，右键或 Shift 拖动平移，滚轮缩放。点击一段井巷或路线，双击定位。按 F 看全图，按 1、2、3 切换视角。</p>'+
-    (snapshot?'':('<h3>井巷保存联动</h3><p>新建会话，先用教学矿的 V11 长度试一次。打开“文件位置”查看工作副本。开启监听后只处理保存到约定文件的改动。</p>'+
+    '<h3>观察模型</h3><p>窄屏可在主视图下切换列表、属性、风量，或在道路页切换图层、断面与待核项。左键拖动旋转，右键或 Shift 拖动平移，滚轮缩放。点选井巷或路线，双击定位。右击巷道或列表项可直接操作。按 Ctrl+F 查找巷道，D 量两点直距，L 改标注，F 看全图，1 至 4 切换视角。</p>'+
+    (snapshot?'':('<h3>井巷保存联动</h3><p>新建方案，先用教学矿的 V11 长度试一次。打开“文件位置”查看工作副本。开启监听后只处理保存到约定文件的改动。</p>'+
        '<p>在矩形风网的几何与风阻面板选择“图上改线 · 调坡”。拖动金色节点或输入精确坐标，在路线页签继续添加相邻节点。坡度按水平投影累计。草案预览后可另建方案。</p>'+
        '<p>三端对应中的“交叠与合并体积”从保存的 3DMine 断面计算合并体积，支持按版本复核、交体定位与导出。可选的 SolidCraft 检查只在临时副本上运行。</p>'+
        '<p>在属性面板预览调整，或打开“历史 → 方案对比”来批量改参、另建独立方案，核对两次保存的差异。可导出逐段明细。另建方案的风量需要重新确认。</p>'+
@@ -950,9 +1976,12 @@ function help(){
 }
 function chooseLayer(key,on){
   if(!view.model)return;
-  view.layer(key,on);
+  if(kind==='road'&&view.cad?.keyFor(key))view.cad.layers([[key,on]]);
+  else view.layer(key,on);
+  if(key==='nodes')labelButton();
+  if(key==='axis'||key==='solid')view.meter?.recheck();
   for(const e of document.querySelectorAll('[data-layer]'))if(e.dataset.layer===key){
-    if(e.tagName==='INPUT')e.checked=on;else e.classList.toggle('off',!on);
+    if(e.tagName==='INPUT')e.checked=on;else{e.classList.toggle('off',!on);e.setAttribute('aria-pressed',String(on));}
   }
 }
 function showStation(){
@@ -967,28 +1996,70 @@ function showStation(){
   if(Math.abs(value-view.section.chain)>.00051)toast('已定位最近的实际断面 '+station(view.section.chain));
 }
 function updateDialogProgress(){
-  if($('dialog').open&&$('derror').textContent.endsWith('…'))$('derror').hidden=true;
+  const el=$('derror');
+  if(el.dataset.wait&&el.textContent===el.dataset.wait)el.hidden=true;
+  delete el.dataset.wait;
 }
 function act(el){
   const action=el.dataset.do;
   if(busy)return;
+  if(action==='cadReview')return styleReview();
+  if(action==='measure')return measureDialog();
+  if(action==='measureFrame')return view.meter?.frame();
+  if(action==='measureExit'){view.meter?.stop();$('viewport').focus({preventScroll:true});return;}
+  if(action==='cadQuick')return menuByButton(el);
+  if(action==='cadMove')return mover.start();
+  if(action==='cadStack')return chooseAt(el.dataset.ids.split(',').map(Number),true);
+  if(action==='cadPickAt')return selectAt(+el.dataset.airway);
+  if(action==='shade')return showShade();
+  if(action==='shadeClear')return clearShade();
+  if(action==='cadLabels')return labelDialog();
+  if(action==='labelDefault'){
+    $('cadLabels').querySelector('[name=lineNote][value=selected]').checked=true;
+    $('cadLabels').querySelector('[name=nodeNote][value=auto]').checked=true;
+    return $('cadLabels').dispatchEvent(new Event('change'));
+  }
+  if(action==='labelApply')return applyLabels();
+  if(action==='cadLevels')return levelDialog();
+  if(action==='cadBandPreset'){
+    $('levelLow').value=el.dataset.low;$('levelHigh').value=el.dataset.high;
+    return levelPreview();
+  }
+  if(action==='cadApply'||action==='cadClear')return setLevels(action==='cadClear');
+  if(action==='cadProperties'||action==='cadStyle'){
+    const show=()=>{
+      if(action==='cadStyle'){
+        if($('cadInspector').hidden)view.cad?.open('v'+selected);
+      }else{
+        view.cad?.close();slim('detail');$('detail').scrollTop=0;
+      }
+    };
+    if(mover.current())return mover.leave(show);
+    return show();
+  }
   if(hub?.act(el,action))return;
   if(action==='realtime'||action==='facilities'){
     draftGuard();
-    if(!mayFollow())throw Error('请先选择一份矩形风网会话。');
+    if(!mayFollow())throw Error('请先选择一份矩形风网方案。');
     close();return run('读取共享草稿',()=>realtime.open(session,selected,null,action==='facilities'));
   }
-  if(action==='slim')return slim(el.dataset.pane);
+  if(action==='slim'){view.cad?.close();return slim(el.dataset.pane);}
   if(['iso','top','side','east'].includes(action))return view.orientation(action);
   if(action==='fit')return view.fit();
   if(action==='focus')return view.focus();
   if(action==='plus'||action==='minus')return view.zoom(action==='plus'?1.3:1/1.3);
-  if(action==='screen')return $('app').classList.toggle('wide');
+  if(action==='screen'){if(mover.current())return;view.cad?.close();return $('app').classList.toggle('wide');}
   if(action==='theme'){userTheme=true;return setTheme(!document.documentElement.classList.contains('dark'));}
   if(action==='expand')return rpc('ui/request-display-mode',{mode:hostContext.displayMode==='fullscreen'?'inline':'fullscreen'}).then(context).catch(fail);
   if(action==='help')return help();
   if(action==='close'){if(!plans.keepDraft())close();return;}
   if(action==='layer')return chooseLayer(el.dataset.layer,view.layers[el.dataset.layer]===false);
+  if(action==='directOnly'){
+    directOnly=!directOnly;
+    if(directOnly){query='';$('filter').value='';}
+    segmentList();$('segments').querySelector('.active')?.scrollIntoView({block:'nearest'});
+    return;
+  }
   if(action==='segment')return selectSegment(+el.dataset.segment);
   if(action==='neighbor'){
     if(draft){toast('请先提交或撤销当前输入。',true);return;}
@@ -1011,7 +2082,7 @@ function act(el){
   if(action==='commit')return run('重新建模并逐项检查',()=>commit('edit',{changes:captureChanges(),reason:$('reason').value.trim()}));
   if(hub&&action==='refresh'&&!hub.main()){close();return run('刷新项目',async()=>{home=await call('home');await hub.choose(hub.current());});}
   if(action==='refresh'||action==='discard'){
-    if(draft&&action!=='discard')return modal('重新读取会话',note('面板里的未提交输入将被放弃。工作副本和历史版本保持不变。','warnbox'),
+    if(draft&&action!=='discard')return modal('重新读取方案',note('面板里的未提交输入将被放弃。工作副本和历史版本保持不变。','warnbox'),
       cancel+btn('discard','放弃输入并刷新','','danger'));
     close();return run('核对最新项目',refresh);
   }
@@ -1020,7 +2091,7 @@ function act(el){
   if(native&&action==='askOpenH'){
     draftGuard();
     if(latest||session.state!=='clean')throw Error('请先刷新并核对工作副本。');
-    return modal('在 3DMine H 版中打开',note('会话　'+session.session+' · 第 '+session.no+' 版')+
+    return modal('在 3DMine H 版中打开',note('方案　'+session.session+' · 第 '+session.no+' 版')+
       pathRow(session.working+'\\'+session.inputs['3dmine'])+
       note('将检查工程和当前副本后打开 H 版窗口。请先保存其他窗口中的工作，避免重复打开同一文件。优先编辑已映射轴线。若只移动了一个节点标记，请在保存后核对坐标和受影响井巷，再确认接收。'),
       cancel+btn('openH','校验并打开','cube','primary'));
@@ -1031,18 +2102,24 @@ function act(el){
     close();toast('已请求打开第 '+r.no+' 版，请在 3DMine 中核对图层和坐标。');
   });
   if(action==='more')return more();
+  if(action==='pageMode')return pageMode();
+  if(hub?.navEnabled&&(action==='linkPages'||action==='isolatePages')){
+    const local=action==='isolatePages';
+    if(hub.independent()===local)return close();
+    return hub.setIndependent(local);
+  }
   if(hub&&action==='overlayLocate'){
     draftGuard();
     return run('打开全矿模型',()=>hub.whole(activeRow()));
   }
   if(action==='yunxiu'&&!snapshot){
-    close();if(hub)return run('打开云岫',()=>hub.choose('云岫铜矿'));return window.MiningShowcase().catch(fail);
+    draftGuard();close();if(hub)return run('打开云岫',()=>hub.choose('云岫铜矿'));return window.MiningShowcase().catch(fail);
   }
   if(action==='yxBack')return $('yxCase')?.close();
   if(action==='yxFollow'&&kind==='mine'&&!snapshot){
     draftGuard();
     const before=session,id=selected;
-    return run('核对云岫会话，打开全矿跟随',async()=>{
+    return run('核对云岫方案，打开全矿跟随',async()=>{
       const data=await call('state',{session:before.session,include:true,verify:true,inspect:true});
       if(session!==before||selected!==id||!MineLive.inspect(MineLive.entry(before,id),data).same)
         throw Error('版本或副本有变化，请刷新后再进入全矿跟随。');
@@ -1077,7 +2154,7 @@ function act(el){
     });
   }
   if(action==='new')return run('读取可用批次',async()=>{home=await call('home');chooseNew();});
-  if(action==='create'||action==='createRoad')return run(action==='create'?'生成工作副本并回读':'选择文件后将核对路线和横断面',saveNew);
+  if(action==='create'||action==='createRoad')return run(action==='create'?'生成工作副本并回读':'选择文件后将核对路线和横断面',()=>saveNew(action==='create'?'mine':'road'));
   if(action==='history')return history();
   if(action==='audit')return run('正在逐版校验',async()=>{
     const r=await call('audit',{session:session.session});
@@ -1111,14 +2188,21 @@ function act(el){
 }
 on(document,'click',e=>{
   const el=e.target.closest('button[data-do]');if(!el||el.disabled)return;
+  if((e.ctrlKey||e.metaKey)&&el.dataset.segment&&!draft&&!busy&&view.cad){
+    view.cad.extend('v'+el.dataset.segment);return;
+  }
+  if(e.target.closest('.sw')&&el.dataset.segment&&!draft&&!busy){
+    selectSegment(+el.dataset.segment);view.cad?.open('v'+selected);return;
+  }
   try{act(el);}catch(err){fail(err);}
 });
 on(document,'input',e=>{
   const el=e.target;
-  if(el.id==='filter'){query=el.value;segmentList();return;}
+  if(el.id==='filter'){query=el.value;if(query)directOnly=false;segmentList();return;}
+  if(el.id==='levelLow'||el.id==='levelHigh')return levelPreview();
   if(el.id==='slider')return setStation(+el.value);
   if(el.dataset.edit&&!el.readOnly){
-    draft=true;$('editControls').hidden=false;$('editHint').hidden=true;
+    view.meter?.stop();draft=true;$('editControls').hidden=false;$('editHint').hidden=true;editAudit();
   }
 });
 on(document,'change',e=>{
@@ -1139,12 +2223,44 @@ on(document,'change',e=>{
 on($('dialog'),'close',()=>{if(!$('dialog').open){plans.release();studies.release();}});
 on($('dialog'),'cancel',e=>{if(busy||plans.restorePreview())e.preventDefault();});
 on(document,'keydown',e=>{
-  if((hub&&!hub.main())||busy||$('rt').open||$('dialog').open||$('yxCase')?.open||$('overlayCase')?.open||e.altKey||e.ctrlKey||e.metaKey)return;
+  if((hub&&!hub.main())||busy||$('rt').open||$('dialog').open||$('yxCase')?.open||$('overlayCase')?.open||e.altKey||e.isComposing||e.keyCode===229)return;
+  if(e.target.classList?.contains('cad-surface'))return;
+  if(kind==='mine'&&model&&(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&!e.repeat){
+    const anchor=e.target.closest?.('[data-segment],#viewport,#cadQuick');
+    if(anchor){e.preventDefault();menuByButton(anchor);}
+    return;
+  }
+  if(e.ctrlKey||e.metaKey){
+    if(e.key.toLowerCase()==='f'&&!e.shiftKey&&!e.repeat&&kind==='mine'&&model&&!draft&&$('filter')){
+      e.preventDefault();$('app').classList.remove('wide');slim('list');
+      $('filter').focus();$('filter').select();
+    }
+    return;
+  }
   if(e.target.id==='chainage'&&e.key==='Enter'){e.preventDefault();showStation();return;}
-  if(['INPUT','SELECT','BUTTON','TEXTAREA'].includes(e.target.tagName))return;
+  if(e.defaultPrevented||e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+  if(e.key.toLowerCase()==='m'&&kind==='mine'&&!snapshot&&!draft&&!e.repeat&&!e.shiftKey){
+    const row=e.target.closest?.('#segments [data-segment]');
+    if(row&&Number(row.dataset.segment)!==selected){
+      e.preventDefault();toast('请先按 Enter 选中这段巷道，再按 M 移动。',true);return;
+    }
+    const move=$('cadModeMove');
+    if(move&&!move.disabled&&$('cadStart')&&!$('cadStart').disabled){
+      e.preventDefault();move.click();
+    }
+    return;
+  }
+  if(e.target.tagName==='BUTTON')return;
+  if(e.key==='Escape'&&view.meter){e.preventDefault();return view.meter.stop();}
+  if(e.key.toLowerCase()==='d'&&kind==='mine'&&!e.repeat&&!e.shiftKey){
+    e.preventDefault();try{measureDialog();}catch(err){fail(err);}return;
+  }
+  if(e.key.toLowerCase()==='l'&&kind==='mine'&&!e.repeat&&!e.isComposing){
+    e.preventDefault();return labelDialog();
+  }
   if(e.key.toLowerCase()==='f')view.fit();
   if(['1','2','3','4'].includes(e.key))view.orientation(['iso','top','side','east'][+e.key-1]);
-  if(e.key==='Escape')$('app').classList.remove('wide');
+  if(e.key==='Escape'){view.cad?.close();$('app').classList.remove('wide');}
   if(kind==='road'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
     e.preventDefault();setStation(index+(e.key==='ArrowRight'?1:-1));
   }

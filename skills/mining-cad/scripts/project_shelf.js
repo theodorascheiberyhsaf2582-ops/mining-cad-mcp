@@ -2,24 +2,73 @@
 if(!snapshot&&(native||child||side))hub=(()=>{
  const app=$('app'),tabs=$('tabs'),bar=$('bar'),overlay=$('overlayCase'),yx=$('yxCase');
  let current='',mode='',workspace='',refreshing=false,syncError=false;
- const remembered=new Map();
+ const remembered=new Map(),modelViews=new Map();
+ // Switching projects remembers a location, never an operation or unsaved geometry.
+ const visits=new Map(),previousMine=new Map();
+ function saveLocation(){
+   rememberMine();
+   if(!current||!mode||workspace!==home.workspace||!home.workspace_id)return;
+   const v=selectedView(),g=pick();
+   if(!v||!g)return;
+   const record={...v,type:navType(g,v.page),workspace:home.workspace_id};
+   if(v.page==='mine'&&session?.session===v.item&&!draft&&view.model){
+     record.revision=session.revision;
+     record.selection=selected;
+     record.camera=view.bookmark();
+   }
+   visits.set(current,record);
+ }
+ function lastPlace(g){
+   if(!g)return null;
+   return window.MineCover.revisit(home,g,tabsOf(g).map(t=>t[0]),visits.get(g.name));
+ }
+ function returnTitle(g){
+   const prior=g?.name!==current&&lastPlace(g);
+   if(!prior||prior.page==='about')return '';
+   const caption=byId.get(prior.page)?.[1];
+   return caption?'返回'+caption+(prior.item?' · '+prior.item:''):'';
+ }
+ async function recallLocation(prev){
+   if(!prev?.camera||!Number.isSafeInteger(prev.selection)||mode!=='mine'||draft||!view.cad)return;
+   const {selection:id,camera,item}=prev,cad=view.cad;
+   await cad.ready();
+   if(cad!==view.cad||draft||cad.guard()||mode!=='mine'||session?.session!==item||
+      session.revision!==visits.get(current)?.revision||!model.segments.some(s=>s.airway_id===id)||
+      cad.hidden('v'+id)||cad.locked('v'+id))return;
+   selectSegment(id);
+   if(selected===id)view.recall(camera);
+ }
+
  const lines=()=>home.projects||[],pick=()=>lines().find(g=>g.name===current);
  const own=(type,id)=>lines().find(g=>g[type]?.includes(id));
  const el=(id,cls='')=>{const e=document.createElement('div');e.id=id;e.className=cls;return e};
  const stale=el('modelVersionNotice');
- stale.hidden=true;stale.textContent='全矿图层与当前井巷版本不同。最新成果请查看「井巷联动」。';
+ stale.hidden=true;stale.textContent='全矿图层与当前井巷版本不同。最新成果请查看「巷道编辑」。';
  const tools=el('moduleBar'),page=el('projectPage'),dock=el('projectScene'),newBox=el('newBox'),globalTabs=el('legacyTabs');
  app.classList.add('projectMode');
  globalTabs.hidden=true;globalTabs.append(...tabs.children);app.append(globalTabs);
  tabs.setAttribute('aria-label','项目列表');
- newBox.innerHTML=btn('pc-new','新建项目','plus','framed')+ic('pc-reload','sync','刷新项目列表');
+ const scopeName=el('pcScopeLabel');
+ scopeName.textContent='项目';scopeName.setAttribute('aria-hidden','true');
+ tabs.before(scopeName);
+ const planLabel=document.createElement('label');
+ planLabel.id='planLabel';planLabel.htmlFor='project';planLabel.textContent='方案';
+ $('picker').before(planLabel);
+ newBox.innerHTML=btn('pc-switch','<span></span>'+icon('down'),'','pc-switch','切换项目','id="pcSwitcher" aria-haspopup="dialog"')+
+   btn('pc-new','<span>新建项目</span>','plus','framed','新建项目','aria-label="新建项目"')+ic('pc-reload','sync','刷新项目目录');
  tabs.after(newBox);
  bar.before(tools,stale);app.append(page,dock);
  dock.append(overlay,yx);
+ function childDialogs(d){
+   return Array.from($(d===yx?'yxHost':'overlayHost')?.shadowRoot?.querySelectorAll('dialog[open]')||[]);
+ }
+ const hasModal=()=>$('dialog').open||$('rt').open||[overlay,yx].some(d=>d.open&&childDialogs(d).length);
  for(const d of [overlay,yx]){
    d.classList.add('embeddedCase');
    d.addEventListener('close',()=>{
-     if(d.open||mode!=='full'||d!==activeCase())return;
+     if(d.open)return;
+     for(const dialog of childDialogs(d))dialog.close();
+     if(mode!=='full'||d!==activeCase())return;
      if(session&&pick()?.sessions.includes(session.session))enter('mine');
      else overview();
    });
@@ -31,33 +80,41 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  }
  // Installed controls are independent of project files. A new model appears unless explicitly hidden.
  const catalogGroups=[
-   ['通用',[
-     ['m-geology','地质建模','layers','矿岩分层、地形与界线'],
-     ['full','全矿模型','cube','联看项目内各模块'],
-     ['report','报告建模','doc','报告、建模及复查记录']]],
-   ['露天矿山',[
-     ['m-pit','采场','cube','境界、台阶及采场模型'],
-     ['m-road','道路','road','矿山道路原生图层'],
-     ['m-dump','排土场','layers','堆排范围及边坡'],
-     ['m-industrial','工业场地','cube','场地及工程布置'],
-     ['m-drainage','排水','path','沟渠与排水设施'],
-     ['m-reclamation','复垦','layers','复垦范围与地形'],
-     ['road','道路三维','road','导入纬地路线及横断面']]],
-   ['地下矿山',[
-     ['mine','井巷联动','cube','会话、节点与工作副本'],
-     ['route','断面改线调坡','pen','图上改线、断面与纵坡'],
-     ['quantities','井巷几何量','chart','复查实体及交汇体积'],
-     ['network','通风网络','wind','查看风路或补充风网'],
-     ['facilities','通风设施','wind','风门、密闭及调节风窗'],
-     ['ventsim','Ventsim 复测','sync','初值、任务与回件核对'],
-     ['plans','方案对比','layers','版本差异及另建方案'],
-     ['history','历史版本','history','查看当前会话发布记录']]]
+   ['总览与地质',[
+     ['full','全矿总览','cube','把项目里的各类模型放在一起看'],
+     ['m-geology','地质图层','layers','查看矿体、岩层、地形和界线'],
+     ['report','报告建模','doc','从地质报告建模，复查各轮成果']]],
+   ['井巷设计',[
+     ['mine','巷道编辑','cube','选中巷道，拖动端点或整段移动'],
+     ['route','改线与调坡','pen','调整矩形风网的路线、断面和坡度'],
+     ['quantities','井巷工程量','chart','核对井巷实体、交汇和合并体积']]],
+   ['通风分析',[
+     ['network','通风网络','wind','查看风路与风量，或为井巷补建风网'],
+     ['facilities','通风设施','wind','在风网上布置风门、密闭和调节风窗'],
+     ['ventsim','Ventsim 复测','sync','准备复测任务，核对返回的计算结果']]],
+   ['道路与场地',[
+     ['m-road','已有道路图层','road','查看项目中已建好的道路模型'],
+     ['road','纬地道路建模','road','导入纬地路线和横断面，生成三维道路'],
+     ['m-industrial','工业场地','cube','查看工业广场和地面工程布置'],
+     ['m-drainage','排水工程','path','查看排水沟渠及附属设施']]],
+   ['露天开采',[
+     ['m-pit','露天采场','cube','查看采场境界与台阶模型'],
+     ['m-dump','排土场','layers','查看堆排范围和边坡'],
+     ['m-reclamation','土地复垦','layers','查看复垦范围和地形']]],
+   ['方案与版本',[
+     ['plans','方案对比','layers','比较设计差异，另建一套方案'],
+     ['history','历史版本','history','查看当前井巷的发布记录和来源']]]
  ];
+ // Folder names are part of the import contract and independent of the labels.
+ const sourceDirs={geology:'地质',pit:'采场',road:'道路',dump:'排土场',industrial:'工业场地',drainage:'排水',reclamation:'复垦'};
+ const oldTerms={mine:'井巷联动 工作副本 会话 节点 位置',route:'断面改线调坡',quantities:'井巷几何量',
+   full:'全矿模型 全矿联看',report:'报告建模','m-geology':'地质建模',road:'道路三维',ventsim:'F5 解算'};
  const items=catalogGroups.flatMap(([,rows])=>rows);
  const byId=new Map(items.map(item=>[item[0],item]));
  const labelFor=id=>byId.get('m-'+id)?.[1]||id;
  const occupied=g=>(g.modules||[]).filter(m=>m.count>0);
  const modelOf=(g,k)=>occupied(g).find(m=>'m-'+m.id===k);
+ const isPhysical=s=>s.air_variant==='physical'||s.air_variant==='solid'||s.example==='yunxiu_physical';
  function available(g,key){
    if(key.startsWith('m-'))return g.view==='bundle'&&!!modelOf(g,key);
    if(key==='full')return !!g.view;
@@ -80,14 +137,84 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const g=pick();
    if(!g)return;
    manager={project:g.name,active:new Set(tabsOf(g).map(([k])=>k))};
-   const choice=([k,label,ico,hint])=>{
-     const m=modelOf(g,k),text=m?m.count+' 个图层':hint;
-     return '<label><input type="checkbox" data-tab-choice="'+k+'"'+(manager.active.has(k)?' checked':'')+'>'+
-       '<span><b>'+esc(label)+'</b><small>'+esc(text)+'</small></span></label>';
+   const initial=manager.active;
+   let category=Math.max(0,catalogGroups.findIndex(([,rows])=>rows.some(([k])=>k===activeTab())));
+   if(activeTab()==='about')category=Math.max(0,catalogGroups.findIndex(([,rows])=>rows.some(([k])=>initial.has(k))));
+   const mineKinds=home.sessions.filter(s=>g.sessions.includes(s.session));
+   const network=mineKinds.some(s=>s.kind==='network');
+   const state=key=>{
+     const model=modelOf(g,key);
+     if(model)return model.count+' 个图层';
+     if(key.startsWith('m-'))return '待接入图层';
+     if(key==='road')return g.roads.length?g.roads.length+' 条道路':'可导入';
+     if(key==='report')return g.report?'已有报告':'可新建';
+     if(key==='full')return g.view?'已有模型':'待接入';
+     if(!g.sessions.length)return '待建井巷';
+     if(['route','facilities','ventsim'].includes(key)&&!network)return '需建风网';
+     if(key==='facilities')return '需固定风量';
+     if(key==='ventsim')return '需存档初值';
+     return '';
    };
-   modal('项目模块 · '+g.name,'<div id="pcChooser"><p>勾选要在本项目显示的功能。取消勾选只隐藏入口，保留项目文件。</p>'+
-     catalogGroups.map(([title,rows])=>'<section><h3>'+esc(title)+'</h3><div>'+rows.map(choice).join('')+'</div></section>').join('')+
-     '</div>',cancel+btn('pc-apply','保存选择','check','primary'));
+   const choice=([k,label,ico,hint])=>{
+     const status=state(k);
+     const wait=/^(待|需)/.test(status);
+     return '<label class="pc-option" data-module="'+k+'"><input type="checkbox" data-tab-choice="'+k+'"'+(initial.has(k)?' checked':'')+'>'+
+       '<span class="pc-choice-icon">'+icon(ico)+'</span><span class="pc-caption"><b>'+esc(label)+'</b><small>'+esc(hint)+'</small></span>'+
+       (status?'<span class="pc-stock'+(wait?' pc-later':'')+'"'+(wait?' title="可先添加工具，使用时需要满足条件"':'')+'>'+esc(status)+'</span>':'')+'</label>';
+   };
+   modal('设置项目工具栏 · '+g.name,'<div id="pcChooser">'+
+     '<div class="pc-find"><input id="pcQuery" type="search" placeholder="搜索功能，例如 移动、风门、道路" aria-label="搜索所有功能" autocomplete="off">'+
+       '<button id="pcEnabled" type="button" aria-pressed="false"></button></div>'+
+     '<div class="pc-board"><div class="pc-categories" role="group" aria-label="按工作内容选择">'+
+     catalogGroups.map(([title,rows],i)=>'<button type="button" data-group="'+i+'">'+icon(rows[0][2])+'<span>'+esc(title)+'</span><small></small></button>').join('')+
+     '</div><section class="pc-checks"><div class="pc-current"><h3 id="pcGroupTitle"></h3>'+
+       '<button id="pcToggleGroup" type="button" class="link"></button></div><div class="pc-result">'+items.map(choice).join('')+
+     '<p id="pcNoMatch" hidden></p></div></section></div>'+
+     '<div class="pc-explain">'+icon('layers')+'<span>勾选只控制本项目的入口。可先添加工具，资料齐备后使用。取消勾选会保留模型和文件。</span></div></div>',
+     '<span id="pcDirtyCount" role="status"></span><button id="pcRevert" class="link" type="button">还原选择</button>'+cancel+btn('pc-apply','保存选择','check','primary'));
+   const root=$('pcChooser'),query=$('pcQuery'),only=$('pcEnabled'),toggle=$('pcToggleGroup');
+   const boxes=Array.from(root.querySelectorAll('[data-tab-choice]'));
+   const groups=Array.from(root.querySelectorAll('[data-group]'));
+   const clearButton=$('pcRevert');
+   let enabled=false,visible=[];
+   function update(resetScroll=false){
+     const chosen=new Set(boxes.filter(x=>x.checked).map(x=>x.dataset.tabChoice));
+     const diff=boxes.filter(x=>x.checked!==initial.has(x.dataset.tabChoice)).length;
+     const text=query.value.trim().toLowerCase(),filter=!!text||enabled;
+     only.textContent='已选 '+chosen.size+' / '+items.length;
+     only.setAttribute('aria-pressed',String(enabled));
+     only.title=enabled?'返回工作分类':'只看已选功能';
+     groups.forEach((btn,i)=>{
+       const rows=catalogGroups[i][1];
+       btn.setAttribute('aria-pressed',String(!filter&&category===i));
+       btn.querySelector('small').textContent=rows.filter(([k])=>chosen.has(k)).length+' / '+rows.length;
+     });
+     visible=[];
+     boxes.forEach((box,i)=>{
+       const row=items[i],k=row[0],group=catalogGroups.find(([,rows])=>rows.includes(row));
+       const words=[group[0],row[1],row[3],oldTerms[k]||''].join(' ').toLowerCase();
+       const match=filter?(!enabled||box.checked)&&text.split(/\s+/).every(w=>words.includes(w)):group===catalogGroups[category];
+       box.closest('label').hidden=!match;
+       if(match)visible.push(box);
+     });
+     $('pcGroupTitle').textContent=(text?'搜索结果':enabled?'已选功能':catalogGroups[category][0])+(filter?' · '+visible.length:'');
+     const fully=visible.every(x=>x.checked);
+     toggle.hidden=!visible.length;
+     toggle.textContent=(fully?'取消全选':'全部选中')+(filter?'结果':'本组');
+     $('pcNoMatch').hidden=visible.length>0;
+     $('pcNoMatch').textContent=text?'没有匹配的功能，试试“巷道”或“风门”。':'还没有选择功能，请从工作分类中添加。';
+     clearButton.hidden=!diff;
+     $('pcDirtyCount').textContent=diff?'已更改 '+diff+' 项':'共 '+items.length+' 项功能';
+     if(resetScroll)root.querySelector('.pc-result').scrollTop=0;
+   }
+   for(const [i,b] of groups.entries())b.onclick=()=>{category=i;query.value='';enabled=false;update(true);};
+   query.oninput=()=>{enabled=false;update(true);};
+   query.onkeydown=e=>{if(e.key==='Escape'&&query.value){e.preventDefault();query.value='';update(true);}};
+   only.onclick=()=>{enabled=!enabled;query.value='';update(true);};
+   toggle.onclick=()=>{const value=visible.some(x=>!x.checked);visible.forEach(x=>x.checked=value);update();};
+   clearButton.onclick=()=>{for(const x of boxes)x.checked=initial.has(x.dataset.tabChoice);update();};
+   root.onchange=()=>update();
+   update();
  }
  async function applyTabs(){
    if(!manager||manager.project!==current)throw Error('当前项目已变化，请重新选择。');
@@ -107,88 +234,236 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const m=modelOf(g,k);
    if(m)return m.count+' 个图层'+(m.views?.length?'　·　'+m.views.length+' 个视图':'');
    if(k==='full')return g.view?(g.view==='yunxiu'?'井上下工程与通风教学模型':g.view==='overlay'?'按类别查看矿山图层并定位井巷':'查看已生成的全矿模型'):'等待接入模型';
-   if(k==='mine'&&g.sessions.length)return g.sessions.join('、');
+   if(k==='mine'&&g.sessions.length)return '移动和编辑巷道 · '+g.sessions.length+' 个方案';
    if(k==='road'&&g.roads.length)return g.roads.join('、');
    if(k==='report'&&g.report)return '复查已有建模成果';
-   return k.startsWith('m-')?'接入'+labelFor(k.slice(2))+'图层':hint;
+   return k.startsWith('m-')?'接入'+(sourceDirs[k.slice(2)]||labelFor(k.slice(2)))+'图层':hint;
  }
  function bodyHead(title,ico,detail){
    return '<div class="pc-heading">'+icon(ico)+'<div><h1>'+esc(title)+'</h1><p>'+esc(detail)+'</p></div></div>';
  }
  function rootAt(g){return home.workspace+'\\全矿项目\\'+(g.baseProject||g.name);}
+ function rememberMine(){
+   if(mode!=='mine'||draft||!current||!view.model||!session||workspace!==home.workspace||!home.workspace_id)return;
+   const g=pick(),item=session.session;
+   if(!g?.sessions.includes(item)||!Number.isSafeInteger(selected)||!model?.segments?.some(s=>s.airway_id===selected))return;
+   const camera=view.bookmark();
+   if(!camera)return;
+   previousMine.set(current,{project:current,workspace:home.workspace_id,item,revision:session.revision,
+     selection:selected,camera,w:view.w,h:view.h});
+ }
+ function savedViews(data,g,entries){
+   const shown=new Set(tabsOf(g).map(r=>r[0]));
+   if(g.view&&!g.tabs?.hide?.includes('full'))shown.add('full');
+   return window.MineMarks.recent(modelViews,data.workspace_id,g,shown,entries);
+ }
  function overview(){
    const g=pick();if(!g)return;
    enter('about');
-   const enabled=tabsOf(g),modules=occupied(g),summary=[];
-   if(modules.length)summary.push(modules.length+' 个模型模块',modules.reduce((n,m)=>n+m.count,0)+' 个图层');
-   if(g.sessions.length)summary.push(g.sessions.length+' 个井巷会话');
-   if(g.roads.length)summary.push(g.roads.length+' 条道路');
-   if(g.report)summary.push(g.reportStages?.length?g.reportStages.length+' 轮报告':'已有报告记录');
-   if(g.view==='yunxiu')summary.push('教学项目');
-   if(g.view==='overlay')summary.push('全矿分层模型');
-   const entries=enabled.map(([k,label,ico,hint])=>btn('pc-'+k,
+   const enabled=tabsOf(g),modules=occupied(g);
+   const has=k=>enabled.some(row=>row[0]===k);
+   const entryId=remembered.get(current+':sessions');
+   const entries=g.sessions.map(k=>home.sessions.find(v=>v.session===k)).filter(Boolean);
+   const recent=entries.slice().sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+   const entry=entries.find(s=>s.session===entryId)||entries.find(s=>s.session===g.quick?.session)||recent[0];
+   const details=has('mine')&&entry;
+   const layerCount=modules.reduce((n,m)=>n+m.count,0);
+   const dataType=entry?.teaching||g.view==='yunxiu'?'教学项目':g.roads.length&&!entry?'道路项目':'本机项目';
+   const stat=(v,title)=>'<div><strong>'+v+'</strong><span>'+title+'</span></div>';
+   const counts=(g.sessions.length?stat(entries.length,'井巷方案'):'')+
+      (g.reportStages?.length?stat(g.reportStages.length,'报告阶段'):g.report?stat(1,'报告记录'):'')+
+      (layerCount?stat(layerCount,'模型图层'):'')+(g.roads.length?stat(g.roads.length,'道路'):'');
+   const linkModel=g.view&&!g.tabs?.hide?.includes('full');
+   const identity='<div class="hp-identity"><div class="hp-tag">'+icon('folder')+dataType+'</div>'+
+       '<h1>'+esc(g.name)+'</h1>'+(counts?'<div class="hp-counts">'+counts+'</div>':'<p>选择一种方式接入资料，项目内容会在这里汇总。</p>')+'</div>';
+   const problem=g.moduleError?note(esc(g.moduleError),'warnbox'):'';
+   const path='<details class="hp-path"><summary>'+icon('folder')+' 项目文件位置</summary>'+
+       pathRow(g.created||g.modules||g.view==='bundle'?rootAt(g):home.workspace)+'</details>';
+   if(details){
+     const buttons=(g.quick?btn('pc-quick','<span>联动 V'+String(g.quick.airway).padStart(3,'0')+'<small>'+esc(g.quick.session)+'</small></span>','sync','framed','打开即时联动 · '+g.quick.session):'')+
+        (linkModel?btn('pc-full','查看全矿','cube','primary'):'');
+     window.MineLanding.show(page,{group:g,home,recent,entry,sessionKind,icon,esc,call,identity,actions:buttons,note:problem,path,
+       prior:previousMine.get(current),marks:savedViews(home,g,entries).slice(0,3)});
+     return;
+   }
+   const principal=linkModel?btn('pc-full','查看全矿','cube','primary'):
+     has('mine')?btn('pc-mine','打开巷道','pen','primary'):has('road')?btn('pc-road','查看道路','road','primary'):
+     has('report')?btn('pc-report','报告建模','doc','primary'):btn('pc-find','查找工具','search','primary');
+   const blank=!counts&&!g.view&&!g.moduleError&&!g.report&&!g.sessions.length;
+   const first=has('m-pit')?'road':has('network')&&!has('report')?'mine':'report';
+   const startActions=[
+     ['report','pc-report','从报告开始','doc'],['mine','pc-build','新建巷道方案','cube'],['road','pc-road','导入纬地道路','road']
+   ].filter(([k])=>!g.tabs?.hide?.includes(k));
+   const initialButtons=startActions.sort(([k],[j])=>Number(j===first)-Number(k===first))
+     .map(([,key,text,ico],i)=>btn(key,text,ico,i?'framed':'primary')).join('');
+   const buttons=blank&&initialButtons?initialButtons:principal;
+   const card=([k,label,ico,hint])=>btn('pc-'+k,
      '<span><strong>'+esc(label)+'</strong><small>'+esc(summaryOf(g,k,hint))+'</small></span>'+icon('right'),
-     ico,'pc-card',label,k.startsWith('m-')?'data-module-id="'+k.slice(2)+'"':'')).join('');
-   const quick=g.quick&&enabled.some(([k])=>k==='mine')?btn('pc-quick',
-     '<span><strong>即时联动 · V'+String(g.quick.airway).padStart(3,'0')+'</strong><small>'+esc(g.quick.session)+'</small></span>'+icon('right'),
-     'sync','pc-card pc-quick','定位并打开即时联动'):'';
-   const whole=g.view&&modules.length&&!g.tabs?.hide?.includes('full')&&!enabled.some(([k])=>k==='full')?btn('pc-full','全矿联看','layers','framed'):'';
-   page.innerHTML='<div class="pc-width">'+bodyHead(g.name,'folder',summary.join('　·　')||'项目概况')+
-     (g.moduleError?note(esc(g.moduleError),'warnbox'):'')+
-     (entries?'<div class="pc-subhead"><h2>项目模块</h2>'+whole+'</div><div class="pc-cards" id="pcEntries">'+entries+quick+'</div>':
-       '<div class="pc-empty"><button class="pc-card framed" data-do="pc-manage">选择项目模块</button>也可以点击项目概况右侧的“＋”。</div>')+
-     '<p class="pc-foot">'+icon('folder')+esc(g.created||g.modules||g.view==='bundle'?rootAt(g):home.workspace)+'</p></div>';
+     ico,'pc-card',hint,k.startsWith('m-')?'data-module-id="'+k.slice(2)+'"':'');
+   const tools=catalogGroups.map(([title,rows],i)=>{
+     const show=rows.filter(row=>enabled.includes(row));if(!show.length)return '';
+     return '<section class="pc-tasks" data-hue="'+i+'"><h3>'+icon(show[0][2])+esc(title)+'</h3><div class="pc-cards">'+show.map(card).join('')+'</div></section>';
+   }).join('');
+   page.innerHTML='<div class="hp-page"><section class="hp-intro hp-no-preview">'+identity+
+       '<div class="hp-links">'+buttons+'</div></section>'+problem+
+       '<div class="hp-work hp-no-list"><div class="hp-left"><div class="hp-subhead"><h2>项目工具</h2><small>'+enabled.length+' 项</small></div>'+
+       (tools?'<div id="pcEntries">'+tools+'</div>':'<div class="hp-blank">在上方“工具设置”中选择常用功能，也可按 Ctrl + K 查找工具。</div>')+
+       '</div></div>'+path+'</div>';
+   page.scrollTop=0;
+ }
+ async function recentSession(el,origin=null){
+   const {id,revision,workspace,airway}=el.dataset,owner=current,prior=el._camera,pose=el._pose;
+   const data=await call('home'),group=data.projects?.find(g=>g.name===owner);
+   const valid=()=>owner===current&&id&&el.isConnected&&el.dataset.id===id&&el.dataset.airway===airway&&
+     el.dataset.revision===revision&&workspace&&workspace===data.workspace_id&&workspace===home.workspace_id;
+   if(!valid()||origin&&!validCopy(origin,data)||!group?.sessions.includes(id)||group.tabs?.hide?.includes('mine')||
+      !data.sessions?.some(s=>s.session===id&&s.revision===revision))throw Error('方案或工作区已变动，请刷新项目。');
+   const target=airway?Number(airway):null;
+   const state=await call('state',{session:id,inspect:true,verify:true,include:true});
+   if(!valid()||state.session!==id||state.revision!==revision||
+      origin&&(state.state!=='clean'||state.pending?.length||state.settling||sourceCopy!==origin))
+     throw Error('方案版本已有变化，请刷新项目。');
+   if(target!==null&&(!Number.isSafeInteger(target)||target<=0||!state.model.segments.some(s=>s.airway_id===target)))
+     throw Error('原巷段已不存在，请刷新预览。');
+   home=data;showState(state);
+   if(target===null)return;
+   const cad=view.cad;
+   await cad?.ready();
+   if(mode!=='mine'||current!==owner||view.cad!==cad||session?.session!==id||session.revision!==revision)return;
+   if(cad?.hidden('v'+target)||cad?.locked('v'+target)){
+     toast('方案已打开，原巷段已隐藏或锁定。请在外观中核对。');return;
+   }
+   selectSegment(target);
+   if(selected!==target)return;
+   if(prior&&prior.item===id&&prior.revision===revision&&prior.selection===target&&prior.project===owner&&prior.workspace===workspace&&prior.w>0&&prior.h>0){
+     if(view.recall({...prior.camera,s:prior.camera.s*Math.min(view.w/prior.w,view.h/prior.h)}))return;
+   }
+   view.align(pose);view.focus();
+ }
+ async function resumeView(el){
+   const record=el._savedMark,owner=current;
+   let target;
+   await run('核对视点所属模型',async()=>{
+     const fresh=await call('home'),g=fresh.projects.find(p=>p.name===owner);
+     const rows=g?fresh.sessions.filter(row=>g.sessions.includes(row.session)):[];
+     if(!record||current!==owner||!el.isConnected||!g||record.workspace!==fresh.workspace_id||
+        record.project!==owner||!savedViews(fresh,g,rows).some(s=>s.frame===record.frame))
+       throw Error('视点所属的项目或方案已变化，请刷新后再试。');
+     home=fresh;
+     if(record.session)remembered.set(owner+':sessions',record.session);
+     if(g.modelStages?.length)remembered.set(owner+':modelStages',record.stage);
+     await whole(null,null,record.module);
+     const candidate=generic;
+     await candidate?.cad?.ready();
+     if(candidate===generic&&current===owner&&mode==='full')target=candidate;
+   });
+   if(target&&!target.marks?.resume(record.i,record.frame))toast('模型已打开，视点不再匹配。请在当前版本重新记录。',true);
  }
  const featureText={
-   mine:'从联用会话查看井巷、断面、节点及工作副本。',
-   route:'在矩形风网会话中查看断面、编辑节点或调整纵坡。可先预览差异再决定是否生成新版。',
+   mine:'从联用方案查看井巷、断面、节点及工作副本。',
+   route:'在矩形风网方案中查看断面、编辑节点或调整纵坡。可先预览差异再决定是否生成新版。',
    quantities:'核对所选版本的原生实体、交汇体积和合并体积。请先处理工作副本中未确认的改动。',
-   network:'在风网会话中查看风路、节点及风量。报告井巷可从原始断面和补充条件建立风网。',
-   facilities:'选择带固定风量的矩形风网会话，进入设施布置及试算。最多支持 250 条非等效矩形风路。',
-   ventsim:'需要含 Ventsim 初值、环路及固定风量的风网会话。可核对复测任务和回件，解算需在 Ventsim 中手动完成。',
-   plans:'比较同一会话的历史版本，或核对关联方案的差异。先处理工作副本中的待确认项。',
+   network:'在风网方案中查看风路、节点及风量。报告井巷可从原始断面和补充条件建立风网。',
+   facilities:'选择带固定风量的矩形风网方案，进入设施布置及试算。最多支持 250 条非等效矩形风路。',
+   ventsim:'需要含 Ventsim 初值、环路及固定风量的风网方案。可核对复测任务和回件，解算需在 Ventsim 中手动完成。',
+   plans:'比较同一方案的历史版本，或核对关联方案的差异。先处理工作副本中的待确认项。',
    history:'查看已发布版本及来源，按需核对工作副本。',
-   full:'本项目尚无全矿模型。可接入已核验的 3DMine 模型或创建井巷会话。'
+   full:'本项目尚无全矿模型。可接入已核验的 3DMine 模型或创建井巷方案。'
  };
+ // Catalog hints are a first pass only. Working files and component
+ // availability are checked on the selected revision before changing view.
+ const needsNetwork=k=>['route','facilities','ventsim'].includes(k);
+ const usableFor=(k,s)=>!!s&&(!needsNetwork(k)||s.kind==='network'&&(k==='route'||!isPhysical(s)));
+ const sessionKind=s=>s.layout_origin?'设计方案':s.kind==='report'?'报告井巷':isPhysical(s)?'井巷实体':'通风网络';
+ function schemeOptions(g,k,label,ico){
+   const sessions=new Map(home.sessions.map(s=>[s.session,s]));
+   const all=g.sessions.map(v=>sessions.get(v)).filter(Boolean);
+   const rows=all.filter(s=>usableFor(k,s));
+   const wantAir=needsNetwork(k)||k==='network';
+   const prev=remembered.get(current+':sessions');
+   const chosen=rows.find(s=>s.session===prev)||(wantAir&&rows.find(s=>s.kind==='network'&&!isPhysical(s)))||rows[0];
+   if(!all.length)return '<div class="pc-source"><h3>本项目尚无井巷方案</h3><p>从报告建模，或选择已核对的联合建模批次。教学案例会作为独立项目打开。</p></div>'+
+     '<div class="pc-options">'+btn('pc-build','新建井巷方案','plus','primary')+btn('pc-report','报告建模','doc','framed')+'</div>';
+   if(!chosen){
+     const msg=k==='route'?'先从报告井巷补建矩形风网，再调整路线和纵坡。':
+       '先补建包含固定风量的风网，再打开'+label+'。';
+     return '<div class="pc-source"><h3>本项目暂无适用的风网方案</h3><p>'+esc(msg)+'</p></div>'+
+       '<div class="pc-options">'+btn('pc-network','前往通风网络','wind','primary')+btn('pc-mine','查看巷道','cube','framed')+'</div>';
+   }
+   const count=rows.length===all.length?'共 '+rows.length+' 个方案':'已按类型筛选 '+rows.length+' / '+all.length+' 个方案';
+   const opts=rows.map(s=>option(s.session,s.session+'　·　'+sessionKind(s)+'　·　第 '+s.no+' 版',s===chosen)).join('');
+   return '<div class="pc-source pc-session"><div class="pc-which"><label for="pcSession">本项目井巷方案</label><small>'+count+'</small></div>'+
+     '<select id="pcSession">'+opts+'</select><p id="pcRunDetail"></p></div>'+
+     '<div class="pc-options">'+btn('pc-run','<span>打开'+(k==='ventsim'?' ':'')+esc(label)+'</span>',ico,'primary','打开'+label,'data-feature="'+k+'"')+
+     btn('pc-edit-chosen','查看所选巷道','cube','framed')+'</div>';
+ }
+ function prepareSession(g,k){
+   const select=$('pcSession'),run=page.querySelector('[data-do=pc-run]');
+   if(!select||!run)return;
+   const title=run.querySelector('span');
+   const refresh=()=>{
+     const s=home.sessions.find(r=>r.session===select.value&&g.sessions.includes(r.session));
+     if(!s||!usableFor(k,s)){run.disabled=true;return;}
+     const report=s.kind==='report',physical=isPhysical(s);
+     if(k==='network'){
+       title.textContent=report?'补建风网':physical?'查看实体井巷':'查看通风网络';
+       run.title=title.textContent;
+     }
+     const hint=k==='network'&&report?'可补充风路、固定风量及边界。':
+       k==='network'&&physical?'实体方案用于核对巷道位置。需要试算风量时请选择通风网络方案。':
+       k==='ventsim'?'打开时核对 VSM 初值、固定风量和环路。':
+       k==='facilities'?'打开时核对固定风量和断面类型。':'';
+     const el=$('pcRunDetail');
+     el.textContent=hint;el.hidden=!hint;
+     select.dataset.revision=s.revision;select.dataset.workspace=home.workspace_id;
+     run.disabled=false;
+   };
+   select.onchange=refresh;refresh();
+ }
  function featurePage(k){
    const g=pick(),item=byId.get(k);if(!g||!item)return;
    const [,label,ico]=item;
    enter('feature',k);
    let body='',detail=featureText[k]||'';
    if(k.startsWith('m-')||k==='full'){
-     const folder=k==='m-geology'?'地质':label;
+     const folder=sourceDirs[k.slice(2)]||label;
      if(k!=='full')detail='本项目尚无'+label+'图层。将已核验的 3DMine 成果放入对应位置后刷新。';
      const base=rootAt(g)+(k==='full'?'':'\\'+folder);
      body='<div class="pc-source"><h3>原生模型目录</h3>'+pathRow(base+'\\3DMine')+
        '<p>目录内应有 manifest.json 和配套的原生文件。'+(k==='full'?'':('使用已登记的 3DP 时，将模块.json 与对应文件保存在“'+esc(folder)+'”目录。'))+'</p></div>'+
        '<div class="pc-options">'+btn('pc-reload','刷新项目','sync','primary')+
        (k==='m-road'?btn('pc-road','导入纬地道路','road','framed'):'')+
-       (k==='full'?btn('pc-build','新建井巷会话','plus','framed'):'')+'</div>';
+       (k==='full'?btn('pc-build','新建井巷方案','plus','framed'):'')+'</div>';
    }else{
-     const wantAir=['network','facilities','ventsim','route'].includes(k)&&g.reportStages?.length;
-     const last=remembered.get(current+':sessions')||(wantAir&&home.sessions.find(s=>g.sessions.includes(s.session)&&s.air_variant==='air')?.session);
-     body=(g.sessions.length?
-       '<div class="pc-source">'+field('本项目井巷会话','<select id="pcSession">'+g.sessions.map(v=>option(v,v,v===last)).join('')+'</select>')+'</div>'+
-       '<div class="pc-options">'+btn('pc-run','打开'+label,ico,'primary','打开'+label,'data-feature="'+k+'"')+btn('pc-mine','井巷联动','cube','framed')+'</div>':
-       '<div class="pc-source"><h3>本项目尚无井巷会话</h3><p>先从报告建模，或选择已核对的联合建模批次。教学案例会作为独立项目打开。</p></div>'+
-       '<div class="pc-options">'+btn('pc-build','新建井巷会话','plus','primary')+btn('pc-report','报告建模','doc','framed')+'</div>');
+     body=schemeOptions(g,k,label,ico);
    }
    page.innerHTML='<div class="pc-width pc-feature">'+bodyHead(g.name+' · '+label,ico,detail)+
      (g.moduleError?note(esc(g.moduleError),'warnbox'):'')+body+'</div>';
+   prepareSession(g,k);
  }
  async function runFeature(el){
-   const k=el.dataset.feature,id=$('pcSession')?.value,owner=current;
-   // Only this explicit button opens a tool. Restoring a tab never replays a dialog or a connection.
+   const k=el.dataset.feature||'mine',picker=$('pcSession'),id=picker?.value,owner=current;
+   const revision=picker?.dataset.revision,scope=picker?.dataset.workspace;
+   // Only an explicit click can open a dialog or connection. Do not leave
+   // this chooser on failed checks, so a different scheme can still be selected.
    let action='';
-   await run('核对井巷会话',async()=>{
-     home=await call('home');
-     if(current!==owner||!id||!pick()?.sessions.includes(id))throw Error('井巷会话归属已变化，请刷新后重试。');
-     await loadSession(id);
-     if(current!==owner||session?.session!==id)throw Error('请重新选择当前项目的会话。');
-     if(k==='network'&&model.kind!=='report'){view.fit();return;}
-     if(k!=='history'&&(session.state!=='clean'||session.pending?.length||latest))throw Error('请先核对本版工作副本中的变动。');
-     if(k==='facilities'&&!mayPlace()||k==='ventsim'&&!mayTest()||k==='route'&&model.kind!=='network')
-       throw Error('所选会话暂不满足条件。'+featureText[k]);
+   await run('核对井巷方案',async()=>{
+     const fresh=await call('home'),group=fresh.projects.find(g=>g.name===owner);
+     const row=fresh.sessions.find(s=>s.session===id);
+     if(scope!==fresh.workspace_id||current!==owner||!id||!group?.sessions.includes(id)||!row)
+       throw Error('井巷方案归属已变化，请刷新后重试。');
+     if(row.revision!==revision)throw Error('井巷方案已有新版，请刷新项目后重试。');
+     if(!usableFor(k,row))throw Error('方案类型不匹配。'+featureText[k]);
+     const data=await call('state',{session:id,inspect:true,verify:true,include:true});
+     if(current!==owner||data.session!==id||data.revision!==revision||picker!==$('pcSession')||picker.value!==id)
+       throw Error('所选版本已变化，请刷新项目后重试。');
+     const m=data.model,viewOnly=k==='mine'||k==='network'&&m.kind!=='report';
+     if(!viewOnly&&k!=='history'&&(data.state!=='clean'||data.pending?.length||data.settling))
+       throw Error('请先查看所选巷道，核对工作副本中的变动。');
+     if(k==='facilities'&&!supportsFacilities(m)||k==='ventsim'&&!supportsTest(m)||k==='route'&&m.kind!=='network')
+       throw Error('所选方案暂不满足条件。'+featureText[k]);
+     home=fresh;showState(data);
+     if(viewOnly){view.fit();return;}
      action=({route:'routeOpen',quantities:'quantities',network:'air-start',facilities:'facilities',ventsim:'f5-start',plans:'plans',history:'history'})[k];
    });
    if(action&&current===owner&&session?.session===id&&!busy)act({dataset:{do:action}});
@@ -196,7 +471,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
 
  const strata=['矿体','夹石','第四系','地形','等高线','矿界及治理','资源量及地质界线','待核'];
  function category(id,l){
-   if(l.group)return l.group;
+   if(l.group||l.displayGroup)return l.group||l.displayGroup;
    const label=l.label||l.object?.id||'';
    if(id==='geology'){
      if(/待判|待核|未测|^U\d/i.test(label))return strata[7];
@@ -226,18 +501,26 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      g.parts.get(title).rows.push(row);
    }
    const result=[...map.values()].filter(g=>g.rows.length);
+   const order=['巷道实体','巷道中心线','巷道断面','井巷节点','采场轮廓'];
+   const weight=name=>order.includes(name)?order.indexOf(name):order.length;
    const rank=name=>strata.includes(name)?strata.indexOf(name):strata.length;
    for(const g of result){
      g.parts=[...g.parts.values()];
      if(g.id==='geology')g.parts.sort((a,b)=>rank(a.name)-rank(b.name));
+     if(g.id==='other'){
+       if(g.rows.some(l=>l.displayGroup))g.name='井巷与采场';
+       g.parts.sort((a,b)=>weight(a.name)-weight(b.name));
+     }
    }
    return result;
  }
- function modulePanel(groups,styles,focus){
+ function modulePanel(groups,styles,focus,flat){
    const layerRow=l=>{
-     const raw=l.object?.id||styles[l.layer][0],label=l.label||raw;
-     return '<div class="bm-layer"><label title="'+esc(raw)+'"><input type="checkbox" data-layer-id="'+l.layer+'">'+
-       '<i style="background:'+styles[l.layer][1]+'"></i><span>'+esc(label)+'</span></label>'+
+     const raw=l.object?.id||l.originalLayer,label=l.displayName;
+     const tip=esc([label,raw!==label?raw:''].filter(Boolean).join(' · '));
+     return '<div class="bm-layer" title="'+tip+'"><label><input type="checkbox" aria-label="显示 '+esc(label)+'" data-layer-id="'+l.layer+'">'+
+       '<i style="background:'+styles[l.layer][1]+'"></i></label>'+
+       '<button type="button" data-layer-pick="'+l.layer+'" title="选择图层 · '+tip+'">'+esc(label)+'</button>'+
        '<button type="button" data-layer-only="'+l.layer+'" title="只看图层「'+esc(label)+'」" aria-label="只看图层「'+esc(label)+'」">'+icon('aim')+'</button></div>';
    };
    const head=(type,key,title,id,cls)=>'<div class="bm-header '+cls+'">'+
@@ -246,12 +529,12 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      '<button type="button" data-'+type+'-only="'+key+'" title="只看'+title+'" aria-label="只看'+title+'">只看</button></div>';
    return '<aside class="bm-panel"><div class="bm-title"><h3>'+esc(focus?labelFor(focus):'全矿图层')+'</h3><span id="bundleCount" aria-live="polite"></span>'+
      '<button type="button" id="bundleRestore" title="恢复当前模型的默认图层">恢复默认</button></div>'+
-     '<div class="bm-search"><input type="search" id="bundleSearch" aria-label="搜索分类或图层" placeholder="搜索分类或图层">'+
+     '<div class="bm-search"><input type="search" id="bundleSearch" aria-label="搜索分类或图层" placeholder="搜编号、图层或分类">'+
      '<button type="button" id="bundleFold">全部展开</button></div>'+
      '<div id="bundleList">'+groups.map(({id,name,parts,views=[]},i)=>{
        const key=esc(id),title=esc(name);
        const choices=views.length?'<div class="bm-views"><select aria-label="'+title+'视图" data-module-view="'+key+'"><option value="" disabled>自选图层</option>'+views.map((v,j)=>'<option value="'+j+'">'+esc(v.name)+'</option>').join('')+'</select></div>':'';
-       return '<div class="bm-group" data-module-id="'+key+'">'+(focus?'':head('module',key,title,'bmRows'+i,'bm-parent'))+
+       return '<div class="bm-group" data-module-id="'+key+'">'+(focus||flat?'':head('module',key,title,'bmRows'+i,'bm-parent'))+
          '<div id="bmRows'+i+'">'+choices+parts.map((part,j)=>{
            const ref='bmPart'+i+'_'+j;
            return '<section class="bm-part" data-category="'+esc(part.name)+'">'+head('category',ref,esc(part.name),ref,'bm-child')+
@@ -290,7 +573,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      link(g,list.children[i],'module',true);
      const parts=g.root.querySelectorAll('.bm-part');
      for(const [j,p] of g.parts.entries())
-       link(p,parts[j],'category',g.parts.length===1||!!focus&&j<(innerHeight>=870&&innerWidth>600?2:1));
+       link(p,parts[j],'category',g.parts.length===1||!!focus&&j<(innerHeight>=870&&innerWidth>600&&g.rows.length<=30?2:1)||g.id==='other'&&g.rows.length<40&&j===0);
      const views=g.root.querySelector('[data-module-view]');
      if(views)views.onchange=()=>{
        const preset=g.views[Number(views.value)];if(!preset)return;
@@ -302,6 +585,41 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        control.onchange=()=>{generic.toggle(l.layer,control.checked);refresh();};
        control.closest('.bm-layer').querySelector('[data-layer-only]').onclick=()=>show(layers,row=>row===l);
      }
+   }
+   const clippedRows=layers.map(l=>{
+     const pick=controls.get(l.layer).closest('.bm-layer').querySelector('[data-layer-pick]');
+     return {l,pick,tip:pick.title};
+   });
+   let paintedCut=false;
+   function cutCounts(){
+     const active=!!generic.cutPlane;
+     let visible=0,checked=0,paths=0,solids=0,points=0;
+     for(const {l,pick,tip} of clippedRows){
+       const include=shown(l);let any=false;
+       if(active&&include){
+         checked++;
+         for(const item of generic.groups.get(l.layer)?.items||[]){
+           if(!generic.retains(item))continue;
+           any=true;
+           if(item.faces)solids++;else if(item.p.length===1)points++;else paths++;
+         }
+       }
+       if(any)visible++;
+       const outside=active&&include&&!any;
+       if(pick.hasAttribute('data-cut-away')!==outside){
+         pick.toggleAttribute('data-cut-away',outside);
+         pick.title=outside?'在当前剖切范围外 · '+tip:tip;
+       }
+       const disabled=outside||!include||!!generic.cad?.locked(generic.cad.keyFor(l.layer));
+       if(pick.getAttribute('aria-disabled')!==String(disabled))pick.setAttribute('aria-disabled',String(disabled));
+     }
+     paintedCut=active;
+     if(!active)return;
+     const mark=$('cutSummary');
+     mark.textContent='切后 '+visible+'/'+checked+' 层';
+     mark.title='已勾选 '+checked+' 层，其中 '+visible+' 层在保留范围内';
+     $('bundleStats').textContent=visible?'切后　'+(points?points+' 个点　':'')+paths+' 条线　'+solids+' 个网体':'保留范围内没有已显示的模型';
+     if(!generic.chosen&&!visible)$('bundleDetails').textContent=checked?'此处没有模型，试试翻面或移动切面':'请先勾选图层';
    }
    function refresh(){
      const active=layers.filter(shown);
@@ -323,10 +641,13 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        g.toggle.title=n?'隐藏'+g.name:'显示'+g.name;
        g.fold.querySelector('span').textContent=n+'/'+g.rows.length;
      }
-     if(!generic.chosen)$('bundleDetails').textContent=active.length?'单击模型查看图层及标高':'图层已全部隐藏，可勾选图层或恢复默认';
+     if(!generic.chosen)$('bundleDetails').textContent=generic.xray?'穿透地质中 · 可点选内部模型':
+       active.length?'单击模型或图层名查看标高':'图层已全部隐藏，可勾选图层或恢复默认';
+     if(generic.cutPlane||paintedCut)cutCounts();
    }
    function show(rows,visible){
-     for(const l of rows){
+     if(generic.cad)generic.cad.layers(rows.map(l=>[l.layer,!!visible(l)]));
+     else for(const l of rows){
        const on=visible(l);
        if(shown(l)!==on)generic.layer(l.layer,on);
      }
@@ -349,14 +670,13 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      list.scrollTop=0;foldLabel();
    };
    function filterList(){
-     const q=search.value.trim().toLowerCase(),contains=t=>String(t||'').toLowerCase().includes(q);
+     const q=search.value.trim(),matches=window.MineCover.layerSearch(q);
      for(const g of groups){
-       const match=contains(g.name)||contains(labelFor(g.id));
+       const title=g.name+' '+labelFor(g.id);
        for(const p of g.parts){
-         const hit=match||contains(p.name);
          let found=false;
          for(const l of p.rows){
-           const ok=hit||contains(l.label)||contains(l.object?.id);
+           const ok=matches(title,p.name,l);
            controls.get(l.layer).closest('.bm-layer').hidden=!ok;
            if(ok)found=true;
          }
@@ -371,7 +691,13 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
    search.oninput=filterList;
    $('bundleRestore').onclick=()=>{search.value='';for(const g of groups)g.expanded=true;filterList();show(layers,defaults);};
-   filterList();show(layers,defaults);
+   filterList();show(layers,defaults);generic.syncLayers=refresh;
+   generic.syncCut=()=>{
+     if(generic.cutPlane){
+       if(!generic.chosen)$('bundleDetails').textContent=generic.xray?'穿透地质中 · 可点选内部模型':'正在剖切 · 点选查看原标高范围';
+       cutCounts();
+     }else refresh();
+   };
  }
 
  function stageOf(g){
@@ -389,41 +715,245 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  }
  async function renderBundle(g,focusModule=null){
    const id=remembered.get(g.name+':sessions');
-   const data=await call('project_model',{project:stageOf(g),session:g.view==='session'?(g.sessions.includes(id)?id:g.sessions[0]):null,...(focusModule?{module:focusModule}:{})});
+   const name=g.view==='session'?(g.sessions.includes(id)?id:g.sessions[0]):null;
+   const data=await call('project_model',{project:stageOf(g),session:name,...(focusModule?{module:focusModule}:{})});
    const styles=Object.create(null);
    const colors=['#71dbc8','#e5aa69','#84bef6','#bf98dd','#8eb792','#fdc086','#88b6c3'];
-   const layers=data.layers.map((l,i)=>{
-      const k='L'+i;styles[k]=[l.layer,/^#[0-9a-f]{6}$/i.test(l.color)?l.color:colors[i%colors.length]];
-      return {...l,layer:k};
+   const layers=window.MineCover.layerNames(data.layers,!!name).map((l,i)=>{
+      const k='L'+i;styles[k]=[l.displayName,/^#[0-9a-f]{6}$/i.test(l.color)?l.color:colors[i%colors.length]];
+      return {...l,originalLayer:l.layer,layer:k};
    });
    clearModel();panel.hidden=false;
    const modules=data.modules||g.modules||[];
-   const groups=g.view==='bundle'&&(modules.length||layers.some(l=>l.module))?bundleGroups(modules,layers):null;
+   const flat=!modules.length&&!layers.some(l=>l.module);
+   const groups=bundleGroups(modules,layers);
    const title=g.modelStages?.length>1?
      '<label class="pc-model-stage">模型阶段<select id="pcModelStage" aria-label="选择模型阶段">'+
        g.modelStages.map(n=>option(n,n,n===stageOf(g))).join('')+'</select></label>':
      '<b>'+esc(focusModule?g.name+' · '+labelFor(focusModule):data.version)+'</b>';
-   panel.innerHTML=(groups?modulePanel(groups,styles,focusModule):'<aside><h3>全矿图层 · '+layers.length+'</h3><input id="bundleSearch" aria-label="筛选图层" placeholder="搜索图层">'+
-   '<div id="bundleList">'+layers.map(l=>'<label><input type="checkbox" checked data-layer-id="'+l.layer+'"><i style="background:'+styles[l.layer][1]+'"></i><span>'+esc(l.object.id)+'</span></label>').join('')+
-   '</div>')+'<div id="bundleStats">'+(data.points?data.points+' 个点　':'')+data.lines+' 条线　'+data.meshes+' 个网体</div></aside><div id="bundleCanvas" tabindex="0"><div id="bundleV"></div>'+
-   '<div class="bundleTop">'+title+'<span>'+(focusModule?btn('pc-full','全矿联看','','bm-whole'):'')+'<button data-report-angle="iso">轴测</button><button data-report-angle="top">俯视</button><button data-report-angle="side">正视</button><button data-report-angle="east">侧视</button><button id="bundleFit">全图</button></span></div>'+
-   '<span id="reportScale"></span><div id="bundleDetails">单击模型查看图层及标高</div></div>';
-   generic=new MineReportView($('bundleV'),{...data,layers},item=>{
-      $('bundleDetails').textContent=item?item.meta.id+'　标高 '+item.world.lo[2].toFixed(2)+' ～ '+item.world.hi[2].toFixed(2)+' m':'单击模型查看图层及标高';
-   },styles);
-   if(groups){
-     // Offset mesh depth only for display. Contours and outlines keep surveyed coordinates.
-     for(const o of generic.objects||[])if(o.isMesh&&o.material){
-       o.material.polygonOffset=true;o.material.polygonOffsetFactor=1;o.material.polygonOffsetUnits=1;
+   panel.innerHTML=modulePanel(groups,styles,focusModule,flat)+'<div id="bundleStats">'+(data.points?data.points+' 个点　':'')+data.lines+' 条线　'+data.meshes+' 个网体</div></aside><div id="bundleCanvas" tabindex="0"><div id="bundleV"></div>'+
+   '<div class="bundleTop">'+title+'<button id="bundleAngles" type="button" aria-expanded="false" aria-controls="bundleAngleBox">视角'+icon('down')+'</button><span id="bundleAngleBox">'+(focusModule?btn('pc-full','全矿联看','','bm-whole'):'')+'<button data-report-angle="iso">轴测</button><button data-report-angle="top">俯视</button><button data-report-angle="side">正视</button><button data-report-angle="east">侧视</button><button id="bundleFit">全图</button></span></div>'+
+   '<span id="reportScale"></span><div id="bundleDetails">单击模型或图层名查看标高</div></div>';
+
+   const byLayer=new Map(layers.map(l=>[l.layer,l]));
+   const grid=$('bundleList'),info=$('bundleDetails');
+   const target=focusModule?null:window.MineCover.layerTarget(home,g.name,stageOf(g),name,data);
+   let refreshStack=null;
+   function putInfo(item,hits=[]){
+     refreshStack=null;
+     const row=item&&byLayer.get(item.key);
+     grid.querySelector('.is-picked')?.classList.remove('is-picked');
+     if(row)grid.querySelector('.is-chosen')?.classList.remove('is-chosen');
+     info.classList.toggle('bm-picked',!!row);info.removeAttribute('title');
+     if(!row){info.textContent=generic?.xray?'穿透地质中 · 可点选内部模型':'单击模型或图层名查看标高';return;}
+     const line=grid.querySelector('[data-layer-pick="'+row.layer+'"]');
+     const node=line?.closest('.bm-layer');
+     if(node){
+       node.classList.add('is-picked');
+       if(!$('bundleSearch').value.trim()){
+         for(const btn of [node.closest('.bm-group').querySelector('[data-module-fold]'),node.closest('.bm-part').querySelector('[data-category-fold]')]){
+           if(btn?.getAttribute('aria-expanded')==='false')btn.click();
+         }
+       }
+       if(node.offsetHeight){
+         const a=node.getBoundingClientRect(),b=grid.getBoundingClientRect();
+         if(a.top<b.top||a.bottom>b.bottom)grid.scrollTop+=a.top-b.top-(b.height-a.height)*.45;
+       }
      }
-     bindModules(groups,layers,focusModule)
+     const w=item.world,low=w.lo[2].toFixed(2),high=w.hi[2].toFixed(2);
+     const code=row.originalLayer,alt=(low===high?low:low+' ～ '+high)+' m';
+     const title=[row.displayGroup,row.displayName].filter(Boolean).join(' · ');
+     info.title=title+'  /  '+code+'  /  标高 '+alt;
+     info.innerHTML='<div><b>'+esc(title)+'</b><span>标高 '+esc(alt)+'</span></div>';
+     if(hits.length>1){
+       const scene=generic,cycle=document.createElement('button');
+       cycle.type='button';cycle.id='bundleNext';
+       info.append(cycle);
+       const visible=()=>hits.filter(o=>scene.canPick(o.key)&&scene.retains(o));
+       const mark=()=>{
+         const valid=visible(),i=valid.indexOf(item);
+         cycle.hidden=i<0||valid.length<2;
+         if(cycle.hidden)return;
+         const label='切换重叠对象，当前第 '+(i+1)+' 个，共 '+valid.length+' 个';
+         cycle.title=label+'。也可以按住 Alt 再点同一位置';
+         cycle.setAttribute('aria-label',label);
+         cycle.innerHTML=icon('layers')+'<span>'+(i+1)+'/'+valid.length+'</span>';
+       };
+       refreshStack=mark;mark();
+       cycle.onclick=()=>{
+         if(busy||scene!==generic||scene.chosen!==item)return;
+         const valid=visible(),i=valid.indexOf(item);
+         if(i<0||valid.length<2)return mark();
+         scene.select(valid[(i+1)%valid.length],valid,scene.lensPicked);
+         $('bundleNext')?.focus({preventScroll:true});
+       };
+     }
+     const ids=row.airwayIds;
+     if(!target||!ids?.length)return;
+     const hint=window.MineCover.segmentHint(ids,$('bundleSearch').value);
+     const select=ids.length>1?'<select aria-label="选择巷道段"><option value="" disabled'+(hint?'':' selected')+'>选巷段</option>'+
+       ids.map(n=>option(n,'V'+String(n).padStart(3,'0'),n===hint)).join('')+'</select>':'';
+     info.insertAdjacentHTML('beforeend',select+
+       '<button type="button" id="bundleJump" title="在巷道编辑中定位，不修改方案">'+icon('aim')+'定位巷道</button>'+
+       '<button type="button" id="bundleMove" title="进入移动预览，可按 Esc 退出">'+icon('move')+'移动</button>');
+     const owner=generic,choice=info.querySelector('select'),jump=$('bundleJump'),move=$('bundleMove');
+     const which=()=>choice?Number(choice.value):ids[0];
+     const describe=()=>{
+       const ready=ids.includes(which()),label=target.label+(ready?' · V'+String(which()).padStart(3,'0'):'');
+       jump.disabled=move.disabled=!ready;
+       jump.title='定位到 '+label;move.title='在 '+label+' 中预览移动，按 Esc 退出';
+       jump.setAttribute('aria-label',jump.title);move.setAttribute('aria-label',move.title);
+     };
+     if(choice)choice.onchange=describe;
+     describe();
+     function visitLayer(edit){
+       const tid=which();
+       if(busy||!ids.includes(tid))return;
+       const failure='图层、方案归属或版本已变化，请刷新全矿总览再定位。';
+       run('正在核对并定位巷道',async()=>{
+         draftGuard();
+         const active=()=>current===target.project&&generic===owner&&owner.chosen===item&&
+           owner.layers[row.layer]&&!owner.cad?.locked(owner.cad.keyFor(row.layer))&&
+           which()===tid&&jump.isConnected&&(!target.stage||stageOf(g)===target.stage);
+         await owner.cad?.ready?.();
+         await owner.cad?.recheck?.();
+         if(!active()||owner.cad?.guard?.())throw Error(failure);
+         const link=target.stage?await call('project_model',{project:target.stage,session:null,layer_link:code}):null;
+         const fresh=await call('home');
+         if(!active()||!window.MineCover.verifyLayer(fresh,target,row,tid,link))throw Error(failure);
+         const d=await call('state',{session:target.label,inspect:true,verify:true,include:true});
+         if(!active()||!window.MineCover.sessionLink(d,target,row,tid))throw Error(failure);
+         if((target.stage||edit)&&(d.state!=='clean'||d.pending?.length||d.settling))throw Error('工作副本有新保存，先核对后再打开巷道。');
+         home=fresh;showState(d);selectSegment(tid);view.focus();
+         if(!edit)return;
+         const editor=view.cad;
+         await editor?.ready?.();
+         const moveButton=$('cadStart');
+         if(!editor||editor!==view.cad||kind!=='mine'||session?.session!==target.label||
+            session.revision!==target.pin||selected!==tid||current!==target.project||
+            editor.key()!=='v'+tid||editor.explicit()?.length!==1||draft)throw Error(failure);
+         if(!moveButton||moveButton.disabled)throw Error(moveButton?.title||'当前巷道无法移动，请核对工作副本。');
+         mover.start();
+       });
+     }
+     jump.onclick=()=>visitLayer(false);
+     move.onclick=()=>visitLayer(true);
    }
-   else{
-     panel.querySelectorAll('[data-layer-id]').forEach(x=>x.onchange=()=>generic.toggle(x.dataset.layerId,x.checked));
-     $('bundleSearch').oninput=e=>panel.querySelectorAll('#bundleList label').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
+   generic=new MineReportView($('bundleV'),{...data,layers},putInfo,styles);
+   // Offset mesh depth only for display. Contours retain their surveyed coordinates.
+   for(const o of generic.objects||[])if(o.isMesh&&o.material){
+     o.material.polygonOffset=true;o.material.polygonOffsetFactor=1;o.material.polygonOffsetUnits=1;
    }
-   panel.querySelectorAll('[data-report-angle]').forEach(x=>x.onclick=()=>generic.orientation(x.dataset.reportAngle));
-   $('bundleFit').onclick=()=>generic.fit();
+   bindModules(groups,layers,focusModule||flat);
+   const toolbar=panel.querySelector('.bundleTop'),toggle=$('bundleAngles');
+   const menuState=expanded=>toggle.setAttribute('aria-expanded',String(expanded));
+   toggle.onclick=()=>menuState(toggle.getAttribute('aria-expanded')!=='true');
+   toolbar.onfocusout=e=>{if(!toolbar.contains(e.relatedTarget))menuState(false);};
+   toolbar.onkeydown=e=>{
+     if(e.key==='Escape'&&toggle.offsetWidth&&toggle.getAttribute('aria-expanded')==='true'){
+       e.preventDefault();e.stopPropagation();menuState(false);toggle.focus({preventScroll:true});
+     }
+   };
+   function dismissCamera(){
+     if(toggle.offsetWidth&&toggle.getAttribute('aria-expanded')==='true'){
+       menuState(false);toggle.focus({preventScroll:true});
+     }
+   }
+   panel.querySelectorAll('[data-report-angle]').forEach(x=>x.onclick=()=>{dismissCamera();generic.orientation(x.dataset.reportAngle);});
+   $('bundleFit').onclick=()=>{dismissCamera();generic.fit();};
+   // Layer numbers vary with a module filter. Use the source identifiers so
+   // the same ore layer keeps its appearance when opened independently.
+   const seen=new Map(),layerRows=layers.filter(l=>generic.groups.has(l.layer)).map(l=>{
+     const label=l.airwayIds?.length?l.displayGroup+' · '+l.displayName:l.displayName;
+     const ref=JSON.stringify([l.module||'',l.originalLayer,l.object?.id||'',l.label||'']);
+     const num=seen.get(ref)||0;seen.set(ref,num+1);
+     return {key:ref+'#'+num,layer:l.layer,label,group:l.displayGroup||(l.module?labelFor(l.module):''),
+       hidden:!generic.layers[l.layer],color:styles[l.layer][1],wire:!!l.solids.length,width:l.paths.length?1:0};
+   });
+   const controls=Array.from(panel.querySelectorAll('[data-layer-id]'));
+   // The geology veil belongs to this camera only. Keep it out of style history and saved overrides.
+   const veil=!focusModule?window.MineCover.geologyMask(layers):null;
+   const scene=generic;
+   let xray=null;
+   if(veil){
+     $('bundleFold').insertAdjacentHTML('beforebegin','<button type="button" id="bundleXray" aria-pressed="false" aria-label="穿透地质">'+icon('eye')+'<span>穿透地质</span></button>');
+     xray=$('bundleXray');
+   }
+   function updateVeil(a){
+     if(!xray)return;
+     const visible=r=>!a.hidden(r.key);
+     const usable=layerRows.some(r=>veil.has(r.layer)&&visible(r))&&layerRows.some(r=>!veil.has(r.layer)&&visible(r));
+     const styling=!!scene.el.parentElement.querySelector('[data-cad][data-open=true]');
+     xray.disabled=styling||!usable;
+     if(xray.disabled)scene.xray=null;
+     const on=!!scene.xray;
+     xray.setAttribute('aria-pressed',String(on));
+     xray.querySelector('span').textContent=on?'退出穿透':'穿透地质';
+     xray.title=styling?'关闭外观面板即可穿透地质':!usable?'请同时显示地质实体和井巷等图层':
+       on?'恢复原有地质外观和点选':scene.lens?'单击穿透全部地质。图中按住 X 局部透视，滚轮调范围，单击选巷道，松开还原':'临时淡化地质，直接点选内部模型。不会修改图层外观';
+     if(xray.disabled||on)scene.lens?.off();
+     xray.toggleAttribute('data-lens-key',!!scene.lens&&!xray.disabled&&!on);
+   }
+   function toggleVeil(enable){
+     if(!xray||scene!==generic||!!scene.xray===enable)return;
+     scene.xray=enable?veil:null;
+     if(scene.xray?.has(scene.chosen?.key))scene.select(null);
+     scene.cad.refresh();
+   }
+   if(xray){
+     scene.lens=window.MineLens.mount(scene,veil,xray);
+     if(scene.lens){
+       xray.setAttribute('aria-description','光标移入图中，按住 X 局部透视，滚轮调整范围，单击选中巷道，松开还原');
+       scene.canvas.setAttribute('aria-keyshortcuts','X');
+     }
+     xray.onclick=()=>toggleVeil(!scene.xray);
+     $('bundleRestore').addEventListener('click',()=>toggleVeil(false));
+   }
+   const paint=a=>{
+     for(const c of controls){
+       const k=a.keyFor(c.dataset.layerId);if(!k)continue;
+       c.checked=!a.hidden(k);
+       const sw=c.parentElement.querySelector('i');
+       if(sw)sw.style.background=a.tint(k);
+       c.closest('.bm-layer').classList.toggle('is-chosen',k===a.key()&&!scene.xray?.has(c.dataset.layerId));
+       const line=c.closest('.bm-layer').querySelector('[data-layer-pick]');
+       line.setAttribute('aria-disabled',String(a.hidden(k)||a.locked(k)));
+       if(generic.chosen?.key===c.dataset.layerId&&a.locked(k))generic.select(null);
+       c.closest('label').classList.toggle('is-locked',a.locked(k));
+     }
+     refreshStack?.();
+     generic.syncLayers?.();
+   };
+   const styleScope=JSON.stringify([stageOf(g),name||'']);
+   const cad=window.MineCAD.layers(generic,{kind:'bundle',scope:styleScope,rows:layerRows,onPaint:paint,prepare:updateVeil});
+   for(const input of controls){
+     const sw=input.parentElement.querySelector('i'),k=cad?.keyFor(input.dataset.layerId);
+
+     if(sw&&k)window.MineCAD.swatch(sw,()=>cad.open(k),byLayer.get(input.dataset.layerId).displayName);
+     const pick=input.closest('.bm-layer').querySelector('[data-layer-pick]');
+     pick.onclick=()=>{
+       if(busy||!k)return;
+       const id=input.dataset.layerId,items=generic.groups.get(id)?.items;
+       if(!generic.layers[id])return toast('请先勾选图层，或退出隔离后再选择。');
+       if(cad.locked(k))return toast('此图层已锁定。可点色块在外观中解锁。');
+       if(!items?.length)return;
+       if(scene.cutPlane&&!items.some(o=>scene.retains(o)))return toast('这层在剖切范围外，请移动切面或结束剖切。');
+       if(scene.xray?.has(id))toggleVeil(false);
+       if(items.length===1){generic.select(items[0]);return;}
+       // A layer name refers to the whole layer, even when it holds several sections.
+       const bounds=key=>{
+         const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+         for(const o of items)for(let i=0;i<3;i++){
+           lo[i]=Math.min(lo[i],o[key].lo[i]);hi[i]=Math.max(hi[i],o[key].hi[i]);
+         }
+         return {lo,hi,mid:lo.map((n,i)=>(n+hi[i])/2),diag:Math.hypot(...hi.map((n,i)=>n-lo[i]))};
+       };
+       generic.select({...items[0],related:items,world:bounds('world'),bounds:bounds('bounds')});
+     };
+   }
+   window.MineCut.controls(scene,{panel,icon,onChange:()=>{refreshStack?.();scene.syncCut?.();}});
+   scene.marks=window.MineMarks.mount(scene,{bank:modelViews,scope:[home.workspace_id,g.name,styleScope,focusModule],panel,
+     toggleVeil,toggle:xray,busy:()=>busy||scene!==generic||hasModal(),icon,toast,dismiss:dismissCamera});
    const select=$('pcModelStage');
    if(select)select.onchange=()=>{
      const name=select.value;
@@ -440,21 +970,308 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const key=type==='sessions'?'session':'name';
    return (arr||[]).filter(x=>g[type].includes(x[key]));
  }
- function draw(){
-   tabs.innerHTML=lines().map((g,i)=>btn('pc-pick','<span>'+esc(g.name)+'</span>'+(g.view==='yunxiu'?'<small>示例</small>':''),g.view?'layers':'folder',g.name===current?'active':'',g.name,
-     'data-index="'+i+'" aria-pressed="'+(g.name===current)+'"')).join('');
-   const selectedTab=tabs.querySelector('.active');
-   if(selectedTab){
-     if(selectedTab.offsetLeft<tabs.scrollLeft||selectedTab.offsetLeft+selectedTab.offsetWidth>tabs.scrollLeft+tabs.clientWidth)
-       tabs.scrollLeft=selectedTab.offsetLeft-(tabs.clientWidth-selectedTab.offsetWidth)/2;
+ function findTools(){
+   const g=pick();if(!g)return;
+   const enabled=new Set(tabsOf(g).map(row=>row[0]));
+   const active=activeTab();
+   const matches=[];
+   const folded=new Set([...tools.querySelectorAll('.pc-tabs button[hidden]')].map(el=>el.dataset.do.slice(3)));
+   const stock=catalogGroups.map(([title,rows])=>[title,rows.filter(([key])=>!folded.has(key))]);
+   if(folded.size)stock.unshift(['已选 · 工具栏已收起',tabsOf(g).filter(([key])=>folded.has(key))]);
+   const groups=stock.filter(([,rows])=>rows.length).map(([title,rows])=>{
+     const list=rows.map(([key,label,ico,hint])=>{
+       const original=catalogGroups.find(([,group])=>group.some(row=>row[0]===key))?.[0]||'';
+       const i=matches.push({key,text:[title,original,label,hint,oldTerms[key]||''].join(' ').toLowerCase()})-1;
+       const status=key===active?'当前':!enabled.has(key)?'临时打开':folded.has(key)?'已收起':'';
+       return '<button type="button" class="pc-hit" data-item="'+i+'">'+icon(ico)+'<span><b>'+esc(label)+'</b>'+
+         '<small>'+esc(hint)+'</small></span><em>'+status+'</em>'+icon('right')+'</button>';
+     }).join('');
+     return '<section><h3>'+title+'</h3>'+list+'</section>';
+   }).join('');
+   modal('查找工具 · '+g.name,
+      '<div id="pcFind"><div class="pc-find-box">'+icon('search')+
+      '<input id="pcFindText" type="search" placeholder="输入功能名称，例如 断面、移动、风门" aria-label="查找功能" autocomplete="off"></div>'+
+      '<div id="pcFindHits">'+groups+'<p id="pcFindEmpty" hidden>没有找到。可以试试“道路”或“通风”。</p></div></div>',
+      '<span class="pc-keys">↑ ↓ 选择　Enter 打开　Esc 退出</span>'+btn('pc-manage','工具设置','adjust','framed'));
+   searchList(matches, item=>{
+     close();act({dataset:{do:'pc-'+item.key}});
+   });
+ }
+ async function openFound(item){
+   draftGuard();
+   const after=await call('home');
+   if(!window.MineCover.verifyResult(after,item))throw Error('项目、归属或版本已变化，请刷新后重新选择。');
+   if(item.type==='mine'){
+     const d=await call('state',{session:item.label,inspect:true,verify:true,include:true});
+     if(d?.session!==item.label||d.revision!==item.pin)throw Error('方案版本已更新，请刷新后重新选择。');
+     close();home=after;showState(d);return;
    }
+   if(item.type==='road'){
+     home=after;await loadRoad(after.roads.find(r=>r.name===item.label));close();return;
+   }
+   close();home=after;
+   if(item.type==='report'){
+     use(item.project);
+     remembered.set(current+':reports',item.label);
+     reportPage();
+     if(item.ref)await studies.showRecord(item.ref,item.pin,'read',async data=>{
+       const latest=await call('home');
+       if(data.project!==item.label||!window.MineCover.verifyResult(latest,item))throw Error('报告记录已更新，请刷新后重试。');
+     });
+     else await studies.showProject({project:item.project});
+     return;
+   }
+   if(current!==item.project)await choose(item.project,'',null,true);
+ }
+ function barSettings(){
+   const {projectBar,editBar}=window.MineCover;
+   const names=lines().map(g=>g.name),known=new Set(names);
+   const old=home.project_bar||{stamp:'',pinned:[],hidden:[]};
+   if(old.invalid)throw Error('本机项目栏设置无法读取。已显示全部项目，原有设置保留。');
+   const workspace_id=home.workspace_id;
+   const baseline={pinned:old.pinned.filter(n=>known.has(n)),hidden:names.filter(n=>old.hidden.includes(n))};
+   let prefs=baseline;
+   modal('整理项目栏',
+     '<div id="pcArrange"><p>置顶的项目排在最前面。收起后仍可搜索，打开时会临时显示在项目栏。</p>'+
+     (names.length>8?'<label class="pc-find-box">'+icon('search')+'<input id="pcBarQuery" type="search" placeholder="筛选项目" aria-label="筛选项目"></label>':'')+
+     '<div id="pcBarSummary" role="status"></div><div id="pcBarRows"></div>'+
+     '<small>仅更改本机的项目栏，项目文件和方案归属保持不变。</small></div>',
+     '<button id="pcBarReset" class="link" type="button">恢复默认</button>'+
+     btn('close','取消','','framed')+'<button id="pcBarApply" class="primary" type="button">保存项目栏</button>');
+   const rows=$('pcBarRows'),q=$('pcBarQuery'),save=$('pcBarApply'),defaults=$('pcBarReset');
+   const button=(k,label,inner,attrs='')=>'<button type="button" data-arrange="'+k+'" aria-label="'+
+     esc(label)+'" title="'+esc(label)+'" '+attrs+'>'+inner+'</button>';
+   const drawRows=(i=-1,op='')=>{
+     const sequence=projectBar(lines(),current,prefs,true);
+     const selected=(q?.value||'').trim().toLowerCase();
+     const entries=sequence.filter(({g})=>g.name.toLowerCase().includes(selected));
+     rows.innerHTML=entries.map(({g,i,pin,hidden})=>{
+       const n=g.name,idx=prefs.pinned.indexOf(n);
+       const info=[n===current?'当前项目':'',pin?'置顶 '+(idx+1):hidden?'已收起':''].filter(Boolean).join(' · ');
+       const order=pin?'<div class="pca-order">'+
+         button('up',n+' 上移',icon('left'),!idx?'disabled':'')+
+         button('down',n+' 下移',icon('right'),idx===prefs.pinned.length-1?'disabled':'')+'</div>':'';
+       return '<div class="pca-item" data-index="'+i+'" data-state="'+(pin?'pin':hidden?'fold':'show')+'">'+
+         '<div class="pca-name"><b>'+esc(n)+'</b>'+(info?'<small>'+info+'</small>':'')+'</div>'+
+         '<div class="pca-actions">'+order+
+         button('pin',n+(pin?' 取消置顶':' 置顶'),icon('pin')+(pin?'已置顶':'置顶'),'aria-pressed="'+pin+'"')+
+         button('fold',n+(hidden?' 显示在项目栏':' 从项目栏收起'),icon(hidden?'eye':'hide')+(hidden?'显示':'收起'))+
+         '</div></div>';
+     }).join('')||'<p>没有匹配的项目</p>';
+     $('pcBarSummary').textContent=names.length+' 个项目　'+prefs.pinned.length+' 个置顶　'+prefs.hidden.length+' 个收起';
+     save.disabled=JSON.stringify(prefs)===JSON.stringify(baseline);
+     defaults.disabled=!prefs.pinned.length&&!prefs.hidden.length;
+     if(i>=0){
+       const node=rows.querySelector('[data-index="'+i+'"]');
+       const key=node?.querySelector('[data-arrange="'+op+'"]:enabled')||node?.querySelector('[data-arrange=pin]');
+       if(key){key.focus({preventScroll:true});node.scrollIntoView({block:'nearest'});}
+     }
+   };
+   rows.onclick=e=>{
+     const b=e.target.closest('[data-arrange]');
+     if(!b||b.disabled||busy)return;
+     const i=+b.closest('[data-index]').dataset.index,op=b.dataset.arrange;
+     prefs=editBar(prefs,names,names[i],op);drawRows(i,op);
+   };
+   if(q)q.oninput=()=>drawRows();
+   defaults.onclick=()=>{if(q)q.value='';prefs=editBar(prefs,names,'','reset');drawRows();};
+   save.onclick=()=>run('保存项目栏',async()=>{
+     const result=await call('desk_nav',{project_bar:{workspace_id,stamp:old.stamp,...prefs}});
+     if(!result||!Array.isArray(result.pinned)||!Array.isArray(result.hidden)||home.workspace_id!==workspace_id)
+       throw Error('项目栏未确认保存，请刷新后重试。');
+     home.project_bar=result;close();draw();toast('已保存本机项目栏');
+   });
+   drawRows();
+ }
+ function projectList(){
+   const index=window.MineCover.indexProjects(home);
+   const types={project:['项目','folder'],mine:['井巷','cube'],report:['报告','doc'],road:['道路','road']};
+   const filters=Object.keys(types).filter(k=>index.some(e=>e.type===k));
+   const chips=(key,label)=>'<button type="button" data-search="'+key+'" aria-pressed="false">'+label+'</button>';
+   modal('切换项目与方案',
+     '<div id="pcFind" data-list="projects"><div class="pc-find-box">'+icon('search')+
+     '<input id="pcFindText" type="search" aria-controls="pcFindHits" placeholder="搜索项目、方案、报告或道路" aria-label="搜索项目和成果" autocomplete="off"></div>'+
+     '<div id="pcFindFilters" role="group" aria-label="搜索范围">'+chips('auto','全部')+
+     filters.map(k=>chips(k,types[k][0])).join('')+'</div>'+
+     '<div id="pcFindHits"></div><div id="pcHitStatus" role="status"></div></div>',
+     '<span class="pc-keys">↑ ↓ 选择　Enter 打开</span>'+btn('pc-bar','整理项目栏','pin','framed')+btn('pc-new','新建项目','plus','framed'));
+   const q=$('pcFindText'),list=$('pcFindHits'),choices=$('pcFindFilters');
+   let scope='auto',matches=[],at=0;
+   const row=(item,i)=>{
+     const {type,label,project,meta}=item;
+     const active=current===project&&(type==='project'||type==='mine'&&mode==='mine'&&session?.session===label||
+        type==='road'&&mode==='road'&&roadItem?.name===label);
+     const pinned=type==='project'&&home.project_bar?.pinned?.includes(project);
+     const hidden=type==='project'&&home.project_bar?.hidden?.includes(project);
+     const last=type==='project'?returnTitle(lines().find(g=>g.name===project)):'';
+     const note=type==='project'?(pinned?'已置顶 · ':hidden?'已收起 · ':'')+(last||meta):project+' · '+meta;
+     return '<button type="button" class="pc-hit" id="pcResult'+i+'" data-item="'+i+'" data-kind="'+type+'" aria-current="'+active+'">'+icon(pinned?'pin':types[type][1])+
+       '<span><b>'+esc(label)+'</b><small>'+esc(note)+'</small></span><em>'+(active?(type==='project'?'当前项目':'当前方案'):types[type][0])+'</em>'+icon('right')+'</button>';
+   };
+   const point=()=>{
+     for(const hit of list.querySelectorAll('.pointing'))hit.classList.remove('pointing');
+     const el=$('pcResult'+at);
+     if(!el){q.removeAttribute('aria-activedescendant');return;}
+     el.classList.add('pointing');q.setAttribute('aria-activedescendant',el.id);
+     el.scrollIntoView({block:'nearest'});
+   };
+   const update=()=>{
+     const query=q.value.trim();
+     if(!query&&scope==='project')scope='auto';
+     matches=window.MineCover.findProjects(index,query,scope);
+     for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.search===scope));
+     choices.querySelector('[data-search=auto]').textContent=query?'全部':'项目';
+     choices.querySelector('[data-search=project]').hidden=!query;
+     list.innerHTML=matches.map(row).join('')||'<p id="pcFindEmpty">没有匹配的项目或成果</p>';
+     list.scrollTop=0;
+     const initial=scope==='auto'&&!query;
+     at=initial?Math.max(0,matches.findIndex(x=>x.project===current)):0;
+     $('pcHitStatus').textContent=initial?'共 '+matches.length+' 个项目，输入关键词可同时查找项目内的成果。':'找到 '+matches.length+' 项';
+     point();
+   };
+   choices.onclick=e=>{
+     const b=e.target.closest('[data-search]');if(!b)return;
+     scope=b.dataset.search;update();q.focus({preventScroll:true});
+   };
+   list.onclick=e=>{
+     const el=e.target.closest('[data-item]');if(!el||busy)return;
+     const item=matches[+el.dataset.item];if(!item)return;
+     run('打开所选项目或成果',()=>openFound(item));
+   };
+   q.onkeydown=e=>{
+     if(e.isComposing||e.keyCode===229||e.repeat&&e.key==='Enter')return;
+     if(e.key==='Escape'&&(q.value||scope!=='auto')){
+       e.preventDefault();e.stopPropagation();q.value='';scope='auto';update();return;
+     }
+     if(!matches.length)return;
+     if(e.key==='Enter'){e.preventDefault();$('pcResult'+at)?.click();return;}
+     if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+       e.preventDefault();at=(at+(e.key==='ArrowUp'?-1:1)+matches.length)%matches.length;point();
+     }
+   };
+   q.oninput=update;update();q.focus({preventScroll:true});
+ }
+ function searchList(matches,select){
+   const q=$('pcFindText'),list=$('pcFindHits'),nodes=[...list.querySelectorAll('[data-item]')];
+   let visible=[],at=0;
+   const highlight=()=>{
+     for(const hit of nodes)hit.classList.toggle('pointing',hit===visible[at]);
+     visible[at]?.scrollIntoView({block:'nearest'});
+   };
+   const update=()=>{
+     const terms=q.value.trim().toLowerCase().split(/\s+/);
+     visible=[];
+     for(const [i,hit] of nodes.entries()){
+       hit.hidden=!terms.every(t=>matches[i].text.includes(t));
+       if(!hit.hidden)visible.push(hit);
+     }
+     list.querySelectorAll('section').forEach(el=>el.hidden=!el.querySelector('button:not([hidden])'));
+     $('pcFindEmpty').hidden=!!visible.length;list.scrollTop=0;
+     at=0;
+     highlight();
+   };
+   list.onclick=e=>{
+     const target=e.target.closest('[data-item]');if(!target||busy)return;
+     const item=matches[Number(target.dataset.item)];if(!item)return;
+     if(visible.includes(target))select(item);
+   };
+   q.onkeydown=e=>{
+     if(e.isComposing||e.keyCode===229||e.repeat&&e.key==='Enter'||!visible.length)return;
+     if(e.key==='Enter'){e.preventDefault();visible[at]?.click();return;}
+     if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+     e.preventDefault();at=(at+(e.key==='ArrowUp'?-1:1)+visible.length)%visible.length;
+     highlight();
+   };
+   q.oninput=update;update();q.focus();
+ }
+ function fitToolbar(){
+   if(!tools.clientWidth)return;
+   const strip=tools.querySelector('.pc-tabs');
+   if(!strip)return;
+   const note=tools.querySelector('.pc-note'),find=tools.querySelector('[data-do=pc-find]');
+   const buttons=Array.from(strip.children);
+   const count=find.querySelector('.pc-overflow');
+   count.hidden=true;
+   buttons.forEach(b=>b.hidden=false);
+   const preferred=buttons.find(b=>b.classList.contains('chosen'));
+   if(note)note.hidden=tools.clientWidth<1230;
+   const css=getComputedStyle(tools);
+   const width=node=>node.getBoundingClientRect().width+parseFloat(getComputedStyle(node).marginInlineStart)+parseFloat(getComputedStyle(node).marginInlineEnd);
+   let left=tools.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-parseFloat(css.columnGap)*6;
+   for(const item of tools.children)if(item!==strip&&!item.hidden&&!item.classList.contains('spacer'))left-=width(item);
+   if(preferred)left-=width(preferred);
+   for(const button of buttons){
+     if(button===preferred)continue;
+     const need=width(button);
+     button.hidden=left<need;
+     if(!button.hidden)left-=need;
+   }
+   if(buttons.some(b=>b.hidden)){
+     const old=width(find);
+     count.hidden=false;count.textContent='18';
+     left-=width(find)-old;
+     for(const b of buttons.slice().reverse()){
+       if(left>=0)break;
+       if(!b.hidden&&b!==preferred){left+=width(b);b.hidden=true;}
+     }
+   }
+   let previous=null;
+   for(const b of buttons)if(!b.hidden){
+     b.classList.toggle('pc-start',!previous||b.dataset.family!==previous.dataset.family);previous=b;
+   }
+   const hidden=buttons.filter(b=>b.hidden).length;
+   count.textContent=String(hidden);count.hidden=!hidden;
+   find.setAttribute('aria-label',hidden?'查找工具，另有 '+hidden+' 项已收起':'查找工具');
+   find.title=hidden?'查找全部工具 · 还有 '+hidden+' 个已选入口 · Ctrl+K':'查找全部工具 · Ctrl+K';
+   find.classList.toggle('has-more',hidden>0);
+   strip.scrollLeft=0;
+ }
+ new ResizeObserver(fitToolbar).observe(tools);
+ on(document,'keydown',e=>{
+   if(mode==='about'&&e.key==='/'&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&e.keyCode!==229&&
+     !e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&!busy&&!hasModal()&&
+     !e.composedPath().some(t=>t.isContentEditable||t.matches?.('input,select,textarea,dialog,[role="textbox"]'))){
+     const quick=$('hpFindSegments');
+     if(quick&&!quick.disabled&&quick.openSearch){e.preventDefault();quick.openSearch();}
+     return;
+   }
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.altKey&&!e.isComposing&&
+      !busy&&!hasModal()&&pick()&&!e.repeat&&e.keyCode!==229){
+     e.preventDefault();try{draftGuard();if(e.shiftKey)projectList();else findTools();}catch(err){fail(err);}
+   }
+ });
+ function revealTab(){
+   const tab=tabs.querySelector('.active');
+   if(!tab||!tabs.clientWidth)return;
+   tab.setAttribute('aria-current','page');
+   const a=tab.getBoundingClientRect(),b=tabs.getBoundingClientRect();
+   if(a.left<b.left+2||a.right>b.right-2)tabs.scrollLeft+=(a.left+a.right-b.left-b.right)*.5;
+ }
+ new ResizeObserver(revealTab).observe(tabs);
+ function draw(){
+   tabs.innerHTML=window.MineCover.projectBar(lines(),current,home.project_bar).map(({g,i,pin,hidden})=>
+     btn('pc-pick','<span>'+esc(g.name)+'</span>'+(g.view==='yunxiu'?'<small>示例</small>':''),
+       pin?'pin':'folder',[(g.name===current?'active':''),pin?'pc-pinned':'',hidden?'pc-peek':''].filter(Boolean).join(' '),
+       [g.name,pin?'已置顶':hidden?'临时显示':'',returnTitle(g)].filter(Boolean).join(' · '),
+       'data-index="'+i+'" aria-pressed="'+(g.name===current)+'"')).join('');
+   const selector=$('pcSwitcher');
+   selector.querySelector('span').textContent=current||'选择项目';
+   selector.title='切换项目与方案（'+lines().length+' 个项目） · Ctrl+Shift+K';
+   selector.setAttribute('aria-label',(current?current+'，':'')+selector.title);
+   revealTab();
    const g=pick();
    if(!g)return;
-   const tool=([k,t,i])=>btn('pc-'+k,t,i,activeTab()===k?'chosen':'',t,'aria-pressed="'+(activeTab()===k)+'"'+
+   const tool=([k,t,i,hint],index,list)=>{
+     const divider=index>0&&!catalogGroups.some(([,rows])=>rows.includes(list[index])&&rows.includes(list[index-1]));
+     const family=catalogGroups.findIndex(([,rows])=>rows.some(row=>row[0]===k));
+     const title=family<0?t:catalogGroups[family][0]+' · '+hint;
+     return btn('pc-'+k,t,i,(activeTab()===k?'chosen':'')+(divider?' pc-divider':''),title,'data-family="'+family+'" aria-pressed="'+(activeTab()===k)+'"'+
      (k.startsWith('m-')?' data-module-id="'+k.slice(2)+'"':''));
+   };
    const old=tools.querySelector('.pc-tabs')?.scrollLeft||0;
    tools.innerHTML=tool(['about','项目概况','folder'])+'<div class="pc-tabs">'+tabsOf(g).map(tool).join('')+'</div>'+
-     btn('pc-manage','＋','','pc-plus','添加或隐藏项目模块','aria-label="添加或隐藏项目模块" aria-haspopup="dialog"')+
+     btn('pc-manage','工具设置','adjust','pc-plus','设置本项目显示的工具','aria-label="设置项目工具栏" aria-haspopup="dialog"')+
+     btn('pc-find','<span>查找工具</span><b class="pc-overflow" hidden></b><kbd>Ctrl K</kbd>','search','pc-find-link','查找全部工具 · Ctrl+K','aria-label="查找工具" aria-haspopup="dialog"')+
      '<div class="spacer"></div><span class="pc-note">'+(home.monitored?'监听中 · '+esc(home.monitored):g.view==='yunxiu'?'教学项目':g.view==='overlay'?'全矿图层 · 空间核对':'本机项目')+'</span>';
    const strip=tools.querySelector('.pc-tabs'),chosen=strip.querySelector('.chosen');
    strip.scrollLeft=old;
@@ -465,6 +1282,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      e.preventDefault();strip.scrollLeft+=e.deltaY;
    };
    stale.hidden=!(mode==='full'&&g.session_revision&&home.sessions.some(s=>s.session===g.name&&s.revision!==g.session_revision));
+   fitToolbar();
    document.title=g.name+' · 矿山模型工作台';
  }
  tabs.addEventListener('wheel',e=>{
@@ -473,10 +1291,18 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  },{passive:false});
  function leave(){
    clearModel();
-   for(const d of [overlay,yx])if(d.open)d.close();
+   for(const d of [overlay,yx])if(d.open){
+     for(const dialog of childDialogs(d))dialog.close();
+     d.close();
+   }
    app.classList.remove('pcMax','wide');
  }
  function enter(next,sub=''){
+   if(next!==mode)rememberMine();
+   if(mode!==next&&!$('toast').classList.contains('error'))$('toast').hidden=true;
+   $('hpPreview')?.disconnect?.();
+   $('rhStage')?.disconnect?.();
+   if(next!==mode){view.meter?.stop();view.cad?.close?.();}
    subpage=sub;mode=next;app.dataset.section=mode;
    if(next!=='full')leave();
    draw();
@@ -488,7 +1314,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    view.clear();
  }
  function use(name){
-   if(workspace!==home.workspace){workspace=home.workspace;current='';remembered.clear();}
+   if(workspace!==home.workspace){workspace=home.workspace;current='';remembered.clear();visits.clear();modelViews.clear();previousMine.clear();}
+   if(current!==name)saveLocation();
    if(current!==name){current=name;mode='';subpage='';leave();reset();}
  }
  function observe(type,id){
@@ -502,27 +1329,32 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      if(!g.sessions.includes(id))g.sessions.unshift(id);
    }
    if(!g)return;
-   if(workspace!==home.workspace){workspace=home.workspace;remembered.clear();}
+   if(workspace!==home.workspace){workspace=home.workspace;current='';remembered.clear();visits.clear();modelViews.clear();previousMine.clear();}
+   if(current!==g.name)saveLocation();
    current=g.name;remembered.set(current+':'+type,id);enter(type==='sessions'?'mine':'road');
  }
 
- function stageList(g){
-   if(!g.reportStages?.length)return '';
-   const rows=g.reportStages.map((s,i)=>{
-     const attr='data-stage="'+i+'"';
-     const model=s.model&&!g.tabs?.hide?.includes('full')?btn('pc-view-stage','打开模型','cube','framed','打开'+s.name+'模型',attr):'';
-     return '<div class="pc-stage"><strong>'+esc(s.name)+'</strong><div>'+
-       btn('pc-review-stage','复查报告','doc','framed','复查'+s.name,attr)+
-       (model||(s.model?'':'<small>待补资料</small>'))+'</div></div>';
-   }).join('');
-   return '<section class="pc-stage-list"><h2>报告与模型阶段</h2>'+rows+'</section>';
- }
- async function reviewStage(el){
-   const owner=current,stage=pick()?.reportStages?.[Number(el.dataset.stage)];
-   home=await call('home');
-   if(!stage||current!==owner||!pick()?.reportStages?.some(s=>s.key===stage.key&&s.name===stage.name))
-     throw Error('报告记录已更新，请刷新后重试。');
-   await studies.showRecord(stage.key);
+ async function stageAction(el,open=false){
+   draftGuard();
+   const owner=current,w=home.workspace_id,n=Number(el.dataset.stage),R=window.MineReportHome;
+   const stage=R.records(pick())[n],stale='报告记录或项目归属已更新，请刷新后重试。';
+   if(!stage||!el.isConnected||stage.stamp!==el.dataset.stamp)throw Error(stale);
+   const check=h=>{
+     const g=h.projects?.find(x=>x.name===owner);
+     if(mode!=='report'||owner!==current||w!==home.workspace_id||h.workspace_id!==w||
+        !el.isConnected||!R.same(stage,R.records(g)[n])||g.tabs?.hide?.includes('report')||
+        (open&&!stage.visible))throw Error(stale);
+   };
+   const fresh=await call('home');
+   check(fresh);home=fresh;
+   if(open&&!stage.native){
+     remembered.set(owner+':modelStages',stage.name);
+     return whole();
+   }
+   await studies.showRecord(stage.key,stage.stamp,open?'scene':el.dataset.intent,async data=>{
+     check(await call('home'));
+     if(data.project!==stage.name||data.record!==stage.key)throw Error(stale);
+   });
  }
  async function quickFollow(){
    const owner=current,q=pick()?.quick;
@@ -530,22 +1362,183 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    home=await call('home');
    const fresh=pick()?.quick;
    if(!q||current!==owner||q.session!==fresh?.session||q.airway!==fresh.airway)
-     throw Error('会话归属已变化，请刷新后重试。');
+     throw Error('方案归属已变化，请刷新后重试。');
    await loadSession(q.session);
    if(current!==owner||session?.session!==q.session||!mayFollow()||MineLive.message(session)||
        !model.segments.some(s=>s.airway_id===q.airway))throw Error('请核对风路编号、版本和待处理的保存。');
    selectSegment(q.airway);view.focus();
    await realtime.open(session,q.airway,null,false);
  }
+ // Keep the return address local to this window and this exact report revision.
+ let sourceCopy=null;
+ function validCopy(s,data=home){
+   const q=s?.query,R=window.MineReportHome;
+   if(!q||q.workspace_id!==data?.workspace_id||q.project!==current)return false;
+   const group=data.projects.find(g=>g.name===q.project);
+   return !!group?.sessions?.includes(s.name)&&R.linkFor(group,s.stage)&&
+     R.records(group).some(r=>R.same(r,s.stage))&&
+     data.sessions.some(x=>x.session===s.name&&x.revision===s.revision);
+ }
+ function fromReport(){
+   const s=sourceCopy;
+   if(!s||mode!=='mine'||session?.session!==s.name||session.revision!==s.revision||!validCopy(s))return '';
+   const urgent=s.review?.urgent;
+   return btn('pc-origin','<span>工作副本</span><b>'+(urgent?'优先 '+urgent+' 项 · ':'')+
+     '回快照</b>','doc','rh-origin','回到报告只读快照 · '+s.stage.name,'id="rhOrigin"');
+ }
+ function afterOpen(data){
+   const s=data?.session,g=pick(),R=window.MineReportHome;
+   const r=R.records(g).find(x=>x.key===data?.record&&x.name===data.project);
+   if(!s||!r||!R.linkFor(g,r)||s.session!==session?.session||s.revision!==session?.revision)return;
+   const proof={query:{workspace_id:home.workspace_id,project:current},stage:r,name:s.session,revision:s.revision,
+     review:{urgent:data.report?.urgent}};
+   if(!validCopy(proof))return;
+   sourceCopy=proof;mineDetails();
+ }
+ async function originReport(el){
+   const s=sourceCopy,data=await call('home');
+   if(!el.isConnected||s!==sourceCopy||!validCopy(s,data)||mode!=='mine'||
+      session?.session!==s.name||session.revision!==s.revision)throw Error('报告或副本已更新，请刷新后选择。');
+   home=data;remembered.set(current+':reports',s.stage.name);reportPage();
+ }
+ const vLabel=n=>'V'+String(n).padStart(3,'0');
+ function resumeCopy(r,host,valid){
+   const s=sourceCopy,p=previousMine.get(current);
+   if(!p||s?.later||!validCopy(s)||s.stage.name!==r.name||p.item!==s.name||p.revision!==s.revision||
+      p.workspace!==home.workspace_id||!p.camera)return;
+   const b=document.createElement('button');
+   b.className='rh-resume';b.type='button';b.textContent='回副本 · '+vLabel(p.selection)+' ↗';
+   b.title='返回「'+s.name+'」，恢复巷段和视角';
+   Object.assign(b.dataset,{id:s.name,revision:s.revision,workspace:p.workspace,airway:String(p.selection)});
+   b._camera=p;host.append(b);
+   b.onclick=()=>{
+     if(busy||!valid())return;
+     run('核对同源副本',async()=>{
+       draftGuard();
+       if(s!==sourceCopy||p!==previousMine.get(current))throw Error('副本已切换，请重新定位。');
+       await recentSession(b,s);
+     });
+   };
+   if(session?.session===p.item&&session.revision===p.revision&&session.no===1)
+     return model?.segments?.find(l=>l.airway_id===p.selection);
+ }
+ function compareCopy({valid,stage,query,e,review}){
+   const R=window.MineReportHome,s={name:e.session,revision:e.revision,stage,query,review,later:true};
+   const check=ok=>{if(!ok||!valid()||current!==query.project||home.workspace_id!==query.workspace_id)
+     throw Error('来源或副本已变化，请刷新后再看差异。');};
+   async function verify(){
+     draftGuard();check(true);
+     const d=await call('desk_nav',{stage_preview:query}),data=await call('home');
+     const g=data.projects.find(x=>x.name===current);
+     check(R.accept(query,stage,d)&&d.model&&R.editionMatch(e,d.edition)&&validCopy(s,data)&&
+       !data.project_bar?.hidden?.includes(current)&&!g.tabs?.hide?.some(k=>k==='plans'||k==='history')&&
+       data.sessions.some(x=>x.session===e.session&&x.revision===e.revision&&x.no===e.no));
+     return data;
+   }
+   if(!busy)run('核对首版与当前工作副本',async()=>{
+     await verify();
+     const result=await call('compare',{session:e.session,revision:e.revision,from_no:1,to_no:e.no});
+     check(R.editionReport(e,result));await verify();
+     plans.versions(result,id=>{
+       if(!busy)run('打开已核对的工作副本',async()=>{
+         const state=await call('state',{session:e.session,inspect:true,verify:true,include:true});
+         const data=await verify();
+         check(state.session===e.session&&state.revision===e.revision&&state.no===e.no&&
+           state.state==='clean'&&!state.pending?.length&&!state.settling&&$('dialog').open&&$('editionOpen'));
+         if(id!==null)check(Number.isSafeInteger(id)&&result.changes.some(x=>x.airway_id===id)&&
+           state.model.segments.filter(x=>x.airway_id===id).length===1);
+         close();home=data;sourceCopy=s;showState(state);
+         if(id===null)return;
+         const cad=view.cad;
+         await cad?.ready();
+         if(cad!==view.cad||session!==state||mode!=='mine'||!validCopy(s))return;
+         if(cad?.hidden('v'+id)||cad?.locked('v'+id)){
+           toast(vLabel(id)+' 已隐藏或锁定，请先核对外观。');return;
+         }
+         selectSegment(id);if(selected===id)view.focus();
+       });
+     });
+   });
+ }
+ function published(old,data){
+   const s=sourceCopy;
+   if(s&&s.name===old?.session&&data.session===s.name&&s.revision===old.revision&&
+      data.no===old.no+1&&data.history?.at(-2)?.sha256===s.revision&&data.source_sha256===old.source_sha256)
+     sourceCopy={...s,revision:data.revision,later:true};
+ }
+ function locateCopy(ctx){
+   if(busy||!ctx.live())return;
+   const R=window.MineReportHome,stale='图层、版本或项目归属已变化，请刷新后再定位。';
+   const {stage,query}=ctx;
+   function check(){
+     draftGuard();
+     if(!ctx.live()||home.workspace_id!==query.workspace_id||current!==query.project)throw Error(stale);
+   }
+   async function visit(airway,prior=null,choice=null){
+     check();
+     const proof=await (!prior&&ctx.pending||call('desk_nav',{stage_locate:query}));
+     check();
+     if(!R.sameLink(query,proof))throw Error(stale);
+     const {airwayIds:ids,sessionName:name,sessionRevision:revision}=proof;
+     if(prior&&(prior.sessionName!==name||prior.sessionRevision!==revision||
+        prior.displayGroup!==proof.displayGroup||String(prior.airwayIds)!==String(ids)||!choice?.isConnected||
+        !$('dialog').open))throw Error(stale);
+     const target={type:'mine',label:name,pin:revision};
+     const row={originalLayer:proof.sourceLayer,displayGroup:proof.displayGroup,airwayIds:ids};
+     const fresh=await call('home'),s={name,revision,stage,query,review:ctx.review};
+     if(!validCopy(s,fresh))throw Error(stale);
+     const state=await call('state',{session:name,inspect:true,verify:true,include:true});
+     check();
+     if(state.no!==1||state.state!=='clean'||state.pending?.length||state.settling||
+        !ids.every(n=>window.MineCover.sessionLink(state,target,row,n)))throw Error(stale);
+     if(!airway&&ids.length>1){
+       const parts=ids.map(id=>{
+         const line=state.model.segments.find(l=>l.airway_id===id);
+         return '<button type="button" data-copy-id="'+id+'"><b>'+vLabel(id)+'</b><small>'+
+           esc(line.start_node+' → '+line.end_node)+'</small><strong>'+esc(number(line.length_m,3))+' m</strong></button>';
+       });
+       modal('选择要定位的巷段',note(name+' · 首版工作副本。此图层对应 '+ids.length+' 段，定位不会更改报告。')+
+         '<div class="rh-branch-list">'+parts.join('')+'</div>',cancel);
+       for(const b of $('dcontent').querySelectorAll('[data-copy-id]'))b.onclick=()=>{
+         if(!busy)run('复查巷段与副本',()=>visit(Number(b.dataset.copyId),proof,b));
+       };
+       return;
+     }
+     const chosen=airway||ids[0];
+     if(!ids.includes(chosen)||prior&&(!choice.isConnected||!$('dialog').open))throw Error(stale);
+     if(prior)close();
+     home=fresh;sourceCopy=s;showState(state);
+     const cad=view.cad;
+     await cad?.ready();
+     if(cad!==view.cad||mode!=='mine'||!validCopy(s)||session?.session!==name||session.revision!==revision)return;
+     if(cad?.hidden('v'+chosen)||cad?.locked('v'+chosen)){
+       toast('副本已打开，'+vLabel(chosen)+' 已隐藏或锁定，请在外观面板核对。');return;
+     }
+     selectSegment(chosen);if(selected===chosen)view.focus();
+   }
+   run('核对报告原件、图层和首版工作副本',()=>visit(null));
+ }
+ let freshReport=null;
+ function built(r){
+   if(mode==='report'&&r?.record&&r.project){
+     freshReport={owner:current,workspace:home.workspace_id,stage:r.project,key:r.record};
+   }
+ }
  function reportPage(){
-    const g=pick();if(!g)return;
-    enter('report');
-    page.innerHTML='<div class="pc-width"><div class="pc-heading">'+icon('doc')+'<div><h1>'+esc(g.name)+' · 报告建模</h1>'+
-      '<p>选择地质报告、井巷断面和配套资料，核对输入后生成成果。</p></div></div>'+stageList(g)+'<div class="pc-cards">'+
-      (g.report&&!g.reportStages?.length?btn('pc-review','<span><strong>复查已有成果</strong><small>模型、原始资料与核对事项</small></span>','cube','pc-card','复查已有成果'):'')+
-      btn('rep-blank','<span><strong>从报告建模</strong><small>选择 Word 及工程配套文件</small></span>','doc','pc-card','从报告建模')+
-      btn('rep-home','<span><strong>报告记录与工具</strong><small>查看本项目记录或按名称复查项目</small></span>','history','pc-card','报告记录与工具')+
-      '</div></div>';
+   const g=pick();if(!g)return;
+   enter('report');
+   const key=g.name+':reports',w=home.workspace_id;
+   const fresh=freshReport;
+   freshReport=null;
+   if(fresh&&fresh.owner===current&&fresh.workspace===w&&window.MineReportHome.records(g).some(
+     r=>r.name===fresh.stage&&r.key===fresh.key))remembered.set(key,fresh.stage);
+   window.MineReportHome.mount(page,{
+     g,workspace:w,prior:remembered.get(key)||remembered.get(g.name+':modelStages'),
+     active:()=>mode==='report'&&current===g.name&&home.workspace_id===w,
+     remember:name=>{remembered.set(key,name);navigationChanged();},
+     fetch:query=>call('desk_nav',{stage_preview:query}),btn,icon,esc,locate:locateCopy,resume:resumeCopy,
+     compare:compareCopy,lookup:body=>call('desk_nav',{stage_locate:body})
+   });
  }
  function canLink(g,info){return g?.name===info.project&&!!info.session_revision&&g.sessions.includes(info.project)&&home.sessions.some(s=>s.session===info.project&&s.revision===info.session_revision)&&
      (session?.session!==info.project||MineScene.match(session,g));}
@@ -567,7 +1560,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
          draftGuard();
          const data=await call('state',{session:info.project,verify:true,inspect:true,include:true});
          const hit=data.model.segments.find(s=>s.airway_id===id);
-         if(!MineScene.match(data,g)||hit?.axis_layer!=='AX_'+key||hit.segment!==n)throw Error('井巷会话已改变，请先核对版本。');
+         if(!MineScene.match(data,g)||hit?.axis_layer!=='AX_'+key||hit.segment!==n)throw Error('井巷方案已改变，请先核对版本。');
          showState(data);selectSegment(id);view.focus();
        })});
      }
@@ -598,20 +1591,23 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
  }
 
- async function choose(name,prefer='',axis=null){
+ async function choose(name,prefer='',axis=null,resume=false){
+   draftGuard();
    const g=lines().find(p=>p.name===name)||lines()[0];
    if(!g)return;
    use(g.name);
-   // Projects with several modules open on their catalog. An explicit saved page still wins.
-   const next=prefer||(g.modules?.length||g.members||g.quick?'about':g.view&&autoTab(g,'full')?'full':g.sessions.length?'mine':g.roads.length?'road':'about');
+   // Explicit links and the other workbench's page always take precedence.
+   const prior=resume&&!prefer&&!axis?lastPlace(g):null;
+   if(prior?.type&&prior.item)remembered.set(current+':'+prior.type,prior.item);
+   const next=prefer||prior?.page||(g.modules?.length||g.members||g.quick?'about':g.view&&autoTab(g,'full')?'full':g.sessions.length?'mine':g.roads.length?'road':'about');
    if(!prefer&&g.tabs?.hide?.includes(next))return overview();
-   try{await section(next,axis);}catch(e){overview();throw e;}
+   try{await section(next,axis);await recallLocation(prior);}catch(e){overview();throw e;}
  }
  function updatePicker(){
    const g=pick();if(!g)return;
    const mine=kind==='mine',items=mine?g.sessions:g.roads,which=mine?session?.session:roadItem?.name;
-   $('picker').hidden=items.length===0;
-   $('project').setAttribute('aria-label',mine?'项目内井巷会话':'项目内道路');
+   $('picker').hidden=planLabel.hidden=items.length===0;
+   $('project').setAttribute('aria-label',mine?'当前井巷方案':'当前道路方案');
    $('project').innerHTML=items.map(x=>option(x,x,x===which)).join('');
    draw();
  }
@@ -631,26 +1627,72 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    try{await call('project_attach',{kind,name,pin,project});}
    catch(e){toast('成果已保存，项目归属未改变。'+e.message,true);}
  }
+ function openProject(name){
+   if(!name||name===current)return;
+   draftGuard();
+   return run('打开项目',async()=>{
+     home=await call('home');
+     if(!lines().some(g=>g.name===name))throw Error('找不到此项目，请刷新项目目录。');
+     await choose(name,'',null,true);
+   });
+ }
+ // A starter configures shortcuts only. It never creates or assumes mine data.
+ const starters=[
+   ['auto','自动显示','folder','接入资料后自动显示相关工具',[]],
+   ['underground','地下矿山','cube','地质、井巷、通风和方案对比',['full','m-geology','report','mine','route','quantities','network','plans']],
+   ['surface','露天矿山','layers','采场、道路、排土场和工业场地',['full','m-geology','report','m-pit','m-dump','road','m-industrial','m-drainage','m-reclamation']],
+   ['air','通风分析','wind','风网、设施、复测和历史版本',['mine','network','facilities','ventsim','plans','history']]
+ ];
+ function newProject(){
+   const choices=starters.map(([key,label,ico,hint],i)=>
+     '<label><input name="pcStarter" type="radio" value="'+key+'"'+(!i?' checked':'')+'>'+
+     '<span>'+icon(ico)+'<b>'+esc(label)+'</b><small>'+esc(hint)+'</small></span></label>').join('');
+   modal('新建项目',field('项目名称',txt('pcName','例如 青山磷矿',80))+
+     '<fieldset id="pcStarter"><legend>常用工具</legend><div>'+choices+'</div></fieldset>'+
+     '<p class="pc-start-note">只设置本机工具栏，可随时在“工具设置”里调整。项目建好后再接入资料。</p>',
+     cancel+btn('pc-create','创建项目','plus','primary'));
+   $('pcName').focus();
+ }
+ async function createProject(){
+   const name=$('pcName').value.trim();
+   if(!name){$('pcName').focus();throw Error('请填写项目名称。');}
+   const id=$('pcStarter').querySelector(':checked')?.value;
+   const starter=starters.find(row=>row[0]===id);
+   if(!starter)throw Error('请选择一组常用工具。');
+   const created=await call('project_create',{name});
+   close();
+   let problem='';
+   if(starter[4].length){
+     try{await call('desk_nav',{project:created.name,tabs:{show:starter[4],hide:[]}});}
+     catch(e){problem=e.message;}
+   }
+   try{
+     home=await call('home');
+     if(!lines().some(g=>g.name===created.name))throw Error('未在当前工作区中找到新项目。');
+     await choose(created.name,'about');
+   }catch(e){throw Error('项目已创建，请刷新项目列表。'+e.message);}
+   if(problem)toast('项目已创建，工具栏未保存，可在工具设置中重试。'+problem,true);
+ }
  const actions={
    'pc-manage':manage,
+   'pc-resume':el=>run('打开井巷方案',()=>recentSession(el)),
+   'pc-viewmark':el=>resumeView(el).catch(fail),
    'pc-quick':()=>run('打开即时联动',quickFollow),
-   'pc-review-stage':el=>run('复查阶段报告',()=>reviewStage(el)),
-   'pc-view-stage':el=>run('打开阶段模型',()=>openStage(pick()?.reportStages?.[Number(el.dataset.stage)]?.name)),
+   'pc-review-stage':el=>run('复查阶段报告',()=>stageAction(el)),
+   'pc-origin':el=>run('核对来源阶段',()=>originReport(el)),
+   'pc-view-stage':el=>run('打开阶段模型',()=>stageAction(el,true)),
    'pc-apply':()=>run('保存项目模块',applyTabs),
    'pc-run':el=>runFeature(el).catch(fail),
+   'pc-edit-chosen':el=>runFeature(el).catch(fail),
    'pc-review':()=>run('读取项目报告',()=>studies.showProject({project:current})),
-   'pc-new':()=>{
-      modal('新建项目',field('项目名称',txt('pcName','例如 青山磷矿',80))+note('建好后点击“＋”，按需选择地质、露天或地下矿山模块。'),cancel+btn('pc-create','创建项目','plus','primary'));
-      $('pcName').focus();
-   },
-   'pc-create':()=>run('创建项目',async()=>{
-      const name=$('pcName').value.trim();if(!name)throw Error('请填写项目名称。');
-      await call('project_create',{name});home=await call('home');close();await choose(name);
-   }),
+   'pc-find':findTools,
+   'pc-switch':projectList,
+   'pc-bar':barSettings,
+   'pc-new':newProject,
+   'pc-create':()=>run('创建项目',createProject),
    'pc-reload':()=>run('刷新项目列表',reload),
-   'pc-pick':el=>{const name=lines()[+el.dataset.index]?.name;if(!name||name===current)return;
-      return run('打开项目',async()=>{home=await call('home');await choose(name);});},
-   'pc-build':()=>{kind='mine';return run('选择建模批次',async()=>{home=await call('home');chooseNew();});}
+   'pc-pick':el=>openProject(lines()[+el.dataset.index]?.name),
+   'pc-build':()=>run('选择建模批次',async()=>{home=await call('home');chooseNew('mine');})
  };
  function actLocal(el,action){
    if(!action.startsWith('pc-'))return false;
@@ -679,7 +1721,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    else draw();
  }
  function fingerprint(data){
-   return JSON.stringify([data.projects,data.sessions.map(s=>[s.session,s.revision]),data.roads.map(r=>[r.name,r.sha256]),data.monitored]);
+   return JSON.stringify([data.project_bar,data.projects,data.sessions.map(s=>[s.session,s.revision]),data.roads.map(r=>[r.name,r.sha256]),data.monitored]);
  }
  function modelKey(data,g){
    if(!g)return '';
@@ -713,13 +1755,18 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(mode==='feature'&&available(next,subpage)&&(['mine','full'].includes(subpage)||subpage.startsWith('m-')))return section(subpage);
    catalog(data);
  }
- const idle=()=>appReady&&!busy&&!draft&&!polling&&!document.hidden&&!$('dialog').open&&!$('rt').open;
+ const idle=()=>appReady&&!busy&&!draft&&!polling&&!document.hidden&&!hasModal();
  // Share only the project and page. Do not replay edits, camera movements,
  // modal requests, native connections or file-monitor controls.
  const navEnabled=!document.documentElement.hasAttribute('data-self-test');
  let stamp='',localKey='',pending=null,epoch=0,reading=false,sending=false,applying=false;
+ let independent=false;
  let navError=false,sendTimer;
+ function navItems(g,type){
+   return type==='reports'?g.reportStages.filter(s=>s.brief?.key===s.key).map(s=>s.name):g[type]||[];
+ }
  function navType(g,page){
+   if(page==='report'&&g.reportStages?.length)return 'reports';
    if(page==='road')return 'roads';
    if(page==='mine'||(page==='full'&&g.view==='session'))return 'sessions';
    if(g.modelStages?.length&&(page==='full'||page.startsWith('m-')))return 'modelStages';
@@ -731,7 +1778,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const page=activeTab();
    const type=navType(g,page);
    const prev=remembered.get(current+':'+type);
-   const item=type?(g[type].includes(prev)?prev:g[type][0]||''):'';
+   const options=navItems(g,type),item=type?(options.includes(prev)?prev:options[0]||''):'';
    return {project:current,page,item};
  }
  function warnNavigation(e){
@@ -739,7 +1786,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    navError=true;
  }
  function navigationChanged(){
-   if(!navEnabled||!appReady||applying)return;
+   if(!navEnabled||independent||!appReady||applying)return;
    const view=selectedView(),key=JSON.stringify(view);
    if(!view||key===localKey)return;
    localKey=key;
@@ -749,7 +1796,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    sendTimer=setTimeout(publish,30);
  }
  async function publish(){
-   if(!pending||sending||!appReady)return;
+   if(!pending||independent||sending||!appReady)return;
    if(busy||applying){sendTimer=setTimeout(publish,90);return;}
    const next=pending;
    if(next.workspace!==home.workspace){pending=null;return;}
@@ -772,15 +1819,17 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    // Versions before grouping saved the physical phase or a single session as a project.
    if(g&&v.project!==g.name){
      if(v.page==='full'&&g.view==='bundle'&&g.sessions.includes(v.item))v.page='mine';
-     if(!v.item&&navType(g,v.page)==='modelStages'&&g.modelStages.includes(v.project))v.item=v.project;
+     const type=navType(g,v.page);
+     if(!v.item&&['modelStages','reports'].includes(type)&&navItems(g,type).includes(v.project))v.item=v.project;
      v.project=g.name;
    }
    if(!g||v.page!=='about'&&!byId.has(v.page)||g.tabs?.hide?.includes(v.page))return null;
    const type=navType(g,v.page);
-   if(v.item&&(!type||!g[type].includes(v.item)))return null;
+   if(v.item&&(!type||!navItems(g,type).includes(v.item)))return null;
    return {v,g,type};
  }
  async function follow(data,r,dest){
+   draftGuard();
    const {g,v,type}=dest;
    applying=true;
    try{
@@ -799,7 +1848,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
  }
  async function restore(){
-   if(!navEnabled)return false;
+   if(!navEnabled||independent)return false;
    epoch++;stamp='';pending=null;
    try{
      const r=await call('desk_nav'),dest=destination(home,r);
@@ -808,11 +1857,27 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      return true;
    }catch(e){warnNavigation(e);return false;}
  }
+ function allowFollow(){
+   // A picker, hex input or unconfirmed group in the inspector belongs to
+   // the local scheme. A page broadcast must not tear it down mid-gesture.
+   return navEnabled&&!independent&&idle()&&!refreshing&&!pending&&!target&&
+     !Array.from(document.querySelectorAll('[data-cad][data-open="true"]')).some(h=>h.getClientRects().length);
+ }
+ function setIndependent(enabled){
+   if(!navEnabled||independent===enabled||busy||applying)return;
+   if(!enabled)draftGuard();
+   independent=enabled;
+   clearTimeout(sendTimer);
+   epoch++;pending=null;stamp='';localKey=JSON.stringify(selectedView());
+   close();channel();
+   toast(independent?'本窗口独立浏览。模型保存和软件连接不变。':'已开启页面联动，将跟随工作区最近打开的页面。');
+   if(!independent)followLatest();
+ }
  async function followLatest(){
-   if(!navEnabled||reading||applying||pending||sending||!idle()||refreshing)return;
+   if(reading||applying||sending||!allowFollow())return;
    reading=true;
    const start=epoch;
-   const available=()=>idle()&&!refreshing&&!pending&&start===epoch&&!target;
+   const available=()=>start===epoch&&allowFollow();
    try{
      const r=await call('desk_nav');
      if(!r.stamp||r.stamp===stamp||!available())return;
@@ -858,8 +1923,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
 
  $('dialog').addEventListener('close',()=>setTimeout(scan,120));
  on(document,'keydown',e=>{
-   if(e.key==='Enter'&&e.target.id==='pcName'&&!busy){e.preventDefault();$('dialog').querySelector('[data-do="pc-create"]')?.click();}
+   if(e.key==='Enter'&&e.target.id==='pcName'&&!busy&&!e.isComposing&&e.keyCode!==229&&!e.repeat){e.preventDefault();$('dialog').querySelector('[data-do="pc-create"]')?.click();}
  });
- return {canLocate:()=>MineScene.match(session,pick()),act:actLocal,current:()=>current,observe,initial,choose,whole,updatePicker,bind,filter,restore,startNavigation,
+ return {canLocate:()=>MineScene.match(session,pick()),act:actLocal,current:()=>current,built,published,afterOpen,fromReport,observe,initial,choose,whole,updatePicker,bind,filter,restore,startNavigation,
+   navEnabled,independent:()=>independent,setIndependent,
    main:()=>['mine','road'].includes(mode),scan,draw,mode:()=>mode};
 })();

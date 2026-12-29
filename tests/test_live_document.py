@@ -169,4 +169,101 @@ class NativeModel(unittest.TestCase):
         with self.assertRaises(CadError):Chart.from_model(self.mod,self.chart.stamp)
 
 
+class SectionPlacement(unittest.TestCase):
+    def setUp(self):
+        self.m,self.spec = model()
+        self.stamp = "71331A5B98D0A022"
+        self.place = dict(axis_position="floor_centre",up=[0,0,1],
+                          up_by_id={"2":[4,3,0],"3":[0,1,0]})
+        for s in self.m["segments"]:
+            for point in s["section_xy_mm"]:
+                point[1] += 1500
+        self.chart = Chart.from_model(self.m,self.stamp,placement=self.place)
+
+    def test_invert_follows_local_up_on_grade_and_both_shafts(self):
+        g = self.chart.geometry(self.spec)
+        for i,(centre,span) in enumerate([
+            ([1500-54000/65,2000-72000/65,6000+7500/13],
+             [1500+1600+54000/65,2000+1200+72000/65,6000+7500/13]),
+            ([4200,4900,8000],[2400,2500,4000]),
+            ([3000,5500,19000],[2000,1500,15000])],1):
+            actual = g[f"S{i:04d}"]
+            for k in range(3):
+                self.assertAlmostEqual(actual["center"][k],centre[k])
+                for side,sign in (("min",-1),("max",1)):
+                    self.assertAlmostEqual(actual["bbox"][side][k],centre[k]+sign*span[k])
+        self.spec["airways"][1]["height"]=5
+        self.assertEqual(self.chart.geometry(self.spec)["S0002"]["center"],[5000.,5500.,8000.])
+
+    def test_formulas_follow_inclined_shaft_without_rebuilding(self):
+        old = self.chart.definitions(self.spec)
+        self.assertEqual([r["corner"][-1] for r in old if "corner" in r],[0]*3)
+        self.assertEqual(len(old),11)
+        self.assertEqual(old[4]["rotate_axis"],[1,0,0])
+        self.assertIn("atan2",old[4]["angle"])
+        self.assertIn("E_C-E_B",old[4]["angle"])
+        # B-C is no longer vertical. The same up must now be projected on a different plane.
+        self.spec["nodes"][2].update(x=109,z=22)
+        self.assertEqual(self.chart.definitions(self.spec),old)
+        self.assertEqual(self.chart.geometry(self.spec)["S0002"]["center"],[6000.,5500.,12000.])
+        self.assertEqual(self.chart.geometry(self.spec)["S0002"]["bbox"]["min"],[3000.,4000.,10000.])
+        self.place["up_by_id"]["2"][1]=0
+        self.assertEqual(self.chart.definitions(self.spec),old)
+
+    def test_only_declared_rectangle_and_direction_can_be_used(self):
+        with self.assertRaises(CadError):Chart.from_model(self.m,self.stamp)
+        for opt in (dict(axis_position="other"),dict(axis_position="centre"),
+                    dict(up=[0,0,0]),dict(up_by_id={"2":[1,2,True]})):
+            with self.subTest(placement=opt),self.assertRaises(CadError):
+                Chart.from_model(self.m,self.stamp,placement={**self.place,**opt})
+        axis = self.m["segments"][1]
+        axis.update(start_m=[0,0,1],end_m=[0,0,0],u_axis=[-.6,.8,0],v_axis=[.8,.6,0])
+        Chart.from_model(self.m,self.stamp,placement=self.place)
+        axis.update(v_axis=[0,1,0])
+        with self.assertRaisesRegex(CadError,"朝向"):
+            Chart.from_model(self.m,self.stamp,placement=self.place)
+
+    def test_parallel_up_stops_before_native_write(self):
+        changed = deepcopy(self.spec)
+        changed["nodes"][2].update(x=107,y=117,z=22)
+        for check in (self.chart.parameters,self.chart.geometry,self.chart.commands):
+            with self.subTest(check=check),self.assertRaisesRegex(CadError,"V002"):
+                check(changed)
+        # No client can be touched if a candidate has an invalid frame.
+        with self.assertRaisesRegex(CadError,"V002"):
+            Document(None,Path(__file__),self.chart).write(self.spec,changed)
+
+    def test_variable_feature_count_keeps_timeline_guards(self):
+        chart,spec=self.chart,self.spec
+        commands = [r for r in chart.commands(spec) if r["command"].startswith("solid.")]
+        steps = [dict(id=n,name=c["params"]["name"],type="BoxFeature" if c["command"]=="solid.box"
+                      else "MoveFeature") for n,c in enumerate(commands,1)]
+        rows = [dict(name=k,unit="m",value=v*1000,error=False,model=False,expression=metric(v))
+                for k,v in chart.parameters(spec).items()]
+        bodies = [dict(name=k,center_of_mass=b['center'],bbox=b["bbox"],volume_mm3=b["volume_mm3"],
+                       faces=6,edges=12,vertices=8,face_types={"plane":6},closed=True)
+                  for k,b in chart.geometry(spec).items()]
+        data = dict(units="mm",truncated=False,bodies_truncated=False,timeline_truncated=False,
+                    marker=11,timeline_total=11,timeline=steps,bodies_total=3,bodies=bodies,
+                    active_sketch=False,params=rows)
+        self.assertEqual(chart.verify(spec,data)["features"],11)
+        self.assertEqual(steps[4]["name"],"Roll_V002")
+        for patch in (dict(name="Grade_V002"),dict(suppressed=True),dict(type="BoxFeature")):
+            forged=deepcopy(data)
+            forged["timeline"][4].update(patch)
+            with self.assertRaises(CadError):
+                chart.verify(spec,forged)
+        history = [dict(command="parameters.add",params={"name":row["name"]}) for row in rows]
+        history.extend(dict(command="timeline.add",
+            params={"feature":dict(v,id=n,suppressed=False,type="box" if "corner" in v else "move")})
+            for n,v in enumerate(chart.definitions(spec),1))
+        payload = dict(omitted=[],path="",steps=len(history),script=dict(commands=history))
+        d=Document(Client(Path(__file__),data,payload),Path(__file__),chart)
+        d.identity="station"
+        d.formulas(spec)
+        history[len(rows)+4]["params"]["feature"]["angle"]="0 deg"
+        with self.assertRaisesRegex(CadError,"公式"):
+            d.formulas(spec)
+
+
 if __name__=='__main__':unittest.main()

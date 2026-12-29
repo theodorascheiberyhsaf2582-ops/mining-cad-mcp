@@ -61,10 +61,12 @@ def recent(work):
     return dict(rows=rows)
 
 
-def report(work, *, project=None, key=None, baseline_sha256=None, offset=0):
+def report(work, *, project=None, key=None, baseline_sha256=None, offset=0, index_stamp=None):
     need(type(offset) == int and 0 <= offset <= 1000000, "复核页码无效。")
     need(bool(project) != bool(key), "请指定项目名或最近记录。")
     ref = record(work, key) if key else {}
+    if index_stamp is not None:
+        need(ref and type(index_stamp) is str and S.M.digest(ref)==index_stamp, "报告记录已更新，请先刷新。")
     if ref:
         project = ref["project"]
         baseline_sha256 = ref["baseline_sha256"]
@@ -98,10 +100,12 @@ def report(work, *, project=None, key=None, baseline_sha256=None, offset=0):
                 answer["notes"].append("联用会话已有新版，报告及联用批次仍对应建模时的原版。")
         except (OSError, TypeError, ValueError, KeyError, RuntimeError):
             answer["notes"].append("原会话无法复核，请检查实时联用目录。")
+    if index_stamp is not None:
+        need(S.M.digest(record(work,key))==index_stamp, "报告记录已更新，请先刷新。")
     return answer
 
 
-def _model(work, project, baseline_sha256, native_sha256, scene):
+def _model(work, project, baseline_sha256, native_sha256, scene, *, preview=False):
     need(all(isinstance(s,str) and re.fullmatch(L.HASH,s) for s in (baseline_sha256,native_sha256)),
          "请先复查报告和原生件。")
     p = api.local(L.folder(work)/L.single(project))
@@ -111,6 +115,8 @@ def _model(work, project, baseline_sha256, native_sha256, scene):
     labels = {r["key"]:r["title"] for r in manifest["scenes"]}
     if "blocks" in labels and "overview" in labels:
         labels = dict(overlay="井巷与原块叠合", **labels)
+    if preview:
+        scene = 'overlay' if 'overlay' in labels else 'overview'
     need(scene in labels, "该原生场景不在核对清单中。")
     sources = ["overview","blocks"] if scene == "overlay" else [scene]
     layers, pins = {}, {}
@@ -131,6 +137,8 @@ def _model(work, project, baseline_sha256, native_sha256, scene):
             group(mesh)["solids"].append([mesh.vertices,mesh.faces])
             totals["meshes"] += 1
     need(totals["vertices"] > 0, "该场景没有图元。")
+    if preview:
+        return dict(layers=list(layers.values()), **totals)
     import scene_evidence
     evidence = scene_evidence.attach(p,baseline_sha256,list(layers.values()))
     return dict(schema="mine-study-scene/1", scene=scene, project=project, title=labels[scene], evidence=evidence,

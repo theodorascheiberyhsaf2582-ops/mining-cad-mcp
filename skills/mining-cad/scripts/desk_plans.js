@@ -1,7 +1,7 @@
 /* Form state belongs to the local model pane. Opening a comparison never publishes a revision. */
 'use strict';
 window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,commit,toast,
-                   state,history,coords,coordChanges,captureChanges,opened,draftGuard})=>{
+                   state,history,coords,coordChanges,captureChanges,opened,draftGuard,guardGeometry})=>{
   let dispose=null, pending=null, editor=null;
   const lessons=window.MineRouteLessons({$,btn,esc,field,note,txt,modal,call,run,state,draftGuard,opened,openRoute,routeOpen,assertClean});
   const share=window.MineShare({$,btn,esc,field,note,txt,option,modal,close,call,run,toast,state,opened,assertClean,draftGuard});
@@ -14,7 +14,7 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
   }
   function assertClean(){
     const {session:s,latest,kind}=state();
-    if(kind!=='mine'||!s)throw Error('请先选择一个井巷联用会话。');
+    if(kind!=='mine'||!s)throw Error('请先选择一个井巷联用方案。');
     if(latest||s.state!=='clean'||s.pending?.length)throw Error('当前副本有待处理的变动，请先刷新并核对。');
     return s;
   }
@@ -40,15 +40,15 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
       !(s.example&&t.example&&s.example!==t.example)&&s.air_variant===t.air_variant);
     const list=[current,...alternatives];
     const init=current.no===1&&list.length>1?1:0;
-    const opts=list.map((t,i)=>option(i,(i?t.session:'当前会话')+' · 共 '+t.no+' 版',i===init)).join('');
+    const opts=list.map((t,i)=>option(i,(i?t.session:'当前方案')+' · 共 '+t.no+' 版',i===init)).join('');
     const disabled=s.no===1&&!alternatives.length;
     const chooseNo=disabled?note('当前只有第 1 版。可先另建方案，或预览一组参数调整。'):
-      field('B 对比会话','<select id="compareTarget">'+opts+'</select>')+
+      field('B 对比方案','<select id="compareTarget">'+opts+'</select>')+
       '<div class="pair">'+versionBox('fromNo','A 基准版号',Math.max(1,s.no-(init?0:1)),s.no)+
       versionBox('toNo','B 对比版号',list[init].no,list[init].no)+'</div>'+
       note('按相同的坐标和高程基准、风路编号、端点方向及分段映射核对。差值为 B 减 A。');
     pending={list};
-    modal('方案与版本',note('A 基准会话　'+s.session+' · 当前第 '+s.no+' 版')+chooseNo+
+    modal('方案与版本',note('A 基准方案　'+s.session+' · 当前第 '+s.no+' 版')+chooseNo+
       '<div class="plan-tools">'+plain('batchOpen','批量改参')+plain('forkVersion','另建方案')+plain('history','版本历史')+plain('share','共用几何')+'</div>',
       cancel+(disabled?'':primary('compareNow','查看方案差异')));
     if(!disabled)$('compareTarget').onchange=()=>{
@@ -70,25 +70,39 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
     pending={params,result};
     display();
   }
+  function versions(result,open){
+    pending=null;
+    modal('工作副本 · 首版 → 第 '+result.target.no+' 版','<div id="mcResult"></div>',
+      plain('close','回快照')+'<button type="button" id="editionOpen" class="primary">打开第 '+result.target.no+' 版</button>');
+    $('dialog').classList.add('mc-wide');
+    const next=$('editionOpen'),title=next.textContent;
+    let active=null;
+    dispose=window.MineCompare.mount($('mcResult'),result,[],id=>{
+      active=id;
+      next.textContent=title+(id?' · V'+String(id).padStart(3,'0'):'');
+    });
+    next.onclick=()=>open(active);
+  }
   function display(){
     const {result:r}=pending;
     let controls=back;
     if(r.mode==='draft'){
-      controls+=plain('forkDraft','另建方案')+primary('publishDraft','提交为新版');
+      controls+=r.layout?primary('forkDraft','另建设计方案'):plain('forkDraft','另建方案')+primary('publishDraft','提交为新版');
     }else{
       controls+=plain('exportComparison','导出对比表')+primary('close','完成');
     }
-    const target=r.mode==='draft'?'修改预览 · 尚未写入':'方案对比 · '+r.summary.changed+' 段有变化';
+    const target=r.layout?'巷道移动预览 · 保留原报告':r.mode==='draft'?'修改预览 · 尚未写入':'方案对比 · '+r.summary.changed+' 段有变化';
     modal(target,'<div id="mcResult"></div>'+(r.mode==='draft'?basis(assertClean(),'reviewReason'):''),controls);
     if(r.mode==='draft'){
       $('reviewReason').value=pending.reason;
       $('reviewReason').oninput=e=>{
         pending.reason=e.target.value;
         if(pending.source==='form')$('reason').value=pending.reason;
+        if(pending.source==='move'&&$('mvReason'))$('mvReason').value=pending.reason;
       };
     }
     $('dialog').classList.add('mc-wide');
-    dispose=window.MineCompare.mount($('mcResult'),r);
+    dispose=window.MineCompare.mount($('mcResult'),r,pending.source==='move'?pending.alternative.selection:undefined);
   }
   async function exportReport(){
     const {params,result}=pending;
@@ -105,17 +119,19 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
       grade:sketch=>run('核对教学模型与未提交的草案',()=>lessons.grade(sketch,reason)),
       preview:(edits,state)=>run('检查相连井巷、交汇体积和风量',()=>plan('route',edits,reason,state))});
   }
-  async function plan(source,changes,reason,sketch=null){
+  async function plan(source,changes,reason,sketch=null,layout=false,alternative={}){
     const s=assertClean(),args={...ref(s),changes};
+    await guardGeometry?.(changes);
+    if(layout)args.layout=true;
     const result=await call('plan',args);
-    pending={params:args,result,source,reason,sketch};
+    pending={params:args,result,source,reason,sketch,alternative};
     display();
   }
   function goBack(){
     if(!pending?.source)return run('读取方案目录',choose);
     const {source,params,reason}=pending;
     if(source==='route')return routeOpen(pending.sketch,reason);
-    if(source==='form'){close();return;}
+    if(source==='form'||source==='move'){close();return;}
     if(source==='coords'){
       coords();
       for(const item of params.changes){
@@ -129,25 +145,45 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
   function forkForm(from,draft){
     const s=assertClean();
     if(!draft)pending={params:ref(s)};
-    const label=draft?'按当前草案另建方案':'以选定版本另建方案';
-    const el=field('新会话名称',txt('forkName','例如 方案 B'));
-    const info=note('独立重建工作文件和风路标识，保留原会话。新方案不继承旧的 VSM 存档风量。');
+    const label=draft&&pending.result?.layout?'另建独立巷道设计方案':draft?'按当前草案另建方案':'以选定版本另建方案';
+    const el=field('新方案名称',txt('forkName','例如 方案 B'));
+    const info=note('独立重建工作文件和风路标识，保留原方案。新方案不继承旧的 VSM 存档风量。');
     modal(label,note('来源　'+titleText(s,from||s.no))+(draft?'':versionBox('forkNo','来源版号',from||s.no,s.no))+
-      el+basis(s,'forkReason')+info+(s.monitor?.enabled?note('原会话的保存监听会继续运行。','warnbox'):''),
+      el+basis(s,'forkReason')+info+(s.monitor?.enabled?note('原方案的保存监听会继续运行。','warnbox'):''),
       (draft?plain('returnDiff','返回预览'):cancel)+primary('makeAlternative','创建并打开'));
     $('forkReason').value=draft?pending.reason:'';
+    if(draft&&pending.result?.layout){
+      const used=new Set(state().home.sessions.map(s=>s.session.toLowerCase()));
+      const base=[...s.session].slice(0,25).join('')+'-设计';
+      let i=1;while(used.has((base+i).toLowerCase()))i++;
+      $('forkName').value=base+i;$('forkName').select();
+    }
+    if(draft){
+      const memo=pending.alternative??={};
+      // Keep the proposed name across edits, but reuse a fork note only for
+      // the same verified geometry and the same explanation in the preview.
+      const pin=pending.result.preview_sha256,reason=pending.reason.trim();
+      if(pin&&memo.basis?.pin===pin&&memo.basis.reason===reason)$('forkReason').value=memo.basis.text;
+      else delete memo.basis;
+      if(memo.name!==undefined)$('forkName').value=memo.name;
+      $('forkName').oninput=e=>{memo.name=e.target.value;};
+      $('forkReason').oninput=e=>{memo.basis={pin,reason,text:e.target.value};};
+    }
     $('forkName').focus();
   }
   async function publishFork(){
     const s=assertClean(),draft=!!pending.source;
+    if(draft)await guardGeometry?.(pending.params.changes);
     const name=$('forkName').value.trim();
-    if(!name)throw Error('请输入新会话名称。');
+    if(!name)throw Error('请输入新方案名称。');
     const fields=draft?{changes:pending.params.changes,preview_sha256:pending.result.preview_sha256}:
       {from_no:validNo('forkNo',s.no)};
     const args={...ref(s),...fields,new_session:name,reason:$('forkReason').value.trim()};
+    const selected=pending.source==='move'?state().selected:null;
+    if(draft&&pending.result?.layout)args.layout=true;
     const data=await call('fork',args);
-    close();await opened(data);
-    toast('已新建 '+data.session+'，原会话保持不变。');
+    close();await opened(data,selected);
+    toast('已新建 '+data.session+'，原方案保持不变。');
   }
 
   const labels={length_m:'轴长 / m',width_m:'宽 / m',height_m:'高 / m',k_kg_m3:'摩擦系数 / kg·m⁻³'};
@@ -238,6 +274,7 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
       case 'makeAlternative':run('重建独立工作副本',publishFork);break;
       case 'publishDraft':{
         const {params,reason,result}=pending;
+        if(result.layout)throw Error('报告巷道位置调整只能另建方案。');
         run('核验预览并生成新版',()=>commit('edit',{revision:params.revision,changes:params.changes,
           reason:reason.trim(),preview_sha256:result.preview_sha256}));break;
       }
@@ -255,11 +292,11 @@ window.MinePlans=({$,btn,esc,field,note,txt,option,pathRow,modal,close,call,run,
   }
   function restorePreview(){
     if(lessons.restore())return true;
-    if(pending?.sketch&&!editor&&$('dialog').open){
+    if(pending?.source&&!editor&&$('dialog').open){
       if($('reviewReason')){goBack();return true;}
       if($('forkName')&&$('dactions').querySelector('[data-do="returnDiff"]')){display();return true;}
     }
     return false;
   }
-  return {release,handle,canShare:share.available,openRoute,restorePreview,keepDraft:()=>editor?editor.ask():restorePreview()};
+  return {release,handle,versions,move:(changes,reason,layout,alternative)=>plan('move',changes,reason,null,layout,alternative),canShare:share.available,openRoute,restorePreview,keepDraft:()=>editor?editor.ask():restorePreview()};
 };

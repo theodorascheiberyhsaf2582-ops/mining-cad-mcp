@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 const load=name=>readFileSync(new URL('../skills/mining-cad/scripts/'+name,import.meta.url),'utf8');
 const html=load('realtime.html'),script=new vm.Script(load('desk_controls.js')+'\n'+load('desk_saved_flows.js')+'\n'+load('desk_realtime.js'));
 const ref={session:'教学',revision:'a'.repeat(64)};
-function harness(native=true,overlay=false){
+function harness(native=true,overlay=false,trial=null){
   const elements=new Map(),requests=[],buttons=new Map(),window={};
   let timer,updates=0,hold,baseline;
   const $=id=>{assert.ok(elements.has(id),id);return elements.get(id);};
   class Element{
-    dataset={};style={};children=[];events={};open=false;disabled=false;hidden=false;
+    dataset={};style={setProperty(k,v){this[k]=v;}};children=[];events={};open=false;disabled=false;hidden=false;
+    offsetWidth=100;offsetHeight=20;
+    matches(){return false;}
+    dispatchEvent(e){this.events[e.type]?.(e);}
     set id(k){elements.set(k,this);}
     setAttribute(k,v){this[k]=v;}
     append(...nodes){this.children.push(...nodes);}
@@ -34,6 +37,11 @@ function harness(native=true,overlay=false){
   elements.set('yxCase',new Element());
   const document={hidden:false,createElement:()=>new Element()};
   script.runInNewContext({window,document,Option:Element,clearTimeout:()=>{timer=null;},setTimeout:f=>timer=f});
+  if(trial){
+    window.addEventListener=()=>{};
+    for(const name of ['desk_station.js','desk_facility_map.js','desk_view.js'])
+      new vm.Script(load(name)).runInNewContext({window,Event});
+  }
   if(overlay)new vm.Script(load('desk_live.js')).runInNewContext({window});
   const live='b'.repeat(64);
   const latest={token:'TOKEN1',files:{'3dmine':'set/Axis.3ds',ventsim:'set/Net.vsm',view:'set/View.3dp'},
@@ -45,7 +53,35 @@ function harness(native=true,overlay=false){
   async function call(method,args){
     requests.push({method,...args});
     if(method==='live_state')return structuredClone({...state,same:args.since===state.live_revision});
+    if(method==='live_preview'){
+      if(hold)await hold;
+      const model=structuredClone(state.model);
+      for(const c of args.changes){
+        const s=model.segments.find(v=>v.airway_id===c.airway_id);
+        s[c.field]=structuredClone(c.value);
+        s.vent_area_m2=s.width_m*s.height_m;
+      }
+      model.flow_source='independent';
+      return {...ref,ok:true,preview:true,live_revision:state.live_revision,affected:[64],count:args.changes.length,model};
+    }
+    if(method==='live_edit'){
+      for(const c of args.changes)state.model.segments.find(s=>s.airway_id===c.airway_id)[c.field]=structuredClone(c.value);
+      state.seq++;state.live_revision='e'.repeat(64);
+      return structuredClone({...state,same:false});
+    }
+    if(method==='live_guide'){
+      const r=state.model.segments.find(s=>s.airway_id===args.airway_id);
+      return {...args,live_revision:state.live_revision,
+        mine:{available:true,node:r[args.endpoint+'_node'],count:1,same_plan:[],instruction:'核对共点',
+          axes:[{airway_id:r.airway_id,end:args.endpoint}]},
+        ventsim:{available:true,airway_id:r.airway_id,name:'教学',start:r.start_node,end:r.end_node,
+          width_m:r.width_m,height_m:r.height_m,area_m2:r.vent_area_m2,instruction:'核对断面'}};
+    }
     if(method==='live_controls'){
+      if(trial){
+        if(hold)await hold;
+        return structuredClone(trial.exchange(args,state));
+      }
       if(args.mode==='lesson'){
         assert.deepEqual(Object.keys(args).sort(),['lesson','live_revision','mode','revision','session']);
         const target={airway_id:64,kind:'door',state:'closed',position:.37,resistance_ns2_m8:args.lesson==='V03'?0.12:0.08,basis:'教学'};
@@ -131,8 +167,24 @@ function harness(native=true,overlay=false){
       last:{reads:0,sources:['draft'],changed:[]}};
     return {files:structuredClone(state.files)};
   }
-  class View{mine(){}focus(){}clear(){}fit(){}select(){}followMine(){updates++;return overlay?[]:[64];}}
-  const ui=window.MineRealtime({$,call,View,flow:r=>overlay?r.saved_m3s??r.independent_m3s:0,child:false,native,onBranch(){}});
+  class View{
+    focus(){}clear(){}fit(){}select(){}
+    mine(model){
+      if(!trial)return;
+      trial.view=this;
+      Object.assign(this,{kind:'mine',origin:[-300,250,970],w:640,h:400,model,
+        pieces:model.segments.map(row=>({row}))});
+    }
+    at(p){return p;}
+    draw(){this.station?.reserve([]);}
+    followMine(model,id){
+      updates++;
+      if(trial)return window.MineView.View.prototype.followMine.call(this,model,id);
+      return overlay?[]:[64];
+    }
+  }
+  const flow=window.MineView?.flow||(r=>overlay?r.saved_m3s??r.independent_m3s:0);
+  const ui=window.MineRealtime({$,call,View,flow,child:false,native,onBranch(){}});
   const click=async k=>{
     const e=buttons.get(k)||$('rtFileChoices').children.find(x=>x.dataset.rt===k);
     assert.ok(e&&!e.hidden&&!e.disabled,'action '+k);
@@ -407,6 +459,174 @@ test('door preview is local to the inspected version and apply uses the same evi
   assert.equal($('rtForm').hidden,false);
 });
 
+// Two parallel airways with opposite design axes and a fixed return. The view
+// order differs from the API's sorted rates, so a positional join is observable.
+async function facilityTrial(fault){
+  const trial={exchange({mode,changes:[change]},state){
+    const after={...change,label:'风门（关闭有漏风）',blocked:false,
+      point_m:[-235+160*change.position,350,970],flow_m3s:2.96};
+    const rates=[[64,2.96],[74,10],[88,-7.04]];
+    const preview={airways:3,flow_source:'independent',control_count:1,affected_elsewhere:1,
+      rows:[{airway_id:64,before:null,after,before_m3s:7.89,after_m3s:2.96,delta_m3s:-4.93}],
+      largest:[{airway_id:88,before_m3s:-2.11,after_m3s:-7.04,delta_m3s:-4.93}],
+      after_check:{sweeps:4,max_flow_residual_m3s:0,max_passive_cycle_residual_pa:1e-8}};
+    const common={...ref,ok:true,preview,preview_sha256:'8'.repeat(64),
+      native_solver_verified:false,production_approval:false};
+    if(mode==='preview'){
+      const packet={...common,seq:state.seq,live_revision:state.live_revision,applied:false,
+        trial_map:{rates,controls:[structuredClone(after)]}};
+      fault?.(packet);
+      return packet;
+    }
+    assert.equal(mode,'apply');
+    Object.assign(state,{seq:1,dirty:true,fields:1,can_undo:true,invalidates_saved:true,
+      affected:[64],live_revision:'d'.repeat(64)});
+    state.model.flow_source='independent';
+    state.model.segments[0].control=after;
+    const flows=new Map(rates);
+    for(const r of state.model.segments){
+      r.saved_m3s=null;
+      r.independent_m3s=flows.get(r.airway_id);
+    }
+    return {...common,...state,same:false,applied:true};
+  }};
+  const h=harness(false,false,trial),{state,$,open,click}=h;
+  Object.assign(state,{dirty:false,airways:3,nodes:2,fields:0});
+  Object.assign(state.model,{flow_source:'saved',controls_available:true});
+  const r=state.model.segments[0];
+  Object.assign(r,{saved_m3s:7.89,shape:'rectangle',u_axis:[0,1,0],v_axis:[0,0,1],
+    section_xy_mm:[[-2600,0],[2600,0],[2600,4700],[-2600,4700]]});
+  const other={...r,airway_id:88,start_node:r.end_node,end_node:r.start_node,
+    start_m:r.end_m,end_m:r.start_m,saved_m3s:-2.11};
+  state.model.segments.push(other,{...other,airway_id:74,role:'external',fixed_flow_m3s:10,saved_m3s:10});
+  await open();await click('vent_toggle');
+  $('vcLoss').value='0.08';$('vcLoss').events.input();
+  $('vcBasis').value='教学';$('vcBasis').events.input();
+  return {...h,view:trial.view};
+}
+
+test('a full facility preview repaints signed flows and the station without changing the published model',async()=>{
+  const {click,$,view,poll,requests,state}=await facilityTrial();
+  const original=view.model,before=structuredClone(original);
+  await click('vent_preview');await poll();
+  assert.equal($('rtFlow').textContent,'2.960000 m³/s');
+  assert.match($('rtSource').textContent,/试算.*待应用.*风门/);
+  assert.match($('rtImpact').textContent,/尚未应用/);
+  assert.equal($('rtView').dataset.preview,'true');
+  assert.ok($('rtBranch').disabled&&!$('vcApply').disabled&&!$('vcApply').hidden);
+  assert.equal($('vcPin').hidden,false);
+  assert.match($('vcPinText').textContent,/试算风门.*50%/);
+  assert.deepEqual([...view.trialControls],[64]);
+  assert.deepEqual(view.pieces.map(p=>p.row.independent_m3s),[2.96,-7.04,10]);
+  assert.ok(view.pieces.every(p=>p.row.saved_m3s===null));
+  assert.deepEqual(view.pieces[0].row.control.point_m,[-155,350,970]);
+  assert.deepEqual(original,before);
+  assert.deepEqual(state.model,before);
+  assert.ok(requests.every(r=>r.method==='live_state'||r.mode==='preview'));
+});
+
+test('moving the station retracts the entire trial and cancelling restores the published readout',async()=>{
+  const {click,$,view,requests}=await facilityTrial();
+  const original=view.model;
+  await click('vent_preview');
+  $('vcTrack').value='37';$('vcTrack').events.input();
+  assert.equal($('vcPosition').value,'37');
+  assert.match($('vcPoint').textContent,/-175\.8/);
+  assert.match($('vcPinText').textContent,/拟设.*37%/);
+  assert.ok($('vcApply').hidden&&$('vcResult').hidden);
+  assert.equal(view.trialControls,null);
+  assert.equal(view.model,original);
+  assert.equal($('rtFlow').textContent,'7.890000 m³/s');
+  assert.doesNotMatch($('rtSource').textContent,/试算/);
+  await click('vent_preview');
+  assert.deepEqual(view.pieces[0].row.control.point_m,[-175.8,350,970]);
+  await click('vent_cancel');
+  assert.equal(view.model,original);
+  assert.deepEqual(view.pieces.map(p=>p.row.saved_m3s),[7.89,-2.11,10]);
+  assert.ok(view.pieces.every(p=>!p.row.control));
+  assert.equal($('rtSource').textContent,'发布版存档');
+  assert.equal($('rtStrip').dataset.preview,'false');
+  assert.equal($('rtView').dataset.preview,'false');
+  assert.ok(!requests.some(r=>r.mode==='apply'));
+});
+
+test('applying a facility replaces the trial with the independent draft and unlocks branching',async()=>{
+  const {click,$,view,requests,poll}=await facilityTrial();
+  await click('vent_preview');
+  const preview=requests.at(-1),temporary=view.model;
+  await click('vent_apply');
+  assert.deepEqual(requests.at(-1),{...preview,mode:'apply',preview_sha256:'8'.repeat(64)});
+  await poll();
+  assert.notEqual(view.model,temporary);
+  assert.equal(view.trialControls,null);
+  assert.equal($('rtView').dataset.preview,'false');
+  assert.equal($('rtFlow').textContent,'2.960000 m³/s');
+  assert.match($('rtSource').textContent,/工作台独立计算.*风门/);
+  assert.match($('rtHint').textContent,/存档风量暂不适用/);
+  assert.match($('vcPinText').textContent,/现有风门/);
+  assert.ok($('vcApply').hidden&&!$('rtBranch').disabled&&!$('rtUndo').disabled);
+  assert.ok(!requests.some(r=>r.method==='live_publish'));
+});
+
+test('a partial network or preview for a different scheme or request cannot paint or enable apply',async()=>{
+  // Keep the summary and trial map mutually consistent. Only the request can
+  // distinguish a different simulation made against the same revision.
+  function replaceControl(p,values){
+    Object.assign(p.preview.rows[0].after,values);
+    Object.assign(p.trial_map.controls[0],values);
+  }
+  const faults={
+    partial:p=>p.trial_map.rates.pop(),
+    revision:p=>{p.revision='c'.repeat(64);},
+    airway:p=>{
+      replaceControl(p,{airway_id:88,flow_m3s:-1});
+      Object.assign(p.preview.rows[0],{airway_id:88,before_m3s:-2.11,after_m3s:-1,delta_m3s:1.11});
+      p.preview.largest=[{airway_id:64,before_m3s:7.89,after_m3s:9,delta_m3s:1.11}];
+      p.trial_map.rates=[[64,9],[74,10],[88,-1]];
+    },
+    kind:p=>replaceControl(p,{kind:'regulator',state:'throttled',label:'调节风窗（调节中）'}),
+    station:p=>replaceControl(p,{position:.37,point_m:[-175.8,350,970]}),
+    resistance:p=>replaceControl(p,{resistance_ns2_m8:.12}),
+    basis:p=>replaceControl(p,{basis:'另一工况'})
+  };
+  for(const [name,fault] of Object.entries(faults)){
+    const {click,$,view,updates}=await facilityTrial(fault);
+    await click('vent_preview');
+    assert.equal($('rtFlash').dataset.error,'true',name);
+    assert.match($('rtFlash').textContent,/不匹配|不符/);
+    assert.equal(updates(),0);
+    assert.equal(view.model.flow_source,'saved');
+    assert.equal($('rtFlow').textContent,'7.890000 m³/s');
+    assert.ok($('vcApply').hidden&&$('vcApply').disabled&&$('vcResult').hidden,name);
+  }
+});
+
+test('a delayed facility reply for a newer draft cannot repaint the old network',async()=>{
+  const {click,$,view,state,delay,poll,updates}=await facilityTrial();
+  let release;
+  delay(new Promise(resolve=>{release=resolve;}));
+  await click('vent_preview');
+  assert.ok($('vcPreview').disabled&&$('vcApply').hidden);
+  Object.assign(state,{seq:1,live_revision:'f'.repeat(64),dirty:true,fields:1,invalidates_saved:true});
+  state.model.flow_source='independent';
+  for(const [i,r] of state.model.segments.entries()){
+    r.saved_m3s=null;
+    r.independent_m3s=[6.25,-3.75,10][i];
+  }
+  release();await new Promise(setImmediate);
+  assert.match($('rtFlash').textContent,/重新预览/);
+  assert.equal(updates(),0);
+  await poll();
+  assert.ok($('vcApply').hidden&&$('vcPreview').disabled);
+  assert.equal($('rtFlow').textContent,'6.250000 m³/s');
+  assert.match($('rtSource').textContent,/已过期/);
+  assert.equal(view.trialControls,null);
+  assert.ok(!view.pieces[0].row.control);
+  await click('vent_cancel');
+  assert.equal($('rtFlow').textContent,'6.250000 m³/s');
+  assert.match($('rtSource').textContent,/工作台独立计算/);
+});
+
 test('a changed version or edited basis invalidates a facility preview',async()=>{
   const {open,click,state,$,poll,requests}=harness(false);
   state.model.controls_available=true;
@@ -428,6 +648,41 @@ test('a changed version or edited basis invalidates a facility preview',async()=
   await click('vent_cancel');
   assert.ok(!$('rtPick').disabled);
   assert.equal(requests.filter(r=>r.mode==='apply').length,0);
+});
+
+test('cancelling a facility edit keeps the remote easting when changing only elevation',async()=>{
+  const {open,click,state,$,poll,requests}=harness();
+  state.model.controls_available=true;
+  await open();await click('vent_toggle');
+  $('vcPosition').value='35';$('vcPosition').events.input();
+  const latest='c'.repeat(64);
+  state.seq++;state.live_revision=latest;
+  state.model.segments[0].start_m[0]=-233;
+  await poll();
+  assert.equal($('vcPosition').value,'35');
+  await click('vent_cancel');await click('vent_toggle');await poll();
+  assert.equal($('rtForm').hidden,false);
+  assert.equal($('rtSE').valueAsNumber,-233);
+  $('rtSZ').value='974';$('rtForm').events.input();
+  await click('edit');
+  assert.deepEqual(structuredClone(requests.filter(r=>r.method==='live_edit')),[
+    {method:'live_edit',...ref,live_revision:latest,changes:[{airway_id:64,field:'start_m',value:[-233,350,974]}]}
+  ]);
+});
+
+test('cancelling a facility edit refreshes the open native checklist without a revision change',async()=>{
+  const {open,click,state,$,requests}=harness();
+  state.model.controls_available=true;
+  await open();await click('vent_toggle');
+  $('vcPosition').value='35';$('vcPosition').events.input();
+  $('rtEndpoint').value='end';$('rtGuide').open=true;await $('rtGuide').events.toggle();
+  assert.equal(requests.some(r=>r.method==='live_guide'),false);
+  await click('vent_cancel');
+  assert.deepEqual(requests.filter(r=>r.method==='live_guide'),[
+    {method:'live_guide',...ref,live_revision:state.live_revision,airway_id:64,endpoint:'end'}
+  ]);
+  assert.equal($('rtGuideBody').dataset.ready,'64');
+  assert.match($('rtGuideBody').children[0].textContent,/H12/);
 });
 
 test('west scenario is opt-in, and a fixed driver cannot receive an individual control',async()=>{
@@ -859,4 +1114,142 @@ test('adding live readings cannot make an old accepted save valid on a dirty dra
   for(const row of model.segments)row.saved_m3s=row.independent_m3s;
   assert.throws(()=>show(),/草稿来源/);
   assert.throws(()=>show(null),/草稿来源/);
+});
+
+test('the four live panes share one selection, and conflicts stay visible outside the connection pane',async()=>{
+  const {open,click,$,state,poll}=harness();
+  state.model.controls_available=true;
+  await open();
+  assert.equal($('rtModeAxis')['aria-pressed'],'true');
+  assert.ok($('rtSolidPanel').hidden&&$('rtFilePanel').hidden);
+  await click('pane_status');
+  assert.ok(!$('rtSolidPanel').hidden&&!$('rtFilePanel').hidden&&$('rtEditPanel').hidden);
+  await click('pane_guide');
+  assert.ok(!$('rtCheckPanel').hidden&&$('rtGuide').open);
+  await click('vent_toggle');
+  assert.ok(!$('rtVent').hidden&&$('rtForm').hidden&&$('rtCheckPanel').hidden);
+  await click('pane_geometry');
+  assert.ok(!$('rtForm').hidden&&!$('rtEditPanel').hidden);
+  state.solidcraft={phase:'paused',note:'朝向已变化'};
+  await poll();
+  assert.equal($('rtModeLink').dataset.alert,'true');
+  assert.equal($('rtParamLabel').textContent,'已暂停');
+  assert.equal($('rtPick').value,'64');
+  await click('pane_link');
+  assert.match($('rtInfo').textContent,/朝向/);
+});
+
+test('a shared draft preview compares without writes, and typing another digit cancels it',async()=>{
+  const {open,click,$,state,requests,poll}=harness();
+  await open();
+  const before=structuredClone(state);
+  $('rtH').value='5';$('rtForm').events.input();
+  assert.ok($('rtModeLink').disabled);
+  await click('preview_geometry');
+  assert.equal($('rtView').dataset.preview,'true');
+  assert.match($('rtAttr').textContent,/26\.00 m²/);
+  assert.match($('rtSource').textContent,/预览/);
+  assert.match($('rtPreviewSummary').textContent,/V064/);
+  await poll();
+  assert.equal($('rtView').dataset.preview,'true');
+  await click('preview_geometry');
+  assert.equal($('rtView').dataset.preview,'false');
+  assert.match($('rtAttr').textContent,/24\.44 m²/);
+  assert.equal($('rtH').value,'5');
+  await click('preview_geometry');
+  assert.equal(requests.filter(r=>r.method==='live_preview').length,1);
+  $('rtH').value='5.1';$('rtForm').events.input();
+  assert.equal($('rtView').dataset.preview,'false');
+  assert.ok($('rtPreviewSummary').hidden);
+  await click('revert');
+  assert.equal($('rtH').valueAsNumber,4.7);
+  assert.deepEqual(state,before);
+  assert.ok(!requests.some(r=>r.method==='live_edit'));
+});
+
+test('a changed remote draft invalidates a preview without submitting the local inputs',async()=>{
+  const {open,click,$,state,requests,poll}=harness();
+  await open();
+  $('rtH').value='5';$('rtForm').events.input();await click('preview_geometry');
+  state.live_revision='d'.repeat(64);state.seq++;
+  state.model.segments[0].height_m=5.5;
+  await poll();
+  assert.equal($('rtView').dataset.preview,'false');
+  assert.equal($('rtH').value,'5');
+  assert.ok($('rtPreview').disabled&&$('rtApply').disabled);
+  await click('revert');
+  assert.equal($('rtH').valueAsNumber,5.5);
+  assert.ok(!requests.some(r=>r.method==='live_edit'));
+});
+
+test('a delayed preview rejects a reply carrying a different draft revision',async()=>{
+  const {open,click,$,state,delay}=harness();
+  await open();
+  let release;
+  delay(new Promise(r=>release=r));
+  $('rtW').value='6';$('rtForm').events.input();
+  await click('preview_geometry');
+  state.live_revision='9'.repeat(64);
+  release();await new Promise(setImmediate);
+  assert.equal($('rtView').dataset.preview,'false');
+  assert.match($('rtFlash').textContent,/重新预览/);
+});
+
+test('network impact can locate a different airway while keeping the edit target, then restore the camera',async()=>{
+  const {click,$,view,poll,requests}=await facilityTrial(p=>{
+    p.trial_map.baseline=[[74,10],[88,-2.11],[64,7.89]];
+  });
+  let focused=null,location=null;
+  view.bookmark=()=>({mode:'east',s:3});
+  view.recall=pos=>{location=pos;};
+  view.focus=(follow,airway)=>{focused=airway;};
+  await click('vent_preview');
+  assert.ok(!$('riToggle').hidden&&$('riPanel').hidden);
+  await click('impact');
+  assert.equal($('riPick').children.length,3);
+  assert.equal($('riNear').textContent,'近似不变 1');
+  assert.equal($('riGain').textContent,'增风 1');
+  assert.equal($('riLoss').textContent,'减风 1');
+  assert.ok($('riReverse').disabled);
+  await click('impact_gain');await click('impact_locate');
+  assert.equal(focused,88);
+  assert.equal(view.shade.muted.size,2);
+  assert.equal($('riPick').value,'88');
+  assert.match($('riLabel').textContent,/V088 增风/);
+  assert.equal($('riPair').textContent,'-2.11 → -7.04 m³/s');
+  assert.equal($('riDelta').textContent,'大小变化 +4.93 m³/s');
+  assert.equal($('riDirection').textContent,'风向 H11 → H12');
+  await poll();
+  assert.equal($('rtBadge').textContent,'V064');
+  assert.equal(view.impactId,88);
+  assert.equal($('rtPick').value,'64');
+  await click('impact');
+  assert.deepEqual(location,{mode:'east',s:3});
+  assert.equal(view.shade,null);assert.equal(view.impactId,null);
+  await click('impact');await click('impact_next');
+  $('vcTrack').value='39';$('vcTrack').events.input();
+  assert.ok($('riPanel').hidden&&$('riToggle').hidden);
+  assert.equal(view.impactId,null);assert.equal(view.shade,null);
+  assert.ok(!requests.some(r=>r.mode==='apply'));
+});
+test('a partial or stale baseline never supplies a comparison, and a successful edit clears it',async()=>{
+  for(const fault of [
+    p=>p.trial_map.baseline=[[64,7.89],[88,-2.11]],
+    p=>p.trial_map.baseline=[[64,5],[88,-2.11],[74,10]],
+    p=>p.trial_map.baseline=[[64,7.89],[88,2.11],[74,10]]]){
+    const {click,$}=await facilityTrial(fault);
+    await click('vent_preview');
+    assert.ok($('riToggle').hidden&&$('vcApply').hidden);
+    assert.match($('rtFlash').textContent,/不匹配/);
+  }
+  const h=await facilityTrial();
+  await h.click('vent_preview');
+  assert.ok(h.$('riToggle').hidden&&!h.$('vcApply').hidden);
+  const {click,$,view,requests}=await facilityTrial(p=>{p.trial_map.baseline=[[64,7.89],[88,-2.11],[74,10]];});
+  await click('vent_preview');await click('impact');await click('impact_gain');
+  await click('vent_apply');
+  assert.equal(view.shade,null);assert.equal(view.impactId,null);
+  assert.ok($('riToggle').hidden&&$('riPanel').hidden);
+  assert.equal(requests.at(-1).changes[0].airway_id,64);
+  assert.equal($('rtPick').value,'64');
 });
