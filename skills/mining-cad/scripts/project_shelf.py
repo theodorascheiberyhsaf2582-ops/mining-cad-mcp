@@ -5,6 +5,8 @@ import mine_link as L
 import sync_store as S
 from mine_link import need
 import mine_scene
+import project_modules as PM
+import desk_navigation as NAV
 
 ROOT='全矿项目'
 CLOUD='云岫铜矿'
@@ -46,6 +48,12 @@ def catalog(work,home):
                     a=L.data(base/'项目入口.json',4096)
                     if a==dict(schema='desk-project/1',name=path.name):
                         group(path.name)['created']=True
+                entry=groups.get(path.name.casefold())
+                if entry is None and any((base/n/'模块.json').is_file() or (base/n/'3DMine'/'manifest.json').is_file() for _,n in PM.MODULES):
+                    entry=group(path.name)
+                if entry is not None and path.name!=CLOUD:
+                    try:PM.overview(base,entry)
+                    except ERR as exc:entry['moduleError']=str(exc)[:180]
             except ERR:continue
     try:
         import desk_studies as studies
@@ -81,6 +89,8 @@ def catalog(work,home):
     group(CLOUD)['view']='yunxiu'
     for g in groups.values():
         if g['sessions'] and not g['view']:g['view']='session'
+        prefs=NAV.preferences(work,g['name'])
+        if prefs:g['tabs']=prefs
     return sorted(groups.values(),key=lambda g:(g['view']=='yunxiu',not g['view'],g['name'].casefold()))
 
 def create(work,home,args):
@@ -96,6 +106,7 @@ def create(work,home,args):
     with tempfile.TemporaryDirectory(dir=root,prefix='.creating-') as td:
         tmp=Path(td)/'project'
         tmp.mkdir()
+        for _,module_name in PM.MODULES:(tmp/module_name).mkdir()
         S.save(tmp/'项目入口.json',dict(schema='desk-project/1',name=name))
         need(not os.path.lexists(target),'项目名已占用。')
         tmp.rename(target)
@@ -125,11 +136,13 @@ def attach(work,home,args):
 
 def model(work,home,args):
     """Read a fixed project bundle or verified immutable session, never supplied paths."""
-    import native_geometry as ng
-    need(set(args)=={'project','session'},'全矿模型参数无效。')
+    need(set(args) in ({'project','session'},{'project','session','module'}),'全矿模型参数无效。')
+    mid=args.get('module')
+    need(mid is None or (type(mid) is str and mid in PM.NAMES),'模块名称无效。')
     n=single(args['project'])
     g=next((g for g in home['projects'] if g['name']==n),None)
     need(g and g['view'] in ('bundle','session'),'当前项目没有可读取的全矿数据。')
+    need(mid is None or (g['view']=='bundle' and g.get('modules')),'此成果只支持全矿浏览。')
     selection=args['session']
     if g['view']=='session':
         need(selection in g['sessions'],'井巷数据归属已变化。')
@@ -138,8 +151,15 @@ def model(work,home,args):
         version=selection+' · 第 '+str(ref['no'])+' 版'
     else:
         need(selection is None,'全矿项目无需指定会话。')
-        folder=S.local(collection(work)/n/'3DMine')
+        base=S.local(collection(work)/n)
+        need(not g.get('moduleError'),g.get('moduleError','请核对项目模块。'))
+        if g.get('modules'):return PM.combined(base,g,_standard_model,mid)
+        folder=S.local(base/'3DMine')
         version=n+' · 3DMine'
+    return _standard_model(folder,version)
+
+def _standard_model(folder,version):
+    import native_geometry as ng
     man=L.data(folder/'manifest.json',4*1024**2)
     need(man.get('ok') is True,'模型尚未通过原生文件校验。')
     def read(file):

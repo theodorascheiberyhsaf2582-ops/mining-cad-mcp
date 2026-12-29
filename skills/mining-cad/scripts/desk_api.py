@@ -213,6 +213,9 @@ class Desk:
     def request(self,action,args):
         need(type(args) is dict and type(action) is str,"工作台请求无效。")
         if action=="home":return self.home()
+        if action=="desk_nav":
+            import desk_navigation
+            return desk_navigation.request(self,args)
         if action.startswith("live_"):return self.live.request(action,args)
         if action=="study":
             import desk_studies

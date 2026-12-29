@@ -1,0 +1,58 @@
+{
+  "version": "2.9.16-r1",
+  "base": "2.9.16",
+  "tested_local": "2026-12-29",
+  "platform": "Windows x64",
+  "distribution": "Incremental module update for the existing 2.9.16 package. Desktop executable and runtime unchanged.",
+  "base_commit": "2f59d924acc037b06ebafda2b4ece068d5ea3ed8",
+  "base_portable_sha256": "686c8d08ff9e6fee77963762898042462f5111432b728ba8d215c4e8452d5590",
+  "regression": {
+    "node_passed": 51,
+    "node_files": [
+      "test_desk_transport.mjs",
+      "test_view_turn.mjs",
+      "test_live_files_ui.mjs",
+      "test_live_follow.js",
+      "test_native_readback.mjs"
+    ],
+    "python_passed": 15,
+    "python_files": [
+      "test_mining_desk.py",
+      "test_project_shelf.py",
+      "test_project_modules.py"
+    ]
+  },
+  "scope": {
+    "generated_models": 7,
+    "checks": [
+      "independent 3DP loading and standard 3DMine project folders",
+      "failed digest isolated between model sources",
+      "preferences by workspace and project",
+      "project transfer through the side panel API",
+      "18 module choices with desktop host and headless Edge",
+      "two single-module drawings and combined view",
+      "empty project and restored tabs after switching projects"
+    ],
+    "widths": [
+      400,
+      1250
+    ]
+  },
+  "windows_portable": {
+    "apply": true,
+    "repeat_apply": true,
+    "restore": true,
+    "reapply": true,
+    "original_files_verified": 1136,
+    "updated_files_verified": 1138,
+    "manage_check_exit": 0,
+    "desktop_webview2": {
+      "self_test_exit": 0,
+      "ready": true,
+      "section": "about",
+      "surface": true,
+      "overflow": false
+    }
+  },
+  "limits": "One Windows computer, generated examples and the original Portable release. No second machine, Complete package, live Codex sidebar clicks, third-party mine editors or ventilation solver tested."
+}

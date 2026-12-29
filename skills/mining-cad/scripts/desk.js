@@ -863,7 +863,7 @@ async function changeWorkspace(useDefault){
   if(data.cancelled){$('derror').hidden=true;return;}
   home=data;session=roadItem=roadCache=latest=null;
   close();
-  if(hub)await hub.choose('');else await loadHome();
+  if(hub){if(!await hub.restore())await hub.choose('');}else await loadHome();
   toast('已切换本机工作区。');
 }
 async function saveView(){
@@ -1163,7 +1163,7 @@ async function boot(){
       const init=await rpc('ui/initialize',{appInfo:{name:'mining-cad',version:'2.9.16'},appCapabilities:{},protocolVersion:'2025-11-21'},12000);
       context(init?.hostContext||{});notify('ui/notifications/initialized',{});
     }
-    let directLaunch=!!target;
+    let directLaunch=!!target,restored=false;
     if(snapshot){
       channel();
       if(snapshot.road){
@@ -1174,6 +1174,7 @@ async function boot(){
     }else if(hub&&!target&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested){
       home=await call('home');channel();
       if(target||home.initial_follow){directLaunch=true;await loadHome(target||home.initial_follow,true);}
+      else if(await hub.restore())restored=true;
       else if(home.sessions.length)await loadSession(home.monitored||home.sessions[0].session);
       else if(home.roads.length)await loadRoad(home.roads[0]);
       else if(home.projects.length)await hub.choose(home.projects[0].name,'about');
@@ -1187,10 +1188,11 @@ async function boot(){
     if(native&&!snapshot&&document.body.dataset.reports&&!$('dialog').open){
       try{await studies.showHome();}catch(err){fail(err);}
     }
-    if(hub&&!target&&!home.initial_follow&&!directLaunch&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested&&!$('dialog').open){
+    if(hub&&!target&&!home.initial_follow&&!directLaunch&&!restored&&!document.body.dataset.follow&&!document.body.dataset.reports&&!caseRequested&&!$('dialog').open){
       try{await hub.initial();}catch(e){fail(e);}
     }
     appReady=true;document.documentElement.dataset.ready='true';
+    hub?.startNavigation(directLaunch);
     if(child){resizePanel();new ResizeObserver(resizePanel).observe($('app'));}
     if(!snapshot){
       setInterval(poll,child?3200:1650);
