@@ -8,6 +8,8 @@
 
 **先看图**　[离线 CAD 图纸查看器](viewer/README.md) 内置三张 A3 教学图。解压后用浏览器打开 HTML，可搜索巷段、开关图层、捕捉端点量距，也能读取自己从工作台导出的整套图纸。
 
+**复核自己的出图**　[下载 CAD 复核工具](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/inspector/mining-cad-inspector.zip) · [读图与记录说明](inspector/README.md)　空白页启动，选择工作台出图后，按 `I` 点选图元看长度和面积，按 `M` 量距，按 `R` 定位记录或导出 CSV。只在本机处理所选文件，关闭前请保存需要的记录。
+
 ## 安装与更新
 
 | 当前版本 | 操作顺序 |

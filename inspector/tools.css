@@ -1,0 +1,85 @@
+#objectBar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:12px;background:#10383d;color:#fff;padding:8px 10px 8px 16px;border-radius:12px;box-shadow:0 4px 20px #05292e38;width:max-content;max-width:calc(100% - 22px);font-size:13px}
+#objectText{overflow-wrap:anywhere}
+#objectText strong{display:block;color:#d9f6f1;font-size:12px;font-weight:500;margin-bottom:1px}
+#objectText b{font:600 14px var(--mono);color:#8df1dc}
+.opRow{display:flex;align-items:center;gap:6px;flex:none}
+.opRow button{min-height:30px;padding-inline:6px}
+.opRow button:hover{background:#ffffff24}
+#savePair,#savePath{background:#b2f4e3;color:#073d3e}
+#savePair:hover,#savePath:hover{background:#d4fff6}
+#notes{position:relative}
+#noteCount{position:absolute;top:-5px;right:0;background:var(--mint);color:white;font:600 10px var(--mono);min-width:16px;line-height:16px;padding-inline:3px;border-radius:9px}
+#notebook{width:min(620px,calc(100vw - 20px));overflow:hidden}
+#notebook[open]{display:flex;flex-direction:column}
+#notebook .recordTop,#notebook .recordActions{flex:none}
+#bookTotal{font:13px var(--mono);color:var(--mint)}
+.bookMain{overflow:auto;overscroll-behavior:contain;padding:17px 20px}
+.bookMain p{margin:0;overflow-wrap:anywhere}
+#bookSource{color:#3c6268;font-size:13px}
+#bookEmpty{text-align:center;margin-top:14px;background:#f4fbf9;border:1px dashed #9bc4bc;border-radius:11px;padding:23px 12px;color:#446568;font-size:13px}
+#bookEmpty strong{display:block;margin:6px auto 8px;font-size:15px;color:var(--ink)}
+#bookEmpty .ic{width:24px;height:24px;color:var(--mint)}
+#noteList{list-style:none;margin:0;padding:0}
+#noteList li{padding:14px;border:1px solid var(--edge);margin-top:12px;border-radius:9px;overflow-wrap:anywhere}
+.bookRow,.noteData,.noteAction,#bookStatus{display:flex;align-items:center;gap:8px}
+.bookRow{justify-content:space-between}
+.bookRow h3{font-size:14px;margin:0}
+.bookRow small{display:block;font-size:12px;font-weight:400;color:#51696e;margin-top:3px}
+.noteAction{gap:3px;flex:none}
+.noteAction button{font-size:13px;min-height:32px;color:#08796e}
+.noteAction .icon,#noteList p{color:var(--gray)}
+.noteAction .icon:hover,#purge:hover{background:#fff1e5;color:#9b471c}
+.noteData{gap:6px 18px;flex-wrap:wrap;font-size:12px;color:var(--gray);margin:9px 0 5px}
+.noteData b{color:#036c60;margin-left:5px;font:600 15px var(--mono)}
+.noteCoords{font:12px/1.6 var(--mono);color:#496569}
+#noteList p{margin-top:6px;font-size:12px}
+.bookMain .tip{font-size:13px;color:var(--gray);margin-top:15px;line-height:1.7}
+#bookStatus{flex:none;padding:9px 17px;background:#fff4e4;color:#875020;max-height:25dvh;overflow:auto;font-size:13px}
+#bookMsg{flex:1;overflow-wrap:anywhere}
+#undoNotes{background:white;color:#086c60;border:1px solid #a7c9c6}
+.recordActions{border-bottom:0;border-top:1px solid var(--edge);position:static}
+#purge{color:#844522}
+#csv,#purgeNow{margin-left:auto;background:#08756a;color:#fff;padding-inline:14px;min-height:36px}
+#csv:hover:not(:disabled){background:#095f56}
+#purgeNow{background:#95451a}
+#purgeNow:hover{background:#723510}
+@media(max-width:1150px){
+ #bar .textExtra{display:none}
+ #bar button{padding-inline:6px;gap:4px}
+}
+@media(max-width:900px){
+ #kitOpen span{display:none}
+ #kitOpen{width:34px;min-width:34px;min-height:34px;height:34px;padding:0}
+ #objectBar{bottom:8px}
+}
+@media(max-width:760px){
+ #bar .textSmall,#bar .divider{display:none}
+}
+@media(max-width:615px){
+ #objectBar{flex-wrap:wrap;justify-content:center;gap:5px;text-align:center;padding:6px 8px;max-width:calc(100% - 12px);font-size:12px}
+ #objectText b{font-size:13px}
+ #strip button{width:28px;min-width:28px}
+ #notebook{font-size:13px}
+ .recordTop,.recordActions{padding:9px 12px}
+ .bookMain{padding:12px}
+ #noteList li{padding:10px}
+ .bookRow h3{font-size:13px}
+ .noteAction button{font-size:12px;padding-inline:5px}
+ .noteData b{font-size:14px}
+}
+@media(max-width:389px){
+ #bar button{min-width:27px;width:clamp(27px,8.6vw,31px)}
+ #bar{padding-inline:2px;gap:1px}
+ #bar .cluster.zoom{margin-inline:0}
+ .noteAction button:first-child svg,#csv svg{display:none}
+ .recordActions button{padding-inline:8px}
+ #kitOpen{min-width:30px;width:30px}
+}
+@media(max-height:420px){
+ .recordTop,.recordActions{padding:4px 12px}
+ #objectBar{bottom:4px;font-size:12px;padding-block:4px}
+}
+
+@media(max-width:680px) and (min-height:560px) and (max-aspect-ratio:4/5){
+ #desk.inspecting #infoLine:after{content:"点选图线或轮廓"}
+}

@@ -1,0 +1,47 @@
+<main id="loading" aria-labelledby="entryTitle">
+  <div class="startWrap">
+    <div class="wordmark"><span class="identityMark"><svg class="ic" aria-hidden="true"><use href="#i-brand"/></svg></span>矿山工作台 <span class="faint">/</span> <small>CAD 图纸复核</small></div>
+    <div class="startPaper">
+      <section class="welcome">
+        <div class="fieldPlan" aria-hidden="true"></div>
+        <div class="welcomeBody">
+          <span class="eyebrow">OFFLINE　/　A3</span>
+          <h1 id="entryTitle">打开本地图纸</h1>
+          <p>从工作台导出一套图纸，在这里逐张看图、量距和核对轮廓。</p>
+          <ul>
+            <li><kbd>I</kbd> 点选图线，读取长度或面积</li>
+            <li><kbd>M</kbd> 捕捉两个端点量距</li>
+            <li><kbd>R</kbd> 定位测量记录，导出 CSV</li>
+          </ul>
+        </div>
+        <div class="offline"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> 本机处理 · 不上传或改写原件</div>
+      </section>
+      <section id="kitBody" aria-label="选择出图文件">
+        <p class="sectionKey">图纸来源</p>
+        <h2>选择工作台的导出文件</h2>
+        <p class="intro">进入「CAD 出图」生成的单次输出目录，按 <kbd>Ctrl</kbd> + <kbd>A</kbd> 全选。多卷图册请逐卷打开。</p>
+        <div id="kitDrop">
+          <svg class="ic folder" aria-hidden="true"><use href="#i-folder"/></svg>
+          <strong>将整套文件拖到这里</strong>
+          <span>含图纸清单.json、DXF、PDF 及随附的 DWG 或 CSV</span>
+          <button id="kitChoose" disabled>选择整套文件 <svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+          <input id="kitFiles" type="file" multiple accept=".dxf,.dwg,.json,.pdf,.csv" hidden>
+          <small>每套最多 128 MiB · 单张 DXF 不超过 8 MiB</small>
+        </div>
+        <label for="kitPin">清单 SHA-256 <small>可选</small></label>
+        <input id="kitPin" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="68" placeholder="粘贴导出时另存的 64 位摘要" aria-describedby="kitHelp">
+        <p id="kitHelp">留空时只校对文件与清单是否一致。请使用可信来源的图纸。</p>
+        <p id="kitMessage" role="status" hidden></p>
+        <details id="kitDetails" hidden>
+          <summary>正在查看 <span id="kitSummary"></span></summary>
+          <p id="kitState"></p>
+          清单摘要 <code id="kitDigest"></code>
+          来源版本 <code id="kitSource"></code>
+        </details>
+        <p id="loadNote" role="alert"></p>
+        <noscript>请在近期版本的 Chrome 或 Edge 中启用 JavaScript。</noscript>
+      </section>
+    </div>
+    <div class="footnote"><span>兼容工作台 2.9.16-r3 起的标准出图</span><span>仅供学习与复核</span></div>
+  </div>
+</main>

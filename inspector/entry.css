@@ -1,0 +1,83 @@
+/* Empty first run. This panel has no drawing data or file references. */
+#loading{display:block;padding:0;overflow:auto;background-color:#eaf1f1;background-image:radial-gradient(#c2d2d46e .8px,transparent 1px);background-size:21px 21px;color:var(--ink)}
+#loading .startWrap{width:min(980px,calc(100% - 64px));margin:auto;min-height:100%;padding:36px 0;display:flex;flex-direction:column;justify-content:center}
+#loading :is(span,small){color:inherit;margin:0}
+#loading .wordmark,#loading .footnote,#loading .offline{display:flex;align-items:center;gap:12px}
+#loading .wordmark{margin-bottom:22px;font-size:18px;font-weight:700;letter-spacing:.4px}
+#loading .wordmark small{font-size:15px;color:#476269;font-weight:500}
+#loading .faint{font-size:15px;font-weight:400;color:#9db1b3}
+.identityMark{display:grid;place-items:center;background:var(--nav);border-radius:10px;width:38px;height:38px}
+#loading .identityMark .ic{color:#86e7d0;width:26px;height:26px}
+.startPaper{display:grid;grid-template-columns:40fr 56fr;background:#fff;box-shadow:0 18px 68px #173c4118,0 1px 5px #173c4110;overflow:hidden;border-radius:20px}
+.welcome{position:relative;display:flex;flex-direction:column;justify-content:space-between;isolation:isolate;background:#0c3639;color:#fff;padding:52px 38px 40px}
+.fieldPlan{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none;background:linear-gradient(137deg,#0d383d 20%,#08564d 127%)}
+.fieldPlan:before,.fieldPlan:after{content:"";position:absolute;border-radius:50% 45% 65% 40%;border:1px solid #83eed034;width:300px;height:205px;bottom:-62px;right:-150px;transform:rotate(-24deg);box-shadow:0 0 0 14px #0c4844,0 0 0 15px #7bdfca36,0 0 0 30px #0c4542,0 0 0 31px #7bdfca30,0 0 0 48px #0c4141,0 0 0 49px #7bdfca24,0 0 0 68px #0d3f3f,0 0 0 69px #7bdfca1a}
+.fieldPlan:after{bottom:unset;top:-125px;right:-202px;opacity:.55}
+#loading .eyebrow{font:600 12px var(--mono);letter-spacing:2.5px;color:#70debf}
+.welcome h1{font-size:clamp(26px,3.1vw,36px);line-height:1.26;letter-spacing:.5px;margin:21px 0 15px}
+.welcome p{font-size:15px;color:#c4dcda;line-height:1.9;max-width:17em;margin:0}
+.welcome ul{margin:37px 0 48px;padding:0;display:grid;gap:16px}
+.welcome li{display:flex;align-items:center;gap:13px;color:#deeeec;font-size:14px}
+.welcome kbd{font:600 14px var(--mono);border-radius:7px;display:grid;place-items:center;min-width:29px;height:29px;color:#9af0d9;background:#c5fff10e;border:1px solid #89d9c74f}
+#loading .offline{font-size:13px;gap:7px;color:#bde3db}
+#loading .offline svg{color:#90efd4;width:16px;height:16px}
+#loading .footnote{font-size:12px;color:#536e72;justify-content:space-between;margin-top:20px;flex-wrap:wrap}
+#kitBody{padding:42px 48px 38px;min-width:0;color:var(--ink)}
+#kitBody p{margin:0}
+#kitBody h2{font-size:23px;margin:7px 0 10px}
+#kitBody .sectionKey{color:#097665;font-weight:600;font-size:13px;letter-spacing:1px}
+#kitBody .intro{font-size:14px;color:#4f696c;line-height:1.8}
+#kitBody kbd{font:12px var(--mono);background:#f8fafa;border:1px solid var(--edge);padding:1px 5px;border-radius:4px}
+#kitDrop{display:flex;flex-direction:column;align-items:center;gap:7px;margin:21px 0 23px;padding:23px 13px 17px;background:#f5fbfa;border:1.5px dashed #87bdb2;border-radius:12px;text-align:center;font-size:13px;color:#536f70}
+#kitDrop.over{border-color:#0b7968;background:#e0f6ef}
+#kitDrop .folder{width:36px;height:36px;color:#09786b;stroke-width:1.35}
+#kitDrop strong{font-size:16px;color:#153f40}
+#kitDrop small{font-size:12px;color:#56706e}
+#kitChoose{min-height:41px;background:#087569;border:1px solid #076c61;border-radius:8px;gap:19px;font-size:14px;color:white;padding:0 17px;margin:8px 0 3px;box-shadow:0 2px 3px #0948441c}
+#kitChoose:hover{background:#065c52}
+#kitBody label{font-size:13px;font-weight:600}
+#kitBody label small{font-size:12px;font-weight:400;margin-left:4px;color:#607477}
+#kitPin{margin:7px 0;width:100%;height:39px;outline-offset:1px;border-radius:7px;border:1px solid #becfd1;background:white;color:var(--ink);font:13px var(--mono);padding:0 11px}
+#kitHelp{font-size:12px;line-height:1.65;color:#526d72}
+#kitBody #kitMessage{padding:9px 12px;background:var(--pale);border-radius:6px;overflow-wrap:anywhere;font-size:13px;margin-top:12px}
+#kitBody #kitMessage.issue,#loadNote:not(:empty){background:#fff1df;color:#9b410f}
+#kitDetails{font-size:13px;margin-top:14px;overflow-wrap:anywhere}
+#kitDetails summary{cursor:pointer;color:#066b60}
+#kitDetails code{display:block;overflow-wrap:anywhere;user-select:all;padding:3px 0}
+#kitOpen{height:38px;border:1px solid #a0c5be;color:#075d53}
+#openLocal,#notebook{padding:0;border:0;border-radius:15px;color:var(--ink);width:min(540px,calc(100vw - 20px));max-height:calc(100dvh - 24px);max-width:none;box-shadow:0 6px 40px #103f4640;overscroll-behavior:contain}
+dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
+#openLocal #kitBody{padding:15px 23px 22px}
+#openLocal #kitDrop{margin:13px 0;padding:12px 10px}
+#openLocal .sectionKey,#openLocal #kitBody h2,#openLocal .folder{display:none}
+#openHead,.recordTop,.recordActions{display:flex;gap:8px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--edge);position:sticky;top:0;z-index:2;background:#fff}
+#openHead h2,.recordTop h2{margin:0 auto 0 0;font-size:17px}
+@media(max-width:920px){
+ #loading .startWrap{width:calc(100% - 36px)}
+ #kitBody{padding:34px 26px}.welcome{padding:40px 25px 30px}
+ .welcome li{gap:8px;font-size:13px}
+}
+@media(max-width:710px){
+ #loading .startWrap{width:min(540px,calc(100% - 28px));padding:18px 0}
+ #loading .wordmark{font-size:16px;margin-bottom:14px;gap:8px}
+ #loading .wordmark small{font-size:14px}
+ .startPaper{display:block;border-radius:14px}
+ .welcome{padding:21px 23px}.welcome h1{margin:0 0 9px;font-size:24px}
+ .welcome ul,.welcome .eyebrow,.welcome p{display:none}
+ .welcome .fieldPlan:after{display:none}
+ #kitBody{padding:20px 21px 22px}
+ #kitBody .sectionKey{display:none}
+ #kitBody h2{font-size:18px;margin:0 0 8px}
+ #kitBody .intro{font-size:13px}
+ #kitDrop{margin:14px 0 16px;gap:5px;padding:14px}
+ #kitDrop strong{font-size:15px}
+ #kitDrop span,#kitDrop small{font-size:12px}
+ #kitDrop .folder{height:27px;width:27px}
+ #loading .footnote{margin-top:14px;gap:6px}
+}
+@media(max-width:390px){
+ #kitBody,#openLocal #kitBody{padding:14px 15px 17px}
+ .welcome{padding:15px}
+ .welcome h1{font-size:21px}
+ #kitDrop{padding:12px}
+}
