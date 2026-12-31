@@ -1,0 +1,89 @@
+/* This chooser contains user-selected filenames, never embedded drawings. */
+#zipPicker{width:min(550px,calc(100vw - 28px));max-width:100%;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);padding:0;overflow:hidden;color:var(--ink);border:1px solid #c8d7d8;border-radius:16px;background:#fff;box-shadow:0 30px 90px #06242d4d}
+#zipPicker[open]{display:flex;flex-direction:column}
+#zipPicker::backdrop{background:#08292f80}
+#zipPicker .zHeader,#zipPicker .zInput,#zipSummary,.zFolder,.zRow,.zId{display:flex;align-items:center}
+#zipPicker .zHeader{gap:13px;padding:21px 23px 15px}
+#zipPicker h2{font-size:19px;margin:0 0 4px;font-weight:650;line-height:1.35}
+#zipFileName{margin:0;color:#587277;font-size:13px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.zFolder{flex:none;width:42px;height:42px;justify-content:center;border-radius:12px;background:#e4f6f0;color:#067362}
+.zFolder .ic{width:24px;height:24px}
+#zipPicker .zHeader>div:nth-child(2){flex:1;min-width:0}
+#zipPicker .zInput{gap:12px;padding:0 23px 13px;border-bottom:1px solid #deeaeb}
+#zipFilter{flex:1;min-width:0;width:auto;height:38px;border:1px solid #c9d9db;background:#f8fbfb;color:var(--ink);font:inherit;font-size:14px;padding:0 11px;border-radius:8px}
+#zipCount{flex:none;color:#44676a;font:13px var(--mono)}
+#zipChoices{overflow:auto;min-height:0;padding:6px 12px 10px;overscroll-behavior:contain;scrollbar-gutter:stable}
+#zipChoices:empty{padding:0}
+#zipChoices .zRow{width:100%;height:auto;text-align:left;justify-content:start;gap:13px;padding:13px 12px;border:1px solid transparent;background:transparent;border-radius:10px;white-space:normal;color:var(--ink)}
+#zipChoices .zRow:hover,#zipChoices .zRow:focus-visible{background:#eaf8f4;border-color:#badfd7}
+#zipPicker :is(input,button):focus-visible,#zipAgain:focus-visible,#zipCompare:focus-visible{outline:2px solid #067362;outline-offset:1px}
+.zId{flex:none;background:#edf3f4;border:1px solid #dee9ea;color:#46696d;justify-content:center;min-width:34px;height:34px;border-radius:9px;font:14px var(--mono)}
+.zRow:hover .zId,.zRow:focus-visible .zId,.zRow[aria-current=true] .zId{background:#087569;color:white;border-color:#087569}
+.zBody{min-width:0;flex:1;overflow-wrap:anywhere}
+.zBody strong,.zBody small{display:block}
+.zBody strong{font-size:14px;font-weight:600;line-height:1.52}
+.zBody small{font-size:12px;font-weight:400;margin-top:4px;line-height:1.5;color:#526e72}
+.zRow .ic{width:17px;height:17px;color:#51847f}
+#zipSummary{flex:none;gap:8px;font-size:12px;color:#48676c;background:#f5f9f9;padding:14px 23px;border-top:1px solid var(--edge)}
+#zipEmpty{padding:21px;margin:0;text-align:center;color:#526e72;line-height:1.6}
+#zipAgain,#zipCompare{color:#076b60;background:#e8f6f1;border:1px solid #bee1d7;font-size:13px;font-weight:600;width:100%;padding:9px 12px;height:auto;white-space:normal;overflow-wrap:anywhere;border-radius:8px}
+#zipAgain:hover,#zipCompare:hover{background:#d7f1e9}
+#zipAgain{margin:0 0 14px}
+#zipCompare{margin:0 0 10px}
+@media(max-width:490px),(max-height:480px){
+ #zipPicker{width:calc(100vw - 14px);max-height:calc(100vh - 14px);max-height:calc(100dvh - 14px);border-radius:12px}
+ #zipPicker .zHeader{gap:10px;padding:12px}
+ #zipPicker .zInput{gap:8px;padding:0 12px 10px}
+ #zipPicker h2{font-size:17px}
+ .zFolder{width:33px;height:33px;border-radius:9px}
+ #zipChoices{padding:4px;scrollbar-gutter:auto}
+ #zipChoices .zRow{padding:10px 7px;gap:9px}
+ .zId{min-width:28px;height:28px;font-size:13px}
+ #zipSummary{padding:10px 12px}
+}
+@media(max-height:350px){#zipSummary,#zipFileName{display:none}#zipPicker .zHeader{padding:6px 12px}}
+
+/* Keep the primary action in the first viewport on a short side panel. */
+@media(max-height:625px){
+ #loading .startWrap{padding:10px 0}
+ #loading .wordmark{margin-bottom:9px;gap:8px;font-size:16px}
+ #loading .identityMark{width:31px;height:31px;border-radius:8px}
+ #loading .identityMark .ic{width:22px;height:22px}
+ #kitBody,#openLocal #kitBody{padding:14px 17px}
+ #kitBody .sectionKey{display:none}
+ #kitBody h2{font-size:18px;margin:0 0 6px}
+ #kitBody .intro{font-size:13px;line-height:1.6}
+ #kitDrop,#openLocal #kitDrop{gap:5px;margin:10px 0 12px;padding:12px}
+ #kitDrop .folder{height:23px;width:23px}
+ #kitChoose{margin:4px 0 0}
+ .welcome{padding:28px 25px}
+ .welcome ul{margin:20px 0;gap:11px}
+ .welcome h1{font-size:24px;margin:10px 0}
+ .welcome p{font-size:14px}
+}
+@media(max-height:625px) and (max-width:710px){
+ #loading .welcome{padding:14px 17px}
+ #loading .welcome h1{font-size:20px;margin:0 0 5px}
+ #loading #kitBody h2{display:none}
+}
+@media(max-height:475px){
+ #kitDrop .folder,#loading .eyebrow{display:none}
+ #kitDrop,#openLocal #kitDrop{padding:9px 8px}
+ #kitDrop strong{font-size:14px}
+ #kitDrop span,#kitDrop small{font-size:12px}
+ #loading .startWrap{padding:7px 0}
+ #loading #kitBody,#openLocal #kitBody{padding:11px 14px}
+ #loading .welcome{padding:16px}
+ .welcome ul{margin:15px 0;gap:8px}
+}
+@media(max-height:475px) and (max-width:710px){
+ #loading .welcome{padding:10px 14px;flex-flow:row wrap;align-items:center;gap:4px}
+ #loading .welcome h1{margin:0;font-size:17px}
+ #loading .welcome .offline{font-size:12px;gap:5px}
+ #loading .wordmark{margin-bottom:6px}
+}
+@media(max-height:365px){
+ #loading .wordmark,#kitBody h2{display:none}
+ #loading .welcome{padding:10px 14px}
+ #kitDrop small{display:none}
+}

@@ -1,0 +1,14 @@
+<dialog id="zipPicker" aria-labelledby="zipTitle" aria-describedby="zipSummary">
+  <div class="zHeader">
+    <div class="zFolder" aria-hidden="true"><svg class="ic"><use href="#i-folder"/></svg></div>
+    <div><h2 id="zipTitle">选择图册</h2><p id="zipFileName"></p></div>
+    <button id="zipCancel" class="icon" aria-label="取消选择" title="取消选择（Esc）"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="zInput">
+    <input type="search" id="zipFilter" aria-label="查找图册" placeholder="按目录名、图号或图名查找" autocomplete="off" maxlength="120">
+    <span id="zipCount" aria-live="polite"></span>
+  </div>
+  <div id="zipChoices" role="group" aria-label="包内图册"></div>
+  <p id="zipEmpty" hidden>没有匹配的图册，请换一个关键词。</p>
+  <div id="zipSummary"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>按目录分组。选择后仅在本机读取并核对该套文件。</div>
+</dialog>

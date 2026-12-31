@@ -8,7 +8,7 @@
 
 **先看图**　[离线 CAD 图纸查看器](viewer/README.md) 内置三张 A3 教学图。解压后用浏览器打开 HTML，可搜索巷段、开关图层、捕捉端点量距，也能读取自己从工作台导出的整套图纸。
 
-**复核自己的出图**　[获取 CAD 复核工具单文件](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector.html) · [读图、记录与比图说明](inspector/README.md)　点 GitHub 文件页的「Download raw file」保存 HTML。空白页启动，选择工作台出图后，按 `I` 点选图元看长度和面积，按 `M` 量距，按 `R` 定位、导出或导入测量记录，按 `D` 对比两版图纸并导出差异。只在本机处理所选文件，关闭前请保存需要的记录。
+**复核自己的出图**　[获取支持 ZIP 的 CAD 复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html) · [读图、记录与比图说明](inspector/README.md)　点 GitHub 文件页的「Download raw file」保存 HTML。可以直接拖入图册 ZIP、一次出图的文件夹或整套文件。一个 ZIP 内有多套图纸时，按图号或目录选图。打开图纸后，按 `I` 点选图元看长度和面积，按 `M` 量距，按 `R` 定位、导出或导入测量记录，按 `D` 对比两版图纸并导出差异。只在本机处理所选文件，关闭前请保存需要的记录。
 
 ## 安装与更新
 

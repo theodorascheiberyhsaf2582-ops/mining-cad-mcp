@@ -1,15 +1,25 @@
 # 矿山工作台 · CAD 复核工具
 
-[获取新版空白复核工具](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[工作台安装说明](../README.md)
+[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r5 内置版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
 
-点上方链接，在 GitHub 文件页点 **Download raw file**。将 `mining-cad-inspector.html` 保存到电脑，用近期版本的 Chrome 或 Edge 打开。网页从空白页开始，没有图纸或记录。用户选择的文件在本机处理，不写回原图。
+在 GitHub 文件页点 **Download raw file**，将 `mining-cad-inspector-zip.html` 保存到电脑，双击后用近期版本的 Chrome 或 Edge 打开。工具从空白页启动，在本机复核所选文件，不上传、不改写原件。关闭页面前请导出需要的记录。
 
-仓库内的 `mining-cad-inspector.zip` 保留早期版本，不含比图和 CSV 导入功能。要用新版，请直接下载 HTML，或按下方步骤在本机打包。
+## 直接看一个图册包
+
+- **单套出图**　将一个图册 ZIP 拖到窗口。工具校验文件后直接显示第一张图。多页图册按 `Page Up` 或 `Page Down` 翻页。
+- **一个 ZIP 内有多套图纸**　每套放进单独的目录，目录里要有自己的 `图纸清单.json`、DXF、PDF 和随附文件。按目录名、图号或图名搜索，用上下键选中，按 Enter 打开。点击「换图册」可重新选择同包的另一套。
+- **对比两次出图**　打开第一套，按 `D`，从同一 ZIP 或另一个文件中选择同一项目、同一图号的另一版。项目、图名、图号、基准和文件摘要仍需通过原有核对。
+- **直接拖入目录**　也可以将一次出图的文件夹拖到窗口。只检查第一层，含子目录或无关文件时停止。若浏览器不支持目录拖入，进入目录按 `Ctrl+A` 全选，换用整套文件方式。
+- **保留原图**　取消选图、文件不全或清单核验失败时，已打开的图册仍可查看。包内列表只代表候选目录。选中后才会检查对应成员的长度、CRC 和清单摘要。
+
+支持普通 ZIP32 存储和 Deflate 压缩，文件名使用 UTF-8 或纯 ASCII。压缩包最多 64 MiB，全部声明展开量合计最多 128 MiB，目录最多 3 层、1,024 个条目、32 套图册。只使用清单目录里的图纸文件，不打开目录外的 HTML 或 TXT 说明。带密码、分卷、ZIP64、注释、扩展字段、数据描述符或其他编码的文件，请先用可信解压工具解压，再选择所需图册的整套文件。
+
+工作台 r5 内置的 `mining-cad-inspector.html` 继续使用整套文件方式。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
 
 ## 从工作台出图
 
 1. 在工作台 2.9.16-r3 或后续兼容版本打开「CAD 出图」。选择要复核的图号和版本，导出一套文件。
-2. 在复核工具中点「选择整套文件」。进入刚生成的目录，按 `Ctrl+A` 全选，也可以将目录中的文件一起拖入。
+2. 在复核工具中点「选择 ZIP 或文件」，内置版点「选择整套文件」。进入刚生成的目录，按 `Ctrl+A` 全选，也可以将目录中的文件一起拖入。
 3. 每套包含图纸清单、DXF、PDF 及随附的 DWG 或 CSV。每次打开一套，分卷输出时按卷打开。预览依据 DXF 绘制。需要打印请打开原始 PDF，按 A3 横向和实际大小输出。
 4. 切换文件时点「换图册」。如果所选内容不完整或校验失败，原图册仍可用。工具不支持直接读取单张第三方 DWG 或其他来源的散装 DXF。
 
@@ -56,7 +66,8 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `mining-cad-inspector.html`（新版单文件） | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
+| `mining-cad-inspector-zip.html`（ZIP 与目录） | `61ff4d7fd0dc68c7efea6bb1b997faada88473c948066ac6a7822db5b2c3b8f1` |
+| `mining-cad-inspector.html`（r5 内置版） | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
 | `矿山工作台-CAD复核工具.html`（本机构建） | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
 
 使用 Node.js 24 与 Python 3.12 或更高版本，保留仓库的原始文件结构。在仓库根目录用 PowerShell 运行以下命令。测试会用仓库内虚构的教学图作对照。构建器只取原版查看器中已固定版本的样式、图标和工具栏等静态控件，新页面没有内嵌文件入口。
@@ -67,6 +78,8 @@ if ($LASTEXITCODE) { throw '测试失败' }
 $target = New-Item -ItemType Directory -Path .\inspector-output -ErrorAction Stop
 Push-Location -LiteralPath $target.FullName
 try {
+    node ..\inspector\build-archive.cjs
+    if ($LASTEXITCODE) { throw 'ZIP 复核页构建失败' }
     node ..\inspector\build.cjs
     if ($LASTEXITCODE) { throw '构建失败' }
     python -I -B -X utf8 ..\inspector\package.py
@@ -76,4 +89,4 @@ try {
 }
 ```
 
-脚本仅在输出文件尚不存在时创建文件。在本机生成的 ZIP 内只有新版单文件，解压后的 HTML 摘要应与上表一致。
+脚本仅在输出文件尚不存在时创建文件。`build-archive.cjs` 生成支持 ZIP 的 HTML。`package.py` 只为 r5 兼容的单文件生成压缩包。核对文件时请按表中对应的 HTML 名称检查摘要。
