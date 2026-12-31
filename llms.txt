@@ -1,0 +1,20 @@
+# 矿山工作台制图参考
+
+> 适用于 2.9.16-r14。可在没有工作台、插件和工程文件的条件下查阅。按图种取资料。合成示例不能代替项目的实测记录、签审或适用标准。
+
+## 入口
+
+- [JSON 目录](reference/ai/index.json) 列出 10 个图种、29 份样式结构、虚构核对表和预期结果。文件名相对 index.json。
+- [面向助手的使用说明](reference/ai/README.md) 介绍选图、单项试改、跨页影响和只读校验。
+- [规则原始索引](skills/mining-cad/scripts/cad_standards.json) 收录标准编号、适用范围、核对深度、条款摘要和资料链接。
+- [制图核对指南](docs/drawing-review.md) 说明工作台交互、专业限制和工具参数。
+
+## 按需读取
+
+- [局部通风图](reference/ai/rules/UG-04.json) 搭配[图例结构](reference/ai/schemas/UG-04-legend.schema.json)和[风门示例](reference/ai/presets/UG-04-legend.json)。
+- [巷道断面图](reference/ai/rules/UG-03.json) 搭配[图层结构](reference/ai/schemas/UG-03-layers.schema.json)和[断面点示例](reference/ai/presets/UG-03-layers.json)。该图种无独立图例。
+- [道路横断面图](reference/ai/rules/RD-02.json) 搭配[图框结构](reference/ai/schemas/RD-02-frame.schema.json)或[两页影响示例](reference/ai/impact/result.json)。
+
+## 返回样式
+
+一次仅返回一份 mining-cad-preset/1，scope 选 layers、frame 或 legend。只提供获准调整的字段。核对页码、图例是否已同步、实际线宽、彩色和灰度变化。用户明确要求另存时才可用本次预览的确认参数另存，不覆盖同名样式。工具不可用时，可把样式交给用户在「CAD 出图 → 出图核对 → 试用样式」中对照。

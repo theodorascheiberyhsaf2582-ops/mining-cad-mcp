@@ -1,0 +1,897 @@
+{
+  "schema": "mining-cad-standards/1",
+  "version": "2027.01.01.4",
+  "verified_on": "2027-01-01",
+  "scope": "厂矿道路复核图。施工放样、竣工交付和土方计量按用途另核。",
+  "limits": "仅为标准索引、条文摘要和工作台检查项。未核对标准原表的数值不设为法定限制。资料、现场、签字和适用版本由专业人员复核。参考笔宽组属于程序预设。",
+  "width_unit": "0.01 mm",
+  "notes": [
+    "图层清单是各图种可能使用的标识。某一页可编辑的字段以实际预览返回的 appearance 为准。",
+    "以 styles 分别保存 layers、frame、legend。工作台按照同名图层或条目套用，建议在样式名称中写明适用图号。",
+    "只有图层画法受影响，点形不改变模型坐标和断面计算。图例条目 sync 为 true 时，指定的符号属性优先于图层。",
+    "手动样式可覆盖默认值。调整后应在工作台核对最终画面、图例、灰度及正式出图要求。不得伪造签名或审批。",
+    "scope 标明图种适用范围。rules[].parameters 内数值按本条 unit 表示。图层或图例 width 字段按 0.01 mm 整数表示，换算后还须核对字段可选值。",
+    "REPORT 汇总封存图类别。工作台将各图种分别保存，实际页面的 appearance.family 决定哪些字段可用。",
+    "style_reviews 表中的规则标识用于查阅。按图种先过滤 rules，再取本次分组、字段和图种的并集。它们给出检查线索，不是参数合法性的判定条件。",
+    "evidence 标明核对深度。官方正文、条文选读和公开节选只覆盖所列条款。目录定位和标准题录仅作检索线索，相应检查方法为工作台提示。",
+    "纸面参数 paper 与 DXF 预期参数 dxf 分列。线宽按 DXF 标准档位近似，打印样式可覆盖。点划线按纸面节距写入。"
+  ],
+  "label": "道路平面",
+  "layer_keys": [
+    "ALIGNMENT",
+    "GRID",
+    "GRID_BORDER",
+    "GRID_TEXT",
+    "INSET_TITLE",
+    "LABEL",
+    "LEADER",
+    "NORTH",
+    "NOTES",
+    "OPEN_END",
+    "PAVEMENT_EDGE",
+    "PROFILE_GRID",
+    "PROFILE_SELECTED",
+    "PROFILE_TEXT",
+    "PROFILE_TRACE",
+    "SCALE",
+    "SELECTED",
+    "STATION_RULE",
+    "STATION_TABLE",
+    "STA_MARK",
+    "TABLE",
+    "TABLE_TEXT",
+    "TERRAIN_20M"
+  ],
+  "recommended_layers": {
+    "ALIGNMENT": {
+      "width": 18,
+      "dash": "axis"
+    },
+    "PAVEMENT_EDGE": {
+      "width": 18,
+      "dash": "solid"
+    },
+    "PROFILE_TRACE": {
+      "width": 70,
+      "dash": "solid"
+    }
+  },
+  "style_reviews": {
+    "scope": {
+      "layers": [
+        "cad",
+        "pen"
+      ],
+      "frame": [
+        "sheet",
+        "title",
+        "road-page",
+        "road-order"
+      ],
+      "legend": [
+        "cad"
+      ]
+    },
+    "field": {
+      "color": [
+        "linework",
+        "pen"
+      ],
+      "dash": [
+        "linework",
+        "road-pens"
+      ],
+      "width": [
+        "linework",
+        "road-pens",
+        "road-clear"
+      ],
+      "symbol": [
+        "linework"
+      ],
+      "point": [
+        "linework"
+      ],
+      "fill": [
+        "linework"
+      ],
+      "textColor": [
+        "lettering",
+        "road-font"
+      ],
+      "weight": [
+        "lettering",
+        "road-font"
+      ],
+      "size": [
+        "lettering",
+        "road-font",
+        "road-dim"
+      ],
+      "heading": [
+        "lettering"
+      ],
+      "banner": [
+        "lettering",
+        "title"
+      ],
+      "reference": [
+        "lettering",
+        "title"
+      ],
+      "label": [
+        "lettering"
+      ],
+      "border": [
+        "sheet",
+        "road-page"
+      ],
+      "sample": [
+        "linework"
+      ],
+      "sync": [
+        "linework",
+        "road-pens"
+      ],
+      "accent": [
+        "lettering",
+        "linework"
+      ],
+      "panel": [
+        "lettering"
+      ]
+    },
+    "sheet": [
+      "road-plan",
+      "road-coord",
+      "road-curve"
+    ]
+  },
+  "sheet": "RD-01",
+  "appearance_families": [
+    "RD-01"
+  ],
+  "sources": {
+    "GB 50162-92": {
+      "label": "道路工程制图标准",
+      "scope": "厂矿道路等道路工程的设计和竣工图。",
+      "level": "已核目录及部分公开条文，按图种选用",
+      "url": "https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=60860&isEnterprise=Y",
+      "references": [
+        {
+          "clause": "1.0.2",
+          "url": "https://gf.cabr-fire.com/m/article-10953.htm"
+        },
+        {
+          "clause": "2.1",
+          "url": "https://gf.cabr-fire.com/article-10955.htm"
+        },
+        {
+          "clause": "2.2",
+          "url": "https://gf.cabr-fire.com/m/article-11497.htm"
+        },
+        {
+          "clause": "2.3",
+          "url": "https://gf.cabr-fire.com/m/article-11504.htm"
+        },
+        {
+          "clause": "2.4 图线",
+          "url": "https://gf.cabr-fire.com/m/article-11510.htm"
+        },
+        {
+          "clause": "表 2.4.2",
+          "url": "https://www.cctedu.net/lustersoft_file/source_file/70c67fa9-4e50-4a08-a96b-a8c5f51f2419/1518fb93-f967-438a-883a-ca34e6d912b8/63424d5a-62d2-446f-b8e7-0836a44718b8.pdf#page=13"
+        },
+        {
+          "clause": "3.1",
+          "url": "https://gf.cabr-fire.com/m/article-12161.htm"
+        },
+        {
+          "clause": "3.2",
+          "url": "https://gf.cabr-fire.com/m/article-12186.htm"
+        },
+        {
+          "clause": "3.3",
+          "url": "https://gf.cabr-fire.com/m/article-12188.htm"
+        },
+        {
+          "clause": "2.5 坐标",
+          "url": "https://gf.cabr-fire.com/m/article-11512.htm"
+        },
+        {
+          "clause": "2.6 比例",
+          "url": "https://gf.cabr-fire.com/m/article-11515.htm"
+        },
+        {
+          "clause": "2.7 尺寸标注",
+          "url": "https://gf.cabr-fire.com/m/article-12073.htm"
+        },
+        {
+          "clause": "2.9 计量单位",
+          "url": "https://gf.cabr-fire.com/m/article-12147.htm"
+        },
+        {
+          "clause": "2.10 图纸编排",
+          "url": "https://gf.cabr-fire.com/m/article-12148.htm"
+        }
+      ]
+    },
+    "GB/T 14689-2008": {
+      "label": "技术制图 图纸幅面和格式",
+      "scope": "通用幅面参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6C3BD0FCD8FFFE7CEC6404FB0180EA96&refer=outter"
+    },
+    "GB/T 10609.1-2008": {
+      "label": "技术制图 标题栏",
+      "scope": "通用标题栏参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=0F8577CB9AB82D5819048A87920CABAB"
+    },
+    "GB/T 14690-1993": {
+      "label": "技术制图 比例",
+      "scope": "通用制图比例参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C111329A862219BCCCAAF32E14FF4CD0"
+    },
+    "GB/T 18229-2000": {
+      "label": "CAD工程制图规则",
+      "scope": "CAD 工程图的一般表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F1ECC9E7F3CA3C4D075F1B1746DE62B6"
+    },
+    "GB/T 18686-2002": {
+      "label": "技术制图 CAD系统用图线的表示",
+      "scope": "CAD 图线表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F012C10942F9B58CEF1D4DB93D710BE3"
+    },
+    "GB/T 20257.1-2017": {
+      "label": "国家基本比例尺地图图式 第1部分",
+      "scope": "仅作 1∶500、1∶1000、1∶2000 地形底图参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=79A910C639883356F324E7A6DCC0C289"
+    },
+    "GB/T 14691-1993": {
+      "label": "技术制图 字体",
+      "scope": "技术图样中的文字、数字与字母。印刷成品另核专业字高要求。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=44F8A8E5B9D37004AB8445B42992B1BC"
+    },
+    "GB/T 17450-1998": {
+      "label": "技术制图 图线",
+      "scope": "通用图线表达。具体专业的线型、线宽和图式另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=ED5D794A6EFCD039618233C957C058DB"
+    },
+    "GB/T 14692-2008": {
+      "label": "技术制图 投影法",
+      "scope": "图样采用的投影和观察方向。测绘坐标基准与投影带另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=1072044E4F129FBC0423C354C2D6FE51"
+    },
+    "GB/T 17451-1998": {
+      "label": "技术制图 图样画法 视图",
+      "scope": "主视图、局部视图及方向标识的复核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=67A24B951CEF91989FE8DB3D95283155"
+    }
+  },
+  "rules": [
+    {
+      "id": "sheet",
+      "source": "GB/T 14689-2008",
+      "clause": "幅面和格式",
+      "mode": "inspect",
+      "title": "图幅",
+      "text": "核对实际纸幅、打印方向、装订边和打印倍率。工作台原生图用 A3 横向，出 PDF 后按 100% 打印。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图框",
+        "图幅",
+        "纸张",
+        "装订"
+      ]
+    },
+    {
+      "id": "title",
+      "source": "GB/T 10609.1-2008",
+      "clause": "标题栏",
+      "mode": "manual",
+      "title": "图签",
+      "text": "逐项核实项目、图名、图号、专业、阶段、版本、比例、日期及设计校审签字。当前复核模板保留未审签或教学说明。",
+      "evidence": "标准题录",
+      "keywords": [
+        "标题栏",
+        "图框",
+        "图签",
+        "签字"
+      ]
+    },
+    {
+      "id": "scale",
+      "source": "GB/T 14690-1993",
+      "clause": "比例",
+      "mode": "inspect",
+      "title": "图面比例",
+      "text": "核对主图比例与单位。插图、纵横比例、纸面坐标和模型单位逐项确认。显示缩放不改变出图比例。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "cad",
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "mode": "manual",
+      "title": "CAD 交付",
+      "text": "检查对应 CAD 图层、模型单位、字形替换和打印样式。现场使用前按同一基点复核模型与图纸。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图层",
+        "DXF",
+        "DWG",
+        "PDF",
+        "线型"
+      ]
+    },
+    {
+      "id": "pen",
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "mode": "inspect",
+      "title": "笔宽和线型",
+      "text": "查线宽、虚实和灰度可读性，确认打印线型尺度。工作台宽度字段按 0.01 mm 存储。",
+      "evidence": "标准题录",
+      "keywords": [
+        "线宽",
+        "虚线",
+        "点划线"
+      ]
+    },
+    {
+      "id": "lettering",
+      "source": "GB/T 14691-1993",
+      "clause": "字体",
+      "mode": "manual",
+      "title": "字形辨识",
+      "text": "打印核对汉字、数字、单位和上下标，检查细小文字、缺字、重叠与裁切。程序字号和纸面实测字高需分别核实。",
+      "evidence": "标准题录",
+      "keywords": [
+        "字体",
+        "字号",
+        "字高"
+      ]
+    },
+    {
+      "id": "linework",
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "mode": "inspect",
+      "title": "图线辨识",
+      "text": "对照原图和灰度样张，检查线型、交接、粗细和白底可见性。白色笔画提示是程序筛查，不能代替打印检查。",
+      "evidence": "标准题录",
+      "keywords": [
+        "颜色",
+        "白色",
+        "灰度",
+        "黑白",
+        "线型"
+      ]
+    },
+    {
+      "id": "projection",
+      "source": "GB/T 14692-2008",
+      "clause": "投影法",
+      "mode": "manual",
+      "title": "投影方向",
+      "text": "区分平面投影、法向断面、纵断和局部示意。先确认视向、轴向、单位和比例，再对照模型。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "views",
+      "source": "GB/T 17451-1998",
+      "clause": "视图",
+      "mode": "manual",
+      "title": "视图定位",
+      "text": "核对主视图、局部图、定位图之间的对应位置、方向标记和比例。不同视图的量距范围分开确认。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "road-page",
+      "source": "GB 50162-92",
+      "clause": "2.1.1、2.2.1～2.2.4",
+      "mode": "manual",
+      "title": "装订和图签",
+      "text": "A3 横向图框核对 30 mm 装订边和其余 10 mm 留边。右下图标（标题栏）和会签栏另有格式和线宽。复核模板未含完整签署栏。",
+      "parameters": {
+        "unit": "mm",
+        "orientation": "landscape",
+        "format": "A3",
+        "paper": [
+          420,
+          297
+        ],
+        "binding": 30,
+        "other": 10,
+        "title_outline": 0.7,
+        "title_inside": 0.25,
+        "countersign_outline": 0.5,
+        "countersign_inside": 0.25
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "道路图框",
+        "会签",
+        "标题栏",
+        "2.2.2",
+        "2.2.3"
+      ]
+    },
+    {
+      "id": "road-font",
+      "source": "GB 50162-92",
+      "clause": "2.3.1～2.3.3、2.3.11",
+      "mode": "manual",
+      "title": "文字字高",
+      "text": "核实打印件中文字、数字和符号字高。实际字高取决于字形，图面标称字号不等同于字高。缩小复制时另查适用条件。",
+      "parameters": {
+        "unit": "mm",
+        "character_height_series": [
+          2.5,
+          3.5,
+          5,
+          7,
+          10,
+          14,
+          20
+        ]
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "字号",
+        "字体",
+        "2.3.2"
+      ]
+    },
+    {
+      "id": "road-clear",
+      "source": "GB 50162-92",
+      "clause": "2.4.4～2.4.6",
+      "mode": "inspect",
+      "title": "图线净距",
+      "text": "标称净距下限 0.7 mm。仅初筛主图有效平行实线片段。虚线接续、点划线交点、文字避让和未覆盖区域须查图。",
+      "parameters": {
+        "unit": "mm",
+        "minimum_clearance": 0.7
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "线间距",
+        "线距",
+        "平行线",
+        "虚线",
+        "点划线",
+        "2.4.5"
+      ]
+    },
+    {
+      "id": "road-pens",
+      "source": "GB 50162-92",
+      "clause": "2.4.1～2.4.3",
+      "mode": "inspect",
+      "title": "线宽组",
+      "text": "先查 2.4.1 线宽系列，另核单图档数和线宽组合。单图宜不超过三档，复杂图另核。工作台预设 0.70、0.35、0.18 mm，仅偏离预设不能判为不合格。",
+      "parameters": {
+        "unit": "mm",
+        "preferred_count_max": 3,
+        "workbench": [
+          0.7,
+          0.35,
+          0.18
+        ],
+        "alternative_example": [
+          0.5,
+          0.25,
+          0.13
+        ],
+        "order": [
+          "heavy",
+          "medium",
+          "fine"
+        ],
+        "series": [
+          0.13,
+          0.18,
+          0.25,
+          0.35,
+          0.5,
+          0.7,
+          1,
+          1.4,
+          2
+        ]
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "线宽档位",
+        "参考线宽",
+        "笔宽",
+        "线型",
+        "2.4.2"
+      ]
+    },
+    {
+      "id": "road-plan",
+      "source": "GB 50162-92",
+      "clause": "3.1.1、3.1.2",
+      "mode": "inspect",
+      "title": "路线平面",
+      "text": "道路中线用细点划线。核实里程方向和桩号顺序，分清设计路线、道面边缘与路基边缘。右侧高程趋势图另核横纵比例。",
+      "evidence": "条文选读",
+      "keywords": [
+        "中线",
+        "指北针",
+        "道路平面"
+      ]
+    },
+    {
+      "id": "road-coord",
+      "source": "GB 50162-92",
+      "clause": "2.5.1～2.5.3",
+      "mode": "manual",
+      "title": "测量坐标",
+      "text": "测量图的 X 轴沿南北，Y 轴沿东西。对照 CAD 的东、北坐标顺序，切勿直接交换模型坐标。省去公共前缀时另注，控制点坐标以米标至小数点后三位。",
+      "parameters": {
+        "unit": "m",
+        "x_direction": "NS",
+        "y_direction": "EW",
+        "control_point_decimals": 3
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "指北标志",
+        "坐标轴",
+        "2.5.2"
+      ]
+    },
+    {
+      "id": "road-scale",
+      "source": "GB 50162-92",
+      "clause": "2.6.1～2.6.3",
+      "mode": "manual",
+      "title": "视图比例",
+      "text": "各视图按实际尺寸和布图选择比例，核实图名附近或图签中的标注。纵横比例不同时分列两向，不能用同一倍率量算。",
+      "evidence": "条文选读",
+      "keywords": [
+        "比例尺",
+        "2.6.2"
+      ]
+    },
+    {
+      "id": "road-dim",
+      "source": "GB 50162-92",
+      "clause": "2.7.1～2.7.4",
+      "mode": "manual",
+      "title": "尺寸线",
+      "text": "计量取标注数值。核对细实线、尺寸界线、起止符和数字。尺寸线平行被注长度，避开数字。另查界线伸出量及平行尺寸线间距。",
+      "parameters": {
+        "unit": "mm",
+        "extension_preferred": [
+          1,
+          3
+        ],
+        "parallel_spacing_option": [
+          5,
+          15
+        ]
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "尺寸标注",
+        "2.7.2",
+        "2.7.3"
+      ]
+    },
+    {
+      "id": "road-grade",
+      "source": "GB 50162-92",
+      "clause": "2.7.13、2.7.14",
+      "mode": "manual",
+      "title": "标高和坡向",
+      "text": "核对标高符号的指向和位置，正标高省略正号。坡度按适用条件用百分率或比例，标注坡度的箭头指向下坡。高差的正负另按差值定义核实。",
+      "parameters": {
+        "unit": "mm",
+        "elevation_triangle_height": [
+          2,
+          3
+        ],
+        "fall_direction": "downhill"
+      },
+      "evidence": "条文选读",
+      "keywords": [
+        "坡度箭头",
+        "正负号"
+      ]
+    },
+    {
+      "id": "road-units",
+      "source": "GB 50162-92",
+      "clause": "2.9.1～2.9.5",
+      "mode": "manual",
+      "title": "工程计量单位",
+      "text": "同册统一单位符号。核实标高、里程、构件尺寸与工程量的计量单位。采用其他表示方式时在图中说明，工程数量另查取位表。",
+      "evidence": "条文选读",
+      "keywords": [
+        "单位换算",
+        "2.9.2",
+        "2.9.3",
+        "2.9.4"
+      ]
+    },
+    {
+      "id": "road-order",
+      "source": "GB 50162-92",
+      "clause": "2.10.1～2.10.3",
+      "mode": "manual",
+      "title": "成册顺序",
+      "text": "道路工程交付时核实封面、扉页、目录、说明、数量、位置及工程图的顺序。封面资料和签署由编制方准备。目录有图框，目录本身不编入图号和页号。",
+      "evidence": "条文选读",
+      "keywords": [
+        "目录",
+        "扉页",
+        "图纸编排",
+        "2.10.2"
+      ]
+    },
+    {
+      "id": "road-curve",
+      "source": "GB 50162-92",
+      "clause": "3.1.3、3.1.4",
+      "mode": "manual",
+      "title": "平曲线要素",
+      "text": "适用时对照测设资料核实曲线特征点、桩号及曲线要素表。只有折线或缺少线形定义时不得自动反推半径和缓和曲线参数。",
+      "evidence": "条文选读"
+    },
+    {
+      "id": "terrain",
+      "source": "GB/T 20257.1-2017",
+      "clause": "条件适用",
+      "mode": "manual",
+      "title": "地形底图",
+      "text": "仅在使用本分册所列比例尺的地形底图时查相应图式。底图比例与成图比例可能不同。",
+      "evidence": "标准题录"
+    }
+  ],
+  "legend_keys": [
+    "ALIGNMENT",
+    "PAVEMENT_EDGE",
+    "TERRAIN_20M",
+    "OPEN_END",
+    "SELECTED"
+  ],
+  "labels": {
+    "ALIGNMENT": "路线中线",
+    "GRID": "坐标网",
+    "GRID_BORDER": "坐标网边框",
+    "GRID_TEXT": "坐标注记",
+    "INSET_TITLE": "附图与附表标题",
+    "LABEL": "引注文字",
+    "LEADER": "引线",
+    "NORTH": "指北针",
+    "NOTES": "图纸说明",
+    "OPEN_END": "待核断面",
+    "PAVEMENT_EDGE": "行车道面边界",
+    "PROFILE_GRID": "纵断面网格",
+    "PROFILE_SELECTED": "当前桩标记",
+    "PROFILE_TEXT": "纵断面坐标注记",
+    "PROFILE_TRACE": "中桩设计高程",
+    "SCALE": "比例尺",
+    "SELECTED": "所选中桩",
+    "STATION_RULE": "桩号表格线",
+    "STATION_TABLE": "桩号表文字",
+    "STA_MARK": "桩位标记",
+    "TABLE": "表格线与底色",
+    "TABLE_TEXT": "表格文字",
+    "TERRAIN_20M": "地形等高线（20 m）"
+  },
+  "symbol_layers": [
+    "OPEN_END",
+    "PROFILE_SELECTED",
+    "SELECTED",
+    "STA_MARK"
+  ],
+  "symbol_legends": [
+    "OPEN_END",
+    "SELECTED"
+  ],
+  "style_fields": {
+    "color_format": "#rrggbb",
+    "width_unit": "0.01 mm",
+    "point_and_size_unit": "%",
+    "values": {
+      "width": [
+        9,
+        13,
+        15,
+        18,
+        20,
+        25,
+        30,
+        35,
+        40,
+        50,
+        53,
+        60,
+        70,
+        80,
+        90,
+        100,
+        106,
+        120
+      ],
+      "dash": [
+        "solid",
+        "dash",
+        "dot",
+        "axis"
+      ],
+      "weight": [
+        "bold",
+        "regular"
+      ],
+      "size": [
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110
+      ],
+      "point": [
+        60,
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "border": [
+        "single",
+        "double",
+        "corner"
+      ],
+      "sample": [
+        "short",
+        "normal",
+        "long"
+      ],
+      "symbol": [
+        "circle",
+        "square",
+        "diamond",
+        "cross"
+      ]
+    },
+    "text_limits": {
+      "heading": 14,
+      "banner": 32,
+      "reference": 14,
+      "label": 32
+    },
+    "pen": [
+      "color",
+      "dash",
+      "fill",
+      "point",
+      "symbol",
+      "width"
+    ],
+    "typography": [
+      "size",
+      "textColor",
+      "weight"
+    ],
+    "size_max": {
+      "default": 100,
+      "native_legend_item": 110
+    },
+    "frame": [
+      "border",
+      "color",
+      "width",
+      "dash",
+      "textColor",
+      "weight",
+      "size",
+      "accent",
+      "panel",
+      "banner",
+      "reference"
+    ],
+    "legend": [
+      "heading",
+      "sample",
+      "textColor",
+      "weight",
+      "size",
+      "items"
+    ],
+    "legend_item": [
+      "color",
+      "dash",
+      "fill",
+      "label",
+      "point",
+      "size",
+      "symbol",
+      "sync",
+      "textColor",
+      "weight",
+      "width"
+    ],
+    "scope": "图种范围。图页缺测、图例是否存在和单个对象的字段以 editable 为准。",
+    "sync": "开启同步时条目指定的画笔覆盖相应主图符号。关闭时主图改回图层画笔。"
+  },
+  "reference_widths": [
+    70,
+    35,
+    18
+  ],
+  "output_pens": {
+    "dxf_widths": [
+      5,
+      9,
+      13,
+      15,
+      18,
+      20,
+      25,
+      30,
+      35,
+      40,
+      50,
+      53,
+      60,
+      70,
+      80,
+      90,
+      100,
+      106,
+      120,
+      140,
+      158,
+      200,
+      211
+    ],
+    "width_unit": "0.01 mm",
+    "dash_mm": {
+      "solid": [],
+      "dash": [
+        3.0,
+        1.5
+      ],
+      "dot": [
+        0.5,
+        1.2
+      ],
+      "axis": [
+        6.0,
+        1.5,
+        1.0,
+        1.5
+      ]
+    },
+    "note": "宽度按最邻近的 DXF 线宽档写入，等距取细档。线型保留纸上线段及间距，按锁定视口复核。",
+    "road_series": [
+      13,
+      18,
+      25,
+      35,
+      50,
+      70,
+      100,
+      140,
+      200
+    ]
+  }
+}

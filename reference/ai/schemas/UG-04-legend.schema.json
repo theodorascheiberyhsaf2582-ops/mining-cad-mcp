@@ -1,0 +1,519 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UG-04 局部通风复核 图例",
+  "description": "参考索引 2027.01.01.4。仅限定图种，实际图页可能缺少部分对象或字段。只传要修改的字段。单组单行 JSON，整数不用小数点。实际字形、字符、字节数、图例接管和本页适用性须经 cad_style_assess 和图面复核。",
+  "$defs": {
+    "heading": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 14,
+      "pattern": "^[^<>\\s\\x00-\\x1f\\x7f](?:[^<>\\x00-\\x1f\\x7f]*[^<>\\s\\x00-\\x1f\\x7f])?$"
+    },
+    "color": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 7,
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "小写 #rrggbb"
+    },
+    "dash": {
+      "type": "string",
+      "enum": [
+        "solid",
+        "dash",
+        "dot",
+        "axis"
+      ]
+    },
+    "fill": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 7,
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "小写 #rrggbb"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[^<>\\s\\x00-\\x1f\\x7f](?:[^<>\\x00-\\x1f\\x7f]*[^<>\\s\\x00-\\x1f\\x7f])?$"
+    },
+    "point": {
+      "type": "integer",
+      "enum": [
+        60,
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "description": "%"
+    },
+    "legend_size": {
+      "type": "integer",
+      "enum": [
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110
+      ],
+      "description": "%"
+    },
+    "sync": {
+      "type": "boolean",
+      "description": "同步时，显式指定的图例画笔优先于关联的主图画笔。"
+    },
+    "textColor": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 7,
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "小写 #rrggbb"
+    },
+    "weight": {
+      "type": "string",
+      "enum": [
+        "bold",
+        "regular"
+      ]
+    },
+    "width": {
+      "type": "integer",
+      "enum": [
+        9,
+        13,
+        15,
+        18,
+        20,
+        25,
+        30,
+        35,
+        40,
+        50,
+        53,
+        60,
+        70,
+        80,
+        90,
+        100,
+        106,
+        120
+      ],
+      "description": "0.01 mm"
+    },
+    "size": {
+      "type": "integer",
+      "enum": [
+        80,
+        85,
+        90,
+        95,
+        100
+      ],
+      "description": "%"
+    }
+  },
+  "type": "object",
+  "minProperties": 1,
+  "properties": {
+    "schema": {
+      "const": "mining-cad-preset/1"
+    },
+    "scope": {
+      "const": "legend"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^.\\s<>:\"/\\\\|?*\\x00-\\x1f\\x7f](?:[^<>:\"/\\\\|?*\\x00-\\x1f\\x7f]*[^.\\s<>:\"/\\\\|?*\\x00-\\x1f\\x7f])?$",
+      "not": {
+        "enum": [
+          "__proto__",
+          "constructor",
+          "prototype"
+        ]
+      }
+    },
+    "data": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "heading": {
+          "$ref": "#/$defs/heading"
+        },
+        "items": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "VENT_DOOR": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "风门"
+            },
+            "VENT_REGULATOR": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "调节风窗"
+            },
+            "VENT_STOPPING": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "密闭"
+            },
+            "VENT_CURTAIN": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "风帘"
+            },
+            "VENT_FOCUS": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "选中风路"
+            },
+            "VENT_FORWARD": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "正向风量"
+            },
+            "VENT_REVERSE": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "反向风量"
+            },
+            "VENT_ZERO": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "零或近零风量"
+            },
+            "VENT_MISSING": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "color": {
+                  "$ref": "#/$defs/color"
+                },
+                "dash": {
+                  "$ref": "#/$defs/dash"
+                },
+                "fill": {
+                  "$ref": "#/$defs/fill"
+                },
+                "label": {
+                  "$ref": "#/$defs/label"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "size": {
+                  "$ref": "#/$defs/legend_size"
+                },
+                "sync": {
+                  "$ref": "#/$defs/sync"
+                },
+                "textColor": {
+                  "$ref": "#/$defs/textColor"
+                },
+                "weight": {
+                  "$ref": "#/$defs/weight"
+                },
+                "width": {
+                  "$ref": "#/$defs/width"
+                }
+              },
+              "additionalProperties": false,
+              "title": "风量缺测或冲突"
+            }
+          },
+          "additionalProperties": false,
+          "maxProperties": 64
+        },
+        "size": {
+          "$ref": "#/$defs/size"
+        },
+        "textColor": {
+          "$ref": "#/$defs/textColor"
+        },
+        "weight": {
+          "$ref": "#/$defs/weight"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "scope",
+    "name",
+    "data"
+  ]
+}

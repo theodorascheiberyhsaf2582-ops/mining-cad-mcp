@@ -1,0 +1,13 @@
+{
+  "data": {
+    "SECTION_POINT": {
+      "color": "#7342b3",
+      "fill": "#7342b3",
+      "point": 140,
+      "symbol": "square"
+    }
+  },
+  "name": "断面方形点",
+  "schema": "mining-cad-preset/1",
+  "scope": "layers"
+}

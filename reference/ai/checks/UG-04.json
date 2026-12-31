@@ -1,0 +1,2007 @@
+{
+  "schema": "mining-cad-check/1",
+  "sheet": "UG-04",
+  "label": "局部通风复核",
+  "version": "2027.01.01.4",
+  "mono": false,
+  "verified_on": "2027-01-01",
+  "scope": "金属非金属地下矿山局部风网复核。本页不表示全矿通风系统。按记录区分门型，未标注时请回通风设施核实。",
+  "page_family": "UG-04",
+  "page": {
+    "number": 1,
+    "total": 1,
+    "family_count": 1,
+    "scope": "family"
+  },
+  "limits": "仅为标准索引、条文摘要和工作台检查项。未核对标准原表的数值不设为法定限制。资料、现场、签字和适用版本由专业人员复核。参考笔宽组属于程序预设。",
+  "reference": {},
+  "width_unit": "0.01 mm",
+  "facts": [
+    {
+      "rule": "sheet",
+      "label": "输出纸幅",
+      "value": "A3 横向 420 × 297 mm。按实际大小打印。",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "scale",
+      "label": "主图比例",
+      "value": "1 : 2000 · 平面坐标 / m",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "mine-view",
+      "label": "指北标志",
+      "value": "检出指北图层，仍须按坐标基准核向。",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "lettering",
+      "label": "最小字号",
+      "value": "图面标称 2.80 mm。按打印件核实字形和可读性。",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "pen",
+      "label": "全图笔宽",
+      "value": "20 档，范围 0.130～0.860 mm",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "pen",
+      "label": "PDF → DXF 笔宽",
+      "value": "0.14 → 0.13、0.22 → 0.20、0.28 → 0.30、0.32 → 0.30 等 13 组 mm。按 A3 锁定视口复核，打印样式可能覆盖线宽。",
+      "state": "difference",
+      "ref": null
+    },
+    {
+      "rule": "vent",
+      "label": "本图范围",
+      "value": "选列 7/7 条实体风路，设施 4/4 处。全矿设备、构筑物和隔离区域需另核。",
+      "state": "manual",
+      "ref": null
+    },
+    {
+      "rule": "vent",
+      "label": "风量来源",
+      "value": "VSM 存档。本次出图未运行原厂解算。",
+      "state": "manual",
+      "ref": null
+    },
+    {
+      "rule": "vent",
+      "label": "风向判读",
+      "value": "正向 3，反向 1，零 1，近零 1，缺测 1，冲突 0。",
+      "state": "attention",
+      "ref": null
+    },
+    {
+      "rule": "vent-door-type",
+      "label": "本页风门",
+      "value": "普通 0，自动 0，调节 0，门型待核 1。按选列表统计，调节风窗另列。",
+      "state": "attention",
+      "ref": null
+    },
+    {
+      "rule": "vent-current",
+      "label": "图纸更新",
+      "value": "本页无全矿图更新台账或签字。按实际矿山阶段核实最近修订。",
+      "state": "manual",
+      "ref": null
+    },
+    {
+      "rule": "title",
+      "label": "图签",
+      "value": "图号、图名、比例和单位已显示。阶段、日期、版本和签字另核。",
+      "state": "manual",
+      "ref": null
+    }
+  ],
+  "rules": [
+    {
+      "id": "sheet",
+      "source": "GB/T 14689-2008",
+      "clause": "幅面和格式",
+      "mode": "inspect",
+      "title": "图幅",
+      "text": "核对实际纸幅、打印方向、装订边和打印倍率。工作台原生图用 A3 横向，出 PDF 后按 100% 打印。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图框",
+        "图幅",
+        "纸张",
+        "装订"
+      ]
+    },
+    {
+      "id": "title",
+      "source": "GB/T 10609.1-2008",
+      "clause": "标题栏",
+      "mode": "manual",
+      "title": "图签",
+      "text": "逐项核实项目、图名、图号、专业、阶段、版本、比例、日期及设计校审签字。当前复核模板保留未审签或教学说明。",
+      "evidence": "标准题录",
+      "keywords": [
+        "标题栏",
+        "图框",
+        "图签",
+        "签字"
+      ]
+    },
+    {
+      "id": "scale",
+      "source": "GB/T 14690-1993",
+      "clause": "比例",
+      "mode": "inspect",
+      "title": "图面比例",
+      "text": "核对主图比例与单位。插图、纵横比例、纸面坐标和模型单位逐项确认。显示缩放不改变出图比例。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "cad",
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "mode": "manual",
+      "title": "CAD 交付",
+      "text": "检查对应 CAD 图层、模型单位、字形替换和打印样式。现场使用前按同一基点复核模型与图纸。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图层",
+        "DXF",
+        "DWG",
+        "PDF",
+        "线型"
+      ]
+    },
+    {
+      "id": "pen",
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "mode": "inspect",
+      "title": "笔宽和线型",
+      "text": "查线宽、虚实和灰度可读性，确认打印线型尺度。工作台宽度字段按 0.01 mm 存储。",
+      "evidence": "标准题录",
+      "keywords": [
+        "线宽",
+        "虚线",
+        "点划线"
+      ]
+    },
+    {
+      "id": "lettering",
+      "source": "GB/T 14691-1993",
+      "clause": "字体",
+      "mode": "manual",
+      "title": "字形辨识",
+      "text": "打印核对汉字、数字、单位和上下标，检查细小文字、缺字、重叠与裁切。程序字号和纸面实测字高需分别核实。",
+      "evidence": "标准题录",
+      "keywords": [
+        "字体",
+        "字号",
+        "字高"
+      ]
+    },
+    {
+      "id": "linework",
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "mode": "inspect",
+      "title": "图线辨识",
+      "text": "对照原图和灰度样张，检查线型、交接、粗细和白底可见性。白色笔画提示是程序筛查，不能代替打印检查。",
+      "evidence": "标准题录",
+      "keywords": [
+        "颜色",
+        "白色",
+        "灰度",
+        "黑白",
+        "线型"
+      ]
+    },
+    {
+      "id": "projection",
+      "source": "GB/T 14692-2008",
+      "clause": "投影法",
+      "mode": "manual",
+      "title": "投影方向",
+      "text": "区分平面投影、法向断面、纵断和局部示意。先确认视向、轴向、单位和比例，再对照模型。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "views",
+      "source": "GB/T 17451-1998",
+      "clause": "视图",
+      "mode": "manual",
+      "title": "视图定位",
+      "text": "核对主视图、局部图、定位图之间的对应位置、方向标记和比例。不同视图的量距范围分开确认。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "mine-index",
+      "source": "GB/T 50564-2010",
+      "clause": "1.0.4、2.1.1～2.1.4",
+      "mode": "manual",
+      "title": "图纸目录",
+      "text": "采矿和井建成果需核对图纸目录、编号顺序、设计阶段及计量单位。复制地质底图时保留原地质图例，新增内容另核符号。",
+      "evidence": "公开节选"
+    },
+    {
+      "id": "mine-page",
+      "source": "GB/T 50564-2010",
+      "clause": "2.2～2.8",
+      "mode": "manual",
+      "title": "版式",
+      "text": "针对采矿和井建专业图，按阶段核对规格、标题栏、比例、文字、数字、图线、字母符号和精度。原表尺寸由专业人员核定。",
+      "evidence": "目录定位",
+      "keywords": [
+        "标题栏",
+        "会签",
+        "矿山图框",
+        "图线",
+        "数字",
+        "精度",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "2.7"
+      ]
+    },
+    {
+      "id": "mine-view",
+      "source": "GB/T 50564-2010",
+      "clause": "3.1～3.4",
+      "mode": "manual",
+      "title": "视图",
+      "text": "核实投影方向、尺寸单位、标高、坐标与基准。平面图查指北和坐标网，剖面图查剖切位置与视向。",
+      "evidence": "目录定位",
+      "keywords": [
+        "指北针",
+        "指北标志",
+        "坐标网",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": "mine-legend",
+      "source": "GB/T 50564-2010",
+      "clause": "第 4、5 章",
+      "mode": "manual",
+      "title": "图例和表格",
+      "text": "对照正式图例、单位图式和原底图逐项复核。工作台示例中的符号与配色属于可编辑样式。",
+      "evidence": "目录定位",
+      "keywords": [
+        "矿山图例",
+        "采矿图例",
+        "井巷图例",
+        "图例样式"
+      ]
+    },
+    {
+      "id": "mine-size",
+      "source": "GB/T 50564-2010",
+      "clause": "2.2.1",
+      "mode": "manual",
+      "title": "加长图幅",
+      "text": "加长前按图幅核对允许的方向和步长。A0 仅沿长边，A1 至 A3 可沿长边或宽边。以原对应边长的八分之一递增，宽度上限另按 A0 宽边复核。工作台仅导出基本 A3。",
+      "parameters": {
+        "unit": "原边长",
+        "step_fraction": 0.125,
+        "formats": [
+          "A0",
+          "A1",
+          "A2",
+          "A3"
+        ]
+      },
+      "evidence": "公开节选",
+      "keywords": [
+        "采矿图幅",
+        "图框",
+        "A0",
+        "A1",
+        "A2",
+        "A3"
+      ]
+    },
+    {
+      "id": "mine-block",
+      "source": "GB/T 50564-2010",
+      "clause": "2.3",
+      "mode": "manual",
+      "title": "采矿图签",
+      "text": "按采矿专业标题栏章节核对项目、阶段、图名、图号、比例、签署与修订。实际格数、尺寸和签署要求须查正式图表。",
+      "evidence": "目录定位",
+      "keywords": [
+        "采矿标题栏",
+        "采矿图框",
+        "图框样式",
+        "会签"
+      ]
+    },
+    {
+      "id": "mine-dimension",
+      "source": "GB/T 50564-2010",
+      "clause": "3.2、3.3",
+      "mode": "manual",
+      "title": "采矿尺寸和标高",
+      "text": "按专业图分别核对标注值、尺寸单位、标高基准及标注位置。断面局部坐标不可直接当成矿区高程。",
+      "evidence": "目录定位",
+      "keywords": [
+        "尺寸标注",
+        "巷道断面",
+        "断面图",
+        "井巷"
+      ]
+    },
+    {
+      "id": "mine",
+      "source": "GB 16423-2020",
+      "clause": "4.1.10",
+      "mode": "manual",
+      "title": "地下图件范围",
+      "text": "核查地形地质、水文地质平剖面、井上井下对照、开拓、中段及各系统和避灾图件。核对相邻矿山或采区空间关系、采空区等标记，区分现有与拟建工程。",
+      "evidence": "官方正文",
+      "keywords": [
+        "井巷",
+        "地下矿"
+      ]
+    },
+    {
+      "id": "mine-stage",
+      "source": "矿安〔2022〕4号",
+      "clause": "第十四项",
+      "mode": "manual",
+      "title": "纸质现状图",
+      "text": "按该文件所列图件核实纸质现状图更新记录。基建期至少每月，生产期至少每三个月，需主要负责人签字确认。变化时及时更新，另核最新监管要求。",
+      "evidence": "官方文件",
+      "keywords": [
+        "更新周期",
+        "签字"
+      ]
+    },
+    {
+      "id": "vent",
+      "source": "GB 16423-2020",
+      "clause": "6.6.2.1",
+      "mode": "inspect",
+      "title": "通风系统图范围",
+      "text": "核查通风设备、风量、风向、构筑物与隔离区域。局部复核图只反映选列风路，不能代替全矿通风系统图。",
+      "evidence": "官方正文",
+      "keywords": [
+        "风量",
+        "风向",
+        "风机",
+        "风网",
+        "风图"
+      ]
+    },
+    {
+      "id": "vent-current",
+      "source": "KA 30-2026",
+      "clause": "7.4",
+      "mode": "manual",
+      "title": "全矿通风图更新",
+      "text": "按现场和生产变化及时修图。全矿图需反映实际风网、设备、风量及流向、构筑物、隔离范围。基建矿山至少每月更新一次，生产矿山至少每三个月一次，由主要负责人签字确认。",
+      "parameters": {
+        "applies_to": "full_mine_ventilation_plan",
+        "construction_update_months": 1,
+        "production_update_months": 3,
+        "signature": "主要负责人",
+        "local_check_only": true
+      },
+      "evidence": "官方正文",
+      "keywords": [
+        "风图",
+        "风网",
+        "更新周期",
+        "签字"
+      ]
+    },
+    {
+      "id": "vent-scope",
+      "clause": "1、4.1.13",
+      "title": "风网覆盖",
+      "text": "先按矿种和阶段核适用范围。对照全部开拓井巷核查网络和相关风路。局部邻接图选列的实体风路与全矿风网存在范围差异。",
+      "source": "KA 30-2026",
+      "mode": "manual",
+      "evidence": "官方正文"
+    },
+    {
+      "id": "vent-facility",
+      "clause": "3.17、4.5、7.7",
+      "title": "设施类别",
+      "text": "按记录核实风门、风桥、风窗和挡风墙等构筑物及状态。工作台的风帘标记不能直接认定为空气幕，教学符号不能证明现场配置。",
+      "source": "KA 30-2026",
+      "mode": "manual",
+      "evidence": "官方正文",
+      "keywords": [
+        "通风设施",
+        "风图",
+        "风网",
+        "风门",
+        "风窗",
+        "密闭",
+        "风帘",
+        "调节风窗",
+        "挡风墙"
+      ]
+    },
+    {
+      "id": "vent-door-type",
+      "title": "风门分类标注",
+      "source": "GB/T 50564-2010",
+      "clause": "4.0.6（执法公示引条，原表待核）",
+      "text": "按记录区分普通风门、自动风门和调节风门。类别缺失时标为门型待核，不得由开闭状态或风阻推断。调节风窗另列。工作台共用风门示意符号，以文字区分，正式符号应对照原表。",
+      "mode": "inspect",
+      "evidence": "政府公示案例",
+      "keywords": [
+        "风门",
+        "门型",
+        "通风图",
+        "风图",
+        "自动门",
+        "普通门",
+        "调节门",
+        "图例",
+        "门型待核",
+        "door_type",
+        "VENT_DOOR"
+      ],
+      "parameters": {
+        "kind": "door",
+        "field": "door_type",
+        "values": {
+          "ordinary": "普通风门",
+          "automatic": "自动风门",
+          "regulating": "调节风门"
+        },
+        "unclassified": "unknown",
+        "scope": "仅本图选列风路。未知值仅用于摘要。模型未标注时省略门型。",
+        "effect": "标注分类，不改变风阻和运行状态。",
+        "style": "VENT_DOOR 同类风门共用，不用于修改门型。"
+      }
+    },
+    {
+      "id": "vent-points",
+      "clause": "6.2.1、6.3.1",
+      "title": "测点资料",
+      "text": "对照系统图核实测风位置、阻力测线和测点。区分实测记录、独立试算、软件存档及其方向基准。缺测不能当作零风量。",
+      "source": "KA 30-2026",
+      "mode": "manual",
+      "evidence": "官方正文"
+    }
+  ],
+  "sources": {
+    "GB/T 50564-2010": {
+      "label": "金属非金属矿山采矿制图标准",
+      "scope": "采矿和井建的设计图、通用图。跨专业时另查相应标准。",
+      "level": "已核目录、范围及部分公开条文。风门分类另参考执法公示，未核 4.0.6 原表。图例和尺寸表须查正式版本。",
+      "url": "https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56862",
+      "references": [
+        {
+          "clause": "范围",
+          "url": "https://www.ndls.org.cn/standard/detail/4979aa32d18c05a05b441546474e0947"
+        },
+        {
+          "clause": "部分条文预览，使用时请核正式文本",
+          "url": "https://www.bzxz.net/bzxz/152224.html"
+        },
+        {
+          "clause": "4.0.6 引用案例，兰陵县应急管理局 2025 年一季度行政执法结果公示",
+          "url": "https://www.lanling.gov.cn/info/1085/1405922.htm"
+        }
+      ]
+    },
+    "GB 16423-2020": {
+      "label": "金属非金属矿山安全规程",
+      "scope": "金属非金属矿山的图纸覆盖、现状与更新管理。",
+      "level": "已查公开文本第 4.1.9、4.1.10、6.6.2.1 条",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4BDAE60EAA106D3B78844741DAF3EBD8",
+      "references": [
+        {
+          "clause": "4.1.9、4.1.10",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=7"
+        },
+        {
+          "clause": "6.6.2.1",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=49"
+        }
+      ]
+    },
+    "KA 30-2026": {
+      "label": "金属非金属地下矿山通风技术规范",
+      "scope": "金属非金属地下矿山，适用阶段和排除范围见第 1 章。2026-03-01 起代替 AQ 2013.1 至 2013.5 的 2008 版。",
+      "level": "全国标准信息公共服务平台正式 PDF 已核第 1 章、4.1.13、4.5、6.2.1、6.3.1、7.4 和 7.7。",
+      "url": "https://hbba.sacinfo.org.cn/stdDetail/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6",
+      "references": [
+        {
+          "clause": "替代关系",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202602/W020260206310581861915.pdf#page=1"
+        },
+        {
+          "clause": "全国标准信息公共服务平台在线预览入口",
+          "url": "https://hbba.sacinfo.org.cn/portal/online/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6"
+        },
+        {
+          "clause": "正式 PDF 第 17 页，正文第 13 页，7.4",
+          "url": "https://hbba.sacinfo.org.cn/portal/download/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6#page=17"
+        }
+      ],
+      "effective_from": "2026-03-01",
+      "replaces": [
+        "AQ 2013.1-2008",
+        "AQ 2013.2-2008",
+        "AQ 2013.3-2008",
+        "AQ 2013.4-2008",
+        "AQ 2013.5-2008"
+      ]
+    },
+    "矿安〔2022〕4号": {
+      "label": "关于加强非煤矿山安全生产工作的指导意见",
+      "scope": "金属非金属地下矿山的基建和生产期纸质现状图。",
+      "level": "已核第十四项，现场另核最新监管要求",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202202/t20220216_408015.shtml"
+    },
+    "GB/T 14689-2008": {
+      "label": "技术制图 图纸幅面和格式",
+      "scope": "通用幅面参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6C3BD0FCD8FFFE7CEC6404FB0180EA96&refer=outter"
+    },
+    "GB/T 10609.1-2008": {
+      "label": "技术制图 标题栏",
+      "scope": "通用标题栏参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=0F8577CB9AB82D5819048A87920CABAB"
+    },
+    "GB/T 14690-1993": {
+      "label": "技术制图 比例",
+      "scope": "通用制图比例参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C111329A862219BCCCAAF32E14FF4CD0"
+    },
+    "GB/T 18229-2000": {
+      "label": "CAD工程制图规则",
+      "scope": "CAD 工程图的一般表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F1ECC9E7F3CA3C4D075F1B1746DE62B6"
+    },
+    "GB/T 18686-2002": {
+      "label": "技术制图 CAD系统用图线的表示",
+      "scope": "CAD 图线表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F012C10942F9B58CEF1D4DB93D710BE3"
+    },
+    "GB/T 14691-1993": {
+      "label": "技术制图 字体",
+      "scope": "技术图样中的文字、数字与字母。印刷成品另核专业字高要求。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=44F8A8E5B9D37004AB8445B42992B1BC"
+    },
+    "GB/T 17450-1998": {
+      "label": "技术制图 图线",
+      "scope": "通用图线表达。具体专业的线型、线宽和图式另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=ED5D794A6EFCD039618233C957C058DB"
+    },
+    "GB/T 14692-2008": {
+      "label": "技术制图 投影法",
+      "scope": "图样采用的投影和观察方向。测绘坐标基准与投影带另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=1072044E4F129FBC0423C354C2D6FE51"
+    },
+    "GB/T 17451-1998": {
+      "label": "技术制图 图样画法 视图",
+      "scope": "主视图、局部视图及方向标识的复核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=67A24B951CEF91989FE8DB3D95283155"
+    }
+  },
+  "editable": {
+    "preset_schema": "mining-cad-preset/1",
+    "example": {
+      "schema": "mining-cad-preset/1",
+      "name": "UG-04 示例",
+      "scope": "frame",
+      "data": {
+        "color": "#17566e"
+      }
+    },
+    "values": {
+      "width": [
+        9,
+        13,
+        15,
+        18,
+        20,
+        25,
+        30,
+        35,
+        40,
+        50,
+        53,
+        60,
+        70,
+        80,
+        90,
+        100,
+        106,
+        120
+      ],
+      "dash": [
+        "solid",
+        "dash",
+        "dot",
+        "axis"
+      ],
+      "weight": [
+        "bold",
+        "regular"
+      ],
+      "size": [
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110
+      ],
+      "point": [
+        60,
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "border": [
+        "single",
+        "double",
+        "corner"
+      ],
+      "sample": [
+        "short",
+        "normal",
+        "long"
+      ],
+      "symbol": [
+        "circle",
+        "square",
+        "diamond",
+        "cross"
+      ]
+    },
+    "text_limits": {
+      "heading": 14,
+      "banner": 32,
+      "reference": 14,
+      "label": 32
+    },
+    "size_max": {
+      "default": 100,
+      "legend_item": 110
+    },
+    "layers": {
+      "GRID": {
+        "label": "坐标网",
+        "base": {
+          "color": "#bcced5",
+          "dash": "solid",
+          "width": 13
+        },
+        "style": {},
+        "paper": {
+          "color": "#bcced5",
+          "dash_mm": [],
+          "width_mm": 0.13
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.13
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "GRID_BORDER": {
+        "label": "坐标网边框",
+        "base": {
+          "color": "#476171",
+          "dash": "solid",
+          "width": 20
+        },
+        "style": {},
+        "paper": {
+          "color": "#476171",
+          "dash_mm": [],
+          "width_mm": 0.22
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.2
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.22
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "GRID_TEXT": {
+        "label": "坐标注记",
+        "base": {
+          "size": 100,
+          "textColor": "#526879",
+          "weight": "regular"
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": "#526879",
+          "weight": "regular"
+        },
+        "mixed": {
+          "size_mm": [
+            3,
+            3.1
+          ]
+        }
+      },
+      "INSET_TITLE": {
+        "label": "附图与附表标题",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.1,
+            4.1
+          ],
+          "textColor": [
+            "#172f40",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "LEADER": {
+        "label": "引线",
+        "base": {
+          "color": null,
+          "dash": "solid",
+          "width": 20
+        },
+        "style": {},
+        "paper": {
+          "color": null,
+          "dash_mm": [],
+          "width_mm": 0.22
+        },
+        "mixed": {
+          "color": [
+            "#1255a0",
+            "#172f40",
+            "#633491"
+          ]
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.2
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.22
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "NORTH": {
+        "label": "指北针",
+        "base": {
+          "color": "#172f40",
+          "dash": "solid",
+          "fill": null,
+          "size": 100,
+          "textColor": "#172f40",
+          "weight": "bold",
+          "width": null
+        },
+        "style": {},
+        "paper": {
+          "color": "#172f40",
+          "dash_mm": [],
+          "fill": null,
+          "size_mm": 3.8,
+          "textColor": "#172f40",
+          "weight": "bold",
+          "width_mm": null
+        },
+        "mixed": {
+          "fill": [
+            "#172f40",
+            "#ffffff"
+          ],
+          "width_mm": [
+            0.2,
+            0.28
+          ]
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": null
+        },
+        "dxf_mixed": {
+          "width_mm": [
+            0.2,
+            0.3
+          ]
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": null
+        },
+        "original_mixed": {
+          "width_mm": [
+            0.2,
+            0.28
+          ]
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "fill",
+            "width"
+          ]
+        }
+      },
+      "NOTES": {
+        "label": "图纸说明",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.1,
+            3.12,
+            3.28
+          ],
+          "textColor": [
+            "#006f69",
+            "#172f40",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "SCALE": {
+        "label": "比例尺",
+        "base": {
+          "color": "#172f40",
+          "dash": "solid",
+          "fill": null,
+          "size": 100,
+          "textColor": null,
+          "weight": "regular",
+          "width": 20
+        },
+        "style": {},
+        "paper": {
+          "color": "#172f40",
+          "dash_mm": [],
+          "fill": null,
+          "size_mm": null,
+          "textColor": null,
+          "weight": "regular",
+          "width_mm": 0.22
+        },
+        "mixed": {
+          "fill": [
+            "#172f40",
+            "#ffffff"
+          ],
+          "size_mm": [
+            2.8,
+            3
+          ],
+          "textColor": [
+            "#172f40",
+            "#526879"
+          ]
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.2
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.22
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "fill",
+            "width"
+          ]
+        }
+      },
+      "TABLE_LINE": {
+        "label": "表格分隔线",
+        "base": {
+          "color": "#bcced5",
+          "dash": "solid",
+          "width": 15
+        },
+        "style": {},
+        "paper": {
+          "color": "#bcced5",
+          "dash_mm": [],
+          "width_mm": 0.14
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.13
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.14
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "TABLE_TEXT": {
+        "label": "表格文字",
+        "base": {
+          "size": 100,
+          "textColor": "#006f69",
+          "weight": "bold"
+        },
+        "style": {},
+        "paper": {
+          "size_mm": 3.28,
+          "textColor": "#006f69",
+          "weight": "bold"
+        }
+      },
+      "VENT_ANCHOR": {
+        "label": "设施定位点",
+        "base": {
+          "color": null,
+          "fill": "#ffffff",
+          "point": 100,
+          "symbol": "circle",
+          "width": 50
+        },
+        "style": {},
+        "paper": {
+          "color": null,
+          "fill": "#ffffff",
+          "radius_mm": 1.25,
+          "symbol": "circle",
+          "width_mm": 0.48
+        },
+        "mixed": {
+          "color": [
+            "#1255a0",
+            "#633491",
+            "#9b4a07"
+          ]
+        },
+        "dxf": {
+          "width_mm": 0.5
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.48
+        },
+        "bindings": {
+          "VENT_CURTAIN": [
+            "color",
+            "fill",
+            "point",
+            "symbol",
+            "width"
+          ],
+          "VENT_DOOR": [
+            "color",
+            "fill",
+            "point",
+            "symbol",
+            "width"
+          ],
+          "VENT_REGULATOR": [
+            "color",
+            "fill",
+            "point",
+            "symbol",
+            "width"
+          ],
+          "VENT_STOPPING": [
+            "color",
+            "fill",
+            "point",
+            "symbol",
+            "width"
+          ]
+        }
+      },
+      "VENT_AXIS": {
+        "label": "风路设计轴线",
+        "base": {
+          "color": "#638190",
+          "dash": "solid",
+          "width": 40
+        },
+        "style": {},
+        "paper": {
+          "color": "#638190",
+          "dash_mm": [],
+          "width_mm": 0.42
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.4
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.42
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_CURTAIN": {
+        "label": "风帘",
+        "base": {
+          "color": "#633491",
+          "dash": "solid",
+          "width": 50
+        },
+        "style": {},
+        "paper": {
+          "color": "#633491",
+          "dash_mm": [],
+          "width_mm": 0.48
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.5
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.48
+        },
+        "bindings": {
+          "VENT_CURTAIN": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_DETAIL": {
+        "label": "选中风路详情",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.15,
+            3.23,
+            3.28
+          ],
+          "textColor": [
+            "#006f69",
+            "#172f40",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "VENT_DOOR": {
+        "label": "风门",
+        "base": {
+          "color": "#9b4a07",
+          "dash": "solid",
+          "width": 50
+        },
+        "style": {},
+        "paper": {
+          "color": "#9b4a07",
+          "dash_mm": [],
+          "width_mm": 0.48
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.5
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.48
+        },
+        "bindings": {
+          "VENT_DOOR": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_FOCUS": {
+        "label": "选中风路",
+        "base": {
+          "color": "#154362",
+          "dash": "solid",
+          "width": 90
+        },
+        "style": {},
+        "paper": {
+          "color": "#154362",
+          "dash_mm": [],
+          "width_mm": 0.86
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.9
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.86
+        },
+        "bindings": {
+          "VENT_FOCUS": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_FORWARD": {
+        "label": "正向风量",
+        "base": {
+          "color": "#00665a",
+          "dash": "solid",
+          "width": 70
+        },
+        "style": {},
+        "paper": {
+          "color": "#00665a",
+          "dash_mm": [],
+          "width_mm": 0.72
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.7
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.72
+        },
+        "bindings": {
+          "VENT_FORWARD": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_LABEL": {
+        "label": "风路引注",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": "bold"
+        },
+        "style": {},
+        "paper": {
+          "size_mm": 3.25,
+          "textColor": null,
+          "weight": "bold"
+        },
+        "mixed": {
+          "textColor": [
+            "#1255a0",
+            "#172f40",
+            "#633491"
+          ]
+        }
+      },
+      "VENT_MISSING": {
+        "label": "风量缺测或冲突",
+        "base": {
+          "color": "#775316",
+          "dash": "solid",
+          "width": 53
+        },
+        "style": {},
+        "paper": {
+          "color": "#775316",
+          "dash_mm": [],
+          "width_mm": 0.52
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.53
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.52
+        },
+        "bindings": {
+          "VENT_MISSING": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_NODE": {
+        "label": "风路端点",
+        "base": {
+          "color": null,
+          "fill": "#ffffff",
+          "point": 100,
+          "symbol": "circle",
+          "width": 30
+        },
+        "style": {},
+        "paper": {
+          "color": null,
+          "fill": "#ffffff",
+          "radius_mm": null,
+          "symbol": "circle",
+          "width_mm": 0.32
+        },
+        "mixed": {
+          "color": [
+            "#154362",
+            "#638190"
+          ],
+          "radius_mm": [
+            0.64,
+            0.98
+          ]
+        },
+        "dxf": {
+          "width_mm": 0.3
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.32
+        },
+        "bindings": {
+          "": [
+            "color",
+            "fill",
+            "point",
+            "symbol",
+            "width"
+          ]
+        }
+      },
+      "VENT_REGISTER": {
+        "label": "风路复核表",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.05,
+            3.36
+          ],
+          "textColor": [
+            "#006f69",
+            "#1255a0",
+            "#172f40"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "VENT_REGULATOR": {
+        "label": "调节风窗",
+        "base": {
+          "color": "#1255a0",
+          "dash": "solid",
+          "width": 50
+        },
+        "style": {},
+        "paper": {
+          "color": "#1255a0",
+          "dash_mm": [],
+          "width_mm": 0.46
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.5
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.46
+        },
+        "bindings": {
+          "VENT_REGULATOR": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_REVERSE": {
+        "label": "反向风量",
+        "base": {
+          "color": "#a03863",
+          "dash": "solid",
+          "width": 70
+        },
+        "style": {},
+        "paper": {
+          "color": "#a03863",
+          "dash_mm": [],
+          "width_mm": 0.67
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.7
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.67
+        },
+        "bindings": {
+          "VENT_REVERSE": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_STOPPING": {
+        "label": "密闭",
+        "base": {
+          "color": "#ab282d",
+          "dash": "solid",
+          "width": 50
+        },
+        "style": {},
+        "paper": {
+          "color": "#ab282d",
+          "dash_mm": [],
+          "width_mm": 0.5
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.5
+        },
+        "bindings": {
+          "VENT_STOPPING": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "VENT_ZERO": {
+        "label": "零或近零风量",
+        "base": {
+          "color": "#48566c",
+          "dash": "solid",
+          "width": 50
+        },
+        "style": {},
+        "paper": {
+          "color": "#48566c",
+          "dash_mm": [],
+          "width_mm": 0.47
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.5
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.47
+        },
+        "bindings": {
+          "VENT_ZERO": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      }
+    },
+    "frame": {
+      "fields": [
+        "border",
+        "color",
+        "width",
+        "dash",
+        "textColor",
+        "weight",
+        "size",
+        "accent",
+        "panel",
+        "banner",
+        "reference"
+      ],
+      "style": {}
+    },
+    "legend": {
+      "fields": [
+        "heading",
+        "textColor",
+        "weight",
+        "size",
+        "items"
+      ],
+      "style": {},
+      "items": {
+        "VENT_CURTAIN": {
+          "label": "风帘",
+          "layer": "VENT_CURTAIN",
+          "base": {
+            "color": "#633491",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 50
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#633491",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.48
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.5
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.48
+          }
+        },
+        "VENT_DOOR": {
+          "label": "风门",
+          "layer": "VENT_DOOR",
+          "base": {
+            "color": "#9b4a07",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 50
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#9b4a07",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.48
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.5
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.48
+          }
+        },
+        "VENT_FOCUS": {
+          "label": "选中风路",
+          "layer": "VENT_FOCUS",
+          "base": {
+            "color": "#154362",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 90
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#154362",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.86
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.9
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.86
+          }
+        },
+        "VENT_FORWARD": {
+          "label": "正向风量",
+          "layer": "VENT_FORWARD",
+          "base": {
+            "color": "#00665a",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 70
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#00665a",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.72
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.7
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.72
+          }
+        },
+        "VENT_MISSING": {
+          "label": "风量缺测或冲突",
+          "layer": "VENT_MISSING",
+          "base": {
+            "color": "#775316",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 53
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#775316",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.52
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.53
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.52
+          }
+        },
+        "VENT_REGULATOR": {
+          "label": "调节风窗",
+          "layer": "VENT_REGULATOR",
+          "base": {
+            "color": "#1255a0",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 50
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#1255a0",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.46
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.5
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.46
+          }
+        },
+        "VENT_REVERSE": {
+          "label": "反向风量",
+          "layer": "VENT_REVERSE",
+          "base": {
+            "color": "#a03863",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 70
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#a03863",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.67
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.7
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.67
+          }
+        },
+        "VENT_STOPPING": {
+          "label": "密闭",
+          "layer": "VENT_STOPPING",
+          "base": {
+            "color": "#ab282d",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 50
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#ab282d",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.5
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.5
+          }
+        },
+        "VENT_ZERO": {
+          "label": "零或近零风量",
+          "layer": "VENT_ZERO",
+          "base": {
+            "color": "#48566c",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 50
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#48566c",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.47
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.5
+          },
+          "dxf_delta": [
+            "width"
+          ],
+          "approximate": [
+            "width"
+          ],
+          "original": {
+            "width_mm": 0.47
+          }
+        }
+      },
+      "family_sync": []
+    },
+    "note": "每次返回一个分组的样式 JSON，只传要改变的字段。layers 按图层键填写。base 是可调控件的候选值，切勿整组回填。approximate 标出近似项，original 给出对应原始笔画。paper 是预览和 PDF 的标称纸面值，灰度时以转换后的颜色为准。_mm 表示毫米，dash_mm 空数组为实线。dxf 是将写入的线宽和完整线型周期。DXF 按 A3 锁定视口复核，打印样式可能覆盖笔宽。dxf_delta 列出与 PDF 不同的字段。空值表示多种画法，mixed、dxf_mixed 和 original_mixed 每项至多列三种样值。bindings 按图例键列出可关联的画笔字段，空键表示未关联。overrides 标明实际接管的图例，all 和 partial 指可用该字段的全部或部分图元。controls 列出图例实际接管的层和字段。图例条目放在 legend 分组的 data.items。style 仅列本页明确指定的非文字样式，原文字未随表发送。颜色用小写 #rrggbb，线宽单位 0.01 mm。点大小和字号为百分比。仅原生图例条目可选择大于 100 的字号。图例 sync=true 时，明确设置的符号属性优先于所关联图层。借助核对表查实际输出，勿更改缺测及安全提示。"
+  },
+  "road_metrics": {},
+  "vent_metrics": {
+    "scope": "local",
+    "door_types": {
+      "ordinary": 0,
+      "automatic": 0,
+      "regulating": 0,
+      "unknown": 1
+    },
+    "door_count": 1,
+    "airways": 7
+  },
+  "lookup": {
+    "tool": "cad_standards",
+    "arguments": {
+      "sheet": "UG-04"
+    }
+  },
+  "preview_tool": "cad_style_preview",
+  "assess_tool": "cad_style_assess",
+  "instructions": "核对本页可调项、原笔画及同步覆盖。按 editable.example 提交单组 JSON，只写拟改字段。看 editable.legend.family_sync。表中只含本页参数，其他同组页请查试用中的逐页影响。标出人工待核项。可调用 cad_style_assess，最终效果在工作台试用。未经确认不保存。"
+}

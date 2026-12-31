@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "工作台逐页影响清单",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "mining-cad-impact/1"
+    },
+    "sheet": {
+      "type": "string",
+      "enum": [
+        "OP-01",
+        "OP-02",
+        "UG-01",
+        "UG-02",
+        "UG-03",
+        "UG-04",
+        "RD-01",
+        "RD-02",
+        "RD-03",
+        "REPORT"
+      ]
+    },
+    "page_family": {
+      "type": "string",
+      "enum": [
+        "OP-01",
+        "OP-02",
+        "UG-01",
+        "UG-02",
+        "UG-03",
+        "UG-04",
+        "RD-01",
+        "RD-02",
+        "RD-03",
+        "BENCH",
+        "BLOCK_PLAN",
+        "BLOCK_SECTION",
+        "LEVEL",
+        "OTHER",
+        "PLAN",
+        "SECTION"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "frame",
+        "layers",
+        "legend"
+      ]
+    },
+    "origin": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512,
+      "description": "开始试用样式的原册页码。"
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512,
+      "description": "原册总页数，含其他组。"
+    },
+    "family_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512,
+      "description": "本组总页数，含未变化的页面。"
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "const": [
+        "drawing",
+        "legend",
+        "frame"
+      ]
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "description": "原册页码，从 1 开始。"
+          },
+          "color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "description": "彩色变化数，依次为主图、图例、图框。"
+          },
+          "mono": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "description": "灰度变化数，按相同列序统计。"
+          }
+        },
+        "required": [
+          "number",
+          "color",
+          "mono"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "sheet",
+    "page_family",
+    "scope",
+    "origin",
+    "total",
+    "family_count",
+    "columns",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "sheet": {
+              "const": "OP-01"
+            },
+            "page_family": {
+              "const": "OP-01"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "OP-02"
+            },
+            "page_family": {
+              "const": "OP-02"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "UG-01"
+            },
+            "page_family": {
+              "const": "UG-01"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "UG-02"
+            },
+            "page_family": {
+              "const": "UG-02"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "UG-03"
+            },
+            "page_family": {
+              "const": "UG-03"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "UG-04"
+            },
+            "page_family": {
+              "const": "UG-04"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "RD-01"
+            },
+            "page_family": {
+              "const": "RD-01"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "RD-02"
+            },
+            "page_family": {
+              "const": "RD-02"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "RD-03"
+            },
+            "page_family": {
+              "const": "RD-03"
+            }
+          }
+        },
+        {
+          "properties": {
+            "sheet": {
+              "const": "REPORT"
+            },
+            "page_family": {
+              "enum": [
+                "BENCH",
+                "BLOCK_PLAN",
+                "BLOCK_SECTION",
+                "LEVEL",
+                "OTHER",
+                "PLAN",
+                "SECTION"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "frame"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "color": {
+                  "prefixItems": [
+                    {
+                      "const": 0
+                    },
+                    {
+                      "const": 0
+                    }
+                  ]
+                },
+                "mono": {
+                  "prefixItems": [
+                    {
+                      "const": 0
+                    },
+                    {
+                      "const": 0
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "color": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {
+                      "const": 0
+                    }
+                  ]
+                },
+                "mono": {
+                  "prefixItems": [
+                    {},
+                    {},
+                    {
+                      "const": 0
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "description": "按可见变化的绘图对象计数，主图含注记等其他对象。彩色和灰度分别统计。应用层还须核对页码严格递增且不超过 total，行数等于 family_count，包含 origin，页码与本册同组页一致，各配色下的计数和变化页与实际试图一致。"
+}

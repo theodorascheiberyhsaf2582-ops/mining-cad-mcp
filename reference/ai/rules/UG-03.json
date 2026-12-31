@@ -1,0 +1,714 @@
+{
+  "schema": "mining-cad-standards/1",
+  "version": "2027.01.01.4",
+  "verified_on": "2027-01-01",
+  "scope": "金属非金属地下矿山井巷设计复核。",
+  "limits": "仅为标准索引、条文摘要和工作台检查项。未核对标准原表的数值不设为法定限制。资料、现场、签字和适用版本由专业人员复核。参考笔宽组属于程序预设。",
+  "width_unit": "0.01 mm",
+  "notes": [
+    "图层清单是各图种可能使用的标识。某一页可编辑的字段以实际预览返回的 appearance 为准。",
+    "以 styles 分别保存 layers、frame、legend。工作台按照同名图层或条目套用，建议在样式名称中写明适用图号。",
+    "只有图层画法受影响，点形不改变模型坐标和断面计算。图例条目 sync 为 true 时，指定的符号属性优先于图层。",
+    "手动样式可覆盖默认值。调整后应在工作台核对最终画面、图例、灰度及正式出图要求。不得伪造签名或审批。",
+    "scope 标明图种适用范围。rules[].parameters 内数值按本条 unit 表示。图层或图例 width 字段按 0.01 mm 整数表示，换算后还须核对字段可选值。",
+    "REPORT 汇总封存图类别。工作台将各图种分别保存，实际页面的 appearance.family 决定哪些字段可用。",
+    "style_reviews 表中的规则标识用于查阅。按图种先过滤 rules，再取本次分组、字段和图种的并集。它们给出检查线索，不是参数合法性的判定条件。",
+    "evidence 标明核对深度。官方正文、条文选读和公开节选只覆盖所列条款。目录定位和标准题录仅作检索线索，相应检查方法为工作台提示。",
+    "纸面参数 paper 与 DXF 预期参数 dxf 分列。线宽按 DXF 标准档位近似，打印样式可覆盖。点划线按纸面节距写入。"
+  ],
+  "label": "巷道法向断面",
+  "layer_keys": [
+    "DIMENSION",
+    "DIM_ARROW",
+    "DIM_LABEL",
+    "GRID",
+    "GRID_BORDER",
+    "GRID_TEXT",
+    "LABEL",
+    "LEADER",
+    "NOTES",
+    "SCALE",
+    "SECTION_CENTER",
+    "SECTION_LABEL",
+    "SECTION_ORIGIN",
+    "SECTION_POINT",
+    "SECTION_PROFILE",
+    "TABLE",
+    "TABLE_LINE",
+    "TABLE_TEXT"
+  ],
+  "recommended_layers": {},
+  "style_reviews": {
+    "scope": {
+      "layers": [
+        "cad",
+        "pen",
+        "mine-legend"
+      ],
+      "frame": [
+        "sheet",
+        "title",
+        "mine-page",
+        "mine-block",
+        "mine-size"
+      ],
+      "legend": [
+        "mine-legend",
+        "cad"
+      ]
+    },
+    "field": {
+      "color": [
+        "linework",
+        "pen"
+      ],
+      "dash": [
+        "linework"
+      ],
+      "width": [
+        "linework"
+      ],
+      "symbol": [
+        "mine-legend",
+        "linework"
+      ],
+      "point": [
+        "mine-legend",
+        "linework"
+      ],
+      "fill": [
+        "cut-area",
+        "mine-legend",
+        "linework"
+      ],
+      "textColor": [
+        "lettering"
+      ],
+      "weight": [
+        "lettering"
+      ],
+      "size": [
+        "lettering",
+        "mine-dimension"
+      ],
+      "heading": [
+        "lettering"
+      ],
+      "banner": [
+        "lettering",
+        "title"
+      ],
+      "reference": [
+        "lettering",
+        "title"
+      ],
+      "label": [
+        "lettering"
+      ],
+      "border": [
+        "sheet",
+        "mine-page"
+      ],
+      "sample": [
+        "linework",
+        "mine-legend"
+      ],
+      "sync": [
+        "linework",
+        "mine-legend"
+      ],
+      "accent": [
+        "lettering",
+        "linework"
+      ],
+      "panel": [
+        "lettering"
+      ]
+    },
+    "sheet": [
+      "cut-view",
+      "mine-dimension"
+    ]
+  },
+  "sheet": "UG-03",
+  "appearance_families": [
+    "UG-03"
+  ],
+  "sources": {
+    "GB/T 50564-2010": {
+      "label": "金属非金属矿山采矿制图标准",
+      "scope": "采矿和井建的设计图、通用图。跨专业时另查相应标准。",
+      "level": "已核目录、范围及部分公开条文。风门分类另参考执法公示，未核 4.0.6 原表。图例和尺寸表须查正式版本。",
+      "url": "https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56862",
+      "references": [
+        {
+          "clause": "范围",
+          "url": "https://www.ndls.org.cn/standard/detail/4979aa32d18c05a05b441546474e0947"
+        },
+        {
+          "clause": "部分条文预览，使用时请核正式文本",
+          "url": "https://www.bzxz.net/bzxz/152224.html"
+        },
+        {
+          "clause": "4.0.6 引用案例，兰陵县应急管理局 2025 年一季度行政执法结果公示",
+          "url": "https://www.lanling.gov.cn/info/1085/1405922.htm"
+        }
+      ]
+    },
+    "GB 16423-2020": {
+      "label": "金属非金属矿山安全规程",
+      "scope": "金属非金属矿山的图纸覆盖、现状与更新管理。",
+      "level": "已查公开文本第 4.1.9、4.1.10、6.6.2.1 条",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4BDAE60EAA106D3B78844741DAF3EBD8",
+      "references": [
+        {
+          "clause": "4.1.9、4.1.10",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=7"
+        },
+        {
+          "clause": "6.6.2.1",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=49"
+        }
+      ]
+    },
+    "矿安〔2022〕4号": {
+      "label": "关于加强非煤矿山安全生产工作的指导意见",
+      "scope": "金属非金属地下矿山的基建和生产期纸质现状图。",
+      "level": "已核第十四项，现场另核最新监管要求",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202202/t20220216_408015.shtml"
+    },
+    "GB/T 14689-2008": {
+      "label": "技术制图 图纸幅面和格式",
+      "scope": "通用幅面参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6C3BD0FCD8FFFE7CEC6404FB0180EA96&refer=outter"
+    },
+    "GB/T 10609.1-2008": {
+      "label": "技术制图 标题栏",
+      "scope": "通用标题栏参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=0F8577CB9AB82D5819048A87920CABAB"
+    },
+    "GB/T 14690-1993": {
+      "label": "技术制图 比例",
+      "scope": "通用制图比例参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C111329A862219BCCCAAF32E14FF4CD0"
+    },
+    "GB/T 18229-2000": {
+      "label": "CAD工程制图规则",
+      "scope": "CAD 工程图的一般表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F1ECC9E7F3CA3C4D075F1B1746DE62B6"
+    },
+    "GB/T 18686-2002": {
+      "label": "技术制图 CAD系统用图线的表示",
+      "scope": "CAD 图线表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F012C10942F9B58CEF1D4DB93D710BE3"
+    },
+    "GB/T 14691-1993": {
+      "label": "技术制图 字体",
+      "scope": "技术图样中的文字、数字与字母。印刷成品另核专业字高要求。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=44F8A8E5B9D37004AB8445B42992B1BC"
+    },
+    "GB/T 17450-1998": {
+      "label": "技术制图 图线",
+      "scope": "通用图线表达。具体专业的线型、线宽和图式另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=ED5D794A6EFCD039618233C957C058DB"
+    },
+    "GB/T 14692-2008": {
+      "label": "技术制图 投影法",
+      "scope": "图样采用的投影和观察方向。测绘坐标基准与投影带另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=1072044E4F129FBC0423C354C2D6FE51"
+    },
+    "GB/T 17452-1998": {
+      "label": "技术制图 图样画法 剖视图和断面图",
+      "scope": "剖视或断面表达。井巷、露天采场和道路须同时核对专业图式。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=06E5A0FCC09804941A558A9757815E14"
+    },
+    "GB/T 17453-2005": {
+      "label": "技术制图 图样画法 剖面区域的表示法",
+      "scope": "只在图面实际表示剖面区域时参考，地质岩性和矿体填充另核专业图例。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=53CBA855629E05F0ACF4FF2C67184521"
+    }
+  },
+  "rules": [
+    {
+      "id": "sheet",
+      "source": "GB/T 14689-2008",
+      "clause": "幅面和格式",
+      "mode": "inspect",
+      "title": "图幅",
+      "text": "核对实际纸幅、打印方向、装订边和打印倍率。工作台原生图用 A3 横向，出 PDF 后按 100% 打印。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图框",
+        "图幅",
+        "纸张",
+        "装订"
+      ]
+    },
+    {
+      "id": "title",
+      "source": "GB/T 10609.1-2008",
+      "clause": "标题栏",
+      "mode": "manual",
+      "title": "图签",
+      "text": "逐项核实项目、图名、图号、专业、阶段、版本、比例、日期及设计校审签字。当前复核模板保留未审签或教学说明。",
+      "evidence": "标准题录",
+      "keywords": [
+        "标题栏",
+        "图框",
+        "图签",
+        "签字"
+      ]
+    },
+    {
+      "id": "scale",
+      "source": "GB/T 14690-1993",
+      "clause": "比例",
+      "mode": "inspect",
+      "title": "图面比例",
+      "text": "核对主图比例与单位。插图、纵横比例、纸面坐标和模型单位逐项确认。显示缩放不改变出图比例。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "cad",
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "mode": "manual",
+      "title": "CAD 交付",
+      "text": "检查对应 CAD 图层、模型单位、字形替换和打印样式。现场使用前按同一基点复核模型与图纸。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图层",
+        "DXF",
+        "DWG",
+        "PDF",
+        "线型"
+      ]
+    },
+    {
+      "id": "pen",
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "mode": "inspect",
+      "title": "笔宽和线型",
+      "text": "查线宽、虚实和灰度可读性，确认打印线型尺度。工作台宽度字段按 0.01 mm 存储。",
+      "evidence": "标准题录",
+      "keywords": [
+        "线宽",
+        "虚线",
+        "点划线"
+      ]
+    },
+    {
+      "id": "lettering",
+      "source": "GB/T 14691-1993",
+      "clause": "字体",
+      "mode": "manual",
+      "title": "字形辨识",
+      "text": "打印核对汉字、数字、单位和上下标，检查细小文字、缺字、重叠与裁切。程序字号和纸面实测字高需分别核实。",
+      "evidence": "标准题录",
+      "keywords": [
+        "字体",
+        "字号",
+        "字高"
+      ]
+    },
+    {
+      "id": "linework",
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "mode": "inspect",
+      "title": "图线辨识",
+      "text": "对照原图和灰度样张，检查线型、交接、粗细和白底可见性。白色笔画提示是程序筛查，不能代替打印检查。",
+      "evidence": "标准题录",
+      "keywords": [
+        "颜色",
+        "白色",
+        "灰度",
+        "黑白",
+        "线型"
+      ]
+    },
+    {
+      "id": "projection",
+      "source": "GB/T 14692-2008",
+      "clause": "投影法",
+      "mode": "manual",
+      "title": "投影方向",
+      "text": "区分平面投影、法向断面、纵断和局部示意。先确认视向、轴向、单位和比例，再对照模型。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "cut-view",
+      "source": "GB/T 17452-1998",
+      "clause": "剖视图和断面图",
+      "mode": "manual",
+      "title": "剖切位置",
+      "text": "核对剖切位置、视向、代号和截面轮廓。巷道断面与平面图按同一巷段定位，道路断面按同一桩号定位。",
+      "evidence": "标准题录",
+      "keywords": [
+        "断面图",
+        "剖面图",
+        "剖切位置"
+      ]
+    },
+    {
+      "id": "cut-area",
+      "source": "GB/T 17453-2005",
+      "clause": "剖面区域",
+      "mode": "manual",
+      "title": "剖面填充",
+      "text": "图上有剖面填充时核对边界、相邻区域区分、灰度可读性及与图例的一致性。仅绘轮廓时先判断是否适用。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "mine-index",
+      "source": "GB/T 50564-2010",
+      "clause": "1.0.4、2.1.1～2.1.4",
+      "mode": "manual",
+      "title": "图纸目录",
+      "text": "采矿和井建成果需核对图纸目录、编号顺序、设计阶段及计量单位。复制地质底图时保留原地质图例，新增内容另核符号。",
+      "evidence": "公开节选"
+    },
+    {
+      "id": "mine-page",
+      "source": "GB/T 50564-2010",
+      "clause": "2.2～2.8",
+      "mode": "manual",
+      "title": "版式",
+      "text": "针对采矿和井建专业图，按阶段核对规格、标题栏、比例、文字、数字、图线、字母符号和精度。原表尺寸由专业人员核定。",
+      "evidence": "目录定位",
+      "keywords": [
+        "标题栏",
+        "会签",
+        "矿山图框",
+        "图线",
+        "数字",
+        "精度",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "2.7"
+      ]
+    },
+    {
+      "id": "mine-view",
+      "source": "GB/T 50564-2010",
+      "clause": "3.1～3.4",
+      "mode": "manual",
+      "title": "视图",
+      "text": "核实投影方向、尺寸单位、标高、坐标与基准。平面图查指北和坐标网，剖面图查剖切位置与视向。",
+      "evidence": "目录定位",
+      "keywords": [
+        "指北针",
+        "指北标志",
+        "坐标网",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": "mine-legend",
+      "source": "GB/T 50564-2010",
+      "clause": "第 4、5 章",
+      "mode": "manual",
+      "title": "图例和表格",
+      "text": "对照正式图例、单位图式和原底图逐项复核。工作台示例中的符号与配色属于可编辑样式。",
+      "evidence": "目录定位",
+      "keywords": [
+        "矿山图例",
+        "采矿图例",
+        "井巷图例",
+        "图例样式"
+      ]
+    },
+    {
+      "id": "mine-size",
+      "source": "GB/T 50564-2010",
+      "clause": "2.2.1",
+      "mode": "manual",
+      "title": "加长图幅",
+      "text": "加长前按图幅核对允许的方向和步长。A0 仅沿长边，A1 至 A3 可沿长边或宽边。以原对应边长的八分之一递增，宽度上限另按 A0 宽边复核。工作台仅导出基本 A3。",
+      "parameters": {
+        "unit": "原边长",
+        "step_fraction": 0.125,
+        "formats": [
+          "A0",
+          "A1",
+          "A2",
+          "A3"
+        ]
+      },
+      "evidence": "公开节选",
+      "keywords": [
+        "采矿图幅",
+        "图框",
+        "A0",
+        "A1",
+        "A2",
+        "A3"
+      ]
+    },
+    {
+      "id": "mine-block",
+      "source": "GB/T 50564-2010",
+      "clause": "2.3",
+      "mode": "manual",
+      "title": "采矿图签",
+      "text": "按采矿专业标题栏章节核对项目、阶段、图名、图号、比例、签署与修订。实际格数、尺寸和签署要求须查正式图表。",
+      "evidence": "目录定位",
+      "keywords": [
+        "采矿标题栏",
+        "采矿图框",
+        "图框样式",
+        "会签"
+      ]
+    },
+    {
+      "id": "mine-dimension",
+      "source": "GB/T 50564-2010",
+      "clause": "3.2、3.3",
+      "mode": "manual",
+      "title": "采矿尺寸和标高",
+      "text": "按专业图分别核对标注值、尺寸单位、标高基准及标注位置。断面局部坐标不可直接当成矿区高程。",
+      "evidence": "目录定位",
+      "keywords": [
+        "尺寸标注",
+        "巷道断面",
+        "断面图",
+        "井巷"
+      ]
+    },
+    {
+      "id": "mine",
+      "source": "GB 16423-2020",
+      "clause": "4.1.10",
+      "mode": "manual",
+      "title": "地下图件范围",
+      "text": "核查地形地质、水文地质平剖面、井上井下对照、开拓、中段及各系统和避灾图件。核对相邻矿山或采区空间关系、采空区等标记，区分现有与拟建工程。",
+      "evidence": "官方正文",
+      "keywords": [
+        "井巷",
+        "地下矿"
+      ]
+    },
+    {
+      "id": "mine-stage",
+      "source": "矿安〔2022〕4号",
+      "clause": "第十四项",
+      "mode": "manual",
+      "title": "纸质现状图",
+      "text": "按该文件所列图件核实纸质现状图更新记录。基建期至少每月，生产期至少每三个月，需主要负责人签字确认。变化时及时更新，另核最新监管要求。",
+      "evidence": "官方文件",
+      "keywords": [
+        "更新周期",
+        "签字"
+      ]
+    }
+  ],
+  "legend_keys": [],
+  "labels": {
+    "DIMENSION": "主图尺寸线",
+    "DIM_ARROW": "尺寸箭头",
+    "DIM_LABEL": "主图尺寸文字",
+    "GRID": "坐标网",
+    "GRID_BORDER": "坐标网边框",
+    "GRID_TEXT": "坐标注记",
+    "LABEL": "引注文字",
+    "LEADER": "引线",
+    "NOTES": "图纸说明",
+    "SCALE": "比例尺",
+    "SECTION_CENTER": "断面坐标轴",
+    "SECTION_LABEL": "断面原点注记",
+    "SECTION_ORIGIN": "断面原点",
+    "SECTION_POINT": "断面顶点",
+    "SECTION_PROFILE": "法向断面轮廓",
+    "TABLE": "表格线与底色",
+    "TABLE_LINE": "表格分隔线",
+    "TABLE_TEXT": "表格文字"
+  },
+  "symbol_layers": [
+    "SECTION_POINT"
+  ],
+  "symbol_legends": [],
+  "style_fields": {
+    "color_format": "#rrggbb",
+    "width_unit": "0.01 mm",
+    "point_and_size_unit": "%",
+    "values": {
+      "width": [
+        9,
+        13,
+        15,
+        18,
+        20,
+        25,
+        30,
+        35,
+        40,
+        50,
+        53,
+        60,
+        70,
+        80,
+        90,
+        100,
+        106,
+        120
+      ],
+      "dash": [
+        "solid",
+        "dash",
+        "dot",
+        "axis"
+      ],
+      "weight": [
+        "bold",
+        "regular"
+      ],
+      "size": [
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110
+      ],
+      "point": [
+        60,
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "border": [
+        "single",
+        "double",
+        "corner"
+      ],
+      "sample": [
+        "short",
+        "normal",
+        "long"
+      ],
+      "symbol": [
+        "circle",
+        "square",
+        "diamond",
+        "cross"
+      ]
+    },
+    "text_limits": {
+      "heading": 14,
+      "banner": 32,
+      "reference": 14,
+      "label": 32
+    },
+    "pen": [
+      "color",
+      "dash",
+      "fill",
+      "point",
+      "symbol",
+      "width"
+    ],
+    "typography": [
+      "size",
+      "textColor",
+      "weight"
+    ],
+    "size_max": {
+      "default": 100,
+      "native_legend_item": 110
+    },
+    "frame": [
+      "border",
+      "color",
+      "width",
+      "dash",
+      "textColor",
+      "weight",
+      "size",
+      "accent",
+      "panel",
+      "banner",
+      "reference"
+    ],
+    "legend": [],
+    "legend_item": [
+      "color",
+      "dash",
+      "fill",
+      "label",
+      "point",
+      "size",
+      "symbol",
+      "sync",
+      "textColor",
+      "weight",
+      "width"
+    ],
+    "scope": "图种范围。图页缺测、图例是否存在和单个对象的字段以 editable 为准。",
+    "sync": "开启同步时条目指定的画笔覆盖相应主图符号。关闭时主图改回图层画笔。"
+  },
+  "reference_widths": [],
+  "output_pens": {
+    "dxf_widths": [
+      5,
+      9,
+      13,
+      15,
+      18,
+      20,
+      25,
+      30,
+      35,
+      40,
+      50,
+      53,
+      60,
+      70,
+      80,
+      90,
+      100,
+      106,
+      120,
+      140,
+      158,
+      200,
+      211
+    ],
+    "width_unit": "0.01 mm",
+    "dash_mm": {
+      "solid": [],
+      "dash": [
+        3.0,
+        1.5
+      ],
+      "dot": [
+        0.5,
+        1.2
+      ],
+      "axis": [
+        6.0,
+        1.5,
+        1.0,
+        1.5
+      ]
+    },
+    "note": "宽度按最邻近的 DXF 线宽档写入，等距取细档。线型保留纸上线段及间距，按锁定视口复核。",
+    "road_series": []
+  }
+}

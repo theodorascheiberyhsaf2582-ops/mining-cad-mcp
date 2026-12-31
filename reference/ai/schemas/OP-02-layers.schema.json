@@ -1,0 +1,781 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OP-02 露天采场剖面 图层",
+  "description": "参考索引 2027.01.01.4。仅限定图种，实际图页可能缺少部分对象或字段。只传要修改的字段。单组单行 JSON，整数不用小数点。实际字形、字符、字节数、图例接管和本页适用性须经 cad_style_assess 和图面复核。",
+  "$defs": {
+    "color": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 7,
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "小写 #rrggbb"
+    },
+    "dash": {
+      "type": "string",
+      "enum": [
+        "solid",
+        "dash",
+        "dot",
+        "axis"
+      ]
+    },
+    "fill": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 7,
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "小写 #rrggbb"
+    },
+    "point": {
+      "type": "integer",
+      "enum": [
+        60,
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "description": "%"
+    },
+    "size": {
+      "type": "integer",
+      "enum": [
+        80,
+        85,
+        90,
+        95,
+        100
+      ],
+      "description": "%"
+    },
+    "symbol": {
+      "type": "string",
+      "enum": [
+        "circle",
+        "square",
+        "diamond",
+        "cross"
+      ]
+    },
+    "textColor": {
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 7,
+      "pattern": "^#[0-9a-f]{6}$",
+      "description": "小写 #rrggbb"
+    },
+    "weight": {
+      "type": "string",
+      "enum": [
+        "bold",
+        "regular"
+      ]
+    },
+    "width": {
+      "type": "integer",
+      "enum": [
+        9,
+        13,
+        15,
+        18,
+        20,
+        25,
+        30,
+        35,
+        40,
+        50,
+        53,
+        60,
+        70,
+        80,
+        90,
+        100,
+        106,
+        120
+      ],
+      "description": "0.01 mm"
+    }
+  },
+  "type": "object",
+  "minProperties": 1,
+  "properties": {
+    "schema": {
+      "const": "mining-cad-preset/1"
+    },
+    "scope": {
+      "const": "layers"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^.\\s<>:\"/\\\\|?*\\x00-\\x1f\\x7f](?:[^<>:\"/\\\\|?*\\x00-\\x1f\\x7f]*[^.\\s<>:\"/\\\\|?*\\x00-\\x1f\\x7f])?$",
+      "not": {
+        "enum": [
+          "__proto__",
+          "constructor",
+          "prototype"
+        ]
+      }
+    },
+    "data": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "ANCHOR": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "symbol": {
+              "$ref": "#/$defs/symbol"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "引注锚点"
+        },
+        "GRID": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "坐标网"
+        },
+        "GRID_BORDER": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "坐标网边框"
+        },
+        "GRID_TEXT": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "坐标注记"
+        },
+        "LABEL": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "引注文字"
+        },
+        "LEADER": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "引线"
+        },
+        "NOTES": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "图纸说明"
+        },
+        "PIT_DIRECTION": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "剖面方向"
+        },
+        "PIT_LOCATOR": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "剖面位置示意"
+        },
+        "PIT_SECTION_ID": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "剖切位置说明"
+        },
+        "PIT_SECTION_WARN": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "交线复核提示"
+        },
+        "PIT_SEC_BENCH": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "平台与采场上缘"
+        },
+        "PIT_SEC_FLOOR": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "坑底与接坡"
+        },
+        "PIT_SEC_ROAD": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "螺旋坡道路基"
+        },
+        "PIT_SEC_SLOPE": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "台阶坡面"
+        },
+        "PIT_SEC_TERRAIN": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "外围地表"
+        },
+        "PIT_TICK": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "剖面标高刻度"
+        },
+        "SCALE": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "比例尺"
+        },
+        "TABLE": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "表格线与底色"
+        },
+        "TABLE_TEXT": {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "dash": {
+              "$ref": "#/$defs/dash"
+            },
+            "fill": {
+              "$ref": "#/$defs/fill"
+            },
+            "point": {
+              "$ref": "#/$defs/point"
+            },
+            "size": {
+              "$ref": "#/$defs/size"
+            },
+            "textColor": {
+              "$ref": "#/$defs/textColor"
+            },
+            "weight": {
+              "$ref": "#/$defs/weight"
+            },
+            "width": {
+              "$ref": "#/$defs/width"
+            }
+          },
+          "additionalProperties": false,
+          "title": "表格文字"
+        }
+      },
+      "additionalProperties": false,
+      "maxProperties": 192
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "scope",
+    "name",
+    "data"
+  ]
+}

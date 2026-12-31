@@ -1,0 +1,13 @@
+{
+  "data": {
+    "items": {
+      "VENT_DOOR": {
+        "color": "#14548c",
+        "sync": false
+      }
+    }
+  },
+  "name": "风门图例",
+  "schema": "mining-cad-preset/1",
+  "scope": "legend"
+}

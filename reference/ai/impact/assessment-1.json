@@ -1,0 +1,83 @@
+{
+  "ok": true,
+  "sheet": "RD-02",
+  "page_family": "RD-02",
+  "scope": "legend",
+  "reference_index": {
+    "cad": {
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "title": "CAD 交付",
+      "evidence": "标准题录"
+    },
+    "pen": {
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "title": "笔宽和线型",
+      "evidence": "标准题录"
+    },
+    "linework": {
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "title": "图线辨识",
+      "evidence": "标准题录"
+    },
+    "road-cross": {
+      "source": "GB 50162-92",
+      "clause": "3.3.1",
+      "title": "横断面图线",
+      "evidence": "条文选读"
+    },
+    "road-dim": {
+      "source": "GB 50162-92",
+      "clause": "2.7.1～2.7.4",
+      "title": "尺寸线",
+      "evidence": "条文选读"
+    },
+    "road-grade": {
+      "source": "GB 50162-92",
+      "clause": "2.7.13、2.7.14",
+      "title": "标高和坡向",
+      "evidence": "条文选读"
+    }
+  },
+  "standards_version": "2027.01.01.4",
+  "review_scope": {
+    "checked_page": 1,
+    "total": 2,
+    "family_count": 2,
+    "includes_all": false,
+    "family_sync": [
+      "EXISTING_GROUND"
+    ],
+    "possible_links": [
+      "items.EXISTING_GROUND.color"
+    ]
+  },
+  "legend_effects": [],
+  "legend_effects_complete": true,
+  "applicable": true,
+  "changes": [
+    {
+      "path": "items.EXISTING_GROUND.color",
+      "status": "family_link",
+      "flags": [
+        "family_link"
+      ],
+      "rule_ids": [
+        "cad",
+        "linework",
+        "pen",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "同组图例已开启同步。本页缺少对应主图笔画，改图例仍可能连带改变其他页的主图。请查逐页影响。"
+    }
+  ],
+  "warnings": [
+    "本册同组还有其他页。此处只核对所给图页，请在试用中查看「逐页影响」。",
+    "同组图例已开启同步。本页缺少对应主图笔画，改图例仍可能连带改变其他页的主图。请查逐页影响。"
+  ],
+  "notice": "只按核对表评估本页样式参数。图例影响是否列全仅指本页，其他页需看逐页影响。联动值为画笔设置，颜色按转灰前记录。未打开工程、渲染图纸或保存样式，结果不能作为合规结论。"
+}

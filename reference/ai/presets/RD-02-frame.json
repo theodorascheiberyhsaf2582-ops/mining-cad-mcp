@@ -1,0 +1,10 @@
+{
+  "data": {
+    "border": "single",
+    "color": "#164262",
+    "width": 70
+  },
+  "name": "道路蓝框",
+  "schema": "mining-cad-preset/1",
+  "scope": "frame"
+}

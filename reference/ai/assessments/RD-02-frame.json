@@ -1,0 +1,153 @@
+{
+  "ok": true,
+  "sheet": "RD-02",
+  "page_family": "RD-02",
+  "scope": "frame",
+  "reference_index": {
+    "sheet": {
+      "source": "GB/T 14689-2008",
+      "clause": "幅面和格式",
+      "title": "图幅",
+      "evidence": "标准题录"
+    },
+    "title": {
+      "source": "GB/T 10609.1-2008",
+      "clause": "标题栏",
+      "title": "图签",
+      "evidence": "标准题录"
+    },
+    "pen": {
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "title": "笔宽和线型",
+      "evidence": "标准题录"
+    },
+    "linework": {
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "title": "图线辨识",
+      "evidence": "标准题录"
+    },
+    "road-page": {
+      "source": "GB 50162-92",
+      "clause": "2.1.1、2.2.1～2.2.4",
+      "title": "装订和图签",
+      "evidence": "条文选读"
+    },
+    "road-clear": {
+      "source": "GB 50162-92",
+      "clause": "2.4.4～2.4.6",
+      "title": "图线净距",
+      "evidence": "条文选读"
+    },
+    "road-pens": {
+      "source": "GB 50162-92",
+      "clause": "2.4.1～2.4.3",
+      "title": "线宽组",
+      "evidence": "条文选读"
+    },
+    "road-cross": {
+      "source": "GB 50162-92",
+      "clause": "3.3.1",
+      "title": "横断面图线",
+      "evidence": "条文选读"
+    },
+    "road-dim": {
+      "source": "GB 50162-92",
+      "clause": "2.7.1～2.7.4",
+      "title": "尺寸线",
+      "evidence": "条文选读"
+    },
+    "road-grade": {
+      "source": "GB 50162-92",
+      "clause": "2.7.13、2.7.14",
+      "title": "标高和坡向",
+      "evidence": "条文选读"
+    },
+    "road-order": {
+      "source": "GB 50162-92",
+      "clause": "2.10.1～2.10.3",
+      "title": "成册顺序",
+      "evidence": "条文选读"
+    }
+  },
+  "standards_version": "2027.01.01.4",
+  "review_scope": {
+    "checked_page": 1,
+    "total": 1,
+    "family_count": 1,
+    "includes_all": true,
+    "family_sync": [],
+    "possible_links": []
+  },
+  "legend_effects": [],
+  "legend_effects_complete": true,
+  "applicable": true,
+  "changes": [
+    {
+      "path": "border",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "sheet",
+        "title",
+        "road-page",
+        "road-order",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。"
+    },
+    {
+      "path": "color",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "sheet",
+        "title",
+        "road-page",
+        "road-order",
+        "linework",
+        "pen",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。"
+    },
+    {
+      "path": "width",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "sheet",
+        "title",
+        "road-page",
+        "road-order",
+        "linework",
+        "road-pens",
+        "road-clear",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "width_check": {
+        "source": "GB 50162-92",
+        "clause": "2.4.1",
+        "unit": "0.01 mm",
+        "value": 70,
+        "listed": true
+      }
+    }
+  ],
+  "warnings": [],
+  "notice": "只按核对表评估本页样式参数。图例影响是否列全仅指本页，其他页需看逐页影响。联动值为画笔设置，颜色按转灰前记录。未打开工程、渲染图纸或保存样式，结果不能作为合规结论。"
+}

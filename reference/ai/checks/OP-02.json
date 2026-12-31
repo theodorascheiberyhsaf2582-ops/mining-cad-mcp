@@ -1,0 +1,1403 @@
+{
+  "schema": "mining-cad-check/1",
+  "sheet": "OP-02",
+  "label": "露天采场剖面",
+  "version": "2027.01.01.4",
+  "mono": false,
+  "verified_on": "2027-01-01",
+  "scope": "金属非金属矿山露天开采设计复核。",
+  "page_family": "OP-02",
+  "page": {
+    "number": 1,
+    "total": 1,
+    "family_count": 1,
+    "scope": "family"
+  },
+  "limits": "仅为标准索引、条文摘要和工作台检查项。未核对标准原表的数值不设为法定限制。资料、现场、签字和适用版本由专业人员复核。参考笔宽组属于程序预设。",
+  "reference": {},
+  "width_unit": "0.01 mm",
+  "facts": [
+    {
+      "rule": "sheet",
+      "label": "输出纸幅",
+      "value": "A3 横向 420 × 297 mm。按实际大小打印。",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "scale",
+      "label": "主图比例",
+      "value": "1 : 4000 · 剖面 E、Z / m",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "lettering",
+      "label": "最小字号",
+      "value": "图面标称 2.80 mm。按打印件核实字形和可读性。",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "pen",
+      "label": "全图笔宽",
+      "value": "12 档，范围 0.130～0.900 mm",
+      "state": "observed",
+      "ref": null
+    },
+    {
+      "rule": "pen",
+      "label": "PDF → DXF 笔宽",
+      "value": "0.22 → 0.20、0.23 → 0.25、0.42 → 0.40、0.45 → 0.40 mm。按 A3 锁定视口复核，打印样式可能覆盖线宽。",
+      "state": "difference",
+      "ref": null
+    },
+    {
+      "rule": "cut-view",
+      "label": "剖切位置",
+      "value": "请按同一剖切位置、观察方向及标注单位，对照平面图和剖面或断面。",
+      "state": "manual",
+      "ref": null
+    },
+    {
+      "rule": "title",
+      "label": "图签",
+      "value": "图号、图名、比例和单位已显示。阶段、日期、版本和签字另核。",
+      "state": "manual",
+      "ref": null
+    }
+  ],
+  "rules": [
+    {
+      "id": "sheet",
+      "source": "GB/T 14689-2008",
+      "clause": "幅面和格式",
+      "mode": "inspect",
+      "title": "图幅",
+      "text": "核对实际纸幅、打印方向、装订边和打印倍率。工作台原生图用 A3 横向，出 PDF 后按 100% 打印。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图框",
+        "图幅",
+        "纸张",
+        "装订"
+      ]
+    },
+    {
+      "id": "title",
+      "source": "GB/T 10609.1-2008",
+      "clause": "标题栏",
+      "mode": "manual",
+      "title": "图签",
+      "text": "逐项核实项目、图名、图号、专业、阶段、版本、比例、日期及设计校审签字。当前复核模板保留未审签或教学说明。",
+      "evidence": "标准题录",
+      "keywords": [
+        "标题栏",
+        "图框",
+        "图签",
+        "签字"
+      ]
+    },
+    {
+      "id": "scale",
+      "source": "GB/T 14690-1993",
+      "clause": "比例",
+      "mode": "inspect",
+      "title": "图面比例",
+      "text": "核对主图比例与单位。插图、纵横比例、纸面坐标和模型单位逐项确认。显示缩放不改变出图比例。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "cad",
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "mode": "manual",
+      "title": "CAD 交付",
+      "text": "检查对应 CAD 图层、模型单位、字形替换和打印样式。现场使用前按同一基点复核模型与图纸。",
+      "evidence": "标准题录",
+      "keywords": [
+        "图层",
+        "DXF",
+        "DWG",
+        "PDF",
+        "线型"
+      ]
+    },
+    {
+      "id": "pen",
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "mode": "inspect",
+      "title": "笔宽和线型",
+      "text": "查线宽、虚实和灰度可读性，确认打印线型尺度。工作台宽度字段按 0.01 mm 存储。",
+      "evidence": "标准题录",
+      "keywords": [
+        "线宽",
+        "虚线",
+        "点划线"
+      ]
+    },
+    {
+      "id": "lettering",
+      "source": "GB/T 14691-1993",
+      "clause": "字体",
+      "mode": "manual",
+      "title": "字形辨识",
+      "text": "打印核对汉字、数字、单位和上下标，检查细小文字、缺字、重叠与裁切。程序字号和纸面实测字高需分别核实。",
+      "evidence": "标准题录",
+      "keywords": [
+        "字体",
+        "字号",
+        "字高"
+      ]
+    },
+    {
+      "id": "linework",
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "mode": "inspect",
+      "title": "图线辨识",
+      "text": "对照原图和灰度样张，检查线型、交接、粗细和白底可见性。白色笔画提示是程序筛查，不能代替打印检查。",
+      "evidence": "标准题录",
+      "keywords": [
+        "颜色",
+        "白色",
+        "灰度",
+        "黑白",
+        "线型"
+      ]
+    },
+    {
+      "id": "projection",
+      "source": "GB/T 14692-2008",
+      "clause": "投影法",
+      "mode": "manual",
+      "title": "投影方向",
+      "text": "区分平面投影、法向断面、纵断和局部示意。先确认视向、轴向、单位和比例，再对照模型。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "views",
+      "source": "GB/T 17451-1998",
+      "clause": "视图",
+      "mode": "manual",
+      "title": "视图定位",
+      "text": "核对主视图、局部图、定位图之间的对应位置、方向标记和比例。不同视图的量距范围分开确认。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "cut-view",
+      "source": "GB/T 17452-1998",
+      "clause": "剖视图和断面图",
+      "mode": "manual",
+      "title": "剖切位置",
+      "text": "核对剖切位置、视向、代号和截面轮廓。巷道断面与平面图按同一巷段定位，道路断面按同一桩号定位。",
+      "evidence": "标准题录",
+      "keywords": [
+        "断面图",
+        "剖面图",
+        "剖切位置"
+      ]
+    },
+    {
+      "id": "cut-area",
+      "source": "GB/T 17453-2005",
+      "clause": "剖面区域",
+      "mode": "manual",
+      "title": "剖面填充",
+      "text": "图上有剖面填充时核对边界、相邻区域区分、灰度可读性及与图例的一致性。仅绘轮廓时先判断是否适用。",
+      "evidence": "标准题录"
+    },
+    {
+      "id": "mine-index",
+      "source": "GB/T 50564-2010",
+      "clause": "1.0.4、2.1.1～2.1.4",
+      "mode": "manual",
+      "title": "图纸目录",
+      "text": "采矿和井建成果需核对图纸目录、编号顺序、设计阶段及计量单位。复制地质底图时保留原地质图例，新增内容另核符号。",
+      "evidence": "公开节选"
+    },
+    {
+      "id": "mine-page",
+      "source": "GB/T 50564-2010",
+      "clause": "2.2～2.8",
+      "mode": "manual",
+      "title": "版式",
+      "text": "针对采矿和井建专业图，按阶段核对规格、标题栏、比例、文字、数字、图线、字母符号和精度。原表尺寸由专业人员核定。",
+      "evidence": "目录定位",
+      "keywords": [
+        "标题栏",
+        "会签",
+        "矿山图框",
+        "图线",
+        "数字",
+        "精度",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "2.7"
+      ]
+    },
+    {
+      "id": "mine-view",
+      "source": "GB/T 50564-2010",
+      "clause": "3.1～3.4",
+      "mode": "manual",
+      "title": "视图",
+      "text": "核实投影方向、尺寸单位、标高、坐标与基准。平面图查指北和坐标网，剖面图查剖切位置与视向。",
+      "evidence": "目录定位",
+      "keywords": [
+        "指北针",
+        "指北标志",
+        "坐标网",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": "mine-legend",
+      "source": "GB/T 50564-2010",
+      "clause": "第 4、5 章",
+      "mode": "manual",
+      "title": "图例和表格",
+      "text": "对照正式图例、单位图式和原底图逐项复核。工作台示例中的符号与配色属于可编辑样式。",
+      "evidence": "目录定位",
+      "keywords": [
+        "矿山图例",
+        "采矿图例",
+        "井巷图例",
+        "图例样式"
+      ]
+    },
+    {
+      "id": "mine-size",
+      "source": "GB/T 50564-2010",
+      "clause": "2.2.1",
+      "mode": "manual",
+      "title": "加长图幅",
+      "text": "加长前按图幅核对允许的方向和步长。A0 仅沿长边，A1 至 A3 可沿长边或宽边。以原对应边长的八分之一递增，宽度上限另按 A0 宽边复核。工作台仅导出基本 A3。",
+      "parameters": {
+        "unit": "原边长",
+        "step_fraction": 0.125,
+        "formats": [
+          "A0",
+          "A1",
+          "A2",
+          "A3"
+        ]
+      },
+      "evidence": "公开节选",
+      "keywords": [
+        "采矿图幅",
+        "图框",
+        "A0",
+        "A1",
+        "A2",
+        "A3"
+      ]
+    },
+    {
+      "id": "mine-block",
+      "source": "GB/T 50564-2010",
+      "clause": "2.3",
+      "mode": "manual",
+      "title": "采矿图签",
+      "text": "按采矿专业标题栏章节核对项目、阶段、图名、图号、比例、签署与修订。实际格数、尺寸和签署要求须查正式图表。",
+      "evidence": "目录定位",
+      "keywords": [
+        "采矿标题栏",
+        "采矿图框",
+        "图框样式",
+        "会签"
+      ]
+    },
+    {
+      "id": "mine-dimension",
+      "source": "GB/T 50564-2010",
+      "clause": "3.2、3.3",
+      "mode": "manual",
+      "title": "采矿尺寸和标高",
+      "text": "按专业图分别核对标注值、尺寸单位、标高基准及标注位置。断面局部坐标不可直接当成矿区高程。",
+      "evidence": "目录定位",
+      "keywords": [
+        "尺寸标注",
+        "巷道断面",
+        "断面图",
+        "井巷"
+      ]
+    },
+    {
+      "id": "pit",
+      "source": "GB 16423-2020",
+      "clause": "4.1.9",
+      "mode": "manual",
+      "title": "露天图件范围",
+      "text": "对照保存目录核实地形地质、采剥工程年末图、边坡、最终境界、排土场年末图及工程平剖面、供配电、采空区与露天矿平面对照、防排水等图件。本页只覆盖部分内容。",
+      "evidence": "官方正文"
+    },
+    {
+      "id": "terrain",
+      "source": "GB/T 20257.1-2017",
+      "clause": "条件适用",
+      "mode": "manual",
+      "title": "地形底图",
+      "text": "仅在使用本分册所列比例尺的地形底图时查相应图式。底图比例与成图比例可能不同。",
+      "evidence": "标准题录"
+    }
+  ],
+  "sources": {
+    "GB/T 50564-2010": {
+      "label": "金属非金属矿山采矿制图标准",
+      "scope": "采矿和井建的设计图、通用图。跨专业时另查相应标准。",
+      "level": "已核目录、范围及部分公开条文。风门分类另参考执法公示，未核 4.0.6 原表。图例和尺寸表须查正式版本。",
+      "url": "https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56862",
+      "references": [
+        {
+          "clause": "范围",
+          "url": "https://www.ndls.org.cn/standard/detail/4979aa32d18c05a05b441546474e0947"
+        },
+        {
+          "clause": "部分条文预览，使用时请核正式文本",
+          "url": "https://www.bzxz.net/bzxz/152224.html"
+        },
+        {
+          "clause": "4.0.6 引用案例，兰陵县应急管理局 2025 年一季度行政执法结果公示",
+          "url": "https://www.lanling.gov.cn/info/1085/1405922.htm"
+        }
+      ]
+    },
+    "GB 16423-2020": {
+      "label": "金属非金属矿山安全规程",
+      "scope": "金属非金属矿山的图纸覆盖、现状与更新管理。",
+      "level": "已查公开文本第 4.1.9、4.1.10、6.6.2.1 条",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4BDAE60EAA106D3B78844741DAF3EBD8",
+      "references": [
+        {
+          "clause": "4.1.9、4.1.10",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=7"
+        },
+        {
+          "clause": "6.6.2.1",
+          "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=49"
+        }
+      ]
+    },
+    "GB/T 14689-2008": {
+      "label": "技术制图 图纸幅面和格式",
+      "scope": "通用幅面参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6C3BD0FCD8FFFE7CEC6404FB0180EA96&refer=outter"
+    },
+    "GB/T 10609.1-2008": {
+      "label": "技术制图 标题栏",
+      "scope": "通用标题栏参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=0F8577CB9AB82D5819048A87920CABAB"
+    },
+    "GB/T 14690-1993": {
+      "label": "技术制图 比例",
+      "scope": "通用制图比例参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C111329A862219BCCCAAF32E14FF4CD0"
+    },
+    "GB/T 18229-2000": {
+      "label": "CAD工程制图规则",
+      "scope": "CAD 工程图的一般表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F1ECC9E7F3CA3C4D075F1B1746DE62B6"
+    },
+    "GB/T 18686-2002": {
+      "label": "技术制图 CAD系统用图线的表示",
+      "scope": "CAD 图线表达。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F012C10942F9B58CEF1D4DB93D710BE3"
+    },
+    "GB/T 20257.1-2017": {
+      "label": "国家基本比例尺地图图式 第1部分",
+      "scope": "仅作 1∶500、1∶1000、1∶2000 地形底图参考。",
+      "level": "已核标准信息，详细图表按项目采用版本复核",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=79A910C639883356F324E7A6DCC0C289"
+    },
+    "GB/T 14691-1993": {
+      "label": "技术制图 字体",
+      "scope": "技术图样中的文字、数字与字母。印刷成品另核专业字高要求。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=44F8A8E5B9D37004AB8445B42992B1BC"
+    },
+    "GB/T 17450-1998": {
+      "label": "技术制图 图线",
+      "scope": "通用图线表达。具体专业的线型、线宽和图式另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=ED5D794A6EFCD039618233C957C058DB"
+    },
+    "GB/T 14692-2008": {
+      "label": "技术制图 投影法",
+      "scope": "图样采用的投影和观察方向。测绘坐标基准与投影带另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=1072044E4F129FBC0423C354C2D6FE51"
+    },
+    "GB/T 17451-1998": {
+      "label": "技术制图 图样画法 视图",
+      "scope": "主视图、局部视图及方向标识的复核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=67A24B951CEF91989FE8DB3D95283155"
+    },
+    "GB/T 17452-1998": {
+      "label": "技术制图 图样画法 剖视图和断面图",
+      "scope": "剖视或断面表达。井巷、露天采场和道路须同时核对专业图式。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=06E5A0FCC09804941A558A9757815E14"
+    },
+    "GB/T 17453-2005": {
+      "label": "技术制图 图样画法 剖面区域的表示法",
+      "scope": "只在图面实际表示剖面区域时参考，地质岩性和矿体填充另核专业图例。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=53CBA855629E05F0ACF4FF2C67184521"
+    }
+  },
+  "editable": {
+    "preset_schema": "mining-cad-preset/1",
+    "example": {
+      "schema": "mining-cad-preset/1",
+      "name": "OP-02 示例",
+      "scope": "frame",
+      "data": {
+        "color": "#17566e"
+      }
+    },
+    "values": {
+      "width": [
+        9,
+        13,
+        15,
+        18,
+        20,
+        25,
+        30,
+        35,
+        40,
+        50,
+        53,
+        60,
+        70,
+        80,
+        90,
+        100,
+        106,
+        120
+      ],
+      "dash": [
+        "solid",
+        "dash",
+        "dot",
+        "axis"
+      ],
+      "weight": [
+        "bold",
+        "regular"
+      ],
+      "size": [
+        80,
+        85,
+        90,
+        95,
+        100,
+        105,
+        110
+      ],
+      "point": [
+        60,
+        80,
+        100,
+        120,
+        140,
+        160
+      ],
+      "border": [
+        "single",
+        "double",
+        "corner"
+      ],
+      "sample": [
+        "short",
+        "normal",
+        "long"
+      ],
+      "symbol": [
+        "circle",
+        "square",
+        "diamond",
+        "cross"
+      ]
+    },
+    "text_limits": {
+      "heading": 14,
+      "banner": 32,
+      "reference": 14,
+      "label": 32
+    },
+    "size_max": {
+      "default": 100,
+      "legend_item": 110
+    },
+    "layers": {
+      "ANCHOR": {
+        "label": "引注锚点",
+        "base": {
+          "color": null,
+          "point": 100,
+          "symbol": "circle",
+          "width": 20
+        },
+        "style": {},
+        "paper": {
+          "color": null,
+          "radius_mm": 1,
+          "symbol": "circle",
+          "width_mm": 0.22
+        },
+        "mixed": {
+          "color": [
+            "#172f40",
+            "#1d5998"
+          ]
+        },
+        "dxf": {
+          "width_mm": 0.2
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.22
+        },
+        "bindings": {
+          "": [
+            "color",
+            "point",
+            "symbol",
+            "width"
+          ]
+        }
+      },
+      "GRID": {
+        "label": "坐标网",
+        "base": {
+          "color": "#bcced5",
+          "dash": "solid",
+          "width": 13
+        },
+        "style": {},
+        "paper": {
+          "color": "#bcced5",
+          "dash_mm": [],
+          "width_mm": 0.13
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.13
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "GRID_BORDER": {
+        "label": "坐标网边框",
+        "base": {
+          "color": "#476171",
+          "dash": "solid",
+          "width": 20
+        },
+        "style": {},
+        "paper": {
+          "color": "#476171",
+          "dash_mm": [],
+          "width_mm": 0.22
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.2
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.22
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "GRID_TEXT": {
+        "label": "坐标注记",
+        "base": {
+          "size": 100,
+          "textColor": "#526879",
+          "weight": "regular"
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": "#526879",
+          "weight": "regular"
+        },
+        "mixed": {
+          "size_mm": [
+            3,
+            3.1
+          ]
+        }
+      },
+      "LABEL": {
+        "label": "引注文字",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.1,
+            3.2
+          ],
+          "textColor": [
+            "#172f40",
+            "#1d5998"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "LEADER": {
+        "label": "引线",
+        "base": {
+          "color": null,
+          "dash": "solid",
+          "width": 15
+        },
+        "style": {},
+        "paper": {
+          "color": null,
+          "dash_mm": [],
+          "width_mm": 0.15
+        },
+        "mixed": {
+          "color": [
+            "#172f40",
+            "#1d5998"
+          ]
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.15
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "NOTES": {
+        "label": "图纸说明",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.1,
+            3.12,
+            3.28
+          ],
+          "textColor": [
+            "#006f69",
+            "#172f40",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "PIT_DIRECTION": {
+        "label": "剖面方向",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3.3,
+            3.6
+          ],
+          "textColor": [
+            "#006f69",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      },
+      "PIT_LOCATOR": {
+        "label": "剖面位置示意",
+        "base": {
+          "color": null,
+          "dash": null,
+          "fill": null,
+          "size": 100,
+          "textColor": null,
+          "weight": null,
+          "width": null
+        },
+        "style": {},
+        "paper": {
+          "color": null,
+          "dash_mm": null,
+          "fill": null,
+          "size_mm": null,
+          "textColor": null,
+          "weight": null,
+          "width_mm": null
+        },
+        "mixed": {
+          "color": [
+            "#172f40",
+            "#1d5998",
+            "#739787"
+          ],
+          "dash_mm": [
+            [],
+            [
+              6,
+              1,
+              1,
+              1
+            ]
+          ],
+          "fill": [
+            "#172f40",
+            "#9fbbd5",
+            "#edf4ed"
+          ],
+          "size_mm": [
+            3,
+            3.5,
+            4
+          ],
+          "textColor": [
+            "#006f69",
+            "#172f40",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ],
+          "width_mm": [
+            0.13,
+            0.2,
+            0.23
+          ]
+        },
+        "dxf": {
+          "dash_mm": null,
+          "width_mm": null
+        },
+        "dxf_mixed": {
+          "dash_mm": [
+            [],
+            [
+              6,
+              1,
+              1,
+              1
+            ]
+          ],
+          "width_mm": [
+            0.13,
+            0.2,
+            0.25
+          ]
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "dash",
+          "width"
+        ],
+        "original": {
+          "dash_mm": null,
+          "width_mm": null
+        },
+        "original_mixed": {
+          "dash_mm": [
+            [],
+            [
+              6,
+              1,
+              1,
+              1
+            ]
+          ],
+          "width_mm": [
+            0.13,
+            0.2,
+            0.23
+          ]
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "fill",
+            "width"
+          ]
+        }
+      },
+      "PIT_SECTION_ID": {
+        "label": "剖切位置说明",
+        "base": {
+          "size": 100,
+          "textColor": "#526879",
+          "weight": "regular"
+        },
+        "style": {},
+        "paper": {
+          "size_mm": 3.2,
+          "textColor": "#526879",
+          "weight": "regular"
+        }
+      },
+      "PIT_SEC_BENCH": {
+        "label": "平台与采场上缘",
+        "base": {
+          "color": "#ad7535",
+          "dash": "solid",
+          "width": 40
+        },
+        "style": {},
+        "paper": {
+          "color": "#ad7535",
+          "dash_mm": [],
+          "width_mm": 0.4
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.4
+        },
+        "bindings": {
+          "PIT_SEC_BENCH": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "PIT_SEC_FLOOR": {
+        "label": "坑底与接坡",
+        "base": {
+          "color": "#172f40",
+          "dash": "solid",
+          "width": 60
+        },
+        "style": {},
+        "paper": {
+          "color": "#172f40",
+          "dash_mm": [],
+          "width_mm": 0.6
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.6
+        },
+        "bindings": {
+          "PIT_SEC_FLOOR": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "PIT_SEC_ROAD": {
+        "label": "螺旋坡道路基",
+        "base": {
+          "color": "#1d5998",
+          "dash": "solid",
+          "width": 90
+        },
+        "style": {},
+        "paper": {
+          "color": "#1d5998",
+          "dash_mm": [],
+          "width_mm": 0.9
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.9
+        },
+        "bindings": {
+          "PIT_SEC_ROAD": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "PIT_SEC_SLOPE": {
+        "label": "台阶坡面",
+        "base": {
+          "color": "#913e1f",
+          "dash": "solid",
+          "width": 60
+        },
+        "style": {},
+        "paper": {
+          "color": "#913e1f",
+          "dash_mm": [],
+          "width_mm": 0.6
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.6
+        },
+        "bindings": {
+          "PIT_SEC_SLOPE": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "PIT_SEC_TERRAIN": {
+        "label": "外围地表",
+        "base": {
+          "color": "#437764",
+          "dash": "solid",
+          "width": 40
+        },
+        "style": {},
+        "paper": {
+          "color": "#437764",
+          "dash_mm": [],
+          "width_mm": 0.4
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.4
+        },
+        "bindings": {
+          "PIT_SEC_TERRAIN": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "PIT_TICK": {
+        "label": "剖面标高刻度",
+        "base": {
+          "color": "#526879",
+          "dash": "solid",
+          "size": 100,
+          "textColor": "#526879",
+          "weight": "regular",
+          "width": 15
+        },
+        "style": {},
+        "paper": {
+          "color": "#526879",
+          "dash_mm": [],
+          "size_mm": 2.8,
+          "textColor": "#526879",
+          "weight": "regular",
+          "width_mm": 0.15
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.15
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "width"
+          ]
+        }
+      },
+      "SCALE": {
+        "label": "比例尺",
+        "base": {
+          "color": "#172f40",
+          "dash": "solid",
+          "fill": null,
+          "size": 100,
+          "textColor": null,
+          "weight": "regular",
+          "width": 20
+        },
+        "style": {},
+        "paper": {
+          "color": "#172f40",
+          "dash_mm": [],
+          "fill": null,
+          "size_mm": null,
+          "textColor": null,
+          "weight": "regular",
+          "width_mm": 0.22
+        },
+        "mixed": {
+          "fill": [
+            "#172f40",
+            "#ffffff"
+          ],
+          "size_mm": [
+            2.8,
+            3
+          ],
+          "textColor": [
+            "#172f40",
+            "#526879"
+          ]
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.2
+        },
+        "dxf_delta": [
+          "width"
+        ],
+        "approximate": [
+          "width"
+        ],
+        "original": {
+          "width_mm": 0.22
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "fill",
+            "width"
+          ]
+        }
+      },
+      "TABLE": {
+        "label": "表格线与底色",
+        "base": {
+          "color": "#bcced5",
+          "dash": "solid",
+          "fill": "#e9f2f3",
+          "width": 13
+        },
+        "style": {},
+        "paper": {
+          "color": "#bcced5",
+          "dash_mm": [],
+          "fill": "#e9f2f3",
+          "width_mm": 0.13
+        },
+        "dxf": {
+          "dash_mm": [],
+          "width_mm": 0.13
+        },
+        "bindings": {
+          "": [
+            "color",
+            "dash",
+            "fill",
+            "width"
+          ]
+        }
+      },
+      "TABLE_TEXT": {
+        "label": "表格文字",
+        "base": {
+          "size": 100,
+          "textColor": null,
+          "weight": null
+        },
+        "style": {},
+        "paper": {
+          "size_mm": null,
+          "textColor": null,
+          "weight": null
+        },
+        "mixed": {
+          "size_mm": [
+            3,
+            3.15,
+            3.24
+          ],
+          "textColor": [
+            "#006f69",
+            "#172f40",
+            "#526879"
+          ],
+          "weight": [
+            "bold",
+            "regular"
+          ]
+        }
+      }
+    },
+    "frame": {
+      "fields": [
+        "border",
+        "color",
+        "width",
+        "dash",
+        "textColor",
+        "weight",
+        "size",
+        "accent",
+        "panel",
+        "banner",
+        "reference"
+      ],
+      "style": {}
+    },
+    "legend": {
+      "fields": [
+        "heading",
+        "sample",
+        "textColor",
+        "weight",
+        "size",
+        "items"
+      ],
+      "style": {},
+      "items": {
+        "PIT_SEC_BENCH": {
+          "label": "平台与采场上缘",
+          "layer": "PIT_SEC_BENCH",
+          "base": {
+            "color": "#ad7535",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 40
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#ad7535",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.4
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.4
+          }
+        },
+        "PIT_SEC_FLOOR": {
+          "label": "坑底与接坡",
+          "layer": "PIT_SEC_FLOOR",
+          "base": {
+            "color": "#172f40",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 60
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#172f40",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.6
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.6
+          }
+        },
+        "PIT_SEC_ROAD": {
+          "label": "螺旋坡道路基",
+          "layer": "PIT_SEC_ROAD",
+          "base": {
+            "color": "#1d5998",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 90
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#1d5998",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.9
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.9
+          }
+        },
+        "PIT_SEC_SLOPE": {
+          "label": "台阶坡面",
+          "layer": "PIT_SEC_SLOPE",
+          "base": {
+            "color": "#913e1f",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 60
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#913e1f",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.6
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.6
+          }
+        },
+        "PIT_SEC_TERRAIN": {
+          "label": "外围地表",
+          "layer": "PIT_SEC_TERRAIN",
+          "base": {
+            "color": "#437764",
+            "dash": "solid",
+            "size": 100,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width": 40
+          },
+          "fields": [
+            "color",
+            "dash",
+            "size",
+            "textColor",
+            "weight",
+            "width",
+            "label",
+            "sync"
+          ],
+          "style": {},
+          "paper": {
+            "color": "#437764",
+            "dash_mm": [],
+            "size_mm": 3.25,
+            "textColor": "#172f40",
+            "weight": "regular",
+            "width_mm": 0.4
+          },
+          "dxf": {
+            "dash_mm": [],
+            "width_mm": 0.4
+          }
+        }
+      },
+      "family_sync": []
+    },
+    "note": "每次返回一个分组的样式 JSON，只传要改变的字段。layers 按图层键填写。base 是可调控件的候选值，切勿整组回填。approximate 标出近似项，original 给出对应原始笔画。paper 是预览和 PDF 的标称纸面值，灰度时以转换后的颜色为准。_mm 表示毫米，dash_mm 空数组为实线。dxf 是将写入的线宽和完整线型周期。DXF 按 A3 锁定视口复核，打印样式可能覆盖笔宽。dxf_delta 列出与 PDF 不同的字段。空值表示多种画法，mixed、dxf_mixed 和 original_mixed 每项至多列三种样值。bindings 按图例键列出可关联的画笔字段，空键表示未关联。overrides 标明实际接管的图例，all 和 partial 指可用该字段的全部或部分图元。controls 列出图例实际接管的层和字段。图例条目放在 legend 分组的 data.items。style 仅列本页明确指定的非文字样式，原文字未随表发送。颜色用小写 #rrggbb，线宽单位 0.01 mm。点大小和字号为百分比。仅原生图例条目可选择大于 100 的字号。图例 sync=true 时，明确设置的符号属性优先于所关联图层。借助核对表查实际输出，勿更改缺测及安全提示。"
+  },
+  "road_metrics": {},
+  "lookup": {
+    "tool": "cad_standards",
+    "arguments": {
+      "sheet": "OP-02"
+    }
+  },
+  "preview_tool": "cad_style_preview",
+  "assess_tool": "cad_style_assess",
+  "instructions": "核对本页可调项、原笔画及同步覆盖。按 editable.example 提交单组 JSON，只写拟改字段。看 editable.legend.family_sync。表中只含本页参数，其他同组页请查试用中的逐页影响。标出人工待核项。可调用 cad_style_assess，最终效果在工作台试用。未经确认不保存。"
+}

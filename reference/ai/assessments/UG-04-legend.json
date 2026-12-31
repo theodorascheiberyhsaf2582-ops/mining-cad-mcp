@@ -1,0 +1,99 @@
+{
+  "ok": true,
+  "sheet": "UG-04",
+  "page_family": "UG-04",
+  "scope": "legend",
+  "reference_index": {
+    "cad": {
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "title": "CAD 交付",
+      "evidence": "标准题录"
+    },
+    "pen": {
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "title": "笔宽和线型",
+      "evidence": "标准题录"
+    },
+    "linework": {
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "title": "图线辨识",
+      "evidence": "标准题录"
+    },
+    "mine-legend": {
+      "source": "GB/T 50564-2010",
+      "clause": "第 4、5 章",
+      "title": "图例和表格",
+      "evidence": "目录定位"
+    },
+    "vent": {
+      "source": "GB 16423-2020",
+      "clause": "6.6.2.1",
+      "title": "通风系统图范围",
+      "evidence": "官方正文"
+    },
+    "vent-facility": {
+      "source": "KA 30-2026",
+      "clause": "3.17、4.5、7.7",
+      "title": "设施类别",
+      "evidence": "官方正文"
+    },
+    "vent-door-type": {
+      "source": "GB/T 50564-2010",
+      "clause": "4.0.6（执法公示引条，原表待核）",
+      "title": "风门分类标注",
+      "evidence": "政府公示案例"
+    }
+  },
+  "standards_version": "2027.01.01.4",
+  "review_scope": {
+    "checked_page": 1,
+    "total": 1,
+    "family_count": 1,
+    "includes_all": true,
+    "family_sync": [],
+    "possible_links": []
+  },
+  "legend_effects": [],
+  "legend_effects_complete": true,
+  "applicable": true,
+  "changes": [
+    {
+      "path": "items.VENT_DOOR.color",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "mine-legend",
+        "cad",
+        "linework",
+        "pen",
+        "vent",
+        "vent-facility",
+        "vent-door-type"
+      ],
+      "message": "本页可调。"
+    },
+    {
+      "path": "items.VENT_DOOR.sync",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "mine-legend",
+        "cad",
+        "linework",
+        "vent",
+        "vent-facility",
+        "vent-door-type"
+      ],
+      "message": "本页可调。"
+    }
+  ],
+  "warnings": [],
+  "notice": "只按核对表评估本页样式参数。图例影响是否列全仅指本页，其他页需看逐页影响。联动值为画笔设置，颜色按转灰前记录。未打开工程、渲染图纸或保存样式，结果不能作为合规结论。"
+}

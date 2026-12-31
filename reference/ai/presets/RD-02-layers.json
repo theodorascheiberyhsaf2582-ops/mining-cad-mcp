@@ -1,0 +1,19 @@
+{
+  "data": {
+    "CENTER_LINE": {
+      "dash": "axis",
+      "width": 18
+    },
+    "DESIGN_LINE": {
+      "dash": "solid",
+      "width": 50
+    },
+    "EXISTING_GROUND": {
+      "dash": "solid",
+      "width": 18
+    }
+  },
+  "name": "横断面对照",
+  "schema": "mining-cad-preset/1",
+  "scope": "layers"
+}

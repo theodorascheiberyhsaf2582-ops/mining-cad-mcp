@@ -1,0 +1,305 @@
+{
+  "ok": true,
+  "sheet": "RD-02",
+  "page_family": "RD-02",
+  "scope": "layers",
+  "reference_index": {
+    "cad": {
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "title": "CAD 交付",
+      "evidence": "标准题录"
+    },
+    "pen": {
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "title": "笔宽和线型",
+      "evidence": "标准题录"
+    },
+    "linework": {
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "title": "图线辨识",
+      "evidence": "标准题录"
+    },
+    "road-clear": {
+      "source": "GB 50162-92",
+      "clause": "2.4.4～2.4.6",
+      "title": "图线净距",
+      "evidence": "条文选读"
+    },
+    "road-pens": {
+      "source": "GB 50162-92",
+      "clause": "2.4.1～2.4.3",
+      "title": "线宽组",
+      "evidence": "条文选读"
+    },
+    "road-cross": {
+      "source": "GB 50162-92",
+      "clause": "3.3.1",
+      "title": "横断面图线",
+      "evidence": "条文选读"
+    },
+    "road-dim": {
+      "source": "GB 50162-92",
+      "clause": "2.7.1～2.7.4",
+      "title": "尺寸线",
+      "evidence": "条文选读"
+    },
+    "road-grade": {
+      "source": "GB 50162-92",
+      "clause": "2.7.13、2.7.14",
+      "title": "标高和坡向",
+      "evidence": "条文选读"
+    }
+  },
+  "standards_version": "2027.01.01.4",
+  "review_scope": {
+    "checked_page": 1,
+    "total": 1,
+    "family_count": 1,
+    "includes_all": true,
+    "family_sync": [],
+    "possible_links": []
+  },
+  "legend_effects": [],
+  "legend_effects_complete": true,
+  "applicable": true,
+  "changes": [
+    {
+      "path": "CENTER_LINE.dash",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "linework",
+        "road-pens",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "effective_reference": {
+        "layer": "CENTER_LINE",
+        "field": "dash",
+        "status": "known",
+        "value": "axis",
+        "reference": "axis",
+        "unit": "",
+        "differs": false
+      },
+      "reference": {
+        "value": "axis",
+        "differs": false,
+        "unit": ""
+      }
+    },
+    {
+      "path": "CENTER_LINE.width",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "linework",
+        "road-pens",
+        "road-clear",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "width_check": {
+        "source": "GB 50162-92",
+        "clause": "2.4.1",
+        "unit": "0.01 mm",
+        "value": 18,
+        "listed": true
+      },
+      "effective_reference": {
+        "layer": "CENTER_LINE",
+        "field": "width",
+        "status": "known",
+        "value": 18,
+        "reference": 18,
+        "unit": "0.01 mm",
+        "differs": false,
+        "width_check": {
+          "source": "GB 50162-92",
+          "clause": "2.4.1",
+          "unit": "0.01 mm",
+          "value": 18,
+          "listed": true
+        }
+      },
+      "reference": {
+        "value": 18,
+        "differs": false,
+        "unit": "0.01 mm"
+      }
+    },
+    {
+      "path": "DESIGN_LINE.dash",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "linework",
+        "road-pens",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "effective_reference": {
+        "layer": "DESIGN_LINE",
+        "field": "dash",
+        "status": "known",
+        "value": "solid",
+        "reference": "solid",
+        "unit": "",
+        "differs": false
+      },
+      "reference": {
+        "value": "solid",
+        "differs": false,
+        "unit": ""
+      }
+    },
+    {
+      "path": "DESIGN_LINE.width",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "linework",
+        "road-pens",
+        "road-clear",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "width_check": {
+        "source": "GB 50162-92",
+        "clause": "2.4.1",
+        "unit": "0.01 mm",
+        "value": 50,
+        "listed": true
+      },
+      "effective_reference": {
+        "layer": "DESIGN_LINE",
+        "field": "width",
+        "status": "known",
+        "value": 50,
+        "reference": 70,
+        "unit": "0.01 mm",
+        "differs": true,
+        "width_check": {
+          "source": "GB 50162-92",
+          "clause": "2.4.1",
+          "unit": "0.01 mm",
+          "value": 50,
+          "listed": true
+        }
+      },
+      "reference": {
+        "value": 70,
+        "differs": true,
+        "unit": "0.01 mm"
+      }
+    },
+    {
+      "path": "EXISTING_GROUND.dash",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "linework",
+        "road-pens",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "effective_reference": {
+        "layer": "EXISTING_GROUND",
+        "field": "dash",
+        "status": "known",
+        "value": "solid",
+        "reference": "solid",
+        "unit": "",
+        "differs": false
+      },
+      "reference": {
+        "value": "solid",
+        "differs": false,
+        "unit": ""
+      }
+    },
+    {
+      "path": "EXISTING_GROUND.width",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "linework",
+        "road-pens",
+        "road-clear",
+        "road-cross",
+        "road-dim",
+        "road-grade"
+      ],
+      "message": "本页可调。",
+      "width_check": {
+        "source": "GB 50162-92",
+        "clause": "2.4.1",
+        "unit": "0.01 mm",
+        "value": 18,
+        "listed": true
+      },
+      "effective_reference": {
+        "layer": "EXISTING_GROUND",
+        "field": "width",
+        "status": "known",
+        "value": 18,
+        "reference": 18,
+        "unit": "0.01 mm",
+        "differs": false,
+        "width_check": {
+          "source": "GB 50162-92",
+          "clause": "2.4.1",
+          "unit": "0.01 mm",
+          "value": 18,
+          "listed": true
+        }
+      },
+      "reference": {
+        "value": 18,
+        "differs": false,
+        "unit": "0.01 mm"
+      }
+    }
+  ],
+  "warnings": [
+    "主图有效画笔与工作台参考值不同，请核对图面和交付要求。"
+  ],
+  "notice": "只按核对表评估本页样式参数。图例影响是否列全仅指本页，其他页需看逐页影响。联动值为画笔设置，颜色按转灰前记录。未打开工程、渲染图纸或保存样式，结果不能作为合规结论。"
+}

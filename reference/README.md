@@ -13,6 +13,8 @@
 
 ## 给其他 AI
 
+在线协作可直接从 [仓库内的 JSON 目录](ai/index.json) 或 [使用说明](ai/README.md) 开始，无需下载 Windows 运行库。这里的 64 份 JSON 内容文件与本版离线资料相同。另有面向仓库的目录和校验摘要。
+
 离线资料包含 71 份文件。解压后先读 `manifest.json`。其中 `sheets` 关联图种目录与虚构核对表，`styles` 关联单组样式、预期复核结果和 `请求示例.jsonl` 的行号。每行都是独立的只读请求。工作台的 `cad_ai.py` 从标准输入接收一个请求，详细参数见[制图核对指南](../docs/drawing-review.md)。
 
 `sheets[图号].schemas` 指向「样式结构」中的 29 份 JSON Schema，可离线校验图层、图框和图例的交换格式。UG-03 无独立图例。要收窄到本页实际可调字段，用 `cad_standards` 传 `sheet`、`schema_scope` 和 `check_json`。图层或图例可加 `object_key` 指向一项。之后调用 `cad_style_assess`，在工作台对照实际图面。

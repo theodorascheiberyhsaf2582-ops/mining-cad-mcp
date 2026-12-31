@@ -1,0 +1,183 @@
+{
+  "schema": "mining-cad-reference/1",
+  "workbench": "2.9.16-r14",
+  "version": "2027.01.01.4",
+  "verified_on": "2027-01-01",
+  "source_commit": "0318f01546b209fac64cbe7b8c0ebf0e362806cc",
+  "counts": {
+    "sheets": 10,
+    "rules": 44,
+    "sources": 19,
+    "schemas": 29,
+    "presets": 4,
+    "pages": 2
+  },
+  "relative_to": "reference/ai/index.json",
+  "catalog": "../../skills/mining-cad/scripts/cad_standards.json",
+  "guide": "../../docs/drawing-review.md",
+  "fixtures": "synthetic",
+  "read_only": [
+    "cad_standards",
+    "cad_style_preview",
+    "cad_style_assess"
+  ],
+  "save_after_confirmation": "cad_style_save_as",
+  "notes": [
+    "先选图种，再查 rules 和 schemas。所有 check 均为虚构示例。",
+    "一份样式只改一组。未指定 sync 时沿用目标原有的同步关系。",
+    "单页预估和全册变化分开核对。数量不说明图面清晰度或制图合规性。",
+    "正式使用前核实适用标准、图种、版本、资料和审签。"
+  ],
+  "sheets": {
+    "OP-01": {
+      "label": "露天采场平面",
+      "rules": "rules/OP-01.json",
+      "check": "checks/OP-01.json",
+      "schemas": {
+        "frame": "schemas/OP-01-frame.schema.json",
+        "layers": "schemas/OP-01-layers.schema.json",
+        "legend": "schemas/OP-01-legend.schema.json"
+      }
+    },
+    "OP-02": {
+      "label": "露天采场剖面",
+      "rules": "rules/OP-02.json",
+      "check": "checks/OP-02.json",
+      "schemas": {
+        "frame": "schemas/OP-02-frame.schema.json",
+        "layers": "schemas/OP-02-layers.schema.json",
+        "legend": "schemas/OP-02-legend.schema.json"
+      }
+    },
+    "UG-01": {
+      "label": "井巷总平面",
+      "rules": "rules/UG-01.json",
+      "check": "checks/UG-01.json",
+      "schemas": {
+        "frame": "schemas/UG-01-frame.schema.json",
+        "layers": "schemas/UG-01-layers.schema.json",
+        "legend": "schemas/UG-01-legend.schema.json"
+      }
+    },
+    "UG-02": {
+      "label": "井巷局部平面",
+      "rules": "rules/UG-02.json",
+      "check": "checks/UG-02.json",
+      "schemas": {
+        "frame": "schemas/UG-02-frame.schema.json",
+        "layers": "schemas/UG-02-layers.schema.json",
+        "legend": "schemas/UG-02-legend.schema.json"
+      }
+    },
+    "UG-03": {
+      "label": "巷道法向断面",
+      "rules": "rules/UG-03.json",
+      "check": "checks/UG-03.json",
+      "schemas": {
+        "frame": "schemas/UG-03-frame.schema.json",
+        "layers": "schemas/UG-03-layers.schema.json"
+      }
+    },
+    "UG-04": {
+      "label": "局部通风复核",
+      "rules": "rules/UG-04.json",
+      "check": "checks/UG-04.json",
+      "schemas": {
+        "frame": "schemas/UG-04-frame.schema.json",
+        "layers": "schemas/UG-04-layers.schema.json",
+        "legend": "schemas/UG-04-legend.schema.json"
+      }
+    },
+    "RD-01": {
+      "label": "道路平面",
+      "rules": "rules/RD-01.json",
+      "check": "checks/RD-01.json",
+      "schemas": {
+        "frame": "schemas/RD-01-frame.schema.json",
+        "layers": "schemas/RD-01-layers.schema.json",
+        "legend": "schemas/RD-01-legend.schema.json"
+      }
+    },
+    "RD-02": {
+      "label": "道路横断面",
+      "rules": "rules/RD-02.json",
+      "check": "checks/RD-02.json",
+      "schemas": {
+        "frame": "schemas/RD-02-frame.schema.json",
+        "layers": "schemas/RD-02-layers.schema.json",
+        "legend": "schemas/RD-02-legend.schema.json"
+      }
+    },
+    "RD-03": {
+      "label": "道路纵断面",
+      "rules": "rules/RD-03.json",
+      "check": "checks/RD-03.json",
+      "schemas": {
+        "frame": "schemas/RD-03-frame.schema.json",
+        "layers": "schemas/RD-03-layers.schema.json",
+        "legend": "schemas/RD-03-legend.schema.json"
+      }
+    },
+    "REPORT": {
+      "label": "封存报告图",
+      "rules": "rules/REPORT.json",
+      "check": "checks/REPORT.json",
+      "schemas": {
+        "frame": "schemas/REPORT-frame.schema.json",
+        "layers": "schemas/REPORT-layers.schema.json",
+        "legend": "schemas/REPORT-legend.schema.json"
+      }
+    }
+  },
+  "examples": [
+    {
+      "sheet": "RD-02",
+      "scope": "layers",
+      "check": "checks/RD-02.json",
+      "preset": "presets/RD-02-layers.json",
+      "expected": "assessments/RD-02-layers.json"
+    },
+    {
+      "sheet": "UG-03",
+      "scope": "layers",
+      "check": "checks/UG-03.json",
+      "preset": "presets/UG-03-layers.json",
+      "expected": "assessments/UG-03-layers.json"
+    },
+    {
+      "sheet": "RD-02",
+      "scope": "frame",
+      "check": "checks/RD-02.json",
+      "preset": "presets/RD-02-frame.json",
+      "expected": "assessments/RD-02-frame.json"
+    },
+    {
+      "sheet": "UG-04",
+      "scope": "legend",
+      "check": "checks/UG-04.json",
+      "preset": "presets/UG-04-legend.json",
+      "expected": "assessments/UG-04-legend.json"
+    }
+  ],
+  "impact": {
+    "sheet": "RD-02",
+    "scope": "legend",
+    "origin": 1,
+    "pages": [
+      {
+        "number": 1,
+        "check": "impact/check-1.json",
+        "expected": "impact/assessment-1.json"
+      },
+      {
+        "number": 2,
+        "check": "impact/check-2.json",
+        "expected": "impact/assessment-2.json"
+      }
+    ],
+    "preset": "impact/preset.json",
+    "result": "impact/result.json",
+    "result_schema": "impact/result.schema.json",
+    "note": "两页合成示例。每份预估只核对本页。逐页影响来自工作台试图，按列列出彩色和灰度下发生变化的绘图对象数。第 1 页缺少原地面线，第 2 页的原地面线和中桩地面点会随图例改色。"
+  }
+}

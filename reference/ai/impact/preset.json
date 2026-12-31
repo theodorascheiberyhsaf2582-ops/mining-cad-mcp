@@ -1,0 +1,12 @@
+{
+  "schema": "mining-cad-preset/1",
+  "scope": "legend",
+  "name": "仅改地面线颜色",
+  "data": {
+    "items": {
+      "EXISTING_GROUND": {
+        "color": "#331122"
+      }
+    }
+  }
+}

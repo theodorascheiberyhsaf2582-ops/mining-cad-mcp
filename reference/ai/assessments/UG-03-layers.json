@@ -1,0 +1,131 @@
+{
+  "ok": true,
+  "sheet": "UG-03",
+  "page_family": "UG-03",
+  "scope": "layers",
+  "reference_index": {
+    "cad": {
+      "source": "GB/T 18229-2000",
+      "clause": "工程图表达",
+      "title": "CAD 交付",
+      "evidence": "标准题录"
+    },
+    "pen": {
+      "source": "GB/T 18686-2002",
+      "clause": "图线表达",
+      "title": "笔宽和线型",
+      "evidence": "标准题录"
+    },
+    "linework": {
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "title": "图线辨识",
+      "evidence": "标准题录"
+    },
+    "cut-view": {
+      "source": "GB/T 17452-1998",
+      "clause": "剖视图和断面图",
+      "title": "剖切位置",
+      "evidence": "标准题录"
+    },
+    "cut-area": {
+      "source": "GB/T 17453-2005",
+      "clause": "剖面区域",
+      "title": "剖面填充",
+      "evidence": "标准题录"
+    },
+    "mine-legend": {
+      "source": "GB/T 50564-2010",
+      "clause": "第 4、5 章",
+      "title": "图例和表格",
+      "evidence": "目录定位"
+    },
+    "mine-dimension": {
+      "source": "GB/T 50564-2010",
+      "clause": "3.2、3.3",
+      "title": "采矿尺寸和标高",
+      "evidence": "目录定位"
+    }
+  },
+  "standards_version": "2027.01.01.4",
+  "review_scope": {
+    "checked_page": 1,
+    "total": 1,
+    "family_count": 1,
+    "includes_all": true,
+    "family_sync": [],
+    "possible_links": []
+  },
+  "legend_effects": [],
+  "legend_effects_complete": true,
+  "applicable": true,
+  "changes": [
+    {
+      "path": "SECTION_POINT.color",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "mine-legend",
+        "linework",
+        "cut-view",
+        "mine-dimension"
+      ],
+      "message": "本页可调。"
+    },
+    {
+      "path": "SECTION_POINT.fill",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "mine-legend",
+        "cut-area",
+        "linework",
+        "cut-view",
+        "mine-dimension"
+      ],
+      "message": "本页可调。"
+    },
+    {
+      "path": "SECTION_POINT.point",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "mine-legend",
+        "linework",
+        "cut-view",
+        "mine-dimension"
+      ],
+      "message": "本页可调。"
+    },
+    {
+      "path": "SECTION_POINT.symbol",
+      "status": "adjustable",
+      "flags": [
+        "adjustable"
+      ],
+      "rule_ids": [
+        "cad",
+        "pen",
+        "mine-legend",
+        "linework",
+        "cut-view",
+        "mine-dimension"
+      ],
+      "message": "本页可调。"
+    }
+  ],
+  "warnings": [],
+  "notice": "只按核对表评估本页样式参数。图例影响是否列全仅指本页，其他页需看逐页影响。联动值为画笔设置，颜色按转灰前记录。未打开工程、渲染图纸或保存样式，结果不能作为合规结论。"
+}
