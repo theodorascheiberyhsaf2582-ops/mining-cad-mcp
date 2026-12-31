@@ -73,6 +73,8 @@
 #csAppearance .ca-apply{flex-wrap:wrap}
 #csAppearance .ca-apply small{flex-basis:100%;margin:0;line-height:1.3}
 #csAppearance .ca-inherit{color:var(--brand);line-height:1.5}
+#csAppearance select[data-ink-field=symbol]{font-weight:600;color:var(--brand);font-size:13px}
+#csAppearance select[data-ink-field=symbol] option{font-weight:400;color:var(--ink);background:var(--paper)}
 
 #csAppearance .ca-exit{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap;background:var(--tint);padding:6px;border-radius:5px;width:100%}
 #csAppearance .ca-exit small{flex:1 1 100%;color:var(--ink)}

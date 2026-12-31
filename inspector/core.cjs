@@ -1,8 +1,9 @@
 'use strict';
 // Minimal decoder for the five planar entities emitted by this workbench.
 // All positions for display are A3 paper millimetres. Measurements use the locked model viewport.
-function drawingCore(){
+function drawingCore(marks){
   'use strict';
+  const {snapPoints,airwayTag}=marks||drawingCore.marks();
   const decoder=new TextDecoder('utf-8',{fatal:true}),decode=v=>decoder.decode(v);
   const check=(ok,why='图纸校验失败')=>{if(!ok)throw Error(why)};
   const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
@@ -203,9 +204,7 @@ function drawingCore(){
     if(model.box)for(const it of model.items){
       if(model.code==='UG-04'?!ventLine(it):model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
         (!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH'))continue;
-      // A vertical shaft is a point. Its two crosshair strokes have a paper-space size.
-      if(it.layer==='VERTICAL'&&it.kind!=='CIRCLE')continue;
-      for(const p of it.points)if(inside(p,model.box))points.push({p,layer:it.layer});
+      for(const p of snapPoints(it,model.code))if(inside(p,model.box))points.push({p,layer:it.layer});
     }
     const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL','VENT_FOCUS']);
     return points.sort((a,b)=>Number(priority.has(b.layer))-Number(priority.has(a.layer)));
@@ -240,6 +239,7 @@ function drawingCore(){
     if(n!==0&&Math.abs(n)<.0005)return n.toPrecision(3);
     return displays[Number(group)].format(n===0?0:n);
   }
-  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame,ventLine};
+  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame,ventLine,airwayTag,snapPoints};
 }
+drawingCore.marks=require('../viewer/drawing-marks.cjs');
 module.exports=drawingCore;

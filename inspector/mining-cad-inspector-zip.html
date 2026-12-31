@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-U4pHBe/N2HqV/msnr54rQGDC3y6EoLoJ3w96HVdDJDQ='; script-src 'sha256-5xaxf1J/cXpejwTC3SG4ZuuV/xr+D8X8oS8hFZXb+oQ='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-U4pHBe/N2HqV/msnr54rQGDC3y6EoLoJ3w96HVdDJDQ='; script-src 'sha256-zfGp5pQxg9KtcECbEGg8DX9pWpFZ4UyHJ5zIzvcfJG0='">
 <title>矿山工作台 · CAD 图册复核与 ZIP 选图</title>
 <style>*{box-sizing:border-box}
 :root{--bg:#e6eeef;--ink:#172f36;--gray:#60757a;--edge:#d9e4e4;--mint:#08786c;--pale:#e1f4ef;--faint:#f5f9f9;--nav:#0c3035;--gold:#f3bb75;--mono:"Cascadia Mono",Consolas,monospace;--rail:247px}
@@ -998,7 +998,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   }
   function readings(){
     const rows=s.model.items.map((t,k)=>({v:t.value,k,layer:t.layer})).filter(r=>r.v&&
-      ['PANEL_TEXT','LEGEND_TEXT','TABLE_TEXT','NOTES','DIM_LABEL','SUMMARY'].includes(r.layer));
+      ['TABLE_TEXT','NOTES','DIM_LABEL','SUMMARY'].includes(r.layer));
     const selected=[];
     function field(label,offset=1,custom=label,unit=''){
       const index=rows.findIndex(r=>r.v===label),item=rows[index+offset];
@@ -1038,7 +1038,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     }else{
       field('采场总数',1,'采场总数',' 个');field('主开拓实长 / m',1,'主开拓实长',' m');field('巷道实长 / m',1,'巷道实长',' m');
     }
-    const airway=s.code==='UG-04'?null:s.model.items.find(t=>t.value&&t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))?.value.match(/^V\d+/)?.[0];
+    const airway=c.airwayTag(s.model,s.code);
     for(const id of ['factsDesk','factsPhone']){
       const box=$(id),h=make('h2');
       box.replaceChildren();
@@ -1424,8 +1424,9 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   }catch(error){
     $('root').hidden=true;put('loadNote',String(error.message||error).slice(0,160));console.error(error);
   }
-})((function drawingCore(){
+})((function drawingCore(marks){
   'use strict';
+  const {snapPoints,airwayTag}=marks||drawingCore.marks();
   const decoder=new TextDecoder('utf-8',{fatal:true}),decode=v=>decoder.decode(v);
   const check=(ok,why='图纸校验失败')=>{if(!ok)throw Error(why)};
   const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
@@ -1626,9 +1627,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(model.box)for(const it of model.items){
       if(model.code==='UG-04'?!ventLine(it):model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
         (!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH'))continue;
-      // A vertical shaft is a point. Its two crosshair strokes have a paper-space size.
-      if(it.layer==='VERTICAL'&&it.kind!=='CIRCLE')continue;
-      for(const p of it.points)if(inside(p,model.box))points.push({p,layer:it.layer});
+      for(const p of snapPoints(it,model.code))if(inside(p,model.box))points.push({p,layer:it.layer});
     }
     const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL','VENT_FOCUS']);
     return points.sort((a,b)=>Number(priority.has(b.layer))-Number(priority.has(a.layer)));
@@ -1663,8 +1662,59 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(n!==0&&Math.abs(n)<.0005)return n.toPrecision(3);
     return displays[Number(group)].format(n===0?0:n);
   }
-  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame,ventLine};
-})(),api=>(function intake(api,reader){
+  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame,ventLine,airwayTag,snapPoints};
+})((function drawingMarks(){
+  'use strict';
+  const sheets=new Map([
+    ['FOCUS_NODE',/^UG-0[12]$/],['JUNCTION',/^UG-0[12]$/],['SECTION_POINT',/^UG-03$/],
+    ['SELECTED',/^RD-01$/],['OPEN_END',/^RD-01$/],
+    ...['DESIGN_VERTEX','ENDPOINT','GAP_POINT'].map(k=>[k,/^RD-02(?:-\d{4,8})?$/])
+  ]);
+  const t=1/3;
+  // cad_plot.SYMBOLS, in A3 paper coordinates after reversing the DXF Y axis.
+  const shapes=[
+    [[-1,-1],[1,-1],[1,1],[-1,1]],
+    [[0,-1],[1,0],[0,1],[-1,0]],
+    [[-t,-1],[t,-1],[t,-t],[1,-t],[1,t],[t,t],[t,1],[-t,1],[-t,t],[-1,t],[-1,-t],[-t,-t]]
+  ];
+  function snapPoints(item,code){
+    const {layer,kind,points:p}=item;
+    // Ignore crosshairs and other strokes on reserved circle-only layers.
+    if(layer==='VERTICAL'||layer==='SECTION_ORIGIN'||layer==='CENTER')return kind==='CIRCLE'?p:[];
+    const allowed=sheets.get(layer);
+    if(!allowed)return p; // Ordinary contours and paths retain every source vertex.
+    if(!allowed.test(code))return [];
+    if(kind==='CIRCLE')return p;
+    if(kind!=='LWPOLYLINE'||!item.closed||(p.length!==4&&p.length!==12))return [];
+    const half=p.length/2,x=(p[0][0]+p[half][0])/2,y=(p[0][1]+p[half][1])/2;
+    const r=y-p[0][1];
+    // Workbench point radii run from 0.46 to 1.5 mm, scaled by 60–160%.
+    if(!(r>=.276-1e-5&&r<=2.4+1e-5))return [];
+    const match=shapes.some(shape=>shape.length===p.length&&shape.every(([a,b],i)=>
+      Math.abs(x+a*r-p[i][0])<1e-5&&Math.abs(y+b*r-p[i][1])<1e-5));
+    return match?[[x,y]]:[];
+  }
+  function airwayTag(model,code=model.code){
+    if(!/^UG-0[123]$/.test(code))return null;
+    const panel=model.items.filter(o=>o.kind==='TEXT'&&o.layer==='PANEL_TEXT');
+    const at=(o,x,y)=>Math.abs(o.points[0][0]-x)<1e-5&&Math.abs(o.points[0][1]-y)<1e-5;
+    const plan=code!=='UG-03';
+    const focus=panel.filter(o=>at(o,330,plan?111.4:38.7));
+    const read=o=>/^(V\d+)\s/.exec(o.value)?.[1];
+    const tag=focus.length===1&&read(focus[0]);
+    if(!tag||!Number.isSafeInteger(+tag.slice(1))||+tag.slice(1)<1)return null;
+    // Older styled plans wrote the user legend heading in the numbered third
+    // panel. Only that single caption can be ignored, never the actual focus.
+    const heading=panel.filter(o=>at(o,330,185.4));
+    const legacy=plan&&heading.length===1&&panel.some(o=>o.value==='03'&&at(o,320,185.25));
+    for(const o of panel){
+      const id=read(o);
+      if(id&&!(legacy&&o===heading[0])&&+id.slice(1)!==+tag.slice(1))return null;
+    }
+    return tag;
+  }
+  return {snapPoints,airwayTag};
+})()),api=>(function intake(api,reader){
   'use strict';
   const {c,current,load,toast,rail,files}=api,loader=reader(c);
   const $=id=>document.getElementById(id);
@@ -2180,11 +2230,18 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     return '';
   }
   function measure(model,path){
+    // A raw marker can supply its centre, never a model perimeter or area.
+    // Already filtered paths carry the source vertices without a DXF kind.
+    if(path?.kind&&Array.isArray(path.points)){
+      const points=c.snapPoints(path,model?.code);
+      if(points!==path.points)path={...path,points,closed:false};
+    }
     const points=vertices(model,path),closed=!!path?.closed,n=points?.length||0;
     const result={vertices:n,closed,length:null,area:null,reason:'',start:null,end:null};
     if(!n)return {...result,reason:'无有效主图坐标'};
     result.start=c.world(model,points[0]);
     result.end=closed?result.start.slice():c.world(model,points.at(-1));
+    if(n===1&&path.points.length===1)return {...result,reason:'单点没有可量测的图线。'};
     // Work in a translated metric frame to avoid subtracting large eastings.
     // These are 2D projections in the drawing plane, never 3D lengths.
     const local={...model,view:{...model.view,cx:0,cy:0}};
@@ -2829,8 +2886,9 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       return one(right,message).value.trim();
     }
     if(/^UG-0[123]$/.test(code)){
-      const ids=rows('PANEL_TEXT').map(t=>/^V(\d+)\s/.exec(t.value)).filter(Boolean).map(a=>Number(a[1]));
-      requireThat(Number.isSafeInteger(ids[0])&&ids[0]>0&&ids.every(n=>n===ids[0]),'图中缺少唯一的重点巷段编号。');
+      const tag=c.airwayTag(m,code);
+      requireThat(tag,'图中缺少唯一的重点巷段编号。');
+      const airway=Number(tag.slice(1));
       if(code==='UG-03'){
         frame('局部坐标/m');
         const origin=one(m.items.filter(o=>o.layer==='SECTION_ORIGIN'&&o.kind==='CIRCLE'),'无法确认断面局部原点。');
@@ -2844,11 +2902,11 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
         });
         const [u,v]=vectors;
         requireThat(Math.abs(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])<.001,'无法确认断面 U、V 轴正交。');
-        return {airway:ids[0],basis:JSON.stringify(vectors)};
+        return {airway,basis:JSON.stringify(vectors)};
       }
       frame('平面坐标/m');
       requireThat(plane,'无法确认井巷图的平面基准。');
-      return {airway:ids[0],basis:plane};
+      return {airway,basis:plane};
     }
     if(code==='OP-02'){
       frame('剖面E、Z/m');
@@ -3589,10 +3647,9 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     }
     if(row.code==='UG-04')airway=row.airway;
     else if(m.source.type==='mine'){
-      const ids=model.items.filter(t=>t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))
-        .map(t=>Number(/^V(\d+)/.exec(t.value)[1]));
-      airway=ids[0];
-      check(integer(airway,1,Number.MAX_SAFE_INTEGER)&&ids.every(n=>n===airway)&&
+      const tag=c.airwayTag(model,row.code);
+      airway=tag&&Number(tag.slice(1));
+      check(integer(airway,1,Number.MAX_SAFE_INTEGER)&&
         (row.airway==null||row.airway===airway)&&(m.source.airway==null||m.source.airway===airway),
         '清单与图面上的巷段编号不一致。');
     }

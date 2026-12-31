@@ -75,6 +75,11 @@
 
 #mineProfile .mp-head{display:flex;gap:5px}
 #mineProfile .mp-area{font-size:12px}
+#detail .mp-basis:not([hidden]){
+  display:block;font-size:12px;line-height:1.5;overflow-wrap:anywhere;
+  padding:4px 7px;margin:4px 0;border-radius:5px;color:var(--alert);background:var(--warn);
+}
+#cadWind .mp-basis{grid-column:1/-1}
 #detail .wn-wind{padding-block:8px 10px}
 #app[data-module=network] #detail .cad-reading:has(#cadWind){display:none}
 #app[data-module=mine] #detail #cadWind{grid-template-rows:auto auto;gap:2px 5px}
@@ -92,4 +97,3 @@
 @media(max-width:600px){
   #detail #mineProfile .mp-plot{max-height:150px}
 }
-

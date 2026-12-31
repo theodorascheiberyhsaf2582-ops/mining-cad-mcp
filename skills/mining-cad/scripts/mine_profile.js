@@ -137,9 +137,10 @@
     return root+'<div class="mp-head"><strong>法向断面</strong><span class="mp-state">'+status+'</span></div>'+
       '<div class="mp-stage">'+(tiny?'<span class="mp-thin">轮廓比例过于悬殊，仅列尺寸与面积。</span>':drawing(base,now,changed))+'</div>'+
       '<div class="mp-fields">'+field('width_m','U','宽',now.width,dw,editable)+field('height_m','V','高',now.height,dh,editable)+'</div>'+
-      '<div class="mp-area"><span>轮廓面积</span><b>'+fmt(now.area)+' m²</b>'+
+      '<div class="mp-area"><span>'+(changed?'输入轮廓面积':'轮廓面积')+'</span><b>'+fmt(now.area)+' m²</b>'+
       (da?'<span class="mp-delta">'+signed(da)+' m²</span>':'')+'</div>'+
-      (changed&&!tiny?'<div class="mp-key"><span>输入轮廓</span><span>本版轮廓</span></div>':'')+
+      (changed?'<div class="'+(tiny?'mp-notice':'mp-key')+'">'+(tiny?'':'<span>输入轮廓</span>')+
+        '<span>本版轮廓 '+fmt(base.area)+' m²</span></div>':'')+
       (note?'<div class="mp-notice">'+note+'</div>':'')+'</section>';
   }
   window.MineProfile={render};

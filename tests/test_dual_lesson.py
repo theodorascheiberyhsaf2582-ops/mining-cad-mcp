@@ -40,11 +40,11 @@ class DualLesson(unittest.TestCase):
             dual.write(self.app/k, raw)
         manifest = self.app/'checksums.json'
         doc = dict(version='2.9.16', files={k:hashlib.sha256(v).hexdigest() for k,v in data.items()})
-        for tag in ('2.9.16-r2', '2.9.16-r3', '2.9.16-r4', '2.9.16-r5', '2.9.16-r6', '2.9.16-r7', None):
+        for tag in ('2.9.16-r2', '2.9.16-r3', '2.9.16-r4', '2.9.16-r5', '2.9.16-r6', '2.9.16-r7', '2.9.16-r8', None):
             manifest.write_text(json.dumps(dict(doc, patch=tag)),encoding='utf-8')
             with self.subTest(tag=tag), self.assertRaises(dual.LessonError):
                 dual.check_app(self.app)
-        manifest.write_text(json.dumps(dict(doc, patch='2.9.16-r8')), encoding='utf-8')
+        manifest.write_text(json.dumps(dict(doc, patch='2.9.16-r9')), encoding='utf-8')
         dual.check_app(self.app)
         (self.app/dual.EXE).write_bytes(b'other')
         with self.assertRaises(dual.LessonError):

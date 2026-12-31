@@ -193,7 +193,7 @@ async function startViewer(c,pin,extensions){
   }
   function readings(){
     const rows=s.model.items.map((t,k)=>({v:t.value,k,layer:t.layer})).filter(r=>r.v&&
-      ['PANEL_TEXT','LEGEND_TEXT','TABLE_TEXT','NOTES','DIM_LABEL','SUMMARY'].includes(r.layer));
+      ['TABLE_TEXT','NOTES','DIM_LABEL','SUMMARY'].includes(r.layer));
     const selected=[];
     function field(label,offset=1,custom=label,unit=''){
       const index=rows.findIndex(r=>r.v===label),item=rows[index+offset];
@@ -217,7 +217,7 @@ async function startViewer(c,pin,extensions){
     }else{
       field('采场总数',1,'采场总数',' 个');field('主开拓实长 / m',1,'主开拓实长',' m');field('巷道实长 / m',1,'巷道实长',' m');
     }
-    const airway=s.model.items.find(t=>t.value&&t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))?.value.match(/^V\d+/)?.[0];
+    const airway=c.airwayTag(s.model,s.code);
     for(const id of ['factsDesk','factsPhone']){
       const box=$(id),h=make('h2');
       box.replaceChildren();

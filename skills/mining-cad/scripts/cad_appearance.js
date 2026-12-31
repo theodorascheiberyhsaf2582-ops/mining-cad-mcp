@@ -2,14 +2,15 @@
 (function(global){
 'use strict';
 const scopes={layers:'图层',frame:'图框',legend:'图例'};
-const captions={color:'线色',width:'线宽',dash:'线型',fill:'填充色',point:'点大小',textColor:'字色',weight:'字形',size:'字号',
+const captions={color:'线色',width:'线宽',dash:'线型',fill:'填充色',point:'点大小',symbol:'点符号',textColor:'字色',weight:'字形',size:'字号',
   accent:'强调色',panel:'分栏底色',border:'外框',heading:'图例标题',sample:'线样长度',label:'条目名称',
   banner:'图签附注',reference:'图签编号',sync:'同步修改主图符号'};
 const lists={
+  symbol:{circle:'○ 圆形',square:'□ 方形',diamond:'◇ 菱形',cross:'＋ 十字形'},
   weight:{regular:'常规',bold:'加粗'},dash:{solid:'实线',dash:'虚线',dot:'点线',axis:'点划线'},
   border:{single:'单框',double:'双框',corner:'角标框'},sample:{short:'短',normal:'标准',long:'长'}
 };
-const defaults={border:'double',weight:'regular',size:100,point:100,sample:'normal',dash:'solid',
+const defaults={border:'double',weight:'regular',size:100,point:100,symbol:'circle',sample:'normal',dash:'solid',
   color:'#172f40',fill:'#ddecef',accent:'#006f69',textColor:'#172f40',panel:'#eaf2f2'};
 const colors=['color','fill','textColor','accent','panel'];
 const limits={heading:14,label:32,banner:32,reference:14};
@@ -101,7 +102,7 @@ function create(host,api){
     for(const tab of host.querySelectorAll('[data-ink-tab]'))tab.classList.toggle('is-styled',edited(tab.dataset.inkTab));
     drawChip();
   }
-  const penKeys=['color','width','dash','fill','point'],typeKeys=['textColor','weight','size'];
+  const penKeys=['color','width','dash','fill','symbol','point'],typeKeys=['textColor','weight','size'];
   const take=(rule,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(rule||{},k)).map(k=>[k,rule[k]]));
   const legendKeys=()=>[...(spec.heading!==false?['heading']:[]),...(spec.framed&&spec.sample!==false?['sample']:[]),...typeKeys];
   const hasPen=row=>row?.layer&&penKeys.some(k=>Object.hasOwn(row.source||{},k));
@@ -140,24 +141,45 @@ function create(host,api){
   }
   function inherited(sel=selected()){
     if(!sel||sel.fixed)return {};
-    if(scope==='legend')return {...take(page().layers?.[sel.layer],penKeys),...take(value(),typeKeys)};
+    if(scope==='legend')return {...take(page().layers?.[sel.layer],penKeys.filter(k=>Object.hasOwn(sel.source,k))),...take(value(),typeKeys)};
     return {};
   }
   function livePen(sel=selected()){
-    if(scope!=='layers'||!sel)return {};
+    const override={},partial=[];
+    if(scope!=='layers'||!sel)return {override,partial};
     const other=spec.legend.find(r=>!r.fixed&&r.layer===sel.key);
-    const item=other&&page().legend?.items?.[other.key];
-    return item?.sync?take(item,penKeys):{};
+    const links=Object.entries(sel.bindings||(other?{[other.key]:penKeys}:{}));
+    for(const key of penKeys){
+      if(!Object.hasOwn(sel.source,key))continue;
+      const values=links.filter(([,props])=>props.includes(key)).map(([id])=>{
+        const item=page().legend?.items?.[id];
+        return item?.sync?item[key]:undefined;
+      });
+      if(!values.some(v=>v!==undefined))continue;
+      if(values.every(v=>v===values[0]))override[key]=values[0];
+      else partial.push(key);
+    }
+    return {override,partial};
+  }
+  function pointChip(symbol,x,r,fill,stroke){
+    const t=r/3;
+    const vertices=symbol==='square'?[[-r,-r],[r,-r],[r,r],[-r,r]]:
+      symbol==='diamond'?[[0,-r],[r,0],[0,r],[-r,0]]:
+      symbol==='cross'?[[-t,-r],[t,-r],[t,-t],[r,-t],[r,t],[t,t],[t,r],[-t,r],[-t,t],[-r,t],[-r,-t],[-t,-t]]:null;
+    const ink=' fill="'+(fill||'none')+'" '+stroke+' stroke-linejoin="round"/>';
+    return vertices?'<path d="M'+vertices.map(([u,v])=>(x+u)+','+(15+v)).join(' ')+'Z"'+ink:
+      '<circle cx="'+x+'" cy="15" r="'+r+'"'+ink;
   }
   function drawChip(){
     const node=el('.ca-swatch');if(!node)return;
     const sel=selected(),s=value(),rule=scope==='frame'?s:sel?.fixed?{}:scope==='legend'?s.items?.[sel?.key]:s[sel?.key];
-    const source=inherited(sel),override=livePen(sel);
+    const source=inherited(sel),{override,partial}=livePen(sel);
     const ink={...sel?.source,...source,...rule,...override};
     const fill=normalizeHex(ink.fill)||normalizeHex(ink.panel),color=normalizeHex(ink.color)||normalizeHex(ink.textColor)||defaults.color;
     const dash=({solid:'none',dash:'9 5',dot:'2 4',axis:'14 4 2 4'})[ink.dash]||'none';
     const width=Number.isFinite(ink.width)?Math.min(5,Math.max(.8,ink.width/18)):1.5;
-    const point=Number.isFinite(ink.point)?Math.min(10,ink.point/16):0;
+    const point=Object.hasOwn(sel?.source||{},'point')&&Number.isFinite(ink.point)?Math.min(10,ink.point/16):0;
+    const line='color' in ink&&(!point||Object.hasOwn(sel.source,'dash'));
     const stroke='stroke="'+color+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'"';
     const frame=scope==='frame',hasText=frame||'textColor' in ink;
     const split=hasText&&!frame&&('color' in ink||point||fill);
@@ -166,8 +188,10 @@ function create(host,api){
     if(hint){
       const covered=Object.keys(override).filter(k=>Object.hasOwn(sel.source,k));
       const shared=Object.keys(source).filter(k=>penKeys.includes(k)&&!Object.hasOwn(rule||{},k)&&Object.hasOwn(sel.source,k));
-      hint.textContent=covered.length?'小样使用图例同步的'+covered.map(k=>captions[k]).join('、')+'。到「图例」取消同步，可改回图层设置。':
+      const inheritedHint=covered.length?'小样使用图例同步的'+covered.map(k=>captions[k]).join('、')+'。到「图例」取消同步，可改回图层设置。':
         shared.length?'小样沿用图层的'+shared.map(k=>captions[k]).join('、')+'。':'';
+      hint.textContent=inheritedHint+(partial.length?'部分图元的'+partial.map(k=>captions[k]).join('、')+
+        '由图例单独设置，小样仅示图层样式。':'');
       hint.hidden=!hint.textContent;
     }
     const corners='<path d="M6 10V4H18 M122 4H134V10 M6 20V26H18 M122 26H134V20" fill="none" '+stroke+'/>';
@@ -177,8 +201,9 @@ function create(host,api){
     node.innerHTML='<svg aria-hidden="true" viewBox="0 0 140 30">'+
       (frame?(ink.border==='single'?'':ink.border==='corner'?corners:outer)+inner:
         (fill&&!point?'<rect x="7" y="6" width="'+(split?77:126)+'" height="18" fill="'+fill+'"/>':'')+
-        ('color' in ink?'<path d="M7 15H'+(split?84:133)+'" fill="none" '+stroke+'/>':'')+
-        (point?'<circle cx="'+(split?45:70)+'" cy="15" r="'+point+'" fill="'+(fill||'#fff')+'" '+stroke+'/>':''))+
+        (line?'<path d="M7 15H'+(split?84:133)+'" fill="none" '+stroke+'/>':'')+
+        (point?pointChip(ink.symbol,split?45:70,point,fill,
+          'stroke="'+('color' in ink?color:'none')+'" stroke-width="'+width+'"') :''))+
       (hasText?'<text x="'+(split?112:70)+'" y="19" text-anchor="middle" font-size="'+fs+'" font-weight="'+
         (ink.weight==='bold'?'bold':'normal')+'" fill="'+(normalizeHex(ink.textColor)||defaults.textColor)+'">'+label+'</text>':'')+'</svg>';
   }
@@ -273,6 +298,15 @@ function create(host,api){
     host.classList.toggle('ca-open',open);
     messageText(message,warning);
     refresh();
+    if(open&&libraryOpen&&!loading&&!confirm&&global.CadStyleTransfer){
+      const root=el('.ca-library');
+      if(root)global.CadStyleTransfer.mount(root,{scope,library,current:chosen(),service:api.service,
+        alive:()=>live()&&root.isConnected&&!api.busy()&&!loading,
+        imported:(reply,name)=>{
+          library=reply;choices.set(stamp(),name);names.set(stamp(),name);
+          messageText('已导入'+scopes[scope]+'「'+name+'」，点击套用可预览。');render();
+        }});
+    }
   }
   function changed(){
     const bar=el('.ca-apply');if(bar)bar.hidden=!dirty()&&!failed;

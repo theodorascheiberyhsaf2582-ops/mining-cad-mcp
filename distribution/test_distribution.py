@@ -113,6 +113,27 @@ class Distribution(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.verify(path, "0" * 64)
 
+    @unittest.skipUnless(os.name == "nt", "Windows directory commit")
+    def test_custom_short_scratch_only_removes_generated_tree(self):
+        scratch = self.directory / "短路径"
+        scratch.mkdir()
+        marker = scratch / "保留.txt"
+        b.put(marker, b"keep")
+        with patch.object(tempfile, "tempdir", str(self.source)):
+            path, stamp = b.build(self.release, self.out, scratch)
+        self.assertEqual(v.verify(path)[0], stamp)
+        self.assertEqual(list(scratch.iterdir()), [marker])
+        self.assertEqual(marker.read_bytes(), b"keep")
+        self.assertEqual(list(self.source.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows directory commit")
+    def test_scratch_must_be_existing_directory_outside_source(self):
+        for target in (self.source, self.release, self.directory / "absent"):
+            with self.assertRaises(ValueError):
+                b.build(self.release, self.out, target)
+        self.assertFalse(self.out.exists())
+        self.assertFalse((self.directory / "absent").exists())
+
     def test_windows_member_names(self):
         for bad in ("", "a/../b", "a//b", "/root", "a\\b", "CON.txt", "file:stream", "D:/a",
                     "a/./b", "x/prn", "end.", "end ", "bad\0path", "lpt1.json", "com¹.log"):

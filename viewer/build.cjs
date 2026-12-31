@@ -35,7 +35,7 @@ const key='矿山工作台-CAD图纸查看器.html';
 function htmlFor(){
  const builtIn=bundle();
  const content=zlib.gzipSync(JSON.stringify(builtIn),{level:9});
- const js=lf('('+String(viewer)+')(('+String(core)+')(),"'+hash(content)+'",api=>('+String(panel)+')(api,'+String(reader)+'));');
+ const js=lf('('+String(viewer)+')(('+String(core)+')(('+core.marks+')()),"'+hash(content)+'",api=>('+String(panel)+')(api,'+String(reader)+'));');
  const script=js;
  const css=source('local-panel.css');
  const icon='<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 19V5h6l3 3h9v11H3Zm0-8h18"/></symbol>';

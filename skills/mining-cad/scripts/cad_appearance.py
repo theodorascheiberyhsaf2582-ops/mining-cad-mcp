@@ -22,8 +22,8 @@ INK = {'color', 'fill', 'textColor', 'accent', 'panel'}
 STRINGS = {'heading': 14, 'banner': 32, 'reference': 14, 'label': 32}
 VALUES = {'width': WIDTHS, 'dash': DASH, 'weight': WEIGHT, 'size': (80, 85, 90, 95, 100, 105, 110),
           'point': (60, 80, 100, 120, 140, 160), 'border': ('single', 'double', 'corner'),
-          'sample': ('short', 'normal', 'long')}
-PEN = {'color', 'width', 'dash', 'point', 'fill'}
+          'sample': ('short', 'normal', 'long'), 'symbol': ('circle', *plot.SYMBOLS)}
+PEN = {'color', 'width', 'dash', 'point', 'fill', 'symbol'}
 TYPE = {'textColor', 'weight', 'size'}
 
 
@@ -117,9 +117,11 @@ def _dash(d):
     return 'solid' if not d else 'axis' if len(d) >= 4 else 'dot' if d[0] < 1 else 'dash'
 
 
-def _sample(target, op):
+def _sample(target, op, fam, group=None):
     """Report only relevant controls. Keep a marker when the original has several styles."""
     def note(k, v):
+        if group is not None:
+            group.add(k)
         if k not in target:
             target[k] = v
         elif target[k] != v:
@@ -138,6 +140,8 @@ def _sample(target, op):
         note('fill', op['fill'].lower())
     if op['type'] == 'circle':
         note('point', 100)
+        if keys.symbol_allowed(fam, op['layer']):
+            note('symbol', 'circle')
 
 
 def _protected(entry):
@@ -159,7 +163,9 @@ def _sample_line(op):
 def describe(sheet):
     fam = keys.family(sheet['code'])
     layers = {}
-    for op in sheet['ops']:
+    links = keys.linked(sheet)
+    bindings = {}
+    for i, op in enumerate(sheet['ops']):
         k = op['layer']
         if k in LOCKED:
             continue
@@ -167,14 +173,22 @@ def describe(sheet):
             layers[k] = dict(key=k, label=keys.label(k), count=0, source={})
         row = layers[k]
         row['count'] += 1
-        _sample(row['source'], op)
+        group = None
+        if links and op['type'] != 'text':
+            # Include unlinked geometry as well: a layer may contain both
+            # pending and verified endpoints, or anchors for several controls.
+            group = bindings.setdefault(k, {}).setdefault(links.get(i, ''), set())
+        _sample(row['source'], op, fam, group)
+    for key, groups in bindings.items():
+        if any(groups):
+            layers[key]['bindings'] = {name: sorted(fields) for name, fields in groups.items()}
     native = fam.startswith(('OP-', 'RD-', 'UG-'))
     legend = []
     sample = False
     for entry in keys.entries(sheet):
         original = {}
         for i in entry['mark'] + [entry['text']]:
-            _sample(original, sheet['ops'][i])
+            _sample(original, sheet['ops'][i], fam)
         fixed = _protected(entry)
         if native and not fixed and len(entry['mark']) == 1 and _sample_line(sheet['ops'][entry['mark'][0]]):
             sample = True
@@ -202,7 +216,7 @@ def _text(op, data, max_width=None, *, max_size=None):
     op['size'] = size
 
 
-def _pen(op, data):
+def _pen(op, data, fam=None):
     if op['type'] == 'text':
         return _text(op, data)
     if op.get('color'):
@@ -216,6 +230,8 @@ def _pen(op, data):
         op['fill'] = data['fill']
     if op['type'] == 'circle' and 'point' in data:
         op['radius'] = min(160., op['radius']*data['point']/100.)
+    if op['type'] == 'circle' and 'symbol' in data and keys.symbol_allowed(fam, op['layer']):
+        op['symbol'] = data['symbol']
 
 
 def _caption(op, value, width, data, extra=1.):
@@ -269,7 +285,7 @@ def _frame(ops, data, native):
     return extra
 
 
-def _legend(ops, entries, layers, data, native):
+def _legend(ops, entries, layers, data, native, fam):
     for e in entries:
         # A missing survey is a fact, never a renameable line sample.
         if _protected(e):
@@ -281,7 +297,7 @@ def _legend(ops, entries, layers, data, native):
         style = pen | rule
         for i in e['mark']:
             o = ops[i]
-            _pen(o, style)
+            _pen(o, style, fam)
             # Change the sample length only for horizontal, two-point strokes.
             if native and 'sample' in data and len(e['mark']) == 1 and _sample_line(o):
                 a, y = o['xy'][0]
@@ -303,6 +319,10 @@ def _legend(ops, entries, layers, data, native):
         if _heading(op, native):
             if 'heading' in data:
                 op.update(_caption(op, data['heading'], 72. if native else 58., data))
+                # PANEL_TEXT also carries the selected airway identity. A
+                # user caption like "V999 说明" must not become an airway ID.
+                if fam in ('UG-01', 'UG-02'):
+                    op['layer'] = 'LEGEND_TEXT'
             elif TYPE.intersection(data):
                 _text(op, data)
 
@@ -314,7 +334,8 @@ def apply(sheet, config):
     layers = config.get('layers', {})
     legend = config.get('legend', {})
     frame = config.get('frame', {})
-    native = keys.family(sheet['code']).startswith(('UG-', 'OP-', 'RD-'))
+    fam = keys.family(sheet['code'])
+    native = fam.startswith(('UG-', 'OP-', 'RD-'))
     entries = keys.entries(sheet)
     links = keys.linked(sheet) if legend.get('items') else {}
     # Copy only the style dictionaries. Any changed point sequence gets a fresh list.
@@ -326,9 +347,9 @@ def apply(sheet, config):
             if rule.get('sync', False):
                 style = style | {k: v for k, v in rule.items() if k in PEN}
         if style:
-            _pen(op, style)
+            _pen(op, style, fam)
     if frame:
         ops.extend(_frame(ops, frame, native))
     if entries and (layers or legend):
-        _legend(ops, entries, layers, legend, native)
+        _legend(ops, entries, layers, legend, native, fam)
     return dict(sheet, ops=ops)

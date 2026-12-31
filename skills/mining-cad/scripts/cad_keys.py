@@ -141,6 +141,22 @@ _REPORT = {
 _DOTS = {'OPEN_END', 'SELECTED'}
 _SWATCHES = {'ORE', 'WASTE', 'UNCLASSIFIED', 'CUT'}
 
+# Paper symbols only. The two calibration origins, shaft crosshairs,
+# vertical ventilation axes and the surveyed RD-03 profile keep native circles.
+_SYMBOLS = {
+    'UG-01': {'FOCUS_NODE', 'JUNCTION'}, 'UG-02': {'FOCUS_NODE', 'JUNCTION'},
+    'UG-03': {'SECTION_POINT'}, 'UG-04': {'VENT_NODE', 'VENT_ANCHOR'},
+    'RD-01': {'OPEN_END', 'SELECTED', 'STA_MARK', 'PROFILE_SELECTED', 'LEGEND'},
+    'RD-02': {'DESIGN_VERTEX', 'CENTER_GROUND', 'ENDPOINT', 'GAP_POINT'},
+}
+
+
+def symbol_allowed(fam, layer):
+    if fam in _REPORTS:
+        return layer not in {'FRAME', 'PAPER', 'TITLE', 'LEGEND', 'LABEL_BOX'}
+    return (layer == 'ANCHOR' and fam in _DRAWINGS and fam != 'RD-03' or
+            layer in _SYMBOLS.get(fam, ()))
+
 
 def entries(sheet):
     """Return original legend pairs in paint order. Skip ambiguous bindings."""

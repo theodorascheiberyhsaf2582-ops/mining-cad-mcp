@@ -100,8 +100,9 @@ module.exports=function compare(c,meters){
       return one(right,message).value.trim();
     }
     if(/^UG-0[123]$/.test(code)){
-      const ids=rows('PANEL_TEXT').map(t=>/^V(\d+)\s/.exec(t.value)).filter(Boolean).map(a=>Number(a[1]));
-      requireThat(Number.isSafeInteger(ids[0])&&ids[0]>0&&ids.every(n=>n===ids[0]),'图中缺少唯一的重点巷段编号。');
+      const tag=c.airwayTag(m,code);
+      requireThat(tag,'图中缺少唯一的重点巷段编号。');
+      const airway=Number(tag.slice(1));
       if(code==='UG-03'){
         frame('局部坐标/m');
         const origin=one(m.items.filter(o=>o.layer==='SECTION_ORIGIN'&&o.kind==='CIRCLE'),'无法确认断面局部原点。');
@@ -115,11 +116,11 @@ module.exports=function compare(c,meters){
         });
         const [u,v]=vectors;
         requireThat(Math.abs(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])<.001,'无法确认断面 U、V 轴正交。');
-        return {airway:ids[0],basis:JSON.stringify(vectors)};
+        return {airway,basis:JSON.stringify(vectors)};
       }
       frame('平面坐标/m');
       requireThat(plane,'无法确认井巷图的平面基准。');
-      return {airway:ids[0],basis:plane};
+      return {airway,basis:plane};
     }
     if(code==='OP-02'){
       frame('剖面E、Z/m');

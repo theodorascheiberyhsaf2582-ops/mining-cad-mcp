@@ -1,8 +1,9 @@
 'use strict';
 // Minimal decoder for the five planar entities emitted by this workbench.
 // All positions for display are A3 paper millimetres. Measurements use the locked model viewport.
-function drawingCore(){
+function drawingCore(marks){
   'use strict';
+  const {snapPoints,airwayTag}=marks||drawingCore.marks();
   const decoder=new TextDecoder('utf-8',{fatal:true}),decode=v=>decoder.decode(v);
   const check=(ok,why='图纸校验失败')=>{if(!ok)throw Error(why)};
   const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
@@ -92,7 +93,8 @@ function drawingCore(){
       item.points=item.points.map(([x,y])=>{
         const a=210+(x-view.cx)/scale,b=148.5-(y-view.cy)/scale;
         check(a>=-.05 && a<=420.05 && b>=-.05 && b<=297.05,'图元超出 A3 图幅');
-        return [+a.toFixed(6),+b.toFixed(6)];
+        // Preserve the source precision until the symbol centre has been measured.
+        return item.layer==='GRID_BORDER'?[+a.toFixed(6),+b.toFixed(6)]:[a,b];
       });
       if(item.kind==='TEXT'){item.size/=scale;check(item.size>0&&item.size<30);}
       if(item.kind==='CIRCLE'){item.radius/=scale;check(item.radius>0&&item.radius<50);}
@@ -106,7 +108,7 @@ function drawingCore(){
             '主图坐标范围异常');
       box=[...a,...c];
     }
-    return {items,box,view,scale,unit:audit.units};
+    return {items,box,view,scale,unit:audit.units,code:sheet.code};
   }
   const inside=([x,y],box)=>box&&x>=box[0]&&y>=box[1]&&x<=box[2]&&y<=box[3];
   function world(m,p){
@@ -176,9 +178,7 @@ function drawingCore(){
     const eligible=/^(BENCH_CREST|BENCH_TOE|PIT_RIM|SURFACE_LIMIT|ROAD_AXIS|ROAD_EDGE|BUILDING|CONVEYOR|SILO|PLANT_YARD|STOCKPILE|TURNING_PAD|LEVEL_AXIS|RAMP_AXIS|DRIFT_BOUNDARY|FOCUS_AXIS|FOCUS_BOUNDARY|FOCUS_NODE|JUNCTION|VERTICAL|SECTION_PROFILE|SECTION_POINT|SECTION_ORIGIN|ALIGNMENT|PAVEMENT_EDGE|SELECTED|OPEN_END|DESIGN_LINE|DESIGN_VERTEX|CENTER|ENDPOINT|EXISTING_GROUND|GAP_POINT)$/;
     if(model.box)for(const it of model.items){
       if(!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH')continue;
-      // A vertical shaft is a point. Its two crosshair strokes have a paper-space size.
-      if(it.layer==='VERTICAL'&&it.kind!=='CIRCLE')continue;
-      for(const p of it.points)if(inside(p,model.box))points.push({p,layer:it.layer});
+      for(const p of snapPoints(it,model.code))if(inside(p,model.box))points.push({p,layer:it.layer});
     }
     const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL']);
     return points.sort((a,b)=>Number(priority.has(b.layer))-Number(priority.has(a.layer)));
@@ -198,6 +198,7 @@ function drawingCore(){
   }
   function ratio(s){return s.ratio?'1 : '+s.ratio:'图面毫米'}
   function axes(code){return code==='UG-03'?['U','V']:code.startsWith('RD-02')?['偏距','高程']:['E','N']}
-  return {check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside};
+  return {check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,airwayTag};
 }
+drawingCore.marks=require('./drawing-marks.cjs');
 module.exports=drawingCore;

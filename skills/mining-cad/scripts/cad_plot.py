@@ -66,6 +66,25 @@ def style_color(col,mono,layer,fill=False):
     return '#'+f'{y:02x}'*3
 
 
+# Normalized to the existing paper radius, with positive Y down. Each painted
+# outline is one closed, simple polygon even for a cross. Keep logical circles
+# intact for reference points, indexes, signatures and legend bindings.
+_T=1./3
+SYMBOLS={
+    'square':((-1,-1),(1,-1),(1,1),(-1,1)),
+    'diamond':((0,-1),(1,0),(0,1),(-1,0)),
+    'cross':((-_T,-1),(_T,-1),(_T,-_T),(1,-_T),(1,_T),(_T,_T),
+             (_T,1),(-_T,1),(-_T,_T),(-1,_T),(-1,-_T),(-_T,-_T)),
+}
+
+
+def _paint(op):
+    if op['type']!='circle' or op.get('symbol','circle')=='circle':return op
+    x,y,r=op['x'],op['y'],op['radius']
+    return dict(op,type='path',closed=True,dash=[],
+                xy=[(x+r*a,y+r*b) for a,b in SYMBOLS[op['symbol']]])
+
+
 def primitives(sheet,mono):
     """Yield a small, checked set of drawing primitives for all three renderers."""
     require(type(sheet) is dict and 0<len(sheet.get('ops',()))<=120000,'无可用图元或图元数量过多。')
@@ -105,6 +124,12 @@ def primitives(sheet,mono):
             elif kind=='circle':
                 point(o['x'],o['y'])
                 require(_valid(o['radius']) and 0<o['radius']<=160,'图纸圆半径超出范围。')
+                if o.get('symbol','circle')!='circle':
+                    symbol=o['symbol']
+                    require(type(symbol) is str and symbol in SYMBOLS,'图纸点符号无效。')
+                    total+=len(SYMBOLS[symbol])
+                    for sign in (-1,1):
+                        point(o['x']+sign*o['radius'],o['y']+sign*o['radius'])
             else:raise ValueError('图纸含未知对象。')
         require(total<=600000,'图形顶点过多，请缩小出图范围。')
         yield o
@@ -162,6 +187,7 @@ def pdf(sheets,mono=False):
             c.saveState();c.scale(mm,mm)
             c.setLineCap(1);c.setLineJoin(1)
             for o in primitives(sheet,mono):
+                o=_paint(o)
                 if o['type']=='text':
                     c.setFont(fonts[bool(o['bold'])],o['size'])
                     c.setFillColor(HexColor(o['color']))
@@ -317,6 +343,7 @@ def preview_vectors(sheet,mono=False):
     parts=[prefix];size=len(prefix)+len('</svg>');ops=[]
     for o in primitives(sheet,mono):
         ops.append(o)
+        o=_paint(o)
         kind=o['type']
         if kind=='text':
             # Use the PDF's advance and alphabetic baseline even if the viewer
@@ -369,6 +396,7 @@ def thumbnail(sheet,mono=False):
     def font(bold,height):
         return ImageFont.truetype(str(fonts[bold]),height)
     for o in primitives(sheet,mono):
+        o=_paint(o)
         kind=o['type']
         if kind=='text':
             align={'start':'ls','end':'rs','middle':'ms'}[o['align']]
@@ -471,7 +499,7 @@ def _header(sheet,layers,entities,seed):
 
 def dxf(sheet,mono=False):
     """Generate native 2D entities. Plan sheets keep original horizontal coordinates."""
-    ops=list(primitives(sheet,mono))
+    ops=[_paint(o) for o in primitives(sheet,mono)]
     # A non-plotting backdrop keeps model-space text legible on black backgrounds.
     ops.insert(0,dict(type='path',layer='PAPER',xy=[(0,0),(420,0),(420,297),(0,297)],
                       closed=True,width=.13,dash=[],color=None,fill='#ffffff'))

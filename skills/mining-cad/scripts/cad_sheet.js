@@ -59,7 +59,7 @@ if(!snapshot)cadSheets=(()=>{
       (r.dwg_verified?' · DWG 已重开核验':'')+(r.csv?' · CSV 索引':'')+(r.zip?' · ZIP':'');
     const hint=native?'打开目录可查看本次全部文件。':'将目录路径粘贴到文件资源管理器地址栏，按 Enter 打开。';
     const link=r.inspector;
-    const offered=link?.sha256==='9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f'&&
+    const offered=link?.sha256==='47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730'&&
       typeof link.path==='string'&&/(?:^|[\\/])(?:cad_review|mining-cad-inspector-zip)\.html$/.test(link.path)&&
       !/[\r\n\0]/.test(link.path)&&!/^[a-z][\w+.-]+:/i.test(link.path);
     const review=r.review_oversize?note('大图册可能超过离线复核上限，建议分册或单张导出。可直接查看 PDF。','warnbox'):
@@ -350,7 +350,12 @@ if(!snapshot)cadSheets=(()=>{
     }
     const editor=home.cad_styles&&window.CadAppearance?window.CadAppearance.create($('csAppearance'),{
       active,busy:()=>busy,initial:styleMemory.get(memoryKey),
-      service:body=>call('export',{kind:'cad_style_library',...body}),
+      service:body=>{
+        if(body.op==='file_folder')return call('reveal',{target:'export'});
+        if(body.op==='file_read'||body.op==='file_save')
+          return call('export',{kind:'cad_preset_transfer',workspace_id:workspace,...body});
+        return call('export',{kind:'cad_style_library',...body});
+      },
       preview:()=>current?preview(current.page,false,false,true,displayedPoint):reapply?.(),
       onDirty:(value,pending)=>{publish.disabled=value||!current;lockSheet(!!pending);},
       remember:value=>{

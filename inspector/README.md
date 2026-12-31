@@ -1,6 +1,6 @@
 # 矿山工作台 · CAD 复核工具
 
-[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r8 整套文件版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
+[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r9 整套文件版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
 
 在 GitHub 文件页点 **Download raw file**，将 `mining-cad-inspector-zip.html` 保存到电脑，双击后用近期版本的 Chrome 或 Edge 打开。工具从空白页启动，在本机复核所选文件，不上传、不改写原件。关闭页面前请导出需要的记录。
 
@@ -14,7 +14,7 @@
 
 支持普通 ZIP32 存储和 Deflate 压缩，文件名使用 UTF-8 或纯 ASCII。压缩包最多 64 MiB，全部声明展开量合计最多 128 MiB，目录最多 3 层、1,024 个条目、32 套图册。只使用清单目录里的图纸文件，不打开目录外的 HTML 或 TXT 说明。带密码、分卷、ZIP64、注释、扩展字段、数据描述符或其他编码的文件，请先用可信解压工具解压，再选择所需图册的整套文件。
 
-两种 r8 页面共用读图、记录和叠图功能，仍可打开旧版图册。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
+两种 r9 页面共用读图、记录和叠图功能，仍可打开旧版图册。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
 
 ## 从工作台出图
 
@@ -24,6 +24,10 @@
 4. 切换文件时点「换图册」。如果所选内容不完整或校验失败，原图册仍可用。工具不支持直接读取单张第三方 DWG 或其他来源的散装 DXF。
 
 每个文件按清单中的 SHA-256 核对。可将导出时另存的清单摘要粘贴到输入框，另行核对清单本身。文件与同一目录的清单一致，不能证明文件来源。请仅打开可信图纸。单套上限为 128 MiB 和 65,000 个图元，单张 DXF 上限为 8 MiB。
+
+## r9 点符号
+
+打开支持点符号的井巷或道路图纸，按 M 量距。量测按 DXF 中可识别标记的中心捕捉，方形、菱形和十字形的外缘只表示符号大小。普通折线仍按实际顶点读取。外部修改过的 DXF 须重新核实图层、顶点顺序和中心位置。自定义图例标题以巷段号开头时，图纸身份仍以选定巷段的专用栏位和清单为准。
 
 ## r8 通风设施与风向复核图
 
@@ -85,8 +89,10 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `mining-cad-inspector-zip.html`（r8 ZIP 与目录） | `9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f` |
-| `mining-cad-inspector.html`（r8 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `d391a6e7f7a590bf5b45d0d68593cf1b1385940abfe2e3dda5385435cffbd80d` |
+| `mining-cad-inspector-zip.html`（r9 ZIP 与目录） | `47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730` |
+| `mining-cad-inspector.html`（r9 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `382a9a584aedc9273ba6341a45047ae30bfa85a128ddfe6af75d7f6e70a71ab8` |
+| r8 ZIP 与目录版 | `9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f` |
+| r8 整套文件版 | `d391a6e7f7a590bf5b45d0d68593cf1b1385940abfe2e3dda5385435cffbd80d` |
 | r6、r7 ZIP 与目录版 | `c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658` |
 | r6、r7 整套文件版 | `5884735d1ef089c92f4098eda4060d944ce5f3c3aa1cacb3653e8ce43d16da6d` |
 | [r5 内置版（固定版本）](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html) | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |

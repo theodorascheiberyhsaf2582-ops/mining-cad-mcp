@@ -102,11 +102,18 @@ module.exports=function inspector(c){
     return '';
   }
   function measure(model,path){
+    // A raw marker can supply its centre, never a model perimeter or area.
+    // Already filtered paths carry the source vertices without a DXF kind.
+    if(path?.kind&&Array.isArray(path.points)){
+      const points=c.snapPoints(path,model?.code);
+      if(points!==path.points)path={...path,points,closed:false};
+    }
     const points=vertices(model,path),closed=!!path?.closed,n=points?.length||0;
     const result={vertices:n,closed,length:null,area:null,reason:'',start:null,end:null};
     if(!n)return {...result,reason:'无有效主图坐标'};
     result.start=c.world(model,points[0]);
     result.end=closed?result.start.slice():c.world(model,points.at(-1));
+    if(n===1&&path.points.length===1)return {...result,reason:'单点没有可量测的图线。'};
     // Work in a translated metric frame to avoid subtracting large eastings.
     // These are 2D projections in the drawing plane, never 3D lengths.
     const local={...model,view:{...model.view,cx:0,cy:0}};

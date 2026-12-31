@@ -1,8 +1,10 @@
 # 矿山工作台 · 离线 CAD 图纸查看器
 
-[下载单文件查看器](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/viewer/mining-cad-r3-viewer.zip)　·　[查看 A3 原图](../qa/workbench-r3/README.md)　·　[返回工作台](../README.md)
+[下载 r3 教学查看器](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/viewer/mining-cad-r3-viewer.zip)　·　[查看 A3 原图](../qa/workbench-r3/README.md)　·　[返回工作台](../README.md)
 
 解压后用近期版本的 Chrome 或 Edge 打开 **矿山工作台-CAD图纸查看器.html**。查看器无需安装，断网也能用。内置青峰露天矿的采场平面图、云岫铜矿的西翼井巷平面图与 V088 法向断面图。两个案例均为虚构。
+
+如需核对新点符号，请使用 [r9 复核页](../inspector/README.md) 或按文末步骤从源码生成当前查看器。新版对工作台生成的方形、菱形和十字形测点捕捉中心。顶部 r3 下载保留原始的三个教学图示例。
 
 ## 先试着量一段
 
@@ -39,8 +41,9 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `mining-cad-r3-viewer.zip` | `e6e08a3f14a4de528f31ec84883f0c75fc32bf14b316472b6a54949ee56f755b` |
-| `矿山工作台-CAD图纸查看器.html` | `37e7341f2b9a37faf70c465268197742202f261ca433069317d05889a10dedbd` |
+| `mining-cad-r3-viewer.zip`（原始下载） | `e6e08a3f14a4de528f31ec84883f0c75fc32bf14b316472b6a54949ee56f755b` |
+| 当前源码构建的 HTML | `8e37e05df7d2a4d3001f5d9457d673dfc87cc10673082cceedfceaee6cb294a2` |
+| r3 ZIP 内的 HTML | `37e7341f2b9a37faf70c465268197742202f261ca433069317d05889a10dedbd` |
 
 使用 Node.js 24 和 Python 3.12 以上版本，无需下载依赖。在仓库根目录任选一个空输出目录，运行下面的命令。构建器只读取仓库中已固定摘要的三组教学图纸和界面源码。不同运行库的压缩结果可能有差异。
 

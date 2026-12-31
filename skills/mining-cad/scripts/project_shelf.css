@@ -493,7 +493,7 @@
 }
 @media(max-width:700px){
  #pcScopeLabel{display:none}
- 
+
  #pcSwitcher span{flex:1;text-align:left;margin-left:3px}
  #planLabel{font-size:11px;margin-left:1px}
  #app.projectMode #bar #add{width:29px}

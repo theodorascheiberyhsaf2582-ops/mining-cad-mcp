@@ -56,7 +56,8 @@ function htmlFor(){
  const {style,symbols,desk}=library();
  const suffix='<symbol id="i-diff" viewBox="0 0 24 24"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2" stroke-dasharray="3 3"/></symbol><symbol id="i-inspect" viewBox="0 0 24 24"><path d="m5 3 15 9-7 1 4 7-3 1-4-7-5 5Z"/><path d="M2 7v15h8"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 18V5h7l3 3h10v11H2zM2 10h20"/></symbol>';
  const css=style+'\n'+read('entry.css')+'\n'+read('tools.css')+'\n'+read('diff.css');
- const script=lf('(loader=>('+require('./viewer.cjs')+')(('+require('./core.cjs')+')(),api=>('+require('./intake.cjs')+
+ const core=require('./core.cjs');
+ const script=lf('(loader=>('+require('./viewer.cjs')+')(('+core+')(('+core.marks+')()),api=>('+require('./intake.cjs')+
     ')(api,loader),api=>('+require('./readings.cjs')+')(api,'+require('./metrics.cjs')+','+require('./notebook.cjs')+','+
     require('./csv-input.cjs')+','+require('./records.cjs')+',(ctx,m,n)=>('+require('./diff-ui.cjs')+
     ')(ctx,loader,'+require('./compare.cjs')+','+require('./diff-data.cjs')+','+require('./diff-plot.cjs')+',m,n))))('+

@@ -105,7 +105,7 @@ def _pack_styles(page):
 # input, snapshot or IPC payload can reach this loader.
 _UI_SCRIPTS=(
     "desk_view.js","compare.js","quantity.js","desk_air.js","desk_f5.js",
-    "mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_appearance.js",
+    "mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_appearance.js",
     "desk_share.js","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js",
     "desk_plans.js","desk_classroom.js","desk_cut.js","desk_contour.js","desk_depth.js",
     "desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js",
@@ -169,7 +169,7 @@ def html(*,snapshot=None,desktop=False):
         block='{{WIND_LAB}}\n'+tags+'{{YUNXIU}}\n<script>{{desk.js}}</script>'
         need(page.count(block)==1,'工作台模块入口或顺序不完整。')
         page=page.replace(block,block.replace(tags,''))
-    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_appearance.js","desk.js"]:
+    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_appearance.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -200,7 +200,7 @@ def html(*,snapshot=None,desktop=False):
             parts.append(src)
             return ""
         case=_case_html(lambda src:script(_desktop_script(src)),emit)
-        sheets=('project_shelf','workbench_nav','cad_appearance')
+        sheets=('project_shelf','workbench_nav','cad_appearance','cad_style_transfer')
         styles='\n'.join((HERE/(key+'.css')).read_text('utf8') for key in sheets)
         case+=mine_scene.shell(lambda src:emit(script(src)))+'<style id="deskShelf">'+styles+'</style>'
         entry="const sheet=$('desktopCSS');"
@@ -323,7 +323,7 @@ def _export_road_ends(work,args):
     return dict(ok=True,file=str(path),sha256=result,count=len(rows),source=pin)
 
 
-_INSPECTOR_SHA = '9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f'
+_INSPECTOR_SHA = '47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730'
 
 
 def _inspector():
@@ -385,7 +385,7 @@ class Desk:
             data['cad_styles']=True
             data['cad_vent']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r8'
+            data['desk_patch']=VERSION+'-r9'
         return data
 
     def attach(self,result):
@@ -430,6 +430,10 @@ class Desk:
     def export(self,args):
         from datetime import datetime
         import uuid
+        if args.get('kind')=='cad_preset_transfer':
+            import cad_style_transfer
+            return cad_style_transfer.transfer(self.work,{k:v for k,v in args.items() if k!='kind'},
+                                                desktop=self.desktop)
         if args.get('kind')=='cad_style_library':
             import cad_appearance, cad_styles_store
             return cad_styles_store.service({k:v for k,v in args.items() if k!='kind'}, cad_appearance.validate,
@@ -510,6 +514,13 @@ class Desk:
         if action=="desk_nav":
             import desk_navigation
             return desk_navigation.request(self,args)
+        if action=="live_state" and args.get("since"):
+            # A periodic read may span a competing publish. SessionBusy is raised
+            # before the reader acquires the lock. One new bounded read is safe.
+            try:
+                return self.live.request(action,args)
+            except S.SessionBusy:
+                return self.live.request(action,args)
         if action.startswith("live_"):return self.live.request(action,args)
         if action=="study":
             import desk_studies

@@ -233,7 +233,7 @@ def unpack(dest, root, files, empty):
         v.local(root / key).mkdir(parents=True)
 
 
-def build(release, output):
+def build(release, output, scratch_parent=None):
     require(os.name == "nt" and sys.version_info >= (3, 12), "请使用 Windows 和 Python 3.12 或更高版本。")
     release, dest = v.local(release), v.local(output)
     require(release.is_file() and not os.path.lexists(dest) and
@@ -241,7 +241,10 @@ def build(release, output):
     prep = load(v.local(ROOT / "tools" / ("prepare_" + v.REVISION + ".py")))
     require(prep.build.TARGETS["Portable"] == v.MANIFEST_SHA and prep.build.REVIEW_SHA == v.REVIEW_SHA,
             "构建器与公开源码版本不匹配。")
-    with tempfile.TemporaryDirectory(prefix="mc-") as scratch:
+    parent = v.local(scratch_parent if scratch_parent is not None else tempfile.gettempdir())
+    require(parent.is_dir() and not parent.is_relative_to(ROOT),
+            "请用 --scratch-parent 指定源码树外的本机短目录。")
+    with tempfile.TemporaryDirectory(prefix="mc-", dir=parent) as scratch:
         tmp = v.local(Path(scratch))
         kit = prep.prepare(release, tmp / "kit")
         root = tmp / "stage"
@@ -280,11 +283,15 @@ def main():
     parser.add_argument("release", type=Path, help="原版 Portable 或 Complete ZIP")
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / ("portable-" + v.REVISION),
                         help="尚不存在的本机输出目录")
+    parser.add_argument("--scratch-parent", type=Path,
+                        help="已存在的本机短目录，仅在其中新建临时子目录，完成后清理")
     args = parser.parse_args()
     try:
-        path, stamp = build(args.release, args.output)
+        path, stamp = build(args.release, args.output, args.scratch_parent)
         print("双案例便携包已验证", path, stamp)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+        if getattr(exc, "winerror", None) == 206:
+            parser.error("路径过长。请用 --scratch-parent 指定较短的本机临时目录，并缩短 --output 路径。")
         parser.error(str(exc))
 
 

@@ -279,10 +279,9 @@ function localReview(c){
     }
     if(row.code==='UG-04')airway=row.airway;
     else if(m.source.type==='mine'){
-      const ids=model.items.filter(t=>t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))
-        .map(t=>Number(/^V(\d+)/.exec(t.value)[1]));
-      airway=ids[0];
-      check(integer(airway,1,Number.MAX_SAFE_INTEGER)&&ids.every(n=>n===airway)&&
+      const tag=c.airwayTag(model,row.code);
+      airway=tag&&Number(tag.slice(1));
+      check(integer(airway,1,Number.MAX_SAFE_INTEGER)&&
         (row.airway==null||row.airway===airway)&&(m.source.airway==null||m.source.airway===airway),
         '清单与图面上的巷段编号不一致。');
     }

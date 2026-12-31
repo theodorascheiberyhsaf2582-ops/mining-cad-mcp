@@ -9,7 +9,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const tag=i=>'V'+String(i).padStart(3,'0');
   const str=v=>Array.isArray(v)?v.join(' / '):typeof v==='object'?vent.caption(v):String(v);
   let view,ref,data,id,model,items,alias,timer,epoch=0,reading=false,writing=false,serial=0;
-  let editPin,editBase,formPin,formAxis,decision,branchPin,stale=false,created=false;
+  let editPin,editBase,formPin,formAxis,decision,branchPin,branchInputsPin,stale=false,created=false;
   const input=name=>$(name).valueAsNumber,selected=()=>items.get(id);
   const active=()=>['building','opening','resuming','following','conflict','resolving','waiting','stopping'].includes(data?.solidcraft?.phase);
   const filesActive=()=>!!data?.files?.active;
@@ -19,6 +19,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
   const editing=()=>!!editPin||vent.dirty(),ask=()=>!$('rtConfirm').hidden;
   const pin=()=>({...ref,live_revision:data.live_revision});
   const busyLink=()=>['building','opening','resuming','conflict','resolving','waiting','stopping'].includes(data?.solidcraft?.phase);
+  const undoBlocked=()=>stale||!data.can_undo||busyLink()||filesBusy();
   const fieldValues=r=>[r.width_m,r.height_m,r.k_kg_m3,...r.start_m,...r.end_m];
   const el=(what,txt)=>{const n=document.createElement(what);n.textContent=txt;return n;};
   const vent=window.MineFacilities({$,box,call,el,tag,select:pick,focus:()=>view.focus(),onChange:()=>{controls();if(vent.dirty())guide();}});
@@ -192,7 +193,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     $('riToggle').disabled=writing||ask()||stale;
     $('riPanel').inert=writing||ask()||stale;
     for(const n of box.querySelectorAll('#rtConflict button'))n.disabled=writing||ask()||stale;
-    $('rtYes').disabled=writing;
+    $('rtYes').disabled=writing||decision?.act==='undo'&&undoBlocked();
     box.querySelector('[data-rt=publish]').disabled=writing||stale||data.live_revision!==branchPin||busyLink()||filesBusy();
     box.querySelector('[data-rt=close]').disabled=writing;
   }
@@ -417,12 +418,24 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     }
     controls();
   }
+  const describeStep=e=>'第 '+e.seq+' 步 · '+(labels[e.source]||'其他')+' · '+e.count+' 项改动 · '+e.changed.length+' 条风路';
+  function undoTarget(){
+    // The server returns only the recent tail. Undo consumes a change and is not itself undoable.
+    const stack=[];
+    for(const e of data.events){
+      if(e.source==='undo')stack.pop();
+      else stack.push(e);
+    }
+    const e=stack.at(-1);
+    if(!e)return '上一项修改（当前第 '+data.seq+' 步，待撤回的修改已超出最近记录）';
+    return describeStep(e)+'（'+e.changed.slice(0,4).map(tag).join('、')+(e.changed.length>4?' 等':'')+'）';
+  }
   function history(){
     const lines=data.events.slice().reverse(),dst=$('rtEvents');dst.replaceChildren();
-    const desc=e=> '第 '+e.seq+' 步 · '+(labels[e.source]||'其他')+' · '+e.count+' 项改动 · '+e.changed.length+' 条风路';
-    $('rtLast').textContent=lines.length?desc(lines[0]):'尚无改动 · 修改后可在这里核对';
+    $('rtLast').textContent=lines.length?describeStep(lines[0]):'尚无改动 · 修改后可在这里核对';
+    $('rtUndo').title=data.can_undo?'撤回共享草稿的'+undoTarget():'暂无可撤回的联动修改';
     for(const e of lines){
-      const d=el('div',desc(e)+'　'+new Date(e.time).toLocaleTimeString());
+      const d=el('div',describeStep(e)+'　'+new Date(e.time).toLocaleTimeString());
       for(const v of e.values)d.append(el('small',v.field+'　'+str(v.before)+' → '+str(v.after)));
       if(e.count>e.values.length)d.append(el('small','另有 '+(e.count-e.values.length)+' 项'));
       dst.append(d);
@@ -646,7 +659,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     try{
       const r=await call('live_state',{...ref,include:true,since:data.live_revision});
       if(ticket!==serial||round!==epoch||!box.open)return;
-      if(stale)flash();
+      if(stale||r.live_revision!==data.live_revision)flash();
       if(stale)$('rtGuide').open=false;
       stale=false;adopt(r);
     }catch(e){
@@ -725,7 +738,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       ({act,ticket}=decision);
       const newest=act==='files_reconnect'?(data.files?.can_review&&!data.files.elsewhere?ticket:null):
         act.startsWith('files_keep_')?data.files?.ticket:data.solidcraft.conflict?.ticket;
-      if(act!=='close'&&(decision.pin!==data.live_revision||ticket&&ticket!==newest)){
+      if(act==='undo'&&undoBlocked()||act!=='close'&&(decision.pin!==data.live_revision||ticket&&ticket!==newest)){
         dismiss();flash('草稿或冲突已变化，请核对后再操作。',true);return;
       }
       dismiss();
@@ -744,12 +757,19 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
       return confirmStep(act,'本次 '+data.files.conflict_count+' 项冲突使用'+labels[choice]+'的值，保留其余改动。','确认取值');
     }else if(act==='connect'&&!active()&&data.solidcraft.can_resume){
       return confirmStep(act,'将从草稿新建另一份模型。要保留原标签中的改动，请取消后选择「续接原窗口」。','新建副本');
+    }else if(act==='undo'){
+      if(undoBlocked()||editing()||branchPin||ask())return;
+      flash();
+      return confirmStep(act,'撤回共享草稿的'+undoTarget()+'？所有跟随窗口都会更新。','确认撤回');
     }else if(act==='reset')return confirmStep(act,'恢复到第 '+data.no+' 版，其他正在跟随的窗口也会更新。可撤回此步。','恢复基准');
     else if(act==='keep_draft'||act==='keep_native'){
       if(!data.solidcraft.conflict)return;
       return confirmStep(act,'本次 '+data.solidcraft.conflict.count+' 项冲突均使用'+(act==='keep_draft'?'工作台':'原生文档')+'的值。','确认取值');
     }
     if(act==='branch'){
+      // Keep cancelled text only for this exact draft. Opening another session resets both pins.
+      if(branchInputsPin!==data.live_revision)$('rtName').value=$('rtReason').value='';
+      branchInputsPin=data.live_revision;
       branchPin=data.live_revision;$('rtFork').hidden=false;$('rtName').focus();controls();return;
     }
     if(act.startsWith('vent_')&&act!=='vent_cancel'&&(stale||busyLink()||filesBusy()||editPin||ask()||branchPin))return;
@@ -762,7 +782,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
         if(out){
           stale=false;adopt(out);
           const n=out.preview.rows.length;
-          flash('已应用 '+n+' 处设施变更。可撤回，另建方案后再做原生 F5 核对。');
+          flash('共享草稿第 '+data.seq+' 步已应用 '+n+' 处设施变更。另建方案后再做原生 F5 核对。');
           if(n>1)view.fit();
         }
         return;
@@ -874,7 +894,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     published=window.MineLive?.capable(source)&&!MineLive.message(source)?source:null;
     scene=false;overlay=airModel=null;airState='';
     showDifference(null);$('rtVersions').open=false;$('rtEdition').dataset.count='';$('rtEdition').value='1';
-    ref=selectedRef;id=axis;editPin=decision=branchPin=null;vent.reset();flash();
+    ref=selectedRef;id=axis;editPin=decision=branchPin=branchInputsPin=null;vent.reset();flash();
     $('rtConfirm').hidden=$('rtFork').hidden=true;$('rtName').value=$('rtReason').value='';
     $('rtSession').textContent=source.session+' · 第 '+initial.no+' 版';
     $('rtGuide').open=false;$('rtEndpoint').value='start';

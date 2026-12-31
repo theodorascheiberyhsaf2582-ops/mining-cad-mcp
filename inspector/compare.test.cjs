@@ -13,7 +13,7 @@ const line=(points,layer='LEVEL_AXIS',closed=false)=>({
 function sheet(items){
   const model={unit:'m',scale:1,view:{cx:0,cy:0},box:[20,20,300,260],items:[
     text('TITLE','平面坐标 / m'),text('NOTES','平面基准 模拟平面 高程基准 本地高程'),
-    text('PANEL_TEXT','V012  选中巷段'),...items
+    text('PANEL_TEXT','V012  选中巷段',330,111.4),...items
   ]};
   return {project:'测试',code:'UG-01',title:'平面图',model};
 }
