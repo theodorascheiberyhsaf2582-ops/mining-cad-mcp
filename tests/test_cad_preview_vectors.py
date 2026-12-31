@@ -262,10 +262,11 @@ class PreviewTextAndDrawings(unittest.TestCase):
                     for p, q in zip(uv, [(-1.5, 0), (1.5, 0), (1.5, 2.4), (-1.5, 2.4)]):
                         self.assertLess(math.dist(p, q), 1e-9)
                 elif sheet['code'].startswith('RD-02'):
+                    self.assertEqual(m['box'], [54, 42, 305, 248])
                     self.assertEqual(m['axes'], ['偏距', '高程'])
                     self.assertLess(math.dist(vertices(m, 'CENTER')[0], [0, 301]), 1e-9)
                 elif sheet['code']=='RD-01':
-                    self.assertEqual(m['box'], [34, 42, 169, 248])
+                    self.assertEqual(m['box'], [54, 42, 169, 248])
                     self.assertFalse(any('PROFILE' in g['layer'] for g in m['snap']))
                     self.assertLess(math.dist(vertices(m, 'SELECTED')[0], [10000, 20050]), 1e-9)
                 elif sheet['code'].startswith('UG-'):

@@ -89,11 +89,15 @@ def check_desktop(app, work, lesson):
     try:
         home = desk.home()
         require(home.get("desk_patch") == v.VERSION and
-                all(home.get(k) for k in ("cad_sheets", "cad_vectors", "cad_profiles", "cad_zip", "cad_vent", "cad_styles")),
+                all(home.get(k) for k in ("cad_sheets", "cad_vectors", "cad_profiles", "cad_zip", "cad_vent", "cad_styles", "cad_check")),
                 "工作台版本或 CAD 功能未就绪。")
         tool = api._review_link()
         require(tool and tool["sha256"] == v.REVIEW_SHA and Path(tool["path"]) == app / v.REVIEW,
                 "离线复核组件不匹配。")
+        import cad_standards
+        catalog = cad_standards.catalog("RD-02")
+        require(catalog["recommended_layers"]["DESIGN_LINE"]["width"] == 70 and
+                any(r["id"] == "road-cross" for r in catalog["rules"]), "道路制图依据未加载。")
         check_scene(desk._case_data({}))
 
         def preview(project, page, **source):
@@ -113,10 +117,12 @@ def check_desktop(app, work, lesson):
                 "西翼 V088 法向断面宽度错误。")
         wind = dict(type="mine", name=v.WEST, pin=west["revision"], airway=88, vent=True)
         view = desk.request("export", dict(kind="cad_sheet", workspace_id=home["workspace_id"], task="preview",
-                            project=v.CLOUD, page=0, mono=False, vectors=True, source=wind,
+                            project=v.CLOUD, page=0, mono=False, vectors=True, source=wind, review=True,
                             styles={"UG-04": {"frame": {"border": "corner", "banner": "通风图核对"}}}))
         require([s["code"] for s in view["pages"]] == ["UG-04"] and
                 view["appearance"]["family"] == "UG-04" and view["appearance"]["legend"] and
+                view["review"]["sheet"] == "UG-04" and view["review"]["version"] == catalog["version"] and
+                "KA 30-2026" in view["review"]["sources"] and view["vectors"]["pick"]["targets"] and
                 view["vectors"]["measure"]["axes"] == ["E", "N"] and "通风图核对" in view["vectors"]["svg"],
                 "V088 通风图或自定义图框预览失败。")
     finally:

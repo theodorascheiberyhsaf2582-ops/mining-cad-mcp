@@ -477,6 +477,46 @@ def create(work,home,args):
         _publish_folder(tmp,target)
     return dict(name=name)
 
+def road_target(work,home,name,owner,workspace_id):
+    """Check the real catalog, including members hidden behind a combined tab."""
+    name=single(name)
+    need(workspace_id==home.get('workspace_id')==NAV.workspace_id(work),
+         '工作区已切换，请重新打开道路导入窗口。')
+    groups=home['projects']
+    if owner is not None:
+        owner=single(owner)
+        matches=[g['name'] for g in groups if g['name'].casefold()==owner.casefold()]
+        need(matches==[owner],'目标项目已变化，请刷新项目目录后重新导入。')
+    key=name.casefold()
+    for g in groups:
+        if key==g['name'].casefold() and g['name']==owner:continue
+        if any(key==n.casefold() for n in (g['name'],*g.get('members',()),*g.get('sessions',()))):
+            raise L.LinkError('新成果名称与项目「'+g['name']+'」或其成员重名，请更换道路成果名称。')
+    dest=S.directory(work,'道路三维',name)
+    need((owner and owner.casefold()==key or not os.path.lexists(collection(work)/name)) and
+         not any(r['name'].casefold()==key for r in home['roads']) and
+         not os.path.lexists(dest) and not os.path.lexists(linkpath(work,'road',name)),
+         '已有同名道路目录或项目归属记录，请更换道路成果名称。')
+
+
+def road_owner(home,name,pin):
+    """A name-only match can describe a different, concurrently published surface."""
+    key=name.casefold()
+    entries=[(r['name'],r['sha256']) for r in home['roads'] if r['name'].casefold()==key]
+    owners=[(g['name'],n) for g in home['projects'] for n in g['roads'] if n.casefold()==key]
+    need(entries==[(name,pin)] and len(owners)==1 and owners[0][1]==name,
+         '无法核对道路摘要与唯一项目归属，请刷新项目目录。')
+    return owners[0][0]
+
+
+def independent_road(work,home,name):
+    """A temporary name-only group is eligible for its first explicit link."""
+    group=next((g for g in home['projects'] if g['name']==name),None)
+    return bool(group and group['roads']==[name] and not group['sessions'] and not group.get('members')
+                and not group['created'] and not group['report'] and not group['view']
+                and not os.path.lexists(collection(work)/name))
+
+
 def attach(work,home,args):
     need(set(args)=={'project','kind','name','pin'},'项目关联信息不完整。')
     name=single(args['name'])
@@ -484,13 +524,17 @@ def attach(work,home,args):
     kind=args['kind']
     need(kind in ('mine','road') and any(p['name']==target for p in home['projects']),'未找到目标项目。')
     mine=kind=='mine'
-    collection='sessions' if mine else 'roads'
-    item=next((i for i in home[collection] if i['session' if mine else 'name']==name),None)
+    bucket='sessions' if mine else 'roads'
+    item=next((i for i in home[bucket] if i['session' if mine else 'name']==name),None)
     need(item and item['source_sha256' if mine else 'sha256']==args['pin'],'成果已变化，请刷新项目。')
     if mine:need(not item.get('teaching') and not item.get('example'),'教学会话单独显示。')
-    prev=next((p for p in home['projects'] if name in p[collection]),None)
+    if not mine:road_owner(home,name,args['pin'])
+    prev=next((p for p in home['projects'] if name in p[bucket]),None)
     if prev and prev['name']==target:return {'ok':True}
-    need(prev and prev['name']==name and not (prev['created'] or prev['view'] not in ('','session') or prev['report']),'该成果已归属其他项目。')
+    if mine:
+        need(prev and prev['name']==name and not (prev['created'] or prev['view'] not in ('','session') or prev['report']),'该成果已归属其他项目。')
+    else:
+        need(independent_road(work,home,name),'道路成果已归属其他项目或与其重名，原归属未改变。')
     path=linkpath(work,kind,name)
     path.parent.mkdir(exist_ok=True,parents=True)
     need(not os.path.lexists(path),'该成果已有归属记录。')

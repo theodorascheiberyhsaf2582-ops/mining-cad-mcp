@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-U4pHBe/N2HqV/msnr54rQGDC3y6EoLoJ3w96HVdDJDQ='; script-src 'sha256-zfGp5pQxg9KtcECbEGg8DX9pWpFZ4UyHJ5zIzvcfJG0='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-U4pHBe/N2HqV/msnr54rQGDC3y6EoLoJ3w96HVdDJDQ='; script-src 'sha256-JHNb7Kib+j1JBgkmwnFZcfuSRBsOllTjprf+4S4PEjM='">
 <title>矿山工作台 · CAD 图册复核与 ZIP 选图</title>
 <style>*{box-sizing:border-box}
 :root{--bg:#e6eeef;--ink:#172f36;--gray:#60757a;--edge:#d9e4e4;--mint:#08786c;--pale:#e1f4ef;--faint:#f5f9f9;--nav:#0c3035;--gold:#f3bb75;--mono:"Cascadia Mono",Consolas,monospace;--rail:247px}
@@ -2919,6 +2919,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       const local='使用教学模型局部东、北坐标，以米为单位。';
       if(code==='OP-01'&&!plane&&declarations.some(t=>t.startsWith(local)))return {basis:local};
       requireThat(plane,'图纸缺少可核对的平面坐标基准。');
+      if(code==='RD-01')requireThat(label(s.road?.name),'缺少可与图签核对的路线名称，不能叠图。');
       return {basis:plane};
     }
     if(cross.test(code)){
@@ -2935,6 +2936,12 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       const center=one(m.items.filter(t=>t.layer==='CENTER'&&t.kind==='CIRCLE'),'无法唯一确认中桩零偏距。');
       const p=c.world(m,center.points[0]);
       requireThat(p&&Math.abs(p[0])<=gridM,'中桩与零偏距不一致。');
+      const r=s.road;
+      requireThat(label(r?.name)&&Number.isSafeInteger(r.index)&&r.index>=0&&
+        [r.station,r.east,r.north].every(Number.isFinite),
+        '无法从清单和图签确认路线、原始桩号、断面序号及中桩坐标。可查看和量距，请用完整清单比图。');
+      requireThat(Math.abs(r.east-eastNorth[0])<=.00050001&&Math.abs(r.north-eastNorth[1])<=.00050001,
+        '清单中桩坐标与图面读数不一致。');
       return {basis:JSON.stringify([station,eastNorth])};
     }
     throw new Error('此图号没有可核对的主图坐标约定。');
@@ -2983,6 +2990,17 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       validate(before);validate(after);
       const leftFields=coordinates(before.model),rightFields=coordinates(after.model);
       const a=reference(before,leftFields),b=reference(after,rightFields);
+      if(before.code==='RD-01'||cross.test(before.code)){
+        const l=before.road,r=after.road;
+        requireThat(l.name===r.name,'路线名称不一致，请选择同一路线的两次出图。');
+        // A revision may change the design height and file digest. A matching
+        // three-decimal station or coordinate on the printed sheet is not unique.
+        if(cross.test(before.code)){
+          requireThat(l.station===r.station,'原始桩号不同（'+l.station+' m 和 '+r.station+' m），不能叠图。');
+          requireThat(l.index===r.index,'断面序号不同，无法确认是同一断面。');
+          requireThat(l.east===r.east&&l.north===r.north,'原始中桩东、北坐标不同，不能叠图。');
+        }
+      }
       requireThat(a.airway===b.airway,'重点巷段编号不一致。');
       for(const k of new Set([...leftFields.keys(),...rightFields.keys()]))
         requireThat(leftFields.get(k)===rightFields.get(k),'两张图纸的「'+k+'」声明不一致或有一张缺少声明。');
@@ -3688,6 +3706,30 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     }
     return airway;
   }
+  // Reading an older page is still useful without the additional evidence
+  // required to compare revisions. Never reconstruct a station from a title.
+  function roadIdentity(model,row,m){
+    const {name,pin}=m.source;
+    if(!label(name,255)||pin!==m.source_sha256)return null;
+    const title=texts(model,'TITLE');
+    function matches(x,y,expected){
+      const cells=title.filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],y));
+      return cells.length===1&&cells[0].value===expected;
+    }
+    // Same abbreviated name and source index as the exported A3 title block.
+    // Keep the full source name for comparisons, even if both captions truncate.
+    const chars=Array.from(name.trim().replace(/\s+/g,' '));
+    const printed=(chars.length>31?chars.slice(0,28).join('')+'...':chars.join(''))
+      .replaceAll('%%','％％').replaceAll('^','＾');
+    if(!matches(307,18.5,printed)||!matches(358,271.7,pin.slice(0,11)))return null;
+    if(row.code==='RD-01')return {name};
+    if(!row.code.startsWith('RD-02'))return null;
+    const q=row.cross,station=row.station;
+    if(!Number.isFinite(station)||Math.abs(station)>=1e10||!row.title.startsWith(stationLabel(station)+' ')||
+       !integer(q?.index,0,100000000)||!Array.isArray(q.center)||q.center.length!==3||
+       !q.center.every(Number.isFinite))return null;
+    return {name,station,index:q.index,east:q.center[0],north:q.center[1]};
+  }
   function labels(s,kind){
     const isCross=s.code.startsWith('RD-02');
     const symbol={pit:'pit',mine:s.code==='UG-03'?'box':s.code==='UG-01'?'net':'focus',
@@ -3800,7 +3842,13 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       onProgress('正在读取矢量图层 '+(k+1)+' / '+m.sheets.length);
       const model=c.geometry(bytes,v);
       const airway=checkedIdentity(model,r,m);
+      if(m.source.type==='road'&&r.code!=='RD-03')v.road=roadIdentity(model,r,m);
       Object.assign(v,labels({...r,airway},m.source.type));
+      if(r.code.startsWith('RD-02')){
+        const hint=v.road?'第 '+(v.road.index+1)+' 断面 · 原始里程 '+v.road.station+' m · '+v.road.name:
+          '清单与图面不足以确认断面身份，已停用叠图';
+        v.caption=hint+'。'+v.caption;
+      }
       totalVertices+=model.items.reduce((a,t)=>a+t.points.length,0);
       check(totalVertices<=550000,'图册顶点数量过多，请分册导出。');
       v.model=model;v.files.dxf={name:r.drawing,bytes,digest:m.files[r.drawing]};

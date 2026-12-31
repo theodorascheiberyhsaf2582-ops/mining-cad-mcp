@@ -59,10 +59,10 @@ if(!snapshot)cadSheets=(()=>{
       (r.dwg_verified?' · DWG 已重开核验':'')+(r.csv?' · CSV 索引':'')+(r.zip?' · ZIP':'');
     const hint=native?'打开目录可查看本次全部文件。':'将目录路径粘贴到文件资源管理器地址栏，按 Enter 打开。';
     const link=r.inspector;
-    const offered=link?.sha256==='47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730'&&
+    const offered=link?.sha256==='67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4'&&
       typeof link.path==='string'&&/(?:^|[\\/])(?:cad_review|mining-cad-inspector-zip)\.html$/.test(link.path)&&
       !/[\r\n\0]/.test(link.path)&&!/^[a-z][\w+.-]+:/i.test(link.path);
-    const review=r.review_oversize?note('大图册可能超过离线复核上限，建议分册或单张导出。可直接查看 PDF。','warnbox'):
+    const review=r.review_oversize?note('超出离线复核容量。可直接查看 PDF 或 DXF。多页时可分册，单张过大时请缩小出图范围。','warnbox'):
       !offered?(home.cad_vectors?note('未找到配套复核工具，请核对安装文件。图纸可正常使用。','warnbox'):''):
       '<section class="cs-review"><div class="row"><strong>离线复核</strong>'+
         (native?button('csOpenReview','打开复核工具'):'<small>用浏览器打开工具</small>')+'</div>'+
@@ -199,6 +199,7 @@ if(!snapshot)cadSheets=(()=>{
       button('csZoom','100%','cs-tool','aria-pressed="false" aria-controls="csPaper" aria-label="放大预览" title="放大预览" disabled')+
       tool('csPlus','plus','放大（+）')+'</div>'+
       button('csMeasure','量距','framed','aria-controls="csPaper" aria-pressed="false" title="主图两点量距（M）" hidden')+
+      (home.cad_styles?button('csStylePick','点选样式','framed','aria-controls="csPaper csAppearance" aria-pressed="false" title="点图定位可编辑的样式（P）" hidden'):'')+
       button('csFocus',icon('max')+'看大图','framed','aria-pressed="false" title="展开预览，专注看图" disabled')+'</div></div>';
     const html='<div id="cadPrint"><div class="cs-view">'+bar+
       '<div id="csPaper" tabindex="0" role="region" aria-label="图纸预览" aria-describedby="csReadHelp">'+
@@ -206,8 +207,12 @@ if(!snapshot)cadSheets=(()=>{
       '<img id="csImage" alt="A3 图纸预览" hidden draggable="false">'+
       '<svg id="csMeasureInk" viewBox="0 0 420 297" aria-hidden="true" hidden>'+
         '<line id="csRulerHalo"/><line id="csRulerLine"/><circle id="csPickA"/><circle id="csPickB"/><circle id="csPickHover"/>'+
-      '</svg></div>'+
-      '<div id="csInfo" role="status"></div>'+
+      '</svg>'+
+      (home.cad_styles?'<svg id="csStyleInk" viewBox="0 0 420 297" aria-hidden="true" hidden><path id="csStyleHalo"/><path id="csStylePath"/></svg>':'')+
+      '</div><div id="csInfo" role="status"></div>'+
+      (home.cad_styles?'<div id="csStyleBar" hidden><span id="csStyleTitle" role="status"></span>'+
+        button('csStyleNext','换一项','framed','title="选取相邻的图元（N）" hidden')+
+        button('csStyleEdit','编辑','framed','title="定位样式设置（Enter）" hidden')+'</div>':'')+
       '<div id="csMeterBar" hidden><span id="csPicked"></span>'+
         button('csNearby','换邻点','framed','title="切换到邻近模型点（N）" disabled')+
         button('csUndo','撤销','framed','title="撤销上一个点（Backspace）" disabled')+
@@ -229,6 +234,7 @@ if(!snapshot)cadSheets=(()=>{
       '<div class="cs-colors" role="group" aria-label="图纸配色">'+
         button('csColor','彩色','', 'aria-pressed="true"')+button('csMono','灰度','','aria-pressed="false"')+'</div>'+
       (home.cad_styles?'<section id="csAppearance" aria-label="出图样式" hidden></section>':'')+
+      (home.cad_styles?'<section id="csReview" aria-label="出图核对" hidden></section>':'')+
       '<div class="cs-output" id="csOutput"><strong>输出文件</strong><p id="csFormat">可编辑 DXF 和矢量 PDF</p>'+
       output('csBook','整套图纸 <small id="csPages"></small>')+
       output('csDwg','另存 DWG <small>仅当前图</small>')+
@@ -348,8 +354,9 @@ if(!snapshot)cadSheets=(()=>{
       source.value=lockedSheet.source;pages.value=lockedSheet.page;volume.value=lockedSheet.volume;
       return false;
     }
+    const checks=home.cad_styles&&home.cad_check?window.CadCheck?.create($('csReview'),{edit:locateCheck,active,busy:()=>busy}):null;
     const editor=home.cad_styles&&window.CadAppearance?window.CadAppearance.create($('csAppearance'),{
-      active,busy:()=>busy,initial:styleMemory.get(memoryKey),
+      active,busy:()=>busy,initial:styleMemory.get(memoryKey),backToSheet,clearPick,
       service:body=>{
         if(body.op==='file_folder')return call('reveal',{target:'export'});
         if(body.op==='file_read'||body.op==='file_save')
@@ -357,7 +364,7 @@ if(!snapshot)cadSheets=(()=>{
         return call('export',{kind:'cad_style_library',...body});
       },
       preview:()=>current?preview(current.page,false,false,true,displayedPoint):reapply?.(),
-      onDirty:(value,pending)=>{publish.disabled=value||!current;lockSheet(!!pending);},
+      onDirty:(value,pending)=>{publish.disabled=value||!current;lockSheet(!!pending);checks?.pending(!!value);},
       remember:value=>{
         styleMemory.delete(memoryKey);
         if(Object.keys(value).length)styleMemory.set(memoryKey,value);
@@ -374,6 +381,109 @@ if(!snapshot)cadSheets=(()=>{
     let nearby=[],origin=[];
     const chips=$('csMeterBar'),changePoint=$('csNearby'),undo=$('csUndo'),picked=$('csPicked');
     const copyLength=$('csCopyLength');
+    const pick=$('csStylePick'),pickBar=$('csStyleBar'),pickText=$('csStyleTitle'),pickInk=$('csStyleInk');
+    const editPick=$('csStyleEdit'),nextPick=$('csStyleNext');
+    let picking=false,shapes=null,candidates=[],candidate=0;
+    function backToSheet(){
+      if(!current||!active()||busy)return;
+      const box=pick?.closest?.('.cs-view');
+      if(box)box.scrollIntoView({block:'start',inline:'nearest'});
+      refocus();
+    }
+    function clearPick(note=''){
+      candidate=0;candidates=[];released=null;
+      pickInk?.setAttribute('hidden','');
+      if(!pickText)return;
+      pickText.textContent=note||'点图中的线、符号、文字或图框';
+      pickText.title=pickText.textContent;
+      editPick.hidden=nextPick.hidden=true;
+    }
+    function pickMode(enabled){
+      if(!pick)return;
+      if(enabled&&measuring)meterMode(false);
+      picking=!!(enabled&&current&&shapes);
+      clearPick();
+      pick.setAttribute('aria-pressed',String(picking));
+      pick.textContent=picking?'退出点选':'点选样式';
+      pick.title=picking?'退出点选（P 或 Esc）':'点图定位可编辑的样式（P）';
+      pickBar.hidden=!picking;info.hidden=picking;
+      paper.classList.toggle('cs-picking',picking);
+    }
+    function togglePick(){
+      if(!current||!shapes||!active()||busy)return;
+      pickMode(!picking);
+      refocus();
+    }
+    function editStyle(ref){
+      if(!editor||!current||!active()||busy)return false;
+      const warning=editor.holdReason();
+      if(wide)expand();
+      if(warning){
+        if(picking)pickText.textContent=warning;
+        $('csAppearance').scrollIntoView({block:'nearest'});
+        return false;
+      }
+      return editor.focusTarget(ref);
+    }
+    function locateCheck(ref){
+      if(!current||!active()||busy||!editor?.describeTarget(ref))return false;
+      if(editor.holdReason())return editStyle(ref);
+      if(shapes){
+        const [scope,key,field]=ref;
+        // A synced swatch and a main stroke may share an owner. Prefer
+        // the legend sample itself, or the largest matching path in the body.
+        let found=null,best=-1;
+        for(const item of shapes){
+          const k=item.target?.ref,o=item.o;
+          if(!k||k[0]!==scope||k[1]!==key||
+             (!key&&k[2]!==field)||o.kind==='text'&&field!=='textColor')continue;
+          const score=(scope==='legend'&&o.l>=314?1000:0)+Math.hypot(o.r-o.l,o.b-o.t);
+          if(score>best){best=score;found=item;}
+        }
+        if(found){
+          pickMode(true);
+          candidates=[found];showPick(false);
+          if(level)zoomTo(level,{u:(found.o.l+found.o.r)/840,v:(found.o.t+found.o.b)/594});
+        }else if(picking)clearPick();
+      }
+      return editStyle(ref);
+    }
+    function showPick(auto){
+      const c=candidates[candidate];
+      if(!c)return;
+      const d=window.CadPick.outline(c.o);
+      $('csStylePath').setAttribute('d',d);
+      $('csStyleHalo').setAttribute('d',d);
+      pickInk.removeAttribute('hidden');
+      pickText.textContent=pickText.title=c.target.label;
+      nextPick.hidden=candidates.length<2;editPick.hidden=false;
+      if(!nextPick.hidden)nextPick.textContent='换一项 '+(candidate+1)+'/'+candidates.length;
+      if(auto&&!wide&&window.matchMedia?.('(min-width:851px)').matches){
+        editStyle(c.target.ref);
+        refocus();
+      }
+    }
+    function selectStyle(e){
+      if(!current||busy||!active()||!picking)return;
+      const r=img.getBoundingClientRect();
+      if(!r.width||!r.height)return;
+      const hits=window.CadPick.hits(shapes,(e.clientX-r.left)*420/r.width,(e.clientY-r.top)*297/r.height,
+                                     r.width/420,e.pointerType==='touch');
+      if(!hits.length)return clearPick('此处未选中图元，放大后再点一次。');
+      if(!hits[0].target)return clearPick('此项受保护，请点选其他图元。');
+      candidates=hits;candidate=0;showPick(true);
+    }
+    if(pick){
+      pick.onclick=togglePick;
+      nextPick.onclick=()=>{
+        if(!picking||candidates.length<2||busy||!active())return;
+        candidate=(candidate+1)%candidates.length;
+        showPick(true);
+      };
+      editPick.onclick=()=>{
+        if(picking&&candidates[candidate])editStyle(candidates[candidate].target.ref);
+      };
+    }
     let copySeq=0,copiedFrom=null,copiedTo=null;
     function resetCopy(){
       if(copiedFrom===start&&copiedTo===end)return;
@@ -465,6 +575,7 @@ if(!snapshot)cadSheets=(()=>{
         (hover?'　'+hover.layer:'')+'　仅供二维复核';
     }
     function meterMode(enable){
+      if(enable&&picking)pickMode(false);
       measuring=!!(enable&&current&&wide&&grid);
       start=end=hover=released=null;nearby=origin=[];chips.hidden=!measuring;resetCopy();
       paper.classList.toggle('cs-measuring',measuring);
@@ -584,9 +695,11 @@ if(!snapshot)cadSheets=(()=>{
       zoom.setAttribute('aria-label','相对全图 '+zoom.textContent+'，'+zoom.title);
       zoom.setAttribute('aria-pressed',String(level!==0));
       measure.hidden=locked||!wide||!grid;
+      if(pick)pick.hidden=locked||!shapes;
       focus.disabled=locked&&!wide;
       focus.setAttribute('aria-pressed',String(wide));
       focus.title=wide?'返回出图设置':'展开预览，专注看图';
+      focus.setAttribute('aria-label',wide?'返回出图设置':'看大图');
       focus.innerHTML=icon(wide?'fit':'max')+(wide?'返回':'看大图');
     }
     function anchor(client){
@@ -631,11 +744,11 @@ if(!snapshot)cadSheets=(()=>{
       }else if(part==='main'){
         if(sheetCode==='OP-02'||sheetCode==='RD-03'){
           // Fit both axes, tick labels and upper scale captions, in A3 paper coordinates.
-          const bottom=sheetCode==='OP-02'?162:189;
-          const limit=Math.min(width*420/(314-10),height*297/(bottom-31));
+          const bottom=sheetCode==='OP-02'?162:189,left=sheetCode==='RD-03'?30:10;
+          const limit=Math.min(width*420/(314-left),height*297/(bottom-31));
           let fit=0;
           while(fit+1<steps.length&&steps[fit+1]<=limit)fit++;
-          zoomTo(fit,{u:(10+314)/840,v:(31+bottom)/594});
+          zoomTo(fit,{u:(left+314)/840,v:(31+bottom)/594});
           mainFit=true;
           return;
         }
@@ -685,8 +798,9 @@ if(!snapshot)cadSheets=(()=>{
       if(moved)return;
       // Chromium truncates click coordinates to whole CSS pixels. Use this gesture's
       // original pointer-up so a densely packed neighbour cannot replace the highlighted point.
-      if(measuring)choose(nearest(pt&&pt.id===e.pointerId&&Math.abs(pt.clientX-e.clientX)<1&&
-        Math.abs(pt.clientY-e.clientY)<1?pt:e));
+      const point=pt&&pt.id===e.pointerId&&Math.abs(pt.clientX-e.clientX)<1&&Math.abs(pt.clientY-e.clientY)<1?pt:e;
+      if(picking)selectStyle(point);
+      else if(measuring)choose(nearest(point));
       else toggle(anchor(e));
     };
     function stopDrag(){
@@ -713,7 +827,7 @@ if(!snapshot)cadSheets=(()=>{
       unhover();moved=true;paper.classList.add('cs-drag');paper.scrollTo(drag.left-dx,drag.top-dy);
     };
     img.onpointerup=e=>{
-      if(measuring&&e.isPrimary&&e.button===0&&!moved)
+      if((measuring||picking)&&e.isPrimary&&e.button===0&&!moved)
         released={id:e.pointerId,clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType};
       if(drag?.id===e.pointerId)stopDrag();
     };
@@ -724,6 +838,11 @@ if(!snapshot)cadSheets=(()=>{
     },{passive:false});
     panel.onkeydown=e=>{
       if(!active()||busy||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented)return;
+      if(e.key==='Escape'&&picking){
+        e.preventDefault();e.stopPropagation();
+        if(!e.repeat){pickMode(false);refocus();}
+        return;
+      }
       if(e.key==='Escape'&&measuring){
         e.preventDefault();e.stopPropagation();
         if(!e.repeat){meterMode(false);paper.focus({preventScroll:true});}
@@ -733,7 +852,14 @@ if(!snapshot)cadSheets=(()=>{
         e.preventDefault();e.stopPropagation();if(!e.repeat){if(level)zoomTo(0);else expand();}
         return;
       }
-      if(!current||![paper,plus,minus,zoom,prev,next,focus,measure,copyLength,changePoint,undo].includes(e.target))return;
+      if(!current||![paper,plus,minus,zoom,prev,next,focus,measure,copyLength,changePoint,undo,pick,nextPick,editPick].includes(e.target))return;
+      if(e.key.toLowerCase()==='p'&&shapes){
+        e.preventDefault();if(!e.repeat)togglePick();return;
+      }
+      if(picking){
+        if(e.key.toLowerCase()==='n'){e.preventDefault();if(!e.repeat)nextPick.onclick();return;}
+        if(e.key==='Enter'&&e.target===paper){e.preventDefault();if(!e.repeat)editPick.onclick();return;}
+      }
       if(e.key.toLowerCase()==='m'&&grid){
         e.preventDefault();if(!e.repeat)toggleMeter();return;
       }
@@ -781,6 +907,8 @@ if(!snapshot)cadSheets=(()=>{
       }
       routeBox.hidden=true;displayedPoint=null;
       $('csColor').disabled=$('csMono').disabled=true;
+      const restorePick=picking&&keepView&&current?.page===page;
+      shapes=null;pickMode(false);checks?.reset();
       grid=null;caption='';meterMode(false);
       current=null;publish.disabled=zoom.disabled=true;retry.hidden=true;
       reapply=()=>preview(page,false,forceBook,false,wanted);
@@ -799,7 +927,8 @@ if(!snapshot)cadSheets=(()=>{
           if(ref.type==='road'&&inSeries())ref={type:'road',name:ref.name,pin:ref.pin,batch:+volume.value};
           const args={kind:'cad_sheet',workspace_id:workspace,source:ref,project,page,mono};
           if(editor)args.styles=editor.current();
-          const r=await call('export',{...args,task:'preview',...(home.cad_vectors?{vectors:true}:{})});
+          const r=await call('export',{...args,task:'preview',...(home.cad_vectors?{vectors:true}:{}),
+            ...(editor&&home.cad_check?{review:true}:{})});
           if(!active())return;
           if(!r.ok||r.page!==page||r.mode!==ref.type||r.mono!==mono||!valid(r.ticket)||
              !r.pages?.[page]||!/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(r.preview))
@@ -818,6 +947,9 @@ if(!snapshot)cadSheets=(()=>{
           if(!active())return;
           current={...args,ticket:r.ticket};
           editor?.ready(r.appearance,mono);
+          if(editor&&vector)shapes=window.CadPick?.read(r.vectors,editor.describeTarget);
+          if(restorePick&&shapes)pickMode(true);
+          checks?.ready(r.review,r.appearance?.family,mono);
           const t=r.pages[page];
           sheetCode=t.code;
           if(vector&&!report)grid=calibration(r.vectors.measure,t,r.ratio);
@@ -847,7 +979,7 @@ if(!snapshot)cadSheets=(()=>{
           ready=current;
         }catch(e){
           if(active()){
-            current=null;displayedPoint=null;editor?.fail();
+            current=null;displayedPoint=null;shapes=null;pickMode(false);checks?.reset();editor?.fail();
             $('csColor').disabled=$('csMono').disabled=true;
             publish.disabled=true;controls();
             if(wide)displayWide(false);

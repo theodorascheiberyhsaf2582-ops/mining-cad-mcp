@@ -133,6 +133,7 @@ module.exports=function compare(c,meters){
       const local='使用教学模型局部东、北坐标，以米为单位。';
       if(code==='OP-01'&&!plane&&declarations.some(t=>t.startsWith(local)))return {basis:local};
       requireThat(plane,'图纸缺少可核对的平面坐标基准。');
+      if(code==='RD-01')requireThat(label(s.road?.name),'缺少可与图签核对的路线名称，不能叠图。');
       return {basis:plane};
     }
     if(cross.test(code)){
@@ -149,6 +150,12 @@ module.exports=function compare(c,meters){
       const center=one(m.items.filter(t=>t.layer==='CENTER'&&t.kind==='CIRCLE'),'无法唯一确认中桩零偏距。');
       const p=c.world(m,center.points[0]);
       requireThat(p&&Math.abs(p[0])<=gridM,'中桩与零偏距不一致。');
+      const r=s.road;
+      requireThat(label(r?.name)&&Number.isSafeInteger(r.index)&&r.index>=0&&
+        [r.station,r.east,r.north].every(Number.isFinite),
+        '无法从清单和图签确认路线、原始桩号、断面序号及中桩坐标。可查看和量距，请用完整清单比图。');
+      requireThat(Math.abs(r.east-eastNorth[0])<=.00050001&&Math.abs(r.north-eastNorth[1])<=.00050001,
+        '清单中桩坐标与图面读数不一致。');
       return {basis:JSON.stringify([station,eastNorth])};
     }
     throw new Error('此图号没有可核对的主图坐标约定。');
@@ -197,6 +204,17 @@ module.exports=function compare(c,meters){
       validate(before);validate(after);
       const leftFields=coordinates(before.model),rightFields=coordinates(after.model);
       const a=reference(before,leftFields),b=reference(after,rightFields);
+      if(before.code==='RD-01'||cross.test(before.code)){
+        const l=before.road,r=after.road;
+        requireThat(l.name===r.name,'路线名称不一致，请选择同一路线的两次出图。');
+        // A revision may change the design height and file digest. A matching
+        // three-decimal station or coordinate on the printed sheet is not unique.
+        if(cross.test(before.code)){
+          requireThat(l.station===r.station,'原始桩号不同（'+l.station+' m 和 '+r.station+' m），不能叠图。');
+          requireThat(l.index===r.index,'断面序号不同，无法确认是同一断面。');
+          requireThat(l.east===r.east&&l.north===r.north,'原始中桩东、北坐标不同，不能叠图。');
+        }
+      }
       requireThat(a.airway===b.airway,'重点巷段编号不一致。');
       for(const k of new Set([...leftFields.keys(),...rightFields.keys()]))
         requireThat(leftFields.get(k)===rightFields.get(k),'两张图纸的「'+k+'」声明不一致或有一张缺少声明。');

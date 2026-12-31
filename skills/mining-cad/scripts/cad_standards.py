@@ -1,0 +1,307 @@
+"""Offline standard references and checks of a rendered sheet.
+
+Only public metadata and short working notes are distributed. No tab, project,
+drawing, user preference or network resource is opened to answer catalog().
+"""
+from __future__ import annotations
+from functools import lru_cache
+from pathlib import Path
+import copy
+import hashlib
+import json
+import re
+
+import cad_appearance as ink
+import cad_keys as keys
+
+SCHEMA = 'mining-cad-standards/1'
+PIN = 'e17203730a95f8d02df0d1632e291206e0f2bcef087643fc750d05bd07fb146e'
+FAMILIES = ('OP-01','OP-02','UG-01','UG-02','UG-03','UG-04','RD-01','RD-02','RD-03','REPORT')
+VENT_KEYS = ('VENT_DOOR','VENT_REGULATOR','VENT_STOPPING','VENT_CURTAIN','VENT_FOCUS',
+             'VENT_FORWARD','VENT_REVERSE','VENT_ZERO','VENT_MISSING')
+
+
+@lru_cache(maxsize=1)
+def _reference():
+    # Keep portable metadata readable by a client without Python. A new release
+    # changes the data, its version and this pin together, never a local preset.
+    path = Path(__file__).resolve().with_name('cad_standards.json')
+    ink.need(path.resolve() == path and path.is_file() and path.stat().st_size < 131072,
+             '制图依据文件不可用。请核对本机安装版本。')
+    raw = path.read_bytes()
+    ink.need(hashlib.sha256(raw).hexdigest() == PIN, '制图依据版本有变化，请核验程序文件。')
+    doc = json.loads(raw.decode('utf-8'))
+    ink.need(doc['schema'] == SCHEMA and tuple(doc['sheets']) == FAMILIES and
+             all(r['source'] in doc['sources'] for r in doc['rules']), '制图依据索引与工作台版本不一致。')
+    return doc
+
+
+def _summary(doc):
+    return {k: copy.deepcopy(doc[k]) for k in
+            ('schema','version','verified_on','scope','limits','width_unit','notes')}
+
+
+def _legend(sheet):
+    if sheet == 'UG-04':
+        return list(VENT_KEYS)
+    pairs = keys._REPORT if sheet == 'REPORT' else keys._CAPTIONS.get(sheet,{})
+    return list(dict.fromkeys(pairs.values()))
+
+
+def _applies(rule, sheet):
+    return any(item in ('*',sheet,sheet.split('-')[0]) for item in rule['families'])
+
+
+def _fields():
+    return dict(color_format='#rrggbb', width_unit='0.01 mm', point_and_size_unit='%',
+                values={k:sorted(values) if isinstance(values,set) else list(values) for k,values in ink.VALUES.items()},
+                text_limits=dict(ink.STRINGS), pen=sorted(ink.PEN), typography=sorted(ink.TYPE),
+                size_max=dict(default=100, native_legend_item=110),
+                frame=['border','color','width','dash','textColor','weight','size','accent','panel','banner','reference'],
+                legend=['heading','sample','textColor','weight','size','items'],
+                legend_item=sorted(ink.PEN | ink.TYPE | {'label','sync'}),
+                sync='同条目指定的画笔值覆盖相应主图符号。仅对实际绑定的对象生效。')
+
+
+def catalog(sheet=None):
+    """Return an isolated, JSON-safe view of the referenced drawing family."""
+    doc = _reference()
+    out = _summary(doc)
+    if sheet is None:
+        return dict(out, sheets=[dict(sheet=k,label=v['label']) for k,v in doc['sheets'].items()],
+                    sources=copy.deepcopy(doc['sources']), rule_count=len(doc['rules']),
+                    next_tool='cad_standards', example=dict(sheet='RD-02'))
+    ink.need(type(sheet) is str and sheet in FAMILIES, '请用 cad_standards 无参查看可用图号。')
+    out.update(copy.deepcopy(doc['sheets'][sheet]))
+    rows = [{k:v for k,v in rule.items() if k!='families'} for rule in doc['rules'] if _applies(rule,sheet)]
+    refs = {r['source'] for r in rows}
+    names = out['layer_keys']
+    legend = _legend(sheet)
+    sym = [s for s in names if keys.symbol_allowed('PLAN' if sheet=='REPORT' else sheet,s)]
+    labels = {k:keys.label(k) for k in dict.fromkeys(names+legend)}
+    if 'INDUSTRY_AND_MINERAL' in labels:
+        labels['INDUSTRY_AND_MINERAL'] = '工业设施及矿化带'
+    out.update(sheet=sheet, appearance_families=sorted(keys._REPORTS) if sheet=='REPORT' else [sheet],
+               sources={k:copy.deepcopy(v) for k,v in doc['sources'].items() if k in refs},
+               rules=rows, legend_keys=legend, labels=labels, symbol_layers=sym,
+               symbol_legends=['OPEN_END','SELECTED'] if sheet=='RD-01' else [],
+               style_fields=_fields(), reference_widths=list(doc['reference_widths']) if sheet.startswith('RD-') else [])
+    return out
+
+_PENS = {'solid':'实线','axis':'点划线','dot':'点线','dash':'虚线'}
+_PLAN = {'OP-01','UG-01','UG-02','UG-04','RD-01','PLAN','LEVEL','BENCH','BLOCK_PLAN'}
+
+
+def _paper_pen(o, mono):
+    dash = tuple(o.get('dash', ()))
+    pattern = next((k for k,v in ink.DASH.items() if v == dash), 'custom')
+    return (round(o['width'], 6), pattern, ink.plot.style_color(o['color'], mono, o['layer']))
+
+
+def _describe_pen(pen):
+    return f"{pen[0]:.2f} mm " + _PENS.get(pen[1], '自定义线型')
+
+
+def _binding(add, spec, ops, size):
+    params = next(r['parameters'] for r in spec['rules'] if r['id']=='road-page')
+    target = [params['binding']]+[params['other']]*3
+    ref = ['frame','','border']
+    outer = [o for o in ops if o['layer']=='FRAME' and o['type']=='path' and o.get('color')]
+    if not outer or not outer[0].get('closed') or len(outer[0]['xy'])!=4:
+        add('road-page','道路图框','未识别纸面主框，请对照图纸核实。','attention',ref)
+        return
+    points = outer[0]['xy']
+    w,h = size
+    xs,ys = zip(*points)
+    margins = [min(xs),w-max(xs),min(ys),h-max(ys)]
+    block = set(points)=={(x,y) for x in (min(xs),max(xs)) for y in (min(ys),max(ys))}
+    label = f'左 {margins[0]:g}，右 {margins[1]:g}，上 {margins[2]:g}，下 {margins[3]:g} mm。'
+    if not block or margins!=target:
+        add('road-page','主框留边',label+'请核对装订方向和尺寸。','attention',ref)
+    else:
+        decorate = any(x<min(xs) or x>max(xs) or y<min(ys) or y>max(ys)
+                       for o in outer[1:] for x,y in o['xy'])
+        add('road-page','主框留边',label+('外框装饰伸入留边，请按用途确认。' if decorate else ''),
+            'difference' if decorate else 'observed',ref)
+    if outer[0]['color'].lower()=='#ffffff':
+        add('road-page','图框线色','白色主框在白纸上可能不可见。','attention',['frame','','color'])
+
+
+def _road_facts(add, spec, ops, original, config, mono):
+    """Compare final strokes, including legend overrides. Never infer missing ground."""
+    rows = {e['key']:e for e in keys.entries(original)}
+    items = config.get('legend',{}).get('items',{})
+    kind = {'RD-01':'road-plan','RD-02':'road-cross','RD-03':'road-long'}[spec['sheet']]
+    for layer, target in spec['recommended_layers'].items():
+        label = spec['labels'][layer]
+        focus = rows.get(layer)
+        actual = {_paper_pen(o,mono) for o in ops if o['layer']==layer and o['type']=='path' and o.get('color')}
+        if not actual:
+            add(kind, label, '本页无可比线段。核对资料覆盖范围和孤立点。', 'attention')
+            continue
+        style = items.get(layer,{})
+        strokes = {v[:2] for v in actual}
+        base = target['width']/100, target['dash']
+        changed = sorted(strokes - {base})
+        differences = {key for k,key in enumerate(('width','dash')) if any(p[k]!=base[k] for p in strokes)}
+        prop = 'width' if 'width' in differences else 'dash'
+        linked = differences.intersection(style) if style.get('sync') else set()
+        if linked:
+            prop = 'width' if 'width' in linked else 'dash'
+        ref = ['legend' if style.get('sync') and prop in style else 'layers', layer, prop]
+        desc = '、'.join(_describe_pen(p) for p in sorted(strokes)[:3])
+        if changed:
+            desc += '。工作台参考值为 ' + _describe_pen(base)
+        add(kind, label, desc, 'difference' if changed else 'observed', ref)
+        if focus and focus['layer']==layer:
+            swatch = {_paper_pen(ops[i],mono) for i in focus['mark'] if ops[i].get('color')}
+            if swatch != actual:
+                fields = [(k,name) for k,name in enumerate(('width','dash','color'))
+                          if {p[k] for p in swatch}!={p[k] for p in actual}]
+                prop = fields[0][1] if fields else 'color'
+                title = {'width':'线宽','dash':'线型','color':'当前输出颜色'}[prop] if fields else '画法'
+                add(kind, label+'图例', f'图例与主图的{title}不同，请确认独立设置。',
+                    'difference',['legend',layer,prop])
+        if any(p[2]=='#ffffff' for p in actual):
+            add(kind, label+'颜色', '存在白色图线，检查白纸打印可见性。','attention',
+                ['legend' if style.get('sync') and 'color' in style else 'layers',layer,'color'])
+
+
+def _vent_facts(add, info):
+    rows = info['rows']
+    controls = [r for r in rows if r['control']]
+    count = lambda name: sum(r['direction']==name for r in rows)
+    absent = sum(r.get('point_m') is None for r in controls)
+    source = {'saved':'VSM 存档','independent':'独立试算','none':'无风量来源'}.get(info['source'],'来源待核')
+    add('vent','本图范围',f"选列 {len(rows)}/{info['physical_count']} 条实体风路，"
+        f"设施 {len(controls)}/{info['control_count']} 处。全矿设备、构筑物和隔离区域需另核。",'manual')
+    add('vent','风量来源',source+'。本次出图未运行原厂解算。','manual')
+    add('vent','风向判读',f"正向 {count('forward')}，反向 {count('reverse')}，零 {count('zero')}，"
+        f"近零 {count('near')}，缺测 {count('missing')}，冲突 {count('conflict')}。",
+        'attention' if count('missing')+count('conflict') else 'observed')
+    if absent:
+        add('vent','设施位置',f'{absent} 处未定位，请对照设施表逐项核实。','attention')
+    missing = sum(not r.get('arrow') and r['direction'] in ('forward','reverse') for r in rows)
+    if missing:
+        add('vent','图面标记',f'{missing} 条有方向的风路未绘箭头，请对照风路表。','attention')
+
+
+def _editable(spec, appearance, config):
+    """Allowlisted style metadata for external assistants. No names or lettering."""
+    from cad_style_transfer import SCHEMA as transfer
+    groups = spec['style_fields']
+    pen = ink.PEN | ink.TYPE
+    # Alias keys, fixed labels and the inherited/default pen can differ by page.
+    # Offer only members the editor can actually load from a single group.
+    layers = {}
+    legend = {}
+    def values(source, keys):
+        # No free text, custom labels, paths, team names or style identifiers.
+        visible = set(keys) & (ink.INK | set(ink.VALUES) | {'sync'})
+        return {k:source[k] for k in sorted(visible) if k in source}
+    for r in appearance['layers']:
+        key = r['key']
+        if key not in spec['layer_keys']:
+            continue
+        layer = values(r['source'], pen)
+        if layer:
+            layers[key] = dict(label=spec['labels'][key], base=layer,
+                               style=values(config.get('layers',{}).get(key,{}),layer))
+    rules = config.get('legend',{})
+    for r in appearance['legend']:
+        key = r['key']
+        if r['fixed'] or key not in spec['legend_keys']:
+            continue
+        base = values(r['source'],pen)
+        sync = bool(r['layer'] and ink.PEN.intersection(base))
+        fields = [*base,'label']+(['sync'] if sync else [])
+        legend[key] = dict(label=spec['labels'][key],layer=r['layer'],base=base,
+                           fields=fields,style=values(rules.get('items',{}).get(key,{}),fields))
+    framed = appearance['framed']
+    frame_fields = groups['frame'] if framed else ['color','width','dash','textColor','weight','size']
+    heading = (['heading'] if appearance['heading'] else []) + (['sample'] if framed and appearance['sample'] else [])
+    common = heading+['textColor','weight','size','items'] if legend else []
+    name = spec['sheet']+' 示例'
+    example = dict(schema=transfer,name=name,scope='frame',data={'color':'#17566e'})
+    return dict(preset_schema=transfer, example=example, values=groups['values'], text_limits=groups['text_limits'],
+                size_max=dict(default=100,legend_item=110 if framed else 100),
+                layers=layers, frame=dict(fields=frame_fields,style=values(config.get('frame',{}),frame_fields)),
+                legend=dict(fields=common,style=values(rules,common),items=legend),
+                note='每次返回一个分组的样式 JSON。layers 按图层键填写，base 的键即可调字段，空值表示多种画法。'
+                     '图例条目放在 legend 分组的 data.items。style 仅列本页明确指定的非文字样式，原文字未随表发送。'
+                     '颜色用小写 #rrggbb，线宽单位 0.01 mm。点大小和字号为百分比。仅原生图例条目可选择大于 100 的字号。'
+                     '图例 sync=true 时，明确设置的符号属性优先于所关联图层。借助核对表查实际输出，勿更改缺测及安全提示。')
+
+
+def review(sheet, *, original=None, config=None, mono=False, appearance=None):
+    """Read the final paper operations. This checklist cannot certify a drawing."""
+    fam = keys.family(sheet['code'])
+    family = 'REPORT' if fam in keys._REPORTS or fam == 'OTHER' else fam
+    spec = catalog(family)
+    facts = []
+    ids = {r['id'] for r in spec['rules']}
+
+    def add(key,label,value,state='observed',ref=None):
+        ink.need(key in ids, '制图核对项与图种不一致。')
+        facts.append(dict(rule=key, label=label, value=value, state=state, ref=ref))
+
+    ops = sheet['ops']
+    w,h = ink.plot.PAPER
+    add('sheet','输出纸幅',f'A3 横向 {w:g} × {h:g} mm。按实际大小打印。')
+    long = sheet.get('longitudinal')
+    if long:
+        ratio = f"横向 1∶{long['horizontal']:g}，纵向 1∶{long['vertical']:g}"
+    else:
+        ratio = sheet.get('ratio') or '按原图签复核'
+    add('scale','主图比例',ratio+' · '+(sheet.get('unit') or '图面毫米'),
+        'manual' if family=='REPORT' else 'observed')
+    if fam in _PLAN:
+        present = any(o['layer']=='NORTH' and (o.get('color') or o.get('fill')) and o['type']=='path' for o in ops)
+        add('road-plan' if fam=='RD-01' else 'mine-view','指北标志',
+            '检出指北图层，仍须按坐标基准核向。' if present else '未检出指北线，请核对原图与方向说明。',
+            'observed' if present else 'attention')
+    text = [o for o in ops if o['type']=='text' and o.get('color')]
+    if text:
+        smallest = min(text,key=lambda o:o['size'])
+        add('road-font' if family.startswith('RD-') else 'mine-page','最小字号',
+            f"图面标称 {smallest['size']:.2f} mm。按打印件核实字形和可读性。")
+    widths = sorted({round(o['width'],6) for o in ops if o['type']!='text' and o.get('color')
+                     and o['layer']!='PAPER'},reverse=True)
+    is_road = fam.startswith('RD-')
+    if widths:
+        desc = ('、'.join(f'{v:.2f}' for v in widths)+' mm' if len(widths)<=5 else
+                f'{len(widths)} 档，范围 {widths[-1]:.3f}～{widths[0]:.3f} mm')
+        changed = is_road and any(round(v*100,4) not in spec['reference_widths'] for v in widths)
+        if changed:
+            desc += '。部分线宽与工作台参考组不同。'
+        add('road-pens' if is_road else 'pen','全图笔宽',desc,'difference' if changed else 'observed')
+    if is_road:
+        _binding(add, spec, ops, (w,h))
+        _road_facts(add, spec, ops, original or sheet, config or {}, mono)
+        if long:
+            n, t = long['ground_count'],long['stations']
+            add('road-long','原地面覆盖',f'{n}/{t} 个中桩有高程。缺失处保留断线。' if n<t else f'{n}/{t} 个中桩有高程。',
+                'attention' if n<t else 'observed')
+        if sheet.get('cross'):
+            status = sheet['cross']['status']
+            add('road-earth','断面端点',f'左侧{status[0]}，右侧{status[1]}。高差不代表工程量。',
+                'attention' if any(s!='已对照' for s in status) else 'observed')
+    if fam=='UG-04':
+        _vent_facts(add, sheet['vent'])
+        add('vent-current','图纸更新','本页无全矿图更新台账或签字。按实际矿山阶段核实最近修订。','manual')
+    if fam=='UG-03':
+        add('mine-view','断面标注','尺寸标注为毫米，局部 U、V 坐标及模型单位为米。核实断面基准与视向。','manual')
+    if family=='REPORT':
+        add('title','原报告图签','请对照封存图原件核实图签和原比例，逐图确认纸面缩放。','manual')
+    else:
+        values = {o['value'] for o in text if o['layer']=='TITLE'}
+        missing = [k for k,v in [('图号',sheet['code']),('图名',sheet['title']),('比例',sheet['ratio']),
+                                  ('单位',sheet['unit'])] if v not in values]
+        add('title','图签','确认图签是否完整，涉及'+ '、'.join(missing)+'。' if missing else
+            '图号、图名、比例和单位已显示。阶段、日期、版本和签字另核。',
+            'attention' if missing else 'manual')
+    return dict(schema='mining-cad-check/1',sheet=family,label=spec['label'],mono=bool(mono),
+                page_family=fam,editable=_editable(spec,appearance or ink.describe(original or sheet),config or {}),
+                version=spec['version'],verified_on=spec['verified_on'],scope=spec['scope'],limits=spec['limits'],
+                facts=facts,rules=spec['rules'],sources=spec['sources'],
+                reference=spec['recommended_layers'],width_unit=spec['width_unit'])

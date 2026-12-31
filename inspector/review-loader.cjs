@@ -320,6 +320,30 @@ function localReview(c){
     }
     return airway;
   }
+  // Reading an older page is still useful without the additional evidence
+  // required to compare revisions. Never reconstruct a station from a title.
+  function roadIdentity(model,row,m){
+    const {name,pin}=m.source;
+    if(!label(name,255)||pin!==m.source_sha256)return null;
+    const title=texts(model,'TITLE');
+    function matches(x,y,expected){
+      const cells=title.filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],y));
+      return cells.length===1&&cells[0].value===expected;
+    }
+    // Same abbreviated name and source index as the exported A3 title block.
+    // Keep the full source name for comparisons, even if both captions truncate.
+    const chars=Array.from(name.trim().replace(/\s+/g,' '));
+    const printed=(chars.length>31?chars.slice(0,28).join('')+'...':chars.join(''))
+      .replaceAll('%%','％％').replaceAll('^','＾');
+    if(!matches(307,18.5,printed)||!matches(358,271.7,pin.slice(0,11)))return null;
+    if(row.code==='RD-01')return {name};
+    if(!row.code.startsWith('RD-02'))return null;
+    const q=row.cross,station=row.station;
+    if(!Number.isFinite(station)||Math.abs(station)>=1e10||!row.title.startsWith(stationLabel(station)+' ')||
+       !integer(q?.index,0,100000000)||!Array.isArray(q.center)||q.center.length!==3||
+       !q.center.every(Number.isFinite))return null;
+    return {name,station,index:q.index,east:q.center[0],north:q.center[1]};
+  }
   function labels(s,kind){
     const isCross=s.code.startsWith('RD-02');
     const symbol={pit:'pit',mine:s.code==='UG-03'?'box':s.code==='UG-01'?'net':'focus',
@@ -432,7 +456,13 @@ function localReview(c){
       onProgress('正在读取矢量图层 '+(k+1)+' / '+m.sheets.length);
       const model=c.geometry(bytes,v);
       const airway=checkedIdentity(model,r,m);
+      if(m.source.type==='road'&&r.code!=='RD-03')v.road=roadIdentity(model,r,m);
       Object.assign(v,labels({...r,airway},m.source.type));
+      if(r.code.startsWith('RD-02')){
+        const hint=v.road?'第 '+(v.road.index+1)+' 断面 · 原始里程 '+v.road.station+' m · '+v.road.name:
+          '清单与图面不足以确认断面身份，已停用叠图';
+        v.caption=hint+'。'+v.caption;
+      }
       totalVertices+=model.items.reduce((a,t)=>a+t.points.length,0);
       check(totalVertices<=550000,'图册顶点数量过多，请分册导出。');
       v.model=model;v.files.dxf={name:r.drawing,bytes,digest:m.files[r.drawing]};

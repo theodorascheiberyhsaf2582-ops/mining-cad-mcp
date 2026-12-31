@@ -481,3 +481,31 @@ test('normalizes pasted labels, explains saving, and only exits on explicit disc
   s.tab('legend');s.input(s.get('[data-ink-field=sync]'),true);s.input(s.get('[data-ink-field=sync]'),false);
   assert.ok(s.exportable());assert.equal(s.editor.guard(),false);
 });
+
+test('partial presets preserve omitted title, layer, label and sync fields and can explicitly unlink', async()=>{
+  const axis={label:'Main',color:'#aabbcc',sync:true};
+  const initial={'UG-02':{frame:{banner:'Local',reference:'B-17',border:'corner'},
+    layers:{FOCUS_AXIS:{dash:'axis',color:'#112233'}},legend:{heading:'Mine',items:{FOCUS_AXIS:axis}}}};
+  const s=fixture(initial);s.tab('frame');
+  await s.reply('library',library('rev5',[
+    {name:'Frame',scope:'frame',data:{color:'#17566e'}},
+    {name:'Line',scope:'layers',data:{FOCUS_AXIS:{width:50}}},
+    {name:'Width',scope:'legend',data:{items:{FOCUS_AXIS:{width:50}}}},
+    {name:'Unlink',scope:'legend',data:{items:{FOCUS_AXIS:{sync:false}}}},
+    {name:'Legacy',scope:'legend',data:{size:110,heading:'Legacy'}}
+  ]));
+  s.choose('Frame');s.click('load');
+  assert.deepEqual(s.data()['UG-02'].frame,{...initial['UG-02'].frame,color:'#17566e'});
+  s.tab('layers');s.choose('Line');s.click('load');
+  assert.deepEqual(s.data()['UG-02'].layers.FOCUS_AXIS,{dash:'axis',color:'#112233',width:50});
+  s.tab('legend');s.choose('Width');s.click('load');
+  assert.deepEqual(s.data()['UG-02'].legend,{heading:'Mine',items:{FOCUS_AXIS:{...axis,width:50}}});
+  assert.match(s.get('.ca-message').textContent,/同步主图/);
+  s.choose('Unlink');s.click('load');
+  const expected={label:'Main',color:'#aabbcc',width:50};
+  assert.deepEqual(s.data()['UG-02'].legend.items.FOCUS_AXIS,expected);
+  s.choose('Legacy');s.click('load');
+  assert.deepEqual(s.data()['UG-02'].legend,{heading:'Legacy',items:{FOCUS_AXIS:expected}});
+  assert.match(s.get('.ca-message').textContent,/仅套用/);
+  s.click('undo');assert.deepEqual(s.data(),initial);
+});

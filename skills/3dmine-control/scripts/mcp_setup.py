@@ -27,6 +27,7 @@ EXPECTED = {"suite_plan", "suite_build", "practice_search", "practice_start", "p
             "sync_f5_prepare","sync_f5_check","sync_f5_accept",
             "sync_live_guide","sync_live_selection","sync_live_joint","sync_live_state","sync_live_controls","sync_live_edit","sync_live_undo","sync_live_publish","sync_live_solidcraft","sync_live_files",
             "sync_quantities","sync_quantity_report",
+            "cad_standards","cad_style_preview","cad_style_save_as",
             "sync_route","sync_route_preview","sync_route_lesson",
             "design_sections_preview","design_sections_save"}
 CATALOG={SERVER:EXPECTED,

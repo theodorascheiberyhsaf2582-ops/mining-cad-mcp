@@ -84,7 +84,7 @@ class ProfileTest(unittest.TestCase):
         pts=layer(drawing,'PROFILE_TRACE')[0]['xy']
         self.assertEqual([p[0] for op in lines for p in op['xy']],[pts[i][0] for i in (0,1,3,4)])
         self.assertEqual([op['value'] for op in layer(drawing,'PROFILE_VALUE')][-2:],['缺测','缺测'])
-        self.assertTrue(all(op['dash'] for op in lines))
+        self.assertTrue(lines and all(not op['dash'] and op['width']==.18 for op in lines))
 
     def test_unverified_ground_and_inconsistent_centre_are_unknown(self):
         for variant in ('card','view','wrong-side','elevation','nan','single-side'):

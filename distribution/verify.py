@@ -9,12 +9,12 @@ import stat
 import zipfile
 
 # Release settings shared with build.py. Only the Portable application is shipped.
-REVISION = "r9"
+REVISION = "r10"
 BASE = "2.9.16"
 VERSION = BASE + "-" + REVISION
-MANIFEST_SHA = "b29491a08af7ed6d5c3b708da7f3a5315d871685501ea7df81869dfed1681eac"
-REVIEW_SHA = "47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730"
-USAGE_SHA = "3693d212692f5f61774c0795eaab274268fbe9f1fbde934015bbbbcdd000ec8f"
+MANIFEST_SHA = "f4ddf6a480a2b99b4242cd007c8acf4e218b1e07a7f7edc06fdea165a3fc5dd1"
+REVIEW_SHA = "67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4"
+USAGE_SHA = "8c9625b30fc285bbb0d3580af15afe0f91ed554edd08ca14e1e2f1cef0e63dbe"
 REVIEW = "skills/mining-cad/scripts/cad_review.html"
 PY = "skills/3dmine-control/runtime/python.exe"
 APP, WORK, PREFIX = "程序", "程序/双案例工作区", "矿山工作台/"

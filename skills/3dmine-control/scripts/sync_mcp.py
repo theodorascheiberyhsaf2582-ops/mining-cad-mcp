@@ -36,6 +36,9 @@ def configure(server,a,groups):
         tools.update(report_chain.schemas(a))
         tools.update(section_inputs.schemas(a))
         uri=server.ui_uri=app().resource()[0]
+        import cad_ai
+        a.need(Path(cad_ai.__file__).resolve()==BASE/"cad_ai.py","请安装同一版本的制图工具。")
+        tools.update(cad_ai.schemas(a))
         axis=dict(type="integer",minimum=1,description="按风路 ID 定位一段井巷，V088 对应 88。")
         tools[OPEN]=a.tool(TITLE,"在对话打开工作台。example=yunxiu 打开全矿原图，example=linxi_air 打开林溪三组风量对照与读图练习。可与 example 或 session 一起传 airway_id 定位。project 可直接查看已有报告成果。云岫会话可传 follow_revision 在全矿中跟随已发布版。传 session、revision、live_revision、airway_id 进入即时联动。打开不创建会话，不自动连接原生软件或开启保存监听。",
                            dict(session=name,road=name,project=name,airway_id=axis,revision=sha,live_revision=sha,
@@ -198,6 +201,12 @@ def _selected(data,number):
 
 
 def invoke(server,a,action,/,**kw):
+    if action in ("cad_standards","cad_style_preview","cad_style_save_as"):
+        import cad_ai
+        try:
+            return cad_ai.process(action,kw,allow_save=True)
+        except cad_ai.RequestError as exc:
+            raise a.Problem(str(exc)) from None
     try:
         if action in ("design_sections_preview","design_sections_save"):
             import section_inputs

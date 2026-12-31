@@ -239,7 +239,7 @@ test('zoom controls retain keyboard navigation without intercepting selects or t
   assert.equal(n.csPage.selectedIndex,0);
 });
 
-const reader={sha256:'47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730',
+const reader={sha256:'67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4',
   path:'盘符\\安装目录 & <示例>\\cad_review.html'};
 test('A native review click only reveals the fixed offline reader for this export and workspace',async()=>{
   const app=setup({native:true,result:{inspector:reader}});await app.publish();
@@ -267,7 +267,12 @@ test('Review paths on the sidebar are selectable without any file launch',async(
     const native=setup({native:true,result});await native.publish();
     assert.ok(!native.nodes.csInspector&&!native.nodes.csOpenReview);
     assert.ok(native.nodes.csFolder&&native.nodes.csDxfPath);
-    if(result.review_oversize)assert.match(native.html,/单张导出/);
+    if(result.review_oversize){
+      assert.match(native.html,/超出离线复核容量/);
+      assert.match(native.html,/PDF 或 DXF/);
+      assert.match(native.html,/多页时可分册，单张过大时请缩小出图范围/);
+      assert.doesNotMatch(native.html,/打开复核工具/);
+    }
   }
 });
 

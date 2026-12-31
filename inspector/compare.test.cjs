@@ -109,6 +109,11 @@ test('reject mismatched project, drawing, coordinate evidence, unsupported paper
   const paper={...old,code:'P01',model:{...old.model,box:null,unit:'mm'}};
   refused(paper,paper,/米制/);
   const plan={...sheet([line([a,b],'ALIGNMENT')]),code:'RD-01'};
+  const declared=structuredClone(plan);
+  refused(declared,declared,/路线名称/);
+  declared.road={name:'北线'};
+  equal(declared,declared,1);
+  refused(declared,{...declared,road:{name:'南线'}},/路线名称/);
   plan.model.items[1].value='左侧平面图保留源文件东、北坐标。';
   refused(plan,plan,/坐标基准/);
 });
@@ -188,6 +193,7 @@ test('a local section needs its own airway identity, zero and directed unit vect
 test('road cross sections need equal station, signed offsets, centre coordinates and zero',()=>{
   const x=sheet([line([a,b],'DESIGN_LINE')]);
   x.code='RD-02-0031';x.title='K2+310.000 道路横断面图';
+  x.road={name:'北线',station:2310,index:30,east:4999.5,north:351.8};
   const field=(key,value,y)=>[text('TABLE_TEXT',key,310,y),text('TABLE_TEXT',value,370,y)];
   x.model.items=[
     text('TITLE','偏距、高程 / m'),text('NOTES','左侧偏距为负，右侧为正。'),
@@ -200,6 +206,11 @@ test('road cross sections need equal station, signed offsets, centre coordinates
     const v=structuredClone(x);v.model.items[i].value=value;refused(x,v,re);
   }
   const plain={...x,code:'RD-02'};equal(plain,plain,1);
+  refused(plain,{...plain,road:null},/完整清单/);
+  refused(x,{...t,road:{...x.road,station:2310.0002}},/原始桩号/);
+  refused(x,{...t,road:{...x.road,name:'南线'}},/路线名称/);
+  refused(plain,{...plain,road:{...plain.road,index:31}},/序号/);
+  refused(plain,{...plain,road:{...plain.road,north:351.8001}},/原始中桩/);
   refused(x,annotated(x,'左侧偏距为正，右侧为负。'),/偏距.*冲突/);
   refused(annotated(x,'高程基准 甲'),annotated(x,'高程基准 乙'),/高程基准/);
 });

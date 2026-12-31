@@ -488,6 +488,40 @@ class Publication(_Fixture):
             self.call(pub)
         self.assertEqual(list(self.out.iterdir()), [])
 
+    def test_duplicate_road_owner_blocks_preview_and_mid_export_changes(self):
+        pub = self.preview(self.args("road"), ["RD-01", "RD-02", "RD-03"])
+        duplicate = dict(name="Other", roads=["运输道路"])
+        render = plot.pdf
+
+        def claim(*args):
+            data = render(*args)
+            self.home["projects"].append(duplicate)
+            return data
+
+        with patch.object(plot, "pdf", side_effect=claim), self.assertRaisesRegex(ValueError, "唯一项目"):
+            self.call(pub)
+        self.assertEqual(list(self.out.iterdir()), [])
+        with self.assertRaisesRegex(ValueError, "唯一项目"):
+            self.call(self.args("road"))
+        self.home["projects"].remove(duplicate)
+        self.home["roads"].append(dict(self.home["roads"][0]))
+        with self.assertRaisesRegex(ValueError, "唯一项目"):
+            self.call(self.args("road"))
+
+    def test_dxf_review_line_limit_preserves_files_without_offering_broken_archive(self):
+        pub = self.preview(self.args("road", page=2), ["RD-01", "RD-02", "RD-03"])
+        audit = dict(entities=2000)
+        for count, separator in [(159998, b"\r\n"), (160000, b"\r\n"), (160002, b"\n")]:
+            raw = (b"0"+separator+b"TAG"+separator)*(count//2-1)+b"0"+separator+b"EOF"+separator
+            with self.subTest(lines=count), patch.object(plot,"dxf",return_value=raw), \
+                    patch.object(plot,"compare",return_value=audit):
+                result = self.call(dict(pub, zip=True))
+                self.assertEqual(result["review_oversize"],count >= 160000)
+                self.assertEqual(bool(result["zip_warning"]),count >= 160000)
+                self.assertEqual(bool(result["zip"]),count < 160000)
+                self.assertEqual(Path(result["file"]).read_bytes(), raw)
+                self.assertTrue(Path(result["pdf"]).is_file())
+
     def test_partial_or_unverified_road_output_is_not_published(self):
         pub = self.preview(self.args("road"), ["RD-01", "RD-02", "RD-03"])
         with patch.object(plot, "pdf", side_effect=OSError("mocked write failure")), self.assertRaises(OSError):

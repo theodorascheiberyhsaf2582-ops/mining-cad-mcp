@@ -1904,13 +1904,38 @@ async function refresh(){
   }else await loadHome();
 }
 function dualTeaching(){return !!hub&&!!home?.projects?.some(g=>g.lesson==='pit');}
+let roadImport=null;
+function roadConflict(data,name,owner){
+  const key=name.toLowerCase(),same=n=>n.toLowerCase()===key;
+  if(owner){
+    const targets=data.projects?.filter(g=>g.name.toLowerCase()===owner.toLowerCase());
+    if(targets?.length!==1||targets[0].name!==owner)return '目标项目已变化，请刷新后重新导入。';
+  }
+  if(data.roads?.some(r=>same(r.name)))return '已有同名道路，请更换成果名称。';
+  const clash=data.projects?.find(g=>!(g.name===owner&&same(g.name))&&
+    [g.name,...(g.members||[]),...(g.sessions||[])].some(same));
+  return clash?'与项目「'+clash.name+'」或其成员重名，请更换成果名称。':'';
+}
 function chooseNew(target=kind){
   if(target==='road'){
-    modal('从纬地项目生成三维道路',field('新成果名称',txt('newName','例如 矿区进场路 01'))+
+    const owner=hub?.current()||null;
+    const destination=owner?'拟归属当前项目「'+owner+'」。':'当前未指定项目，按新成果名称独立显示。';
+    modal('从纬地项目生成三维道路',note(destination)+
+      field('新成果名称',txt('newName','例如 矿区进场路 01'))+
+      '<div id="roadNameHint" class="warnbox" role="status" hidden></div>'+
       (native?'<p>下一步在本机选择 Prj、PM 或 3DR，程序会读取同名的平面线形、设计横断和可用的地面资料。</p>':
-       field('工作区内相对路径',txt('projectFile','例如 道路资料/进场路.Prj',240))+pathRow(home.workspace))+
+       field('工作区内相对路径',txt('projectFile','例如 道路资料/进场路.Prj',240)))+
+       pathRow(home.workspace)+
        note('新建成果目录，保留原项目。当前支持直线和圆曲线的连续桩号，断链或未支持的曲线会提示停止。'),
-       cancel+btn('createRoad',native?'选择项目并建模':'生成曲面','road','primary'));
+       cancel+btn('createRoad',native?'选择纬地文件并建模':'生成曲面','road','primary'));
+    const input=$('newName'),hint=$('roadNameHint');
+    roadImport={owner,workspace:home.workspace,token:home.workspace_id,input};
+    input.oninput=()=>{
+      hint.textContent=roadConflict(home,input.value.trim(),owner);
+      hint.hidden=!hint.textContent;
+      $('derror').hidden=true;
+    };
+    if(busy)dialogFocus=input;else input.focus();
     return;
   }
   const options=(dualTeaching()?'':option('demo','星岚教学矿 · 12 条风路'))+examples.options()+(home.batches||[]).map((b,k)=>option(k,b.name+' · '+b.count+' 段')).join('');
@@ -1937,6 +1962,67 @@ function loadBatchPin(){
     '已有项目归属时保留原归属，否则按方案名显示。';
   el.hidden=!pinBatch;el.innerHTML=pinBatch?'<small>当前检测到的清单摘要</small>'+pathRow(pinBatch.sha256)+
       field('请按原交接记录核对并输入 SHA-256',txt('pin','64 位摘要',64)):'';
+}
+async function saveRoad(name){
+  const intent=roadImport;
+  if(!intent)throw Error('请重新打开道路导入窗口。');
+  const {owner,workspace,token,input}=intent,project=$('projectFile')?.value.trim();
+  const ready=data=>roadImport===intent&&$('dialog')?.open!==false&&input===$('newName')&&input.value.trim()===name&&
+    project===$('projectFile')?.value.trim()&&(hub?.current()||null)===owner&&
+    home.workspace===workspace&&home.workspace_id===token&&data.workspace===workspace&&data.workspace_id===token;
+  dialogFocus=input;
+  if(!ready(home)||(owner&&!token))throw Error('项目或工作区已切换，请重新打开道路导入窗口。');
+  const fresh=await call('home');
+  if(!ready(fresh))throw Error('项目或工作区已切换，请重新打开道路导入窗口。');
+  const conflict=roadConflict(fresh,name,owner);
+  if(conflict)throw Error(conflict);
+  const args={name,project};
+  if(token)args.workspace_id=token;
+  if(owner)args.owner=owner;
+  const result=await call(native?'choose_road':'build_road',args);
+  if(result.cancelled){$('derror').hidden=true;return;}
+
+  // A successful build and a verified destination are separate outcomes.
+  const folder=result.folder||workspace+'\\道路三维\\'+name;
+  const saved='道路「'+name+'」已生成。';
+  const expected=owner||name;
+  function checked(data){
+    if(!ready(data)||token&&result.workspace_id!==token)throw Error('项目或工作区已切换。');
+    const rows=data.roads.filter(r=>r.name.toLowerCase()===name.toLowerCase());
+    if(!result.sha256||rows.length!==1||rows[0].name!==name||rows[0].sha256!==result.sha256)
+      throw Error('无法核对新成果摘要。');
+    if(owner||hub||data.projects){
+      const owners=data.projects?.flatMap(g=>(g.roads||[]).filter(n=>n.toLowerCase()===name.toLowerCase())
+        .map(n=>({group:g,road:n})))||[];
+      if(owners.length!==1||owners[0].road!==name)throw Error('无法确认唯一项目归属。');
+      const g=owners[0].group;
+      if(g.name!==expected)throw Error('当前目录显示在「'+g.name+'」，未加入「'+expected+'」。');
+      if(expected===name){
+        const independent=!(g.created||g.report||g.view||g.sessions?.length||g.members?.length||g.roads.length!==1);
+        if(independent!==!owner)throw Error('同名项目在生成期间发生变化，请核对道路归属。');
+      }
+    }
+    if(token&&(result.ownership_verified!==true||result.owner!==expected))
+      throw Error(result.ownership_warning||'未能核实项目归属。');
+    return rows[0];
+  }
+  try{
+    const item=checked(await call('home'));
+    let loaded;
+    await loadRoad(item,(row,data)=>{loaded={row,data};});
+    const latest=await call('home');
+    checked(latest);
+    if(!loaded||loaded.row.name!==name||loaded.row.sha256!==result.sha256)
+      throw Error('无法核对已加载的道路。');
+    home=latest;
+    close();
+    showRoad(loaded.row,loaded.data);
+    toast(saved+(owner?'已加入「'+owner+'」。':'')+'共 '+count(result.station_count)+' 个横断面。');
+  }catch(error){
+    const warning=saved+(error.message||'归属核验失败。')+'请刷新项目目录核对，勿重复生成。';
+    if(!ready(home))throw Error(warning+' 成果目录：'+folder);
+    modal('道路已生成，未自动打开',note(warning,'warnbox')+pathRow(folder),btn('close','关闭','','primary'));
+  }
 }
 async function saveNew(target){
   const name=$('newName').value.trim();
@@ -1967,18 +2053,7 @@ async function saveNew(target){
       selectSegment(88);view.focus();
       await examples.locate(data,activeRow(),true);
     }
-  }else{
-    const result=await call(native?'choose_road':'build_road',{name,project:$('projectFile')?.value.trim()});
-    if(result.cancelled){$('derror').hidden=true;return;}
-    home=await call('home');close();
-    if(hub){
-      const created=home.roads.find(x=>x.name===name);
-      if(created)await hub.bind('road',name,created.sha256);
-      home=await call('home');
-    }
-    await loadRoad(home.roads.find(x=>x.name===name));
-    toast('三维道路已生成，共 '+count(result.station_count)+' 个横断面。');
-  }
+  }else await saveRoad(name);
 }
 function history(){
   const records=session.history.slice().reverse().map(x=>{

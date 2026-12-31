@@ -75,19 +75,23 @@ def _short(text,limit=36):
 
 class Sheet:
     """All primitives use millimetres from the upper left of the physical sheet."""
+    frame_left=10
+    double_frame=True
+
     def __init__(self,code,title,name,stamp,category,teaching,subtitle=''):
         self.ops=[];self.blocked=[];self.obstacles=[]
         self.code=code;self.title=title;self.name=name;self.stamp=stamp;self.teaching=teaching
         self.scale=None;self.world=None
         self.data=dict(code=code,title=title,ops=self.ops)
-        self.rect(8,8,412,289,'FRAME',INK,.35)
-        self.rect(10,10,410,287,'FRAME',INK,.6)
-        self.rect(10.4,10.4,13,30.6,'TITLE',None,0,TEAL)
-        self.line((10,31),(410,31),'FRAME',INK,.45)
+        left=self.frame_left
+        if self.double_frame:self.rect(left-2,8,412,289,'FRAME',INK,.35)
+        self.rect(left,10,410,287,'FRAME',INK,.6)
+        self.rect(left+.4,10.4,left+3,30.6,'TITLE',None,0,TEAL)
+        self.line((left,31),(410,31),'FRAME',INK,.45)
         self.line((314,10),(314,287),'FRAME',INK,.45)
-        self.line((10,263),(314,263),'FRAME',INK,.35)
-        self.text(18,18.3,category,3.2,'TITLE',TEAL,True)
-        self.text(18,26.4,title,6.15,'TITLE',INK,True,maxw=173)
+        self.line((left,263),(314,263),'FRAME',INK,.35)
+        self.text(left+8,18.3,category,3.2,'TITLE',TEAL,True)
+        self.text(left+8,26.4,title,6.15,'TITLE',INK,True,maxw=183-left)
         self.text(307,18.5,_short(name,31),4.35,'TITLE',INK,True,'end',103)
         self.text(307,26.2,subtitle or '工程复核图',3.2,'TITLE',GRAY,False,'end',118)
         self.text(320,18.3,'图号',3.0,'TITLE',GRAY)
@@ -158,9 +162,10 @@ class Sheet:
         self.text(365,271.7,'420 x 297 mm',3.2,'TITLE',INK)
         self.text(362,283.4,'虚构教学模型   仅供读图练习' if self.teaching else '方案复核图   未经审签不得用于施工',
                   3.17,'TITLE',WARM,True,'middle',88)
-        self.text(16,271.7,'图纸说明',3.4,'NOTES',TEAL,True)
-        self.text(36,271.7,explain[0],3.28,'NOTES',INK,maxw=196)
-        self.text(16,281,_short(explain[1],96),3.1,'NOTES',GRAY,maxw=214)
+        left=self.frame_left
+        self.text(left+6,271.7,'图纸说明',3.4,'NOTES',TEAL,True)
+        self.text(left+26,271.7,explain[0],3.28,'NOTES',INK,maxw=206-left)
+        self.text(left+6,281,_short(explain[1],96),3.1,'NOTES',GRAY,maxw=224-left)
         if self.scale:
             u=self.scale/1000.
             length=_nice(u*22)
@@ -204,7 +209,7 @@ class Sheet:
             if y<t+2 or y>b-2:continue
             self.line((l-1.2,y),(r,y),'GRID',GRID,.13)
             self.text(l-2.6,y+1.,_num(n),3.,'GRID_TEXT',GRAY,False,'end',19)
-        self.text(14,39,axes[1]+' / m',3.1,'GRID_TEXT',GRAY)
+        self.text(self.frame_left+4,39,axes[1]+' / m',3.1,'GRID_TEXT',GRAY)
         self.text(r,260,axes[0]+' / m',3.1,'GRID_TEXT',GRAY,False,'end')
         if north:
             # Leave the model area clear. The north arrow lives in the top grid margin.
@@ -674,6 +679,26 @@ def mine_sheet(status,focus_id,local):
 
 
 
+ROAD_FINE,ROAD_MEDIUM,ROAD_HEAVY=.18,.35,.70
+ROAD_AXIS=(6,1.5,1,1.5)
+
+
+class RoadSheet(Sheet):
+    """Use one set of paper pens for road sheets, before any user overrides."""
+    frame_left=30
+    double_frame=False
+
+    def finish(self,*args,**kwargs):
+        result=super().finish(*args,**kwargs)
+        # Shared furniture (frame, grid, scale, leaders and table) is authored
+        # with several stroke weights. Keep fill-only primitives unoutlined.
+        for op in self.ops:
+            if op.get('color') and op.get('width'):
+                width=op['width']
+                op['width']=min((ROAD_FINE,ROAD_MEDIUM,ROAD_HEAVY),key=lambda pen:abs(pen-width))
+        return result
+
+
 def _road_model(work,name,pin):
     rr=R.Road()
     card=rr.open(work,name,pin)['info']
@@ -747,19 +772,19 @@ def cross_sheet(data,name,pin,i,teaching=False,*,series=False,ground_verified=No
     change=_difference(centre[2],elevation)
     st=label_station(ch)
     code='RD-02-'+f'{i+1:04d}' if series else 'RD-02'
-    h=Sheet(code,st+' 道路横断面图',name,pin,'运输道路   /   横断面',teaching,
+    h=RoadSheet(code,st+' 道路横断面图',name,pin,'运输道路   /   横断面',teaching,
             '第 '+str(i+1)+' 断面   /   共 '+f'{len(data["sections"]):,}'+' 个断面')
-    h.frame(design+ground,north=False,axes=('偏距','高程'))
+    h.frame(design+ground,north=False,axes=('偏距','高程'),bounds=(h.frame_left+24,42,305,248))
     reading='中桩 ΔZ '+_reading(change,True)+(' m' if change is not None else '')
     h.data.update(station=ch,detail=st+' · '+str(len(design))+' 个设计点 · '+reading)
     screen=[h.xy(p) for p in design];terrain=[h.xy(p) for p in ground]
     l,t,r,b=h.extent
     cx,cz=h.xy((0,centre[2]))
-    h.line((cx,t),(cx,b),'CENTER_LINE',GRAY,.2,(6,1.5,1,1.5))
+    h.line((cx,t),(cx,b),'CENTER_LINE',GRAY,ROAD_FINE,ROAD_AXIS)
     if len(ground)>1:
-        h.path(terrain,'EXISTING_GROUND',WARM,.36,(3,1.4))
+        h.path(terrain,'EXISTING_GROUND',WARM,ROAD_FINE)
         h.protect(terrain)
-    h.path(screen,'DESIGN_LINE',TEAL,.51)
+    h.path(screen,'DESIGN_LINE',TEAL,ROAD_HEAVY)
     h.protect(screen,1.)
     for pt in screen:h.dot(pt,.64,'DESIGN_VERTEX',TEAL,.2,WHITE)
     highest=min(q[1] for q in screen+terrain);lowest=max(q[1] for q in screen+terrain)
@@ -836,8 +861,8 @@ def cross_sheet(data,name,pin,i,teaching=False,*,series=False,ground_verified=No
             h.text(373+j*31,y,get(*side),3.25,'TABLE_TEXT',ink,n>2,'end',28)
     h.text(320,168,'ΔZ = 原地面高程 - 设计高程',3.12,'NOTES',WARM,True)
     h.section(176,3,'图例')
-    h.legend(196,[('设计横断线',TEAL,.51,()),('原地面线',WARM,.36,(3,1.4)),
-                  ('中桩参考线',GRAY,.2,(6,1.5,1,1.5)),('待核端点高差',RUST,.48,(2,1))],9.)
+    h.legend(196,[('设计横断线',TEAL,ROAD_HEAVY,()),('原地面线',WARM,ROAD_FINE,()),
+                  ('中桩参考线',GRAY,ROAD_FINE,ROAD_AXIS),('待核端点高差',RUST,ROAD_MEDIUM,(2,1))],9.)
     h.text(320,232,'原地面共 '+str(len(ground))+' 个断面点' if ground else '当前断面缺少原地面资料',3.12,'NOTES',GRAY)
     return h.finish(['左右沿用源横断面定义，左侧偏距为负，右侧为正。横纵坐标等比显示。',
                      '保留原始设计断点及原地面折点。端点高差仅供复核，未自动延伸边坡或补齐地形。'],
@@ -935,14 +960,22 @@ def road_sheet(data,summary,name,pin,index,teaching=False):
     centres=[[poly[3*row[1]+j]+origin[j] for j in range(3)] for row in rows]
     chain=[row[0] for row in rows];lo,hi=chain[0],chain[-1]
     edge=_line_routing(data)
-    h=Sheet('RD-01','运输道路平面与中桩高程图',name,pin,'运输道路   /   路线总览',teaching,
+    h=RoadSheet('RD-01','运输道路平面与中桩高程图',name,pin,'运输道路   /   路线总览',teaching,
             f'{label_station(lo)}  -  {label_station(hi)}')
-    h.frame(centres+[p for line in edge for p in line],bounds=(34,42,169,248))
+    h.frame(centres+[p for line in edge for p in line],north=False,bounds=(h.frame_left+24,42,169,248))
+    # Keep the arrow entirely above the smaller plan, even for a NE endpoint.
+    h.text(159,38.7,'N',3.8,'NORTH',INK,True,'end')
+    arrow=[(164,32.5),(161.5,40.5),(164,38.7),(166.5,40.5)]
+    h.path(arrow,'NORTH',INK,ROAD_MEDIUM,fill=WHITE,closed=True)
+    h.path(arrow[:3],'NORTH',INK,ROAD_FINE,fill=INK,closed=True)
     h.data.update(station=chain[index],detail=f'{len(centres):,} 个真实中桩 · '+label_station(chain[index]))
     used=_contours(h,data)
-    for line in edge:h.path([h.xy(p) for p in line],'PAVEMENT_EDGE','#31566c',.22)
+    for line in edge:
+        outline=[h.xy(p) for p in line]
+        h.path(outline,'PAVEMENT_EDGE','#31566c',ROAD_FINE)
+        h.protect(outline,.45)
     path=[h.xy(p) for p in centres]
-    h.path(path,'ALIGNMENT',TEAL,.38)
+    h.path(path,'ALIGNMENT',TEAL,ROAD_FINE,ROAD_AXIS)
     h.protect(path,.45)
     checks={q[0] for q in data['gaps']}
     for j,c in enumerate(chain):
@@ -966,7 +999,8 @@ def road_sheet(data,summary,name,pin,index,teaching=False):
         caption=(('起点 ' if j==0 else '终点 ') if end else '')+label_station(chain[j])
         h.annotate(pt,caption,color=RUST if special else TEAL if end else INK,
                    size=3.2 if special or end else 2.94,bold=end or special,
-                   distance=7.5 if end or special else 5.,prefer=(1 if pt[0]>104 else -1,1 if pt[1]>145 else -1),dot=False)
+                   distance=7.5 if end or special else 5.,
+                   prefer=(1 if pt[0]>(h.extent[0]+h.extent[2])/2 else -1,1 if pt[1]>145 else -1),dot=False)
     h.line((176,31),(176,263),'FRAME',LINE,.27)
     h.text(182,40,'中桩高程变化',4.15,'INSET_TITLE',INK,True)
     h.text(307,40,'纵横非等比  /  m',3.1,'INSET_TITLE',GRAY,False,'end')
@@ -987,7 +1021,7 @@ def road_sheet(data,summary,name,pin,index,teaching=False):
         h.line((x,t),(x,b),'PROFILE_GRID',GRID,.13)
         h.text(x,b+5,_num(round(lo+(hi-lo)*i/4,2)),2.9,'PROFILE_TEXT',GRAY,False,
                'start' if i==0 else 'end' if i==4 else 'middle',21)
-    h.path([(xp(i),yp(p[2])) for i,p in enumerate(centres)],'PROFILE_TRACE',TEAL,.48)
+    h.path([(xp(i),yp(p[2])) for i,p in enumerate(centres)],'PROFILE_TRACE',TEAL,ROAD_HEAVY)
     h.line((xp(index),t),(xp(index),b),'PROFILE_SELECTED',RUST,.23,(3,1))
     h.dot((xp(index),yp(centres[index][2])),1.25,'PROFILE_SELECTED',RUST,.42,WHITE)
     h.text(182,133,'所选中桩',3.1,'INSET_TITLE',GRAY)
@@ -1026,9 +1060,9 @@ def road_sheet(data,summary,name,pin,index,teaching=False):
         h.text(320,169,label_station(chain[j])+f'    {delta:+.3f} m',3.75,'NOTES',RUST,True)
     else:h.text(320,165,'无可比较的待核高差',3.24,'NOTES',GRAY)
     h.section(178,3,'图例')
-    legend=[('路线中线',TEAL,.4,())]
-    if edge:legend.append(('行车道面边界','#31566c',.25,()))
-    if used:legend.append(('地形等高线  /  20 m','#a29a88',.18,()))
+    legend=[('路线中线',TEAL,ROAD_FINE,ROAD_AXIS)]
+    if edge:legend.append(('行车道面边界','#31566c',ROAD_FINE,()))
+    if used:legend.append(('地形等高线  /  20 m','#a29a88',ROAD_FINE,()))
     h.legend(197,legend,8.8)
     h.dot((327,222),.75,'LEGEND',RUST,.2,RUST);h.text(339,223,'待核断面',3.2,'LEGEND_TEXT')
     h.dot((327,230),1.32,'LEGEND',RUST,.4,WHITE);h.text(339,231,'所选中桩',3.2,'LEGEND_TEXT')
@@ -1125,6 +1159,7 @@ def _request_check(work,args):
         cad_appearance.normalize(args['styles'])
         common.add('styles')
     if not export and args.get('vectors') is True:common.add('vectors')
+    if not export and 'styles' in common and args.get('review') is True:common.add('review')
     if export and args.get('zip') is True:common.add('zip')
     need(args.get('task') in ('preview','publish') and args.get('kind')=='cad_sheet' and
          set(args)==(common|{'ticket','book','dwg'} if export else common) and
@@ -1211,7 +1246,7 @@ def _review_drawings(work, name, pin):
     _checked_drawing(baseline,8*1024**2,pin)
 
 
-def _load(engine,args,*,catalog=None):
+def _load(engine,args,*,catalog=None,vector_options=None,check_options=None):
     work=engine.work
     kind=_request_check(work,args)
     ref=args['source'];name,pin=ref['name'],ref['pin']
@@ -1256,7 +1291,8 @@ def _load(engine,args,*,catalog=None):
                 normal=normal_sheet(state,focus)
                 if normal:sheets.append(normal)
         else:
-            need(name in g['roads'] and any(r['name']==name and r['sha256']==pin for r in h['roads']),changed)
+            from project_shelf import road_owner
+            need(road_owner(h,name,pin)==args['project'],changed)
             data,summary=_road_model(work,name,pin)
             sheets=_road_drawings(data,summary,ref,pin)
     if kind=='road' and 'batch' not in ref and args['page']==2 and len(sheets)==2:
@@ -1269,7 +1305,13 @@ def _load(engine,args,*,catalog=None):
         import cad_keys
         styles=ink.normalize(args['styles'])
         if catalog is not None:
-            catalog.update(ink.describe(sheets[args['page']]))
+            original=sheets[args['page']]
+            catalog.update(ink.describe(original))
+            cfg=styles.get(catalog['family'],{})
+            if vector_options is not None and args.get('vectors') is True:
+                vector_options['pick']=ink.pick_resolver(original,cfg,catalog)
+            if check_options is not None and args.get('review') is True:
+                check_options.update(original=original,config=cfg)
         if styles:
             seal['styles']=styles
             sheets=[ink.apply(s,styles.get(cad_keys.family(s['code']))) for s in sheets]
@@ -1338,7 +1380,9 @@ def _save(engine,args,sheets,pin,ticket):
             title=f'{i+1:02}-{code}-'+(label_station(sheet['station']) if series else label)
             raw=plot.dxf(sheet,mono)
             audit=plot.compare(raw)
-            wide=wide or len(raw)>8*1024**2
+            # inspector/core.cjs handles fewer than 160,000 lines per drawing.
+            # Dense longitudinal profiles can reach that bound before the byte limit.
+            wide=wide or len(raw)>8*1024**2 or raw.rstrip().count(b'\n')+1>=160000
             put(title+'.dxf',raw)
             page=dict(code=sheet['code'],title=sheet['title'],drawing=title+'.dxf',ratio=sheet['ratio'],
                       coordinate_basis=sheet['unit'],dxf=audit)
@@ -1414,7 +1458,8 @@ def _save(engine,args,sheets,pin,ticket):
 
 def request(engine,args):
     catalog={} if 'styles' in args and args['task']=='preview' else None
-    sheets,pin,ticket=_load(engine,args,catalog=catalog)
+    vector_options={};check_options={}
+    sheets,pin,ticket=_load(engine,args,catalog=catalog,vector_options=vector_options,check_options=check_options)
     sheet=sheets[args['page']]
     if args['task']=='preview':
         result=dict(ok=True,pages=[dict(code=s['code'],title=s['title']) for s in sheets],
@@ -1430,10 +1475,16 @@ def request(engine,args):
                 result['road_position']=sheets[0]['pending_book']['position']
                 result['pending_book']={k:v for k,v in result['pending_book'].items() if k!='position'}
         if catalog is not None:result['appearance']=catalog
+        if check_options:
+            try:
+                import cad_standards
+                result['review']=cad_standards.review(sheet,mono=args['mono'],appearance=catalog,**check_options)
+            except (OSError,ValueError,KeyError,TypeError,ImportError,IndexError,OverflowError):
+                result['review']=None
         # Optional display data never enter the ticket or a saved CAD document.
         if args.get('vectors') is True:
             try:
-                result['vectors']=plot.preview_vectors(sheet,args['mono'])
+                result['vectors']=plot.preview_vectors(sheet,args['mono'],**vector_options)
             except (ValueError,OverflowError,OSError,UnicodeError):
                 result['vectors']=None
         return result

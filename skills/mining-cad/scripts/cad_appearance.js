@@ -108,18 +108,21 @@ function create(host,api){
   const hasPen=row=>row?.layer&&penKeys.some(k=>Object.hasOwn(row.source||{},k));
   function compatible(data){
     const framed=['border','panel','accent','banner','reference'];
-    if(scope==='frame')return take(data,['color','width','dash',...typeKeys,...(spec.framed?framed:[])]);
+    const sizeCap=(rule,limit=100)=>{
+      if(rule.size>limit)delete rule.size;
+      return rule;
+    };
+    if(scope==='frame')return sizeCap(take(data,['color','width','dash',...typeKeys,...(spec.framed?framed:[])]));
     const legend=scope==='legend';
     if(!rows().some(r=>!r.fixed))return {};
-    const obj=legend?take(data,legendKeys()):{},rules={};
+    const obj=legend?sizeCap(take(data,legendKeys())):{},rules={};
     for(const row of rows()){
       if(row.fixed)continue;
       const input=(legend?data.items:data)?.[row.key];
       if(!input)continue;
       const keys=Object.keys(row.source||{});
       if(legend)keys.push('label',...(hasPen(row)?['sync']:[]));
-      const next=take(input,keys);
-      if(!next.sync)delete next.sync;
+      const next=sizeCap(take(input,keys),legend&&spec.framed?110:100);
       if(Object.keys(next).length)rules[row.key]=next;
     }
     if(!legend)return rules;
@@ -132,11 +135,21 @@ function create(host,api){
       return messageText('这份'+scopes[scope]+'样式在当前图纸没有可用项，原设置已保留。',true);
     const count=o=>Object.values(o).reduce((n,v)=>n+(plain(v)?count(v):1),0);
     const partial=count(compact(next))<count(compact(saved));
+    // An exchange file may deliberately omit private labels and title-block text.
+    // Apply only supplied fields. An explicit false also turns off an existing link.
     const existing=value();
-    const merged=scope==='frame'?next:{...existing,...next};
-    if(scope==='legend'&&next.items)merged.items={...existing.items,...next.items};
+    const merge=(a,b)=>Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>
+      [k,!Object.hasOwn(b,k)?a[k]:plain(b[k])?merge(a[k]||{},b[k]):b[k]]));
+    const merged=merge(existing,next);
+    let linked=0;
+    if(scope==='legend')for(const [key,item] of Object.entries(next.items||{})){
+      const current=merged.items[key];
+      if(item.sync===false)delete current.sync;
+      if(current.sync&&penKeys.some(k=>Object.hasOwn(current,k)))linked++;
+    }
     assign(merged);render();
-    const note=partial?'仅套用本图支持的设置。':'';
+    const note=(partial?'仅套用本图支持的设置。':'')+
+      (linked?linked+' 项图例会同步主图符号。':'');
     messageText(note+(dirty()?'已套用，更新预览后可导出。':'当前已使用此样式。'));
   }
   function inherited(sel=selected()){
@@ -175,6 +188,7 @@ function create(host,api){
     const sel=selected(),s=value(),rule=scope==='frame'?s:sel?.fixed?{}:scope==='legend'?s.items?.[sel?.key]:s[sel?.key];
     const source=inherited(sel),{override,partial}=livePen(sel);
     const ink={...sel?.source,...source,...rule,...override};
+    if(scope==='frame'&&spec.family.startsWith('RD-'))ink.border??='single';
     const fill=normalizeHex(ink.fill)||normalizeHex(ink.panel),color=normalizeHex(ink.color)||normalizeHex(ink.textColor)||defaults.color;
     const dash=({solid:'none',dash:'9 5',dot:'2 4',axis:'14 4 2 4'})[ink.dash]||'none';
     const width=Number.isFinite(ink.width)?Math.min(5,Math.max(.8,ink.width/18)):1.5;
@@ -240,8 +254,9 @@ function create(host,api){
     const text=['textColor','weight','size'];
     if(scope==='frame'){
       return '<div class="ca-caption"><strong>图框</strong>'+mark+'</div>'+
-        fields([...(spec.framed?['border']:[]),'color','width','dash',...text],s,{},'base')+
+        fields([...(spec.framed?['border']:[]),'color','width','dash',...text],s,spec.family.startsWith('RD-')?{border:'single'}:{},'base')+
         (spec.framed?fields(['accent','panel','banner','reference'],s,{},'base'):'')+
+        (spec.family.startsWith('RD-')?'<small>主框左侧留 30 mm，其余 10 mm。双框和角标会在主框外另加装饰。</small>':'')+
         '<small>保留原图名、比例、来源及安全说明。图签附注过长时请缩短文字。</small>';
     }
     if(!row)return '<small>本图暂无可单独修改的'+scopes[scope]+'。</small>';
@@ -272,7 +287,7 @@ function create(host,api){
       (item?'<div class="ca-remove">'+button('remove','删除所选样式','link',loading)+'</div>':'')+
       (confirm?'<div class="ca-verify"><span>'+escape(confirm==='save'?'覆盖同名样式？':'删除「'+item?.name+'」？')+'</span>'+
         button('cancel','取消','framed')+button('yes','确认','primary')+'</div>':'')+
-      '<small>桌面和侧栏共用本机样式库。'+(scope==='frame'?'套用时替换本图的图框。':'套用时只替换匹配项。')+'</small></div>';
+      '<small>桌面和侧栏共用本机样式库。只改样式中列出的字段，保留其余设置。要从原图开始，请先重置本组。</small></div>';
   }
   function render(){
     if(!spec)return;
@@ -282,6 +297,7 @@ function create(host,api){
       '" aria-controls="csAppearanceFields" aria-expanded="'+(k===scope&&open)+'">'+label+'</button>').join('');
     const changed=dirty();
     host.innerHTML='<div class="ca-heading"><strong>出图样式</strong><code>'+escape(spec.family)+'</code>'+
+      (api.backToSheet?button('back-to-sheet','返回图纸','link ca-back'):'')+
       '<span class="ca-status"></span></div><div class="ca-tabs" role="group" aria-label="出图样式">'+tabs+'</div>'+
       '<div id="csAppearanceFields"'+(open?'':' hidden')+'>'+
       (open?'<div class="ca-fields">'+editor()+'</div>'+
@@ -382,7 +398,7 @@ function create(host,api){
       return handleField(t);
     }
     if(Object.hasOwn(t.dataset,'inkTarget')){
-      selection.set(stamp(),t.value);confirm='';render();el('[data-ink-target]')?.focus({preventScroll:true});
+      api.clearPick?.();selection.set(stamp(),t.value);confirm='';render();el('[data-ink-target]')?.focus({preventScroll:true});
     }else if(Object.hasOwn(t.dataset,'inkUser')){
       choices.set(stamp(),t.value);names.set(stamp(),t.value);confirm='';render();el('[data-ink-user]')?.focus({preventScroll:true});
     }
@@ -390,7 +406,9 @@ function create(host,api){
   host.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.disabled||!live()||!spec||api.busy()||loading)return;
     const {inkAction:op,inkTab:tab,inkClear:clear,mode}=b.dataset;
+    if(op==='back-to-sheet'){api.backToSheet?.();return;}
     if(tab&&Object.hasOwn(scopes,tab)){
+      api.clearPick?.();
       open=scope!==tab||!open;scope=tab;confirm='';messageText('');render();
       el('[data-ink-tab="'+scope+'"]')?.focus({preventScroll:true});
       if(open)el('.ca-tabs')?.scrollIntoView({block:'nearest'});
@@ -433,7 +451,57 @@ function create(host,api){
     if(e.target.dataset.inkField&&dirty())return api.preview();
     if(Object.hasOwn(e.target.dataset,'inkName'))el('[data-ink-action=save]')?.click();
   });
+  // A graphic reference is meaningful only in the catalog of this exact preview.
+  // Never use selected() here: that function defaults to the first row.
+  function describeTarget(ref){
+    if(!available||!spec||!Array.isArray(ref)||ref.length!==3||ref.some(s=>typeof s!=='string'))return '';
+    const [group,key,prop]=ref;
+    if(!Object.hasOwn(scopes,group)||prop&&!Object.hasOwn(captions,prop))return '';
+    if(group==='frame'){
+      const keys=spec.framed?['color','textColor','accent','panel','border','banner','reference']:['color','textColor'];
+      return !key&&keys.includes(prop)?'图框 · '+captions[prop]:'';
+    }
+    const list=spec[group];
+    if(!key)return group==='legend'&&prop==='heading'&&spec.heading&&list.length?'图例 · 标题':'';
+    const row=list.find(s=>s.key===key);
+    if(!row||row.fixed||(prop&&!(group==='legend'&&prop==='label')&&!Object.hasOwn(row.source||{},prop)))return '';
+    const text=group==='legend'?(applied[spec.family]?.legend?.items?.[key]?.label||row.label):row.label;
+    return scopes[group]+' · '+text+(group==='layers'?' · '+row.count+' 处':
+      applied[spec.family]?.legend?.items?.[key]?.sync?' · 同步主图':'');
+  }
+  function holdReason(){
+    if(!available||!live()||api.busy())return '请等预览完成。';
+    if(loading||el('.ct-root[aria-busy="true"]'))return '请等样式库操作完成。';
+    if(confirm||leave)return '请先处理右侧或下方的确认提示。';
+    if(el('.ct-body:not([hidden])'))return '请先收起样式导入或导出面板。';
+    return '';
+  }
+  function focusTarget(ref){
+    if(!describeTarget(ref)||holdReason())return false;
+    const [group,key,prop]=ref;
+    open=true;scope=group;libraryOpen=false;
+    if(key)selection.set(stamp(),key);
+    messageText('');render();
+    const mode=key?'item':'base';
+    const row=prop?el('[data-ink-id="'+mode+'-'+prop+'"]'):null;
+    const control=prop?el('[data-ink-id="'+mode+'-'+prop+'"] [data-ink-field]'):el('[data-ink-target]');
+    row?.classList.add('ca-located');
+    (control||el('[data-ink-target]'))?.focus({preventScroll:true});
+    const box=row||control||el('.ca-fields');
+    if(box){
+      const inColumn=typeof window.matchMedia==='function'&&window.matchMedia('(min-width:851px)').matches;
+      if(inColumn)box.scrollIntoView({block:'nearest',inline:'nearest'});
+      else{
+        host.scrollIntoView({block:'start',inline:'nearest'});
+        const bounds=box.getBoundingClientRect?.();
+        if(bounds&&(bounds.bottom>window.innerHeight-132||bounds.top<76))
+          box.scrollIntoView({block:'center',inline:'nearest'});
+      }
+    }
+    return true;
+  }
   return {
+    describeTarget,focusTarget,holdReason,
     current:()=>compact(copy(styles)),
     guard:()=>!available||dirty()||failed,
     requestLeave(exit){

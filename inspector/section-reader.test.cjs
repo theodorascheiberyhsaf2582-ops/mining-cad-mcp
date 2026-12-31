@@ -48,14 +48,16 @@ function drawing({items,row}){
     0,'ENDSEC',0,'SECTION',2,'TABLES',0,'LTYPE',2,'SOLID'];
   for(const layer of layers)out.push(0,'LAYER',2,layer,420,1,370,25,6,'SOLID');
   out.push(0,'ENDSEC',0,'SECTION',2,'OBJECTS',0,'LAYOUT',1,'A3',44,420,45,297,0,'ENDSEC',
-    0,'SECTION',2,'ENTITIES',0,'VIEWPORT',8,'VP-NOPLOT',90,16384,40,420,41,297,10,210,20,148.5,12,210,22,148.5,45,297);
+    0,'SECTION',2,'ENTITIES',0,'VIEWPORT',8,'VP-NOPLOT',90,16384,40,420,41,297,10,210,20,148.5,
+    12,row.code.startsWith('RD-02')?0:210,22,148.5,45,297);
   for(const [i,t] of items.entries()){
     types[t.kind]=(types[t.kind]||0)+1;
     out.push(0,t.kind,5,(i+1).toString(16).toUpperCase(),8,t.layer);
     if(t.kind==='TEXT')out.push(1,t.value,7,'CN',40,3,41,.97);
     if(t.kind==='CIRCLE')out.push(40,1);
     if(t.kind==='LWPOLYLINE')out.push(90,t.points.length,70,t.closed?1:0);
-    t.points.forEach(([x,y],k)=>{const z=t.kind==='LINE'?k:0;out.push(10+z,x,20+z,297-y)});
+    t.points.forEach(([x,y],k)=>{const z=t.kind==='LINE'?k:0;
+      out.push(10+z,row.code.startsWith('RD-02')?x-210:x,20+z,297-y)});
   }
   row.dxf={units:mm?'mm':'m',types,entities:items.length,layers:layers.size,view_height:297};
   return Buffer.from([...out,0,'ENDSEC',0,'EOF'].join('\n'));
@@ -67,9 +69,78 @@ async function kit(page){
   const m={schema:'workbench-cad/1',source_sha256:pin,source:page.source??(row.longitudinal?{type:'road',pin,index:1}:{type:'pit',pin}),
     production_approval:false,monochrome:false,project:'合成试样',pdf:'test.pdf',sheets:[row],
     files:{[row.drawing]:await c.sha(dxf),'test.pdf':await c.sha(pdf)}};
+  if(page.sourceHash)m.source_sha256=page.sourceHash;
+  const extra=[];
+  if(page.series){
+    const label=row.title.split(' ')[0],q=row.cross;
+    m.pending_book={batch:m.source.batch,first:label,last:label};
+    m.index_csv='断面索引.csv';
+    const head='图册页码,图号,路线断面序号,桩号,里程_m,中桩东坐标_m,中桩北坐标_m,中桩设计高程_m,左侧状态,左侧高差_m,右侧状态,右侧高差_m,DXF文件';
+    const csv=Buffer.from(head+'\n'+[1,row.code,q.index+1,label,row.station,...q.center,'待核',1,'缺地面','',row.drawing].join(',')+'\n');
+    m.files[m.index_csv]=await c.sha(csv);
+    extra.push(new File([csv],m.index_csv));
+  }
   const files=[new File([JSON.stringify(m)],'图纸清单.json'),new File([dxf],row.drawing),new File([pdf],m.pdf)];
-  return {m,doc:await loader.parseFiles(files)};
+  return {m,doc:await loader.parseFiles(files.concat(extra))};
 }
+
+function cross({station=10.0001,index=1,east=910.0001,north=1000,design=100,name='北线',
+                printed=name,hash=pin,series=false}={}){
+  const code=series?'RD-02-'+String(index+1).padStart(4,'0'):'RD-02';
+  const row={code,title:'K0+010.000 道路横断面图',ratio:'1 : 1000',coordinate_basis:'偏距、高程 / m',station,
+    cross:{index,center:[east,north,design],status:['待核','缺地面'],gaps:[1,null]}};
+  const field=(key,value,y)=>[text('TABLE_TEXT',key,320,y),text('TABLE_TEXT',value,404,y)];
+  const items=[
+    {...line('GRID_BORDER',[54,42],[305,42],[305,248],[54,248]),closed:true},
+    text('TITLE',printed,307,18.5),text('TITLE',hash.slice(0,11),358,271.7),
+    text('TITLE','第 '+(index+1)+' 断面   /   共 5 个断面',307,26.2),
+    text('NOTES','左侧偏距为负，右侧为正。',56,271.7),
+    ...field('桩号','K0+010.000',49),...field('东坐标 / m',east.toFixed(3),56),
+    ...field('北坐标 / m',north.toFixed(3),63),{kind:'CIRCLE',layer:'CENTER',points:[[210,297-design]]},
+    line('DESIGN_LINE',[206,298-design],[210,297-design],[214,298-design])
+  ];
+  return {items,row,series,sourceHash:hash,source:{type:'road',name,pin:hash,...(series?{batch:0}:{index})}};
+}
+const opened=async page=>(await kit(page)).doc.sheets[0];
+test('single and series RD-02 compare raw station and coordinates across revisions',async()=>{
+  for(const series of [false,true]){
+    const x=await opened(cross({series}));
+    a.deepEqual(x.road,{name:'北线',station:10.0001,index:1,east:910.0001,north:1000});
+    a.match(x.caption,/第 2 断面.*10\.0001 m.*北线/);
+    const y=await opened(cross({series,design:102,hash:'b'.repeat(64)}));
+    const revised=compareSheets(x,y);
+    a.equal(revised.ok,true,revised.reason);
+    a.equal(revised.beforeOnly.length,1);
+    a.equal(revised.afterOnly.length,1);
+    for(const [change,reason] of [[{station:10.0002},/原始桩号/],[{north:1000.0002},/原始中桩/],
+      [{east:910.0002},/原始中桩/],[{name:'南线'},/路线名称/]]){
+      const other=await opened(cross({...change,series}));
+      a.equal(other.title,x.title);
+      a.match(compareSheets(x,other).reason,reason);
+    }
+    a.match(compareSheets(x,{...y,project:'另一矿区'}).reason,/同一项目/);
+  }
+  const single=await opened(cross());
+  a.match(compareSheets(single,await opened(cross({index:2}))).reason,/序号/);
+  a.match(compareSheets(single,await opened(cross({series:true}))).reason,/图号/);
+});
+test('road comparison uses the full route name and requires evidence from the drawing',async()=>{
+  const prefix='北'.repeat(28),printed=prefix+'...';
+  const first=await opened(cross({name:prefix+'复核道路一',printed}));
+  const second=await opened(cross({name:prefix+'复核道路二',printed}));
+  a.match(compareSheets(first,second).reason,/路线名称/);
+  for(const remove of [p=>delete p.source.name,p=>delete p.row.station,p=>delete p.row.cross,
+    p=>delete p.row.cross.center,p=>p.source.name='不同路线',p=>p.sourceHash='d'.repeat(64),
+    p=>p.items.find(t=>t.value===pin.slice(0,11)).value='c'.repeat(11)]){
+    const page=cross();
+    remove(page);
+    const old=await opened(page);
+    a.equal(old.road,null);
+    a.match(old.caption,/停用叠图/);
+    a.deepEqual(c.world(old.model,[210,197]),[0,100]);
+    a.match(compareSheets(old,old).reason,/完整清单/);
+  }
+});
 test('OP-02 supports E/Z measurements, CSV round trips and comparison only on section strokes',async()=>{
   const {doc}=await kit(section()),p=doc.sheets[0],model=p.model;
   const refs=c.references(model),paths=meters.paths(model);

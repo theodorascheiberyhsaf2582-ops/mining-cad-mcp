@@ -31,7 +31,11 @@ class LinkServices(unittest.TestCase):
             self.assertEqual(set(svc.handlers),set(svc.catalog))
             self.assertFalse(set(svc.catalog)&keys)
             keys.update(svc.catalog)
-        self.assertEqual(len(keys),95)
+        self.assertEqual(len(keys),98)
+        cad_tools={"cad_standards","cad_style_preview","cad_style_save_as"}
+        self.assertTrue(cad_tools <= self.servers["mine3d"].catalog.keys())
+        for key in ("hintcad","ventsim"):
+            self.assertTrue(cad_tools.isdisjoint(self.servers[key].catalog))
         self.assertTrue(self.servers['ventsim'].call('hint_status',{})['isError'])
         self.assertTrue(self.servers['hintcad'].call('hint_status',{'extra':1})['isError'])
     def test_reserved_names_and_seals(self):

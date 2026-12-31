@@ -73,9 +73,10 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      else overview();
    });
  }
- let generic=null;
+ let generic=null,canvasSource=null;
  const panel=el('bundleView');dock.append(panel);panel.hidden=true;
  function clearModel(){
+   canvasSource=null;
    generic?.dispose();generic=null;panel.hidden=true;panel.replaceChildren();
  }
  // Installed controls are independent of project files. A new model appears unless explicitly hidden.
@@ -138,7 +139,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  function manage(){
    const g=pick();
    if(!g)return;
-   manager={project:g.name,active:new Set(tabsOf(g).map(([k])=>k))};
+   manager={project:g.name,scope:home.workspace_id,active:new Set(tabsOf(g).map(([k])=>k))};
    const initial=manager.active;
    let category=Math.max(0,catalogGroups.findIndex(([,rows])=>rows.some(([k])=>k===activeTab())));
    if(activeTab()==='about')category=Math.max(0,catalogGroups.findIndex(([,rows])=>rows.some(([k])=>initial.has(k))));
@@ -227,12 +228,21 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
    if(mode==='road'&&change.hide.includes('road')&&stationEditing())
      throw Error('桩号尚未确认。请保留道路设计模块，或取消设置并先处理桩号输入。');
-   if(change.show.length||change.hide.length)await call('desk_nav',{project:current,tabs:change});
-   home=await call('home');
+   if(change.hide.includes(activeTab())&&moduleInputs())
+     throw Error('当前模块有尚未完成的编辑。请保留该模块，或取消设置并先完成编辑。');
+   const owner=manager,check=data=>{
+     if(manager!==owner||owner.project!==current||owner.scope!==home.workspace_id||
+        owner.scope!==data.workspace_id||!data.projects.some(g=>g.name===current))
+       throw Error('当前项目已变化，请重新选择。');
+   };
+   check(home);
+   if(change.show.length||change.hide.length){
+     check(await call('home'));
+     await call('desk_nav',{project:current,tabs:change});
+   }
+   const data=await call('home');check(data);
    manager=null;close();
-   if(!pick())return choose('');
-   if(change.hide.includes(activeTab()))return overview();
-   catalog(home);
+   await updateModuleCatalog(data,change);
  }
  function summaryOf(g,k,hint){
    const m=modelOf(g,k);
@@ -786,6 +796,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const saved=remembered.get(g.name+':modelStages');
    return g.modelStages?.includes(saved)?saved:g.modelStages?.[0]||g.name;
  }
+ function surfaceKey(data,g,key){
+   return JSON.stringify([data.workspace_id,g.name,stageOf(g),key,modelKey(data,g)]);
+ }
  async function openStage(name,focus=null){
    draftGuard();
    const owner=current;
@@ -798,7 +811,14 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  async function renderBundle(g,focusModule=null){
    const id=remembered.get(g.name+':sessions');
    const name=g.view==='session'?(g.sessions.includes(id)?id:g.sessions[0]):null;
+   const source=surfaceKey(home,g,focusModule);
    const data=await call('project_model',{project:stageOf(g),session:name,...(focusModule?{module:focusModule}:{})});
+   if(focusModule){
+     const fresh=await call('home'),group=fresh.projects.find(p=>p.name===current);
+     if(!group||mode!=='full'||subpage!=='m-'+focusModule||home.workspace_id!==fresh.workspace_id||
+        surfaceKey(fresh,group,focusModule)!==source)
+       throw Error('模型或项目已变化，请刷新后重新打开模块。');
+   }
    const {layers,styles}=window.MineSurface.geometry(data,!!name);
    clearModel();panel.hidden=false;
    const modules=data.modules||g.modules||[];
@@ -931,6 +951,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      move.onclick=()=>visitLayer(true);
    }
    generic=new MineReportView($('bundleV'),{...data,layers},putInfo,styles);
+   canvasSource=source;
    // Offset mesh depth only for display. Contours retain their surveyed coordinates.
    window.MineSurface.shade(generic,g.lesson==='pit');
    bindModules(groups,layers,focusModule||flat,()=>refreshTarget?.());
@@ -1344,7 +1365,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      b.setAttribute('aria-busy','true');
      return run('添加'+title,async()=>{
        const check=data=>{
-         if(scope!==data.workspace_id||owner!==current||!b.isConnected||!$('dialog').open||
+         if(scope!==home.workspace_id||scope!==data.workspace_id||owner!==current||!b.isConnected||!$('dialog').open||
            !data.projects.some(p=>p.name===owner))throw Error('当前项目已变化，请重新打开。');
        };
        check(await call('home'));
@@ -1353,9 +1374,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        check(data);
        if(!tabsOf(data.projects.find(p=>p.name===owner)).some(t=>t[0]===key))throw Error('项目设置已变，请重新打开。');
        close();
-       if(draft||mover.current()||mode==='road'&&typeof stationEditing==='function'&&stationEditing()){
-         home=data;draw();
-       }else catalog(data);
+       await updateModuleCatalog(data,{show:[key],hide:[]});
        toast('已在当前项目添加「'+title+'」。');
        const button=tools.querySelector('.wn-row [data-do="pc-'+key+'"]');
        const target=button?.offsetWidth?button:tools.querySelector('.wn-picker');
@@ -1365,6 +1384,26 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        }
      }).finally(()=>b.removeAttribute('aria-busy'));
    };
+ }
+ function moduleInputs(){
+   return draft||mover.current()||mode==='road'&&typeof stationEditing==='function'&&stationEditing();
+ }
+ async function updateModuleCatalog(data,change){
+   if(moduleInputs()){
+     // Only acknowledge our own tab changes. A later scan must still see every pending model change.
+     const group=pick(),tabs=group.tabs||{},next={};
+     for(const list of ['show','hide']){
+       const opposite=change[list==='show'?'hide':'show'];
+       next[list]=[...new Set([...(tabs[list]||[]).filter(k=>!opposite.includes(k)),...change[list]])];
+     }
+     group.tabs={...tabs,...next};draw();return;
+   }
+   // Scheme choosers preserve their local selection when their controls are redrawn.
+   if(mode==='feature'&&!subpage.startsWith('m-')&&!['mine','full'].includes(subpage)){
+     if(data.projects.find(g=>g.name===current)?.tabs?.hide?.includes(subpage)){home=data;return overview();}
+     return catalog(data);
+   }
+   await reconcile(data);
  }
  function fitToolbar(){nav.fit();}
  on(document,'keydown',e=>{
@@ -1891,13 +1930,17 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const stale='模型或项目已变化，请刷新并重新打开工程量。';
    if(!g||activeTab()!==k||!available(g,k))throw Error(stale);
    const stage=stageOf(g),orig=modelKey(home,g),road=roadItem,data=currentRoad,at=index;
+   const viewer=k==='road'?null:generic;
    const check=data=>{
      const group=data.projects.find(p=>p.name===owner);
-     if(!group||scope!==data.workspace_id||owner!==current||activeTab()!==k||stage!==stageOf(group)||
+     if(!group||scope!==home.workspace_id||scope!==data.workspace_id||owner!==current||activeTab()!==k||stage!==stageOf(group)||
         group.tabs?.hide?.includes(k)||modelKey(data,group)!==orig||!available(group,k))throw Error(stale);
      if(k==='road'&&(!road||road!==roadItem||!group.roads.includes(road.name)||
         !data.roads.some(r=>r.name===road.name&&r.sha256===road.sha256)))throw Error(stale);
+     if(k!=='road'&&(!viewer||generic!==viewer||mode!=='full'||
+        canvasSource!==surfaceKey(data,group,k.slice(2))))throw Error(stale);
    };
+   check(home);
    check(await call('home'));
    if(k==='road'){
      if(!stationReady('计算工程量'))return;
@@ -1908,6 +1951,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(!['m-road','m-pit','m-industrial'].includes(k)||g.view!=='bundle')throw Error(stale);
    const key=k.slice(2),model=await call('project_model',{project:stage,session:null,module:key});
    check(await call('home'));
+   check(home);
    const q=window.MineSurfaceQuantities,result=q.read(model,key);
    showMeasurements(result.title,stage+' · 已登记模型的全部图层',q.panel(model,key),result.ok?()=>q.csv(model,key):null);
  }
@@ -1997,10 +2041,12 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    return JSON.stringify([g.view,name,data.sessions.find(s=>s.session===name)?.revision]);
  }
  async function reconcile(data,force=false){
+   if(moduleInputs())return;
    const next=data.projects?.find(g=>g.name===current);
    if(!next){home=data;return choose('');}
    const before=pick();
-   const changed=modelKey(home,before)!==modelKey(data,next);
+   const changed=modelKey(home,before)!==modelKey(data,next)||mode==='full'&&generic&&
+     canvasSource!==surfaceKey(data,next,subpage.startsWith('m-')?subpage.slice(2):null);
    const selected=activeTab(),hidden=next.tabs?.hide?.includes(selected)&&!before?.tabs?.hide?.includes(selected);
    const road=mode==='road'&&data.roads.find(x=>x.name===roadItem?.name&&next.roads.includes(x.name));
    home=data;

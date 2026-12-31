@@ -69,13 +69,14 @@ def _lookup(stations,index):
 
 def _table(h,stations,design,ground,index):
     keys=_lookup(stations,index)
-    h.line((10,188),(314,188),'FRAME',cad.LINE,.28)
-    h.text(17,197,'中桩核对表   /   m',4.1,'INSET_TITLE',cad.INK,True)
+    pad=h.frame_left+7
+    h.line((h.frame_left,188),(314,188),'FRAME',cad.LINE,.28)
+    h.text(pad,197,'中桩核对表   /   m',4.1,'INSET_TITLE',cad.INK,True)
     h.text(307,197,'选列原始断面   ·   高差按未舍入的读数计算',3.15,'INSET_TITLE',cad.GRAY,False,'end')
-    start=61.;step=(307-start)/len(keys)
-    h.rect(17,201,307,211,'PANEL',None,0,cad.PALE)
+    start=pad+30.;step=(307-start)/len(keys)
+    h.rect(pad,201,307,211,'PANEL',None,0,cad.PALE)
     for i,title in enumerate(('断面序号','桩号','设计高程','原地面高程','地面减设计')):
-        h.text(20,207.6+11*i,title,3.3,'STATION_TABLE',cad.TEAL if not i else cad.GRAY,not i)
+        h.text(pad+3,207.6+11*i,title,3.3,'STATION_TABLE',cad.TEAL if not i else cad.GRAY,not i)
     for i,k in enumerate(keys):
         x=start+i*step
         focus=k==index
@@ -87,7 +88,7 @@ def _table(h,stations,design,ground,index):
             col=cad.RUST if focus else cad.TEAL if not j else cad.INK
             h.text(x+step/2,207.6+11*j,value,3.28,'STATION_TABLE',col,focus or not j,'middle',step-2)
     for i in range(5):
-        h.line((17,211+11*i),(307,211+11*i),'STATION_RULE',cad.GRID,.15)
+        h.line((pad,211+11*i),(307,211+11*i),'STATION_RULE',cad.GRID,.15)
     # The selected column must remain visible when printed in grayscale.
     x=start+keys.index(index)*step
     h.rect(x,201,x+step,255,'STATION_RULE',cad.RUST,.32)
@@ -99,22 +100,25 @@ def _chart(h,stations,design,ground,index):
     low,high=min(heights),max(heights)
     # Fit the actual span to an A3 window. Leave a metre of elevation range
     # even for a flat alignment so small source rounding is not exaggerated.
-    sx=cad._scale(end-start,0,260,1)
+    # The offline reader independently checks station offsets from x=170.
+    # Fit both ends around that datum and reserve room for elevation labels.
+    pad=h.frame_left+7
+    sx=cad._scale(end-start,0,2*(170-pad-23),1)
     sy=cad._scale(0,max(1.,high-low),1,106)
     left=170.-500*(end-start)/sx
     def X(s):return left+(s-start)*1000/sx
     def Y(z):return 112.-(z-(low+high)/2)*1000/sy
     right=X(end);top=54.;bottom=170.
-    h.text(17,40,'中桩高程   /   m',4.1,'INSET_TITLE',cad.INK,True)
+    h.text(pad,40,'中桩高程   /   m',4.1,'INSET_TITLE',cad.INK,True)
     h.text(99,40,'横向  1 : '+cad._num(sx),3.4,'PROFILE_SCALE',cad.TEAL,True)
     h.text(165,40,'纵向  1 : '+cad._num(sy),3.4,'PROFILE_SCALE',cad.TEAL,True)
     h.text(307,40,'纵横非等比' if sx!=sy else '纵横等比',3.4,'INSET_TITLE',cad.WARM,True,'end')
-    h.text(17,50,'高程 / m',3.15,'PROFILE_TEXT',cad.GRAY,True)
+    h.text(pad,50,'高程 / m',3.15,'PROFILE_TEXT',cad.GRAY,True)
     step=cad._nice(14*sy/1000,(1,2,2.5,5,10))
     for z in cad._marks((low+high)/2-57*sy/1000,(low+high)/2+57*sy/1000,step):
         y=Y(z)
         h.line((left,y),(right,y),'PROFILE_GRID',cad.GRID,.15)
-        h.text(left-3,y+1.1,cad._num(z),3.05,'PROFILE_TEXT',cad.GRAY,False,'end',left-17)
+        h.text(left-3,y+1.1,cad._num(z),3.05,'PROFILE_TEXT',cad.GRAY,False,'end',left-pad)
     # Tick labels below the panel denote distance along the source alignment.
     step=cad._nice(25*sx/1000,(1,2,2.5,5,10))
     labels=[start]+[s for s in cad._marks(start,end,step)
@@ -123,6 +127,7 @@ def _chart(h,stations,design,ground,index):
         x=X(s)
         h.line((x,top),(x,bottom),'PROFILE_GRID',cad.GRID,.15)
         anchor='start' if s==start else 'end' if s==end else 'middle'
+        if right-left<46:anchor='end' if s==start else 'start'
         h.text(x,176.4,cad._num(s),3.05,'PROFILE_TEXT',cad.GRAY,False,anchor,22)
     h.rect(left,top,right,bottom,'PROFILE_GRID',cad.LINE,.23)
     h.text(170,184,'路线桩号   /   m',3.15,'PROFILE_TEXT',cad.GRAY,True,'middle')
@@ -131,13 +136,13 @@ def _chart(h,stations,design,ground,index):
     for i,z in enumerate(ground):
         if z is not None:run.append((X(stations[i]),Y(z)))
         if z is None or i==len(ground)-1:
-            if len(run)==1:h.dot(run[0],.7,'PROFILE_GROUND',cad.WARM,.26,cad.WARM)
-            elif run:h.path(run,'PROFILE_GROUND',cad.WARM,.36,(3,1.5))
+            if len(run)==1:h.dot(run[0],.7,'PROFILE_GROUND',cad.WARM,cad.ROAD_FINE,cad.WARM)
+            elif run:h.path(run,'PROFILE_GROUND',cad.WARM,cad.ROAD_FINE)
             run=[]
-    h.path([(X(s),Y(z)) for s,z in zip(stations,design)],'PROFILE_TRACE',cad.TEAL,.54)
+    h.path([(X(s),Y(z)) for s,z in zip(stations,design)],'PROFILE_TRACE',cad.TEAL,cad.ROAD_HEAVY)
     x=X(stations[index])
-    h.line((x,top-1),(x,bottom),'PROFILE_SELECTED',cad.RUST,.25,(6,1.5,1,1.5))
-    align='start' if x<58 else 'end' if x>282 else 'middle'
+    h.line((x,top-1),(x,bottom),'PROFILE_SELECTED',cad.RUST,cad.ROAD_FINE,cad.ROAD_AXIS)
+    align='start' if x<78 else 'end' if x>282 else 'middle'
     h.text(x,50,cad.label_station(stations[index]),3.5,'PROFILE_SELECTED',cad.RUST,True,align)
     if ground[index] is not None:
         h.dot((x,Y(ground[index])),1.5,'PROFILE_SELECTED',cad.WARM,.42,cad.WHITE)
@@ -153,7 +158,7 @@ def longitudinal_sheet(data,summary,name,pin,index):
     count=len(stations);known=sum(v is not None for v in ground)
     start,end=stations[0],stations[-1]
     pos=stations[index];z=design[index];g=ground[index];delta=_difference(z,g)
-    h=cad.Sheet('RD-03','运输道路纵断面图',name,pin,'运输道路   /   中桩纵断面',False,
+    h=cad.RoadSheet('RD-03','运输道路纵断面图',name,pin,'运输道路   /   中桩纵断面',False,
                 cad.label_station(start)+'  -  '+cad.label_station(end))
     sx,sy=_chart(h,stations,design,ground,index)
     _table(h,stations,design,ground,index)
@@ -171,9 +176,9 @@ def longitudinal_sheet(data,summary,name,pin,index):
                    ('有地面读数',f'{known:,}'),('最低设计高程 / m',_reading(min(design))),
                    ('最高设计高程 / m',_reading(max(design)))])
     h.section(161,3,'图例与读图')
-    h.legend(180,[('中桩设计高程',cad.TEAL,.54,()),
-                  ('中桩原地面高程' if known else '原地面缺测，未绘线',cad.WARM,.36,(3,1.5)),
-                  ('当前桩号',cad.RUST,.25,(6,1.5,1,1.5))])
+    h.legend(180,[('中桩设计高程',cad.TEAL,cad.ROAD_HEAVY,()),
+                  ('中桩原地面高程' if known else '原地面缺测，未绘线',cad.WARM,cad.ROAD_FINE,()),
+                  ('当前桩号',cad.RUST,cad.ROAD_FINE,cad.ROAD_AXIS)])
     scale_note=('纵向放大 '+cad._num(sx/sy)+' 倍' if sx>sy else
                 '纵向压缩至横向的 1 / '+cad._num(sy/sx) if sx<sy else '纵横比例相同')
     h.notes(208,[scale_note+'（相对横向）' if sx>sy else scale_note,

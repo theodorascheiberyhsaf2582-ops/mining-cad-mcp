@@ -240,29 +240,44 @@ def _caption(op, value, width, data, extra=1.):
     return item
 
 
-def _frame(ops, data, native):
+def _title_field(op, native):
+    if native:
+        if op['y'] > 280 or op['value'] in ('教学复核', '设计复核'):
+            return None
+        if op['value'] == '420 x 297 mm' and op['x'] == 365 and op['y'] == 271.7:
+            return 'reference'
+        if op['color'].lower() == '#006f69':
+            return 'accent'
+    return 'textColor'
+
+
+def _frame(ops, data, native, *, road=False):
     extra = []
     for i, op in enumerate(ops):
         layer = op['layer']
         if layer == 'FRAME':
-            if native and i == 0 and data.get('border') in ('single', 'corner'):
-                # Only the outer paper border changes. Preserve every internal rule.
-                if data['border'] == 'single':
-                    op.update(color=None, fill=None)
-                else:
-                    for x, y, dx, dy in ((8, 8, 1, 1), (412, 8, -1, 1), (8, 289, 1, -1), (412, 289, -1, -1)):
-                        extra.append(dict(op, xy=[(x+13*dx, y), (x, y), (x, y+13*dy)], closed=False))
+            if native and i == 0:
+                # Road pages start with the binding frame itself. Only append
+                # optional decorations so model and legend picks stay indexed.
+                border = data.get('border')
+                left = 28 if road else 8
+                if road and border == 'double':
+                    extra.append(dict(op, xy=[(left, 8), (412, 8), (412, 289), (left, 289)], width=.35))
+                if border == 'corner':
+                    for x, y, dx, dy in ((left, 8, 1, 1), (412, 8, -1, 1), (left, 289, 1, -1), (412, 289, -1, -1)):
+                        extra.append(dict(op, xy=[(x+13*dx, y), (x, y), (x, y+13*dy)], closed=False, width=.35))
+                if not road and border in ('single', 'corner'):
                     op.update(color=None, fill=None)
             _pen(op, data)
         elif layer == 'TITLE':
             if op['type'] == 'text':
                 # Keep safety and teaching notes distinct from ordinary title lettering.
-                if native and (op['y'] > 280 or op['value'] in ('教学复核', '设计复核')):
+                field = _title_field(op, native)
+                if not field:
                     continue
-                if (native and 'reference' in data and op['value'] == '420 x 297 mm' and
-                        op['x'] == 365 and op['y'] == 271.7):
+                if field == 'reference' and 'reference' in data:
                     op.update(_caption(op, data['reference'], 40., data))
-                elif native and 'accent' in data and op['color'].lower() == '#006f69':
+                elif field == 'accent' and 'accent' in data:
                     _text(op, data | {'textColor': data['accent']})
                 else:
                     _text(op, data)
@@ -283,6 +298,95 @@ def _frame(ops, data, native):
                         color=data.get('textColor', '#172f40'))
             extra.append(_caption(item, data['banner'], min(102., 196. - start), data))
     return extra
+
+
+def _frame_field(op, native, outer):
+    layer = op['layer']
+    if layer == 'FRAME' and op.get('color'):
+        return 'border' if native and outer else 'color'
+    if layer == 'TITLE' and op['type'] == 'text':
+        return _title_field(op, native)
+    if native:
+        if layer == 'PANEL' and op.get('fill'):
+            return 'panel'
+        if layer == 'TITLE' and op.get('fill'):
+            return 'accent'
+        if layer == 'PANEL_TEXT' and op['color'].lower() == '#006f69':
+            return 'accent'
+    return None
+
+
+def _pick_fields(op, fam):
+    # A split fill has no stroke. A logical circle may render as a closed
+    # path but must still lead to the point controls, never the dash field.
+    if op['type'] == 'text':
+        return ['textColor']
+    fields = []
+    if op['type'] == 'circle' and keys.symbol_allowed(fam, op['layer']):
+        fields.append('symbol')
+    if op.get('color'):
+        fields.extend(('color', 'width'))
+        if op['type'] == 'path':
+            fields.append('dash')
+    if op.get('fill'):
+        fields.append('fill')
+    if op['type'] == 'circle':
+        fields.append('point')
+    return fields
+
+
+def pick_resolver(sheet, config, catalog):
+    """Bind the original identities to painted primitives of this preview only."""
+    ops = sheet['ops']
+    fam, native = catalog['family'], catalog['framed']
+    layers = {r['key'] for r in catalog['layers']}
+    legend = {r['key']: r for r in catalog['legend'] if not r['fixed']}
+    rules = config.get('legend', {}).get('items', {})
+    links = keys.linked(sheet) if rules else {}
+    marks = {}
+    for entry in keys.entries(sheet):
+        key = entry['key']
+        if key in legend:
+            marks[entry['text']] = key
+            for i in entry['mark']:
+                marks[i] = key
+
+    def resolve(i, painted):
+        # apply() preserves every original position and appends only the
+        # optional outer corners and banner. Suppressed strokes never get here.
+        if i >= len(ops):
+            if native and painted['layer'] == 'FRAME':
+                return 'frame', '', 'border'
+            if native and painted['layer'] == 'TITLE' and painted['type'] == 'text':
+                return 'frame', '', 'banner'
+            return None
+        op = ops[i]
+        layer = op['layer']
+        if i in marks:
+            key = marks[i]
+            if op['type'] == 'text':
+                return 'legend', key, 'label'
+            return 'legend', key, _pick_fields(painted, fam)[0]
+        if catalog['heading'] and _heading(op, native):
+            return 'legend', '', 'heading'
+        if layer in FRAME:
+            field = _frame_field(op, native, i == 0)
+            return ('frame', '', field) if field else None
+        if layer not in layers:
+            return None
+        fields = _pick_fields(painted, fam)
+        key = links.get(i)
+        rule = rules.get(key, {})
+        if key in legend and rule.get('sync'):
+            # Check this particular symbol, not the union of a layer's pens.
+            # An alias can inherit a property absent from the swatch itself.
+            covered = [k for k in fields if k in PEN and k in rule]
+            if covered:
+                field = next((k for k in covered if k in legend[key]['source']), '')
+                return 'legend', key, field
+        return 'layers', layer, fields[0]
+
+    return resolve
 
 
 def _legend(ops, entries, layers, data, native, fam):
@@ -349,7 +453,7 @@ def apply(sheet, config):
         if style:
             _pen(op, style, fam)
     if frame:
-        ops.extend(_frame(ops, frame, native))
+        ops.extend(_frame(ops, frame, native, road=fam.startswith('RD-')))
     if entries and (layers or legend):
         _legend(ops, entries, layers, legend, native, fam)
     return dict(sheet, ops=ops)

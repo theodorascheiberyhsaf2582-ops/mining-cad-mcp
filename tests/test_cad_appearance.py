@@ -90,7 +90,9 @@ class Appearance(_Fixture):
         self.assertNotIn('appearance', plain)
         empty = self.preview(dict(args, styles={'UG-02': {'legend': {'items': {}}}}))
         self.assertEqual(plain['ticket'], empty['ticket'])
-        self.assertEqual(plain['vectors'], empty['vectors'])
+        self.assertNotIn('pick', plain['vectors'])
+        self.assertEqual(empty['vectors']['pick']['format'], 'cad-pick/1')
+        self.assertEqual(plain['vectors'], {k: v for k, v in empty['vectors'].items() if k != 'pick'})
         catalog = empty['appearance']
         self.assertEqual(catalog['family'], 'UG-02')
         self.assertTrue(catalog['framed'])

@@ -386,7 +386,8 @@ def _panel(h, rows, info):
         f"图列 / 实体风路   {count} / {info['physical_count']}     设施   {controls} / {info['control_count']}",
         f"只列两级内邻接风路，排除外部支路 {info['excluded']} 条。",
         '符号表示类别，状态与风向以表中记录为准。',
-        '短线、重合或竖直投影可省略标记。'], 8.1)
+        '短线、重合或竖直投影可省略标记。',
+        '本图为局部复核图，不能代替全矿通风系统图。'], 6.8)
 
 
 def vent_sheet(status, focus_id):

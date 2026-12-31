@@ -87,6 +87,12 @@ def _paint(op):
 
 def primitives(sheet,mono):
     """Yield a small, checked set of drawing primitives for all three renderers."""
+    for _,o in _indexed_primitives(sheet,mono):
+        yield o
+
+
+def _indexed_primitives(sheet,mono):
+    """Keep the source index even when a fill and outline are painted separately."""
     require(type(sheet) is dict and 0<len(sheet.get('ops',()))<=120000,'无可用图元或图元数量过多。')
     total=0
     def point(x,y):
@@ -95,11 +101,11 @@ def primitives(sheet,mono):
     # even in CAD readers that render all solid hatches as opaque.
     under={'STOPE','ORE','WASTE'}
     def ordered():
-        for o in sheet['ops']:
-            if o['layer'] in under and o['type']=='path' and o.get('fill'):yield dict(o,color=None)
-        for o in sheet['ops']:
-            yield dict(o,fill=None) if o['layer'] in under and o['type']=='path' and o.get('fill') else o
-    for raw in ordered():
+        for i,o in enumerate(sheet['ops']):
+            if o['layer'] in under and o['type']=='path' and o.get('fill'):yield i,dict(o,color=None)
+        for i,o in enumerate(sheet['ops']):
+            yield i,dict(o,fill=None) if o['layer'] in under and o['type']=='path' and o.get('fill') else o
+    for i,raw in ordered():
         o=dict(raw)
         layer=layer_name(o['layer'])
         kind=o['type']
@@ -132,7 +138,7 @@ def primitives(sheet,mono):
                         point(o['x']+sign*o['radius'],o['y']+sign*o['radius'])
             else:raise ValueError('图纸含未知对象。')
         require(total<=600000,'图形顶点过多，请缩小出图范围。')
-        yield o
+        yield i,o
 
 
 def _fonts():
@@ -279,8 +285,14 @@ def _preview_measure(sheet,ops):
         if not (isinstance(cut,dict) and cut.get('north')==1000 and stamps==['N=1000 m'] and
                 (l,t,r,b)==(34,42,305,144)):return None
     if kind=='vent' and (l,t,r,b)!=(34,44,305,168):return None
+    axis_x=14
+    if kind in ('road','cross'):
+        # Both binding layouts have a fixed grid and corresponding axis label.
+        # Do not accept a moved grid with an unrelated unit caption.
+        if l not in (34,54) or (t,r,b)!=(42,169 if kind=='road' else 305,248):return None
+        axis_x=l-20
     hpos=(280,39) if kind=='vent' else (r,b+12 if kind=='pit_cut' else 260)
-    for label,x,y in ((axes[1],14,39),(axes[0],*hpos)):
+    for label,x,y in ((axes[1],axis_x,39),(axes[0],*hpos)):
         if not any(o['value']==label+' / m' and abs(o['x']-x)<1e-6 and abs(o['y']-y)<1e-6
                    for o in grid):return None
     # Recompute the coordinates printed at the bottom and left of the model grid.
@@ -327,7 +339,7 @@ def _preview_measure(sheet,ops):
     return dict(box=[l,t,r,b],world=[ox,oy,u],axes=axes,snap=priority+ordinary)
 
 
-def preview_vectors(sheet,mono=False):
+def preview_vectors(sheet,mono=False,*,pick=None):
     """Return a passive A3 SVG and optional metre calibration, or None for PNG fallback.
 
     Sheet positions are millimetres from the upper left. For a position
@@ -341,8 +353,14 @@ def preview_vectors(sheet,mono=False):
             'font-family="Microsoft YaHei, Noto Sans CJK SC, SimHei, sans-serif" '
             'xml:space="preserve"><rect width="420" height="297" fill="#ffffff"/>')
     parts=[prefix];size=len(prefix)+len('</svg>');ops=[]
-    for o in primitives(sheet,mono):
+    targets={};index=[]
+    for i,o in _indexed_primitives(sheet,mono):
         ops.append(o)
+        # Exactly one slot per visible SVG node, excluding the paper rectangle.
+        # Resolve logical circle styles before _paint turns symbols into paths.
+        if pick is not None:
+            target=pick(i,o)
+            index.append(-1 if target is None else targets.setdefault(target,len(targets)))
         o=_paint(o)
         kind=o['type']
         if kind=='text':
@@ -379,9 +397,14 @@ def preview_vectors(sheet,mono=False):
         parts.append(node)
     parts.append('</svg>')
     result=dict(format='cad-preview/1',svg=''.join(parts),measure=_preview_measure(sheet,ops))
-    if result['measure'] and len(json.dumps(result,ensure_ascii=False,separators=(',',':'),
-                                             allow_nan=False).encode('utf-8'))>_PREVIEW_LIMIT:
+    def over_limit():
+        return len(json.dumps(result,ensure_ascii=False,separators=(',',':'),
+                              allow_nan=False).encode('utf-8'))>_PREVIEW_LIMIT
+    if result['measure'] and over_limit():
         result['measure']=None
+    if pick is not None:
+        result['pick']=dict(format='cad-pick/1',targets=[list(t) for t in targets],index=index)
+        if over_limit():del result['pick']
     return result
 
 

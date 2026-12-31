@@ -105,7 +105,7 @@ def _pack_styles(page):
 # input, snapshot or IPC payload can reach this loader.
 _UI_SCRIPTS=(
     "desk_view.js","compare.js","quantity.js","desk_air.js","desk_f5.js",
-    "mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_appearance.js",
+    "mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_pick.js","cad_check.js","cad_appearance.js",
     "desk_share.js","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js",
     "desk_plans.js","desk_classroom.js","desk_cut.js","desk_contour.js","desk_depth.js",
     "desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js",
@@ -169,7 +169,7 @@ def html(*,snapshot=None,desktop=False):
         block='{{WIND_LAB}}\n'+tags+'{{YUNXIU}}\n<script>{{desk.js}}</script>'
         need(page.count(block)==1,'工作台模块入口或顺序不完整。')
         page=page.replace(block,block.replace(tags,''))
-    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_appearance.js","desk.js"]:
+    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_pick.js","cad_check.js","cad_appearance.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -323,7 +323,7 @@ def _export_road_ends(work,args):
     return dict(ok=True,file=str(path),sha256=result,count=len(rows),source=pin)
 
 
-_INSPECTOR_SHA = '47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730'
+_INSPECTOR_SHA = '67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4'
 
 
 def _inspector():
@@ -383,9 +383,10 @@ class Desk:
             data['cad_vectors']=True
             data['cad_profiles']=True
             data['cad_styles']=True
+            data['cad_check']=True
             data['cad_vent']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r9'
+            data['desk_patch']=VERSION+'-r10'
         return data
 
     def attach(self,result):
@@ -508,6 +509,71 @@ class Desk:
                     base64=base64.b64encode(buf[offset:offset+size]).decode('ascii'))
 
 
+    def _import_road(self,args,choose):
+        import project_shelf as shelf
+        work=self.work
+        name=args.get('name')
+        # "project" remains the relative HintCAD input path, not a shelf tab.
+        scoped='workspace_id' in args or 'owner' in args
+        owner=args.get('owner')
+        token=args.get('workspace_id')
+        changed='工作区已切换，请重新打开道路导入窗口。'
+        def current():
+            need(self.work==work,changed)
+            catalog=self.home()
+            need(self.work==work and catalog['workspace_id']==token,changed)
+            return catalog
+        def check():
+            need(self.work==work,changed)
+            if scoped:
+                shelf.road_target(work,current(),name,owner,token)
+            else:
+                S.directory(work,R.ROOT,name)
+        if choose:need(self.desktop,'请在桌面版选择纬地文件，或填入工作区内相对路径。')
+        check()
+        if choose:
+            import tkinter as tk
+            from tkinter import filedialog
+            window=tk.Tk()
+            try:
+                window.withdraw()
+                selected=filedialog.askopenfilename(parent=window,title="同目录读取配套文件，原项目不写入",
+                    filetypes=[("纬地项目或路线","*.Prj *.PM *.3DR")])
+            finally:window.destroy()
+            if not selected:return dict(cancelled=True)
+            check()
+            result=R.build(work,name,Path(selected))
+        else:
+            result=R.from_work(work,name,args['project'])
+        if not scoped:return result
+
+        # Publication has succeeded. Never report a failed refresh or an
+        # exclusive-link race as a failed build, and never roll back real data.
+        result.update(workspace_id=token,owner=None,ownership_verified=False)
+        try:
+            pin=result['sha256']
+            R.verify(work,name,pin)
+            home=current()
+            actual=shelf.road_owner(home,name,pin)
+            if actual==name and (owner is None or owner==name):
+                # Creating or losing a same-named project during the build
+                # leaves the group name unchanged, but changes its meaning.
+                need(shelf.independent_road(work,home,name)==(owner is None),
+                     '同名项目在生成期间发生变化，请核对道路归属。')
+            if owner is not None and actual!=owner:
+                shelf.attach(work,home,dict(kind='road',name=name,pin=pin,project=owner))
+                actual=shelf.road_owner(current(),name,pin)
+            result.update(owner=actual,ownership_verified=actual==(owner or name))
+            if not result['ownership_verified']:
+                result['ownership_warning']='项目归属与导入目标不一致。'
+        except shelf.ERR as exc:
+            result['ownership_warning']=public_error(exc)
+            # An exclusive link may have been won by a concurrent importer.
+            # Report the catalog's owner if readable without clearing the warning.
+            try:result['owner']=shelf.road_owner(current(),name,result['sha256'])
+            except shelf.ERR:pass
+        return result
+
     def request(self,action,args):
         need(type(args) is dict and type(action) is str,"工作台请求无效。")
         if action=="home":return self.home()
@@ -565,8 +631,8 @@ class Desk:
         if action=="preview":return dict(model=M.preview())
         if action=="open_road":return self.road.open(self.work,args["name"],args["sha256"])
         if action=="road_chunk":return self.road.chunk(args["key"],args["offset"],args["size"])
-        if action=="build_road":
-            return R.from_work(self.work,args["name"],args["project"])
+        if action in ("build_road","choose_road"):
+            return self._import_road(args,action=="choose_road")
         if action=="export":return self.export(args)
         if action=="workspace":
             need(self.desktop,"对话工作区由 MCP 登记决定。")
@@ -580,19 +646,6 @@ class Desk:
                 selected=filedialog.askdirectory(parent=window,mustexist=True,title="选择包含各项目和「联合建模」的上级工作区")
             finally:window.destroy()
             return self.switch(selected) if selected else dict(cancelled=True)
-        if action=="choose_road":
-            need(self.desktop,"请在桌面版选择纬地文件，或填入工作区内相对路径。")
-            S.directory(self.work,R.ROOT,args['name'])
-            import tkinter as tk
-            from tkinter import filedialog
-            window=tk.Tk()
-            try:
-                window.withdraw()
-                selected=filedialog.askopenfilename(parent=window,title="同目录读取配套文件，原项目不写入",
-                    filetypes=[("纬地项目或路线","*.Prj *.PM *.3DR")])
-            finally:window.destroy()
-            if not selected:return dict(cancelled=True)
-            return R.build(self.work,args['name'],Path(selected))
         if action=="air_choose":
             need(self.desktop and not args,"请在桌面版选择通风表，或填写相对路径。")
             import desk_studies
