@@ -171,6 +171,7 @@ let caseRequested=!!document.body.dataset.yunxiu||(!snapshot&&!child&&location.h
 let initialAxis=null,reportRequested=null;
 function windLesson(axis=6){
   if(snapshot||draft)return;
+  if(dualTeaching()){toast('请在“教学项目”里选择青峰露天矿或云岫铜矿。');return;}
   modal('林溪 · 增阻与加宽','<div class="lxw" id="windPanel"></div>',
     btn('rep-home','报告建模','doc','framed')+btn('classroom','练习中心','','framed')+btn('close','关闭','','primary'));
   $('dialog').classList.add('lw-wide');
@@ -194,13 +195,14 @@ function applyTarget(t){
   if(t?.example==='yunxiu'){
     const axis=Number.isInteger(t.airway_id)&&t.airway_id>=1&&t.airway_id<=238?t.airway_id:null;
     if(!appReady){caseRequested=true;initialAxis=axis;return;}
+    if(busy){target=t;return;}
     if(draft){toast('请先完成当前编辑，再打开云岫全矿。',true);return;}
     if(!$('yxCase')?.open&&!$('dialog').open&&!busy)(hub?hub.choose('云岫铜矿','full',axis):window.MiningShowcase(null,axis)).catch(fail);
     return;
   }
   if(!t?.session&&!t?.road)return;
   if((!hub||hub.mode()==='mine')&&!t.alignment&&!t.follow_revision&&!t.live_revision&&t.session&&t.session===session?.session&&kind==='mine'&&(!t.airway_id||t.airway_id===selected))return;
-  if(t.road&&t.road===roadItem?.name&&kind==='road')return;
+  if((!hub||hub.mode()==='road')&&t.road&&t.road===roadItem?.name&&kind==='road')return;
   if(appReady&&(draft||$('dialog').open||(!hub&&$('yxCase')?.open))){toast('请先完成当前输入，再切换项目。',true);return;}
   target=t;
   if(appReady&&!busy)run('正在切换项目',()=>loadHome(t));
@@ -1756,7 +1758,8 @@ async function loadHome(t,first=false){
   if(launch)t={session:launch.session};
   // Host notifications can arrive while the initial directory request is in flight.
   // Consume only the most recent target. A later request remains queued during state loading.
-  if(target){t=target;target=null;}
+  // Only session and road targets belong here. Reports and examples are replayed by waiting().
+  if(target&&!target.project&&!['linxi_air','yunxiu'].includes(target.example)){t=target;target=null;}
   if(t?.road){
     const item=home.roads.find(s=>s.name===t.road);
     if(!item)throw Error('未找到该道路项目。');
@@ -1818,7 +1821,8 @@ function chooseNew(target=kind){
   }
   const options=(dualTeaching()?'':option('demo','星岚教学矿 · 12 条风路'))+examples.options()+(home.batches||[]).map((b,k)=>option(k,b.name+' · '+b.count+' 段')).join('');
   modal('新建井巷方案',field('方案名称',txt('newName','例如 西翼调整方案 02'))+
-    field('基础模型','<select id="seed">'+options+'</select>')+
+    field('基础模型','<select id="seed" aria-describedby="newOwner">'+options+'</select>')+
+    '<div class="note" id="newOwner" role="status"></div>'+
     '<div id="batchPin" hidden></div>'+note('为每个方案准备独立的工作副本，并核对可用的 3DMine、Ventsim 和 SolidCraft 文件。')+
     (home.batches?.length?'':note('要使用自己的工程，先将已复核的联合建模批次放进当前工作区。'))+
     pathRow(home.workspace),cancel+btn('create','创建并核对','plus','primary'));
@@ -1827,7 +1831,16 @@ function chooseNew(target=kind){
 }
 function loadBatchPin(){
   const k=$('seed').value,el=$('batchPin');pinBatch=k==='demo'||examples.known(k)?null:home.batches[Number(k)];
-  if(examples.known(k)){el.hidden=false;el.innerHTML=examples.description(k);return;}
+  const current=hub?.current(),owner=$('newOwner');
+  if(examples.known(k)){
+    owner.textContent='教学方案将保存到「云岫铜矿」。'+
+      (current&&current!=='云岫铜矿'?'创建后将离开「'+current+'」，打开教学方案。':'');
+    el.hidden=false;el.innerHTML=examples.description(k);return;
+  }
+  owner.textContent=k==='demo'?'星岚教学方案通常按方案名显示，已有项目归属时沿用原归属。':
+    pinBatch?.teaching?'教学批次沿用已有项目归属。没有归属时按方案名显示。':
+    current?'将尝试把方案加入「'+current+'」。已有项目归属时保留原归属。':
+    '已有项目归属时保留原归属，否则按方案名显示。';
   el.hidden=!pinBatch;el.innerHTML=pinBatch?'<small>当前检测到的清单摘要</small>'+pathRow(pinBatch.sha256)+
       field('请按原交接记录核对并输入 SHA-256',txt('pin','64 位摘要',64)):'';
 }
@@ -1841,13 +1854,25 @@ async function saveNew(target){
       args.batch=pinBatch.name;args.expected_sha256=$('pin').value.trim().toLowerCase();
       if(args.expected_sha256!==pinBatch.sha256)throw Error('输入的摘要与本批次不符。');
     }
+    const current=hub?.current();
     const data=await call('new',args);
     if(hub&&!data.teaching)await hub.bind('mine',name,data.source_sha256);
-    home=await call('home');close();showState(data);
+    close();
+    const saved='方案「'+data.session+'」已创建。';
+    try{home=await call('home');}
+    catch{throw Error(saved+'请刷新项目目录查看归属。');}
+    // Read membership before showState can add a provisional entry to the picker.
+    const owners=home.projects?.filter(g=>g.sessions.includes(data.session))||[];
+    if(hub&&owners.length!==1)throw Error(saved+'暂未确认项目归属，请刷新项目目录。');
+    const owner=owners[0]?.name;
+    showState(data);
+    const location=owner?'已保存到「'+owner+'」→「巷道编辑」→「'+data.session+'」。':saved;
+    if(!data.teaching&&current&&owner!==current)toast(location+'未加入「'+current+'」。',true);
+    else toast(location+'可在“文件位置”中查看副本。');
     if(key==='yunxiu_west'&&data.example==='yunxiu_air'&&!MineLive.message(data)){
       selectSegment(88);view.focus();
       await examples.locate(data,activeRow(),true);
-    }else toast('方案已创建。可在“文件位置”中查看副本。');
+    }
   }else{
     const result=await call(native?'choose_road':'build_road',{name,project:$('projectFile')?.value.trim()});
     if(result.cancelled){$('derror').hidden=true;return;}

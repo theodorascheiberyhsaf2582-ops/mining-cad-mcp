@@ -1,5 +1,6 @@
 """Offline tests for the fictional pair. No GUI, installer or existing workspace."""
 import hashlib
+import json
 import importlib.util
 import os
 from pathlib import Path
@@ -28,6 +29,26 @@ class DualLesson(unittest.TestCase):
         self.app = Path(temp.name)
         self.work = self.app/dual.WORK
         self.source = dual.HERE/dual.PIT
+
+    def test_launcher_recognizes_only_the_installed_patch_and_checks_its_files(self):
+        keys = [dual.PY, dual.EXE, 'examples/dual/terrain.py',
+                *(dual.API+'/'+x for x in ('desk_api.py', 'project_shelf.py', 'project_modules.py')),
+                *('skills/3dmine-control/scripts/'+x for x in (
+                    'sync_store.py', 'native_geometry.py', 'native_cab.py', 'view_dxf.py'))]
+        data = {k:k.encode() for k in keys}
+        for k,raw in data.items():
+            dual.write(self.app/k, raw)
+        manifest = self.app/'checksums.json'
+        doc = dict(version='2.9.16', files={k:hashlib.sha256(v).hexdigest() for k,v in data.items()})
+        for tag in ('2.9.16-r2', '2.9.16-r3', '2.9.16-r5', None):
+            manifest.write_text(json.dumps(dict(doc, patch=tag)),encoding='utf-8')
+            with self.subTest(tag=tag), self.assertRaises(dual.LessonError):
+                dual.check_app(self.app)
+        manifest.write_text(json.dumps(dict(doc, patch='2.9.16-r4')), encoding='utf-8')
+        dual.check_app(self.app)
+        (self.app/dual.EXE).write_bytes(b'other')
+        with self.assertRaises(dual.LessonError):
+            dual.check_app(self.app)
 
     def test_foreign_target(self):
         for i in range(4):

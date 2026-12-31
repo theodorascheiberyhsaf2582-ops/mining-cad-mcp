@@ -1,0 +1,237 @@
+'use strict';
+// node --test tests/cad_sheet_paths.test.cjs. No host, project files or real clipboard.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const code=fs.readFileSync(path.join(__dirname,'../skills/mining-cad/scripts/cad_sheet.js'),'utf8');
+const digest='a'.repeat(64),ticket='b'.repeat(64),pin='c'.repeat(64);
+const folder='测试盘\\工作区\\'+('长路径 & <脚本> '.repeat(12))+'\\工作台导出\\CAD-教学';
+const base={ok:true,ticket,manifest_sha256:digest,folder,pages:1,
+  file:folder+'\\01-RD-02-运输道路.dxf',pdf:folder+'\\A3-运输道路复核图.pdf',
+  dwg:null,dwg_verified:false,csv:null,manifest:folder+'\\图纸清单.json'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const unesc=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+function setup({native=false,result={},write,report=false}={}){
+  const dialog={open:true},calls=[],home={cad_sheets:true,workspace_id:'lab',roads:[{name:'R',sha256:pin}]};
+  const selection={selectAllChildren(n){this.node=n;},toString(){return this.node?.textContent??'';}};
+  const fixture={calls,home,selection,dialog,async done(){await this.promise;}};
+  const content={scrollTop:0};
+  const $=id=>id==='dialog'?dialog:id==='dcontent'?content:fixture.nodes[id];
+  function modal(title,html,actions){
+    for(const n of Object.values(fixture.nodes||{}))n.isConnected=false;
+    const nodes=fixture.nodes={};
+    Object.assign(fixture,{title,html,actions});
+    for(const match of (html+actions).matchAll(/<(\w+)\b([^<>]*?)\bid="(\w+)"([^<>]*)>/g)){
+      const [,tag,a,id,b]=match;
+      assert.ok(!nodes[id],id);
+      nodes[id]={id,tag,isConnected:true,textContent:'',value:id==='csSource'?'0':'',checked:false,
+        hidden:/\bhidden\b/.test(a+b),disabled:/\bdisabled\b/.test(a+b),parentElement:{},classList:{toggle(){},add(){},remove(){}},style:{setProperty(){}},addEventListener(){},selectedIndex:0,
+        focus(){fixture.focus=this;},removeAttribute(){},setAttribute(){},scrollTo(){},async decode(){},
+        set innerHTML(v){this.length=(v.match(/<option /g)||[]).length;}
+      };
+    }
+    for(const m of html.matchAll(/<code [^>]*id="(\w+)"[^>]*>(.*?)<\/code>/g))nodes[m[1]].textContent=unesc(m[2]);
+  }
+  const env={busy:false,snapshot:false,native,home,hub:{mode:()=> 'road'},roadItem:{name:'R',sha256:pin},index:1,longitudinal:false,
+    $,esc,btn:(op,text)=>'<button data-do="'+op+'">'+text+'</button>',icon:k=>'<svg>'+k+'</svg>',
+    field:(t,s)=>s,option:(i,t)=>'<option value="'+i+'">'+esc(t)+'</option>',note:esc,
+    draftGuard(){},modal,window:{getSelection:()=>selection},navigator:write?{clipboard:{writeText:write}}:{},
+    run:(label,fn)=>{fixture.progress=true;return fixture.promise=fn().finally(()=>{fixture.progress=false;});},
+    async call(action,args){
+      calls.push({action,args:JSON.parse(JSON.stringify(args))});
+      if(action==='reveal')return {ok:true};
+      if(args.task==='publish')return {...base,...result};
+      assert.equal(args.task,'preview');
+      const batch=args.source.batch;
+      return {ok:true,mode:args.source.type,mono:args.mono,page:args.page,ticket,preview:'iVBORw0KGgoA',
+        pages:[{code:'A',title:'第一张'},{code:'B',title:'第二张'}],
+        pending_book:{total:102,size:50,volumes:3,batch}};
+    }};
+  vm.runInNewContext(code,env);
+  if(report)env.cadSheets.openReport({name:'练习',pin});
+  else env.cadSheets.open({name:'练习',roads:['R']});
+  fixture.publish=async()=>{
+    await fixture.done();
+    fixture.nodes.csPublish.onclick();
+    await fixture.done();
+  };
+  return fixture;
+}
+
+test('Desktop shows the exact single DXF and DWG paths; reveal takes only sealed host arguments',async()=>{
+  const dwg=folder+'\\01-RD-02-运输道路.dwg',writes=[];
+  const app=setup({native:true,result:{dwg,dwg_verified:true},write:async s=>writes.push(s)});
+  await app.done();
+  app.nodes.csDwg.checked=true;app.nodes.csDwg.onchange();
+  await app.publish();
+  const n=app.nodes;
+  assert.equal(app.calls[1].args.dwg,true);
+  assert.equal(app.calls[1].args.book,false);
+  assert.equal(n.csDxfPath.textContent,base.file);
+  assert.equal(n.csPdfPath.textContent,base.pdf);
+  assert.equal(n.csDwgPath.textContent,dwg);
+  assert.ok(!n.csCsvPath&&!n.csSelectFolder);
+  assert.doesNotMatch(app.html,/<脚本>|href=|data-do="reveal"/);
+  assert.match(app.html,/&lt;脚本&gt;/);
+  await n.csDxfPathCopy.onclick();assert.match(n.csDxfPathStatus.textContent,/已复制/);
+  await n.csDigestCopy.onclick();assert.deepEqual(writes,[base.file,digest]);
+  assert.equal(n.csDxfPathStatus.textContent,'');
+  n.csDir.textContent='临时\\different';await n.csFolder.onclick();
+  assert.deepEqual(app.calls[2],{action:'reveal',args:{target:'cad_output',digest}});
+});
+
+test('Restricted panel supports keyboard and selectable paths without clipboard access',async()=>{
+  const app=setup();await app.publish();
+  const n=app.nodes;
+  assert.ok(n.csSelectFolder&&!n.csFolder);
+  assert.match(app.html,/资源管理器/);
+  n.csSelectFolder.onclick();
+  assert.equal(app.selection.toString(),folder);
+  assert.equal(app.focus,n.csDir);
+  await n.csDxfPathCopy.onclick();
+  assert.equal(app.selection.toString(),base.file);
+  assert.match(n.csDxfPathStatus.textContent,/Ctrl\+C/);
+  n.csPdfPath.onkeydown({key:'Enter',preventDefault(){}});
+  assert.equal(app.selection.toString(),base.pdf);
+  n.csManifest.onclick();
+  assert.equal(app.selection.toString(),base.manifest);
+  assert.equal(app.calls.length,2);
+});
+
+test('Denied clipboard selects SHA-256, DWG warning and report return remain present',async()=>{
+  const app=setup({report:true,result:{warning:'无法核验 DWG <示例>'},write:async()=>{throw Error('blocked');}});
+  await app.done();app.nodes.csDwg.checked=true;
+  await app.publish();
+  assert.match(app.actions,/rep-result/);
+  assert.match(app.html,/无法核验 DWG &lt;示例&gt;/);
+  assert.ok(!app.nodes.csDwgPath);
+  assert.ok(app.nodes.csDxfPath);
+  await app.nodes.csDigestCopy.onclick();
+  assert.equal(app.selection.toString(),digest);
+  assert.match(app.nodes.csDigestStatus.textContent,/Ctrl\+C/);
+});
+
+test('Batch selection survives publish; multi-page DXF listing points to folder and preserves CSV',async()=>{
+  const csv=folder+'\\断面索引.csv';
+  const app=setup({result:{file:null,pages:2,csv}});
+  await app.done();
+  const n=app.nodes;
+  n.csVolume.value='2';n.csVolume.onchange();await app.done();
+  assert.equal(n.csBook.checked,true);
+  assert.equal(n.csDwg.disabled,true);
+  await app.publish();
+  const args=app.calls.at(-1).args;
+  assert.deepEqual(args.source,{type:'road',name:'R',pin,batch:2});
+  assert.equal(args.book,true);assert.equal(args.dwg,false);
+  assert.ok(!app.nodes.csDxfPath);
+  assert.equal(app.nodes.csCsvPath.textContent,csv);
+  assert.match(app.html,/2 张 DXF 分别保存在上方目录/);
+  assert.match(app.html,/多页 PDF/);
+  assert.doesNotMatch(app.html,/null|undefined/);
+});
+
+test('A single page within a batch exposes DXF plus CSV and keeps DWG available',async()=>{
+  const app=setup({result:{csv:folder+'\\断面索引.csv'}});
+  await app.done();
+  const n=app.nodes;
+  n.csVolume.value='1';n.csVolume.onchange();await app.done();
+  n.csBook.checked=false;n.csBook.onchange();assert.equal(n.csDwg.disabled,false);
+  await app.publish();
+  assert.ok(app.nodes.csDxfPath&&app.nodes.csCsvPath);
+  assert.equal(app.calls.at(-1).args.source.batch,1);
+  assert.equal(app.calls.at(-1).args.book,false);
+});
+
+test('Stale export credentials are rejected before exposing any action',async()=>{
+  for(const result of [{ticket:'wrong'},{manifest_sha256:'wrong'},{ok:false}]){
+    const app=setup({result,native:true});
+    await assert.rejects(app.publish(),/导出记录/);
+    assert.ok(!app.nodes.csFolder&&!app.nodes.csDir);
+    assert.ok(app.nodes.csPublish);
+  }
+});
+
+test('A late clipboard denial cannot steal selection after navigation or another click',async()=>{
+  let reject;
+  const app=setup({write:()=>new Promise((_,fail)=>{reject=fail;})});
+  await app.publish();
+  const pending=app.nodes.csPdfPathCopy.onclick();
+  app.nodes.csSelectFolder.onclick();
+  reject(Error('denied'));await pending;
+  assert.equal(app.selection.toString(),folder);
+  const other=app.nodes.csDxfPathCopy.onclick();
+  app.dialog.open=false;
+  reject(Error('closed'));await other;
+  assert.equal(app.selection.toString(),folder);
+});
+
+// The simulated progress row consumes viewport height while run() is busy.
+// Reading scroll coordinates too early makes a stationary view drift every page.
+function viewport(app){
+  const n=app.nodes,p=n.csPaper,img=n.csImage;
+  let z=1,x=0,y=0;
+  Object.assign(p,{clientWidth:500,clientHeight:340,
+    style:{setProperty(k,v){if(k==='--cs-factor')z=Number(v);}},
+    scrollTo(u,v){x=u;y=v;},
+    scrollBy(u,v){x+=u;y+=v;},
+    getBoundingClientRect:()=>({left:0,top:0,width:p.clientWidth,height:p.clientHeight})});
+  Object.defineProperties(p,{scrollLeft:{get:()=>x},scrollTop:{get:()=>y}});
+  const rect=()=>{const h=app.progress?250:340;return {left:-x,top:-y,width:h*1.414*z,height:h*z}};
+  Object.assign(img,{getBoundingClientRect:rect,hasPointerCapture:()=>false,setPointerCapture(){}});
+  return {center(){const q=rect();return [(250+x)/q.width,(170+y)/q.height];},get factor(){return z;},get x(){return x;}};
+}
+
+test('zoom, drag, keyboard and color changes leave the export geometry and page unchanged',async()=>{
+  const app=setup();await app.done();const n=app.nodes,view=viewport(app);
+  n.csPlus.onclick();n.csPlus.onclick();assert.equal(view.factor,1.6);
+  const start=view.x;
+  n.csImage.onpointerdown({button:0,isPrimary:true,pointerId:7,clientX:200,clientY:100,pointerType:'mouse'});
+  n.csImage.onpointermove({pointerId:7,clientX:148,clientY:88});
+  n.csImage.onpointerup({pointerId:7});n.csImage.onclick({clientX:148,clientY:88});
+  assert.equal(view.factor,1.6);assert.equal(view.x,start+52);
+  const before=view.center();
+  n.csPage.value=String(app.calls[0].args.page);n.csMono.onclick();await app.done();await Promise.resolve();
+  assert.equal(view.factor,1.6);assert.deepEqual(view.center(),before);
+  assert.ok(app.calls[1].args.mono);assert.equal(app.calls[1].args.page,app.calls[0].args.page);
+  n.cadPrint.onkeydown({target:n.csPaper,key:'0',preventDefault(){}});
+  assert.equal(view.factor,1);assert.equal(n.csZoom.textContent,'100%');
+  await app.publish();
+  const sent=app.calls.at(-1).args;
+  assert.equal(sent.page,app.calls[0].args.page);assert.equal(sent.ticket,ticket);
+  assert.ok(!Object.hasOwn(sent,'scale')&&!Object.hasOwn(sent,'zoom'));
+});
+
+test('the same area stays centered across volume pages after the progress row is removed',async()=>{
+  const app=setup();await app.done();const n=app.nodes,view=viewport(app);
+  n.csVolume.value='0';n.csVolume.onchange();await app.done();await Promise.resolve();
+  n.csPage.selectedIndex=0;n.csFocus.onclick();
+  assert.equal(n.csPublish.hidden,true);
+  n.csRegions.onclick({target:{closest:()=>({dataset:{region:'side'}})}});
+  const before=view.center(),level=view.factor;
+  assert.ok(level>1);
+  await n.csNext.onclick();assert.equal(n.csPage.selectedIndex,1);
+  assert.ok(n.csNext.disabled);assert.deepEqual(view.center(),before);
+  assert.equal(view.factor,level);assert.equal(app.calls.at(-1).args.source.batch,0);
+  const count=app.calls.length;await n.csNext.onclick();assert.equal(app.calls.length,count);
+  await n.csPrev.onclick();assert.equal(n.csPage.selectedIndex,0);assert.ok(n.csPrev.disabled);
+  assert.deepEqual(view.center(),before);
+  n.csReturn.onclick();assert.ok(!n.csPublish.hidden&&n.csBook.checked);
+});
+
+test('zoom controls retain keyboard navigation without intercepting selects or text input',async()=>{
+  const app=setup();await app.done();const n=app.nodes,view=viewport(app);
+  function press(target,key,o={}){
+    let handled=false;
+    n.cadPrint.onkeydown({target,key,...o,preventDefault(){handled=true;}});
+    return handled;
+  }
+  n.csPlus.onclick();assert.equal(view.factor,1.25);
+  assert.ok(!press(n.csPage,'0'));assert.ok(!press(n.csSource,'PageDown'));
+  assert.ok(!press(n.csPlus,'0',{ctrlKey:true}));assert.ok(!press(n.csZoom,'0',{isComposing:true}));
+  assert.equal(view.factor,1.25);assert.ok(press(n.csPlus,'0'));assert.equal(view.factor,1);
+  assert.ok(press(n.csMinus,'+'));assert.equal(view.factor,1.25);
+  n.csVolume.value='0';n.csVolume.onchange();await app.done();await Promise.resolve();
+  n.csPage.selectedIndex=0;
+  assert.ok(press(n.csZoom,'PageDown'));await app.done();await Promise.resolve();
+  assert.equal(n.csPage.selectedIndex,1);assert.ok(press(n.csPrev,'PageUp'));await app.done();
+  assert.equal(n.csPage.selectedIndex,0);
+});

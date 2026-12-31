@@ -350,7 +350,7 @@ class Desk:
             data['positions']=True
             data['road_outline']=True
             data['cad_sheets']=True
-            data['desk_patch']=VERSION+'-r3'
+            data['desk_patch']=VERSION+'-r4'
         return data
 
     def attach(self,result):

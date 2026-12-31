@@ -1041,17 +1041,28 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  }
  function findTools(){
    const g=pick();if(!g)return;
+   const scope=home.workspace_id;
    const enabled=new Set(tabsOf(g).map(row=>row[0]));
    const active=activeTab();
    const matches=[];
    const folded=new Set([...tools.querySelectorAll('.pc-tabs button[hidden]')].map(el=>el.dataset.do.slice(3)));
    const stock=catalogGroups.map(([title,rows])=>[title,rows.filter(([key])=>!folded.has(key))]);
    if(folded.size)stock.unshift(['已选 · 工具栏已收起',tabsOf(g).filter(([key])=>folded.has(key))]);
+   // Dialog actions are not project tabs. Recheck the same entry points on activation.
+   const links=[];
+   function link(key,label,ico,hint,aliases,available){
+     if(available())links.push([key,label,ico,hint,aliases,available]);
+   }
+   link('cad-sheet','CAD 出图','doc','预览 A3 图纸，导出 DXF、PDF 或核验 DWG',
+     'CAD出图 CAD导出 导出CAD 导出图纸 图册 打印 导出DXF 导出PDF 导出DWG',()=>cadSheets?.available(pick()));
+   link('lessons','教学项目','book','查看露天采场与地下井巷教学项目',
+     '双教学 教学案例 教学示例 露天教学 地下教学 云岫',()=>dualTeaching()&&lines().some(v=>v.view==='yunxiu'));
+   if(links.length)stock.push(['快捷入口',links]);
    const groups=stock.filter(([,rows])=>rows.length).map(([title,rows])=>{
-     const list=rows.map(([key,label,ico,hint])=>{
+     const list=rows.map(([key,label,ico,hint,aliases,available])=>{
        const original=catalogGroups.find(([,group])=>group.some(row=>row[0]===key))?.[0]||'';
-       const i=matches.push({key,text:[title,original,label,hint,oldTerms[key]||''].join(' ').toLowerCase()})-1;
-       const status=key===active?'当前':!enabled.has(key)?'临时打开':folded.has(key)?'已收起':'';
+       const i=matches.push({key,available,text:[title,original,label,hint,aliases||oldTerms[key]||''].join(' ').toLowerCase()})-1;
+       const status=available?'':key===active?'当前':!enabled.has(key)?'临时打开':folded.has(key)?'已收起':'';
        return '<button type="button" class="pc-hit" data-item="'+i+'">'+icon(ico)+'<span><b>'+esc(label)+'</b>'+
          '<small>'+esc(hint)+'</small></span><em>'+status+'</em>'+icon('right')+'</button>';
      }).join('');
@@ -1063,7 +1074,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
       '<div id="pcFindHits">'+groups+'<p id="pcFindEmpty" hidden>没有找到。可以试试“道路”或“通风”。</p></div></div>',
       '<span class="pc-keys">↑ ↓ 选择　Enter 打开　Esc 退出</span>'+btn('pc-manage','工具设置','adjust','framed'));
    searchList(matches, item=>{
-     close();act({dataset:{do:'pc-'+item.key}});
+     if(item.available&&(home.workspace_id!==scope||pick()?.name!==g.name||!item.available()))
+       return fail(Error('当前项目或可用工具已变化，请重新查找。'));
+     try{close();act({dataset:{do:'pc-'+item.key}});}catch(err){fail(err);}
    });
  }
  async function openFound(item){
@@ -1228,7 +1241,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      visible[at]?.scrollIntoView({block:'nearest'});
    };
    const update=()=>{
-     const terms=q.value.trim().toLowerCase().split(/\s+/);
+     const terms=q.value.normalize('NFKC').trim().toLowerCase().split(/\s+/);
      visible=[];
      for(const [i,hit] of nodes.entries()){
        hit.hidden=!terms.every(t=>matches[i].text.includes(t));
@@ -1663,7 +1676,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
 
  async function choose(name,prefer='',axis=null,resume=false){
    draftGuard();
-   const g=lines().find(p=>p.name===name)||lines()[0];
+   const g=name?lines().find(p=>p.name===name):lines()[0];
+   if(name&&!g)throw Error('找不到指定项目，请刷新项目目录后重试。');
    if(!g)return;
    use(g.name);
    // Explicit links and the other workbench's page always take precedence.
