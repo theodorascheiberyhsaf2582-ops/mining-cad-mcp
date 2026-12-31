@@ -305,6 +305,109 @@ class Publication(_Fixture):
         profile=next(op["xy"] for op in sheet["ops"] if op["layer"]=="PROFILE_TRACE")
         self.assertLess(abs(profile[-1][1]-profile[0][1]),.15)
 
+    def test_centre_reading_is_measured_independently_of_endpoints(self):
+        for design, ground, expected in [(301, 336.185, "+35.185"), (301, 280.25, "-20.750"),
+                                          (301, 300.9999, "0.000")]:
+            data = road_data()
+            data["check"] = {"ground_checked": True, "station_count": 3}
+            data["gaps"] = [[50, "right", 3.834]]
+            data["sections"][1][6:] = [[[0, ground], [-4, 300.9]], [[0, ground], [4, 304.734]], 0., 3.834]
+            original = deepcopy(data)
+            sheet = cad.cross_sheet(data, "教学道路", "a"*64, 1)
+            values = [o["value"] for o in sheet["ops"] if o["layer"] == "TABLE_TEXT"]
+            self.assertIn(f"{design:.3f}", values)
+            self.assertIn(f"{ground:.3f}", values)
+            self.assertEqual(values[values.index("中桩高差 / m")+1], expected)
+            self.assertIn("+3.834", values)
+            self.assertIn("中桩 ΔZ "+expected+" m", sheet["detail"])
+            self.assertEqual(sheet["cross"]["status"], ["已对照", "待核"])
+            layers = {o["layer"] for o in sheet["ops"]}
+            self.assertEqual("CENTER_GROUND" in layers, expected != "0.000")
+            self.assertEqual("CENTER_DIFFERENCE" in layers, expected != "0.000")
+            self.assertEqual(data, original)
+
+    def test_missing_oblique_or_unverified_centres_are_not_reconstructed(self):
+        for left, right, verified, count in [
+                ([], [[0, 303]], True, 3), ([[0, 303]], [], True, 3),
+                ([[0, 303]], [[0, 303.000001]], True, 3),
+                ([[-.00001, 303]], [[0, 303]], True, 3),
+                ([[0, 303]], [[0, 303]], False, 3),
+                ([[0, 303]], [[0, 303]], True, 2)]:
+            data = road_data()
+            data["check"] = {"ground_checked": verified, "station_count": count}
+            data["sections"][1][6:] = [left, right, .1, .2]
+            sheet = cad.cross_sheet(data, "教学道路", "b"*64, 1, series=True)
+            self.assertIn("中桩 ΔZ 缺测", sheet["detail"])
+            self.assertEqual(sheet["code"], "RD-02-0002")
+            self.assertFalse(any(o["layer"] in {"CENTER_DIFFERENCE", "CENTER_GROUND", "CENTER_READING"}
+                                 for o in sheet["ops"]))
+            self.assertEqual(sheet["cross"]["gaps"], [.1, .2])
+
+    def test_centre_badges_yield_to_protected_lines_and_dimensions(self):
+        h = cad.Sheet("RD-02", "横断面", "教学道路", "b"*64, "道路", True)
+        h.extent = (40, 50, 270, 240)
+        original = len(h.ops)
+        args = (h, 140, 65, 210, "中桩 ΔZ +16.234 m")
+        self.assertFalse(cad._centre_note(h, 140, 65, 81, "短间距"))
+        h.protect([(140, 60), (140, 225)], 1.)
+        self.assertFalse(cad._centre_note(*args))
+        h.obstacles.clear()
+        h.blocked.append((120, 60, 160, 225))
+        self.assertFalse(cad._centre_note(*args))
+        self.assertEqual(len(h.ops), original)
+        h.blocked.clear()
+        self.assertTrue(cad._centre_note(*args))
+        self.assertEqual([o["layer"] for o in h.ops[-2:]], ["LABEL_BOX", "CENTER_READING"])
+        self.assertEqual(h.ops[-1]["value"], args[-1])
+
+    def test_station_cursor_matches_real_book_order(self):
+        values = [[0, "right", .03], [100, "left", -.02], [0, "left", .41]]
+        self.road["sections"][0][8:10] = [.41, .03]
+        self.road["sections"][2][8:10] = [-.02, None]
+        self.road["gaps"] = values
+        road = self.refs["road"]
+        with patch.object(cad, "BATCH_SIZE", 1):
+            for page in (0, 1, 2):
+                result = self.call(self.args("road", page=page))
+                cursor = result["road_position"]
+                self.assertEqual((cursor["index"], cursor["station"], cursor["label"]), (1, 50, "K0+050.000"))
+                self.assertIsNone(cursor["current"])
+                self.assertEqual(result["pending_book"]["total"], 2)
+                self.assertNotIn("position", result["pending_book"])
+                for name, batch, index in (("before", 0, 0), ("after", 1, 2)):
+                    marker = cursor[name]
+                    self.assertEqual((marker["batch"], marker["page"], marker["index"]), (batch, 0, index))
+                    ref = dict(road, batch=marker["batch"])
+                    ref.pop("index")
+                    book = self.call(self.args("road", source=ref, page=marker["page"]))
+                    self.assertEqual(book["road_position"], {k: marker[k] for k in ("index", "label", "station")})
+                    self.assertEqual(book["pages"][0]["code"], "RD-02-"+str(index+1).zfill(4))
+                    self.assertNotIn("position", book["pending_book"])
+            current = self.call(self.args("road", source=dict(road, index=2)))["road_position"]
+            self.assertEqual(current["current"], cursor["after"])
+            self.assertIsNone(current["after"])
+        self.assertFalse(self.out.exists())
+
+    def test_station_cursor_boundary_and_duplicate_rounded_labels(self):
+        data = dict(sections=[[float(i)] for i in range(104)])
+        data["sections"][49][0] = 49.0001
+        data["sections"][50][0] = 49.0004
+        ids = list(range(103))
+        left = cad._road_position(data, ids, 49)
+        right = cad._road_position(data, ids, 50)
+        self.assertEqual(left["after"], right["current"])
+        self.assertEqual(left["current"], right["before"])
+        self.assertEqual(left["label"], right["label"])
+        self.assertNotEqual(left["station"], right["station"])
+        self.assertEqual((left["current"]["batch"], left["current"]["page"]), (0, 49))
+        self.assertEqual((right["current"]["batch"], right["current"]["page"]), (1, 0))
+        last = cad._road_position(data, ids, 103)
+        self.assertIsNone(last["current"])
+        self.assertIsNone(last["after"])
+        self.assertEqual((last["before"]["batch"], last["before"]["page"]), (2, 2))
+        blank = cad._road_position(data, [], 0)
+        self.assertTrue(all(blank[k] is None for k in ("current", "before", "after")))
+
     def test_road_review_book_has_one_row_per_station(self):
         import csv
         ref = dict(self.refs["road"], batch=0)

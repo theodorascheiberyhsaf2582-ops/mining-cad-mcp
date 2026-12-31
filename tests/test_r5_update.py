@@ -60,6 +60,7 @@ class Upgrade(unittest.TestCase):
         self.assets[self.restore.RUNTIME+"python.exe"] = b"runtime"
         old = self.assets | {k: b"old" for k in b.EDIT | r3.DUAL}
         old.update({"manage.py": b"manager", "skills/3dmine-control/SKILL.md": b"skill",
+                    b.UI+"desk_view.js": b"// view", b.UI+"desk_navigation.py": b"# navigation",
                     r3.EXE: b"r3 desktop", b.UI+"unchanged.css": b"style"})
         for key, count in b.LESSON.items():
             old[key] = b"# " + b"2.9.16-r4 " * count

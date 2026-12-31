@@ -370,12 +370,13 @@ class Desk:
             data['project_bar']=desk_navigation.project_bar(self.work,data['projects'])
             data['theme']=desk_navigation.desk_theme(self.work)
             data['positions']=True
+            data['road_frame']=True
             data['road_outline']=True
             data['cad_sheets']=True
             data['cad_vectors']=True
             data['cad_profiles']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r6'
+            data['desk_patch']=VERSION+'-r7'
         return data
 
     def attach(self,result):

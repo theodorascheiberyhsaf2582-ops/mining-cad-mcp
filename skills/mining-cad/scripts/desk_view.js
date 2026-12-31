@@ -1330,12 +1330,52 @@ return {rows,adjacent,chainage,table};
   const models = new WeakMap(), frames = new WeakMap();
   const finite = Number.isFinite;
   const font = size => size + 'px "Segoe UI","Microsoft YaHei UI",sans-serif';
-  const light = {text:'#51666e', grid:'#d9e4e5', line:'#0c796c', fill:'16,145,126',
+  const light = {text:'#51666e', grid:'#d9e4e5', line:'#0c796c', ground:'#9c491e', fill:'16,145,126',
     left:'#c35a35', right:'#ac7014', paper:'#f9fbfb', cursor:'#155ba9'};
-  const dark = {text:'#b1c6cc', grid:'#354550', line:'#6cddc9', fill:'59,192,173',
+  const dark = {text:'#b1c6cc', grid:'#354550', line:'#6cddc9', ground:'#f4bc84', fill:'59,192,173',
     left:'#ff997c', right:'#f4c26b', paper:'#1b2127', cursor:'#8cc4ff'};
 
   const label=window.MineView.station;
+
+  // Same centre samples as cad_longitudinal.py. The DMX elevation is already
+  // absolute. Endpoint deltas, terrain contours and adjacent rows are unrelated.
+  const valid=v=>finite(v)&&Math.abs(v)<1e10;
+  function groundVerified(data){
+    const check=data.check;
+    return check?.ground_checked===true&&
+      (check.station_count===undefined||check.station_count===data.sections.length);
+  }
+  function reading(data,index){
+    const rows=data?.sections,o=data?.origin,p=data?.points;
+    if(!Array.isArray(rows)||!Number.isSafeInteger(index)||index<0||index>=rows.length||
+       !Array.isArray(o)||o.length!==3||!o.every(valid)||
+       !(Array.isArray(p)||ArrayBuffer.isView(p))||p.length%3)return null;
+    const r=rows[index],station=r?.[0],center=r?.[1];
+    if(!Array.isArray(r)||!valid(station)||!Number.isSafeInteger(center)||center<0||
+       center>=p.length/3)return null;
+    const k=center*3;
+    if(!valid(p[k])||!valid(p[k+1])||!valid(p[k+2]))return null;
+    const design=o[2]+p[k+2];
+    if(!valid(design))return null;
+    let ground=null;
+    if(r.length===10&&groundVerified(data)){
+      const first=line=>Array.isArray(line)?line[0]:null;
+      const l=first(r[6]),u=first(r[7]);
+      if(Array.isArray(l)&&Array.isArray(u)&&l.length===2&&u.length===2&&
+         l[0]===0&&u[0]===0&&valid(l[1])&&l[1]===u[1])ground=l[1];
+    }
+    return {index,station,design,ground,difference:ground===null?null:ground-design};
+  }
+
+  function formatElevation(value,signed=false){
+    if(!finite(value))return '缺测';
+    const a=Math.abs(value);
+    if(a<.0005)return '0.000';
+    // Match RD-03's .3f (nearest, ties to even). Exact binary half-mm
+    // ties are odd multiples of 1/16 m. Only 1 mod 4 rounds down.
+    const rounded=a*16%4===1?Math.floor(a*1000)/1000:a;
+    return (value<0?'-':signed?'+':'')+rounded.toFixed(3);
+  }
 
   // The desk's nearest() chooses the higher station in a tie. At duplicate
   // stations always select the first valid row, keeping all rows drawable.
@@ -1355,17 +1395,15 @@ return {rows,adjacent,chainage,table};
     if (models.has(data)) return models.get(data);
     const rows = [], byIndex = [];
     let min = Infinity, max = -Infinity;
-    const base = data.origin?.[2];
-    if (!finite(base) || !data.points) return null;
-    data.sections.forEach((r, i) => {
-      const x = r?.[0], center = r?.[1];
-      if (!finite(x) || !Number.isSafeInteger(center) || center < 0) return;
-      const dz = data.points[center * 3 + 2];
-      if (!finite(dz) || !finite(base + dz)) return;
-      const z = base + dz;
-      min = Math.min(min, z);
-      max = Math.max(max, z);
-      rows.push(byIndex[i] = {x, z, i, first:0, sides:0});
+    let known=0;
+    data.sections.forEach((_, i) => {
+      const sample=reading(data,i);
+      if(!sample)return;
+      const {station:x,design:z,ground}=sample;
+      min=Math.min(min,z,ground??z);
+      max=Math.max(max,z,ground??z);
+      if(ground!==null)known++;
+      rows.push(byIndex[i] = {x, z, ground, i, first:0, sides:0});
     });
     if (!rows.length) return null;
     rows.sort((a, b) => a.x - b.x || a.i - b.i);
@@ -1382,7 +1420,12 @@ return {rows,adjacent,chainage,table};
     }
     const start = rows[0].x, end = rows[rows.length - 1].x;
     if (!finite(end - start) || !finite(max - min)) return null;
-    const model = {rows, byIndex, min, max, start, end, sides};
+    // As on RD-03, sub-millimetre differences must not look like steep ramps.
+    if(known&&max-min<1){
+      const mid=(min+max)/2;
+      min=mid-.5;max=mid+.5;
+    }
+    const model = {rows, byIndex, min, max, start, end, sides, known, verified:groundVerified(data)};
     models.set(data, model);
     return model;
   }
@@ -1506,38 +1549,88 @@ return {rows,adjacent,chainage,table};
     gradient.addColorStop(0, 'rgba(' + c.fill + ',.24)');
     gradient.addColorStop(1, 'rgba(' + c.fill + ',.035)');
     g.beginPath();
-    g.moveTo(X(rows[0].x), Y(rows[0].z));
-    for (let i = 1; i < rows.length; i++) g.lineTo(X(rows[i].x), Y(rows[i].z));
+    const adjacent=(a,b)=>a&&b&&a.i+1===b.i&&a.x<b.x;
+    let continuous=true;
+    for (let i=0;i<rows.length;i++) {
+      const p=rows[i],x=X(p.x),y=Y(p.z);
+      if(adjacent(rows[i-1],p))g.lineTo(x,y);
+      else {g.moveTo(x,y);if(i)continuous=false;}
+    }
     g.strokeStyle = c.line;
     g.lineWidth = 2;
     g.lineJoin = g.lineCap = 'round';
     g.stroke();
-    g.lineTo(X(model.end), bottom + 5);
-    g.lineTo(X(model.start), bottom + 5);
-    g.closePath();
-    g.fillStyle = gradient;
+    if(continuous){
+      g.lineTo(X(model.end), bottom + 5);
+      g.lineTo(X(model.start), bottom + 5);
+      g.closePath();
+      g.fillStyle = gradient;
+      g.fill();
+    }
+    if(!model.known)return;
+    // Break at every gap. Thin only the dot symbols, never the line vertices.
+    const joins=(a,b)=>adjacent(a,b)&&a.ground!==null&&b.ground!==null;
+    g.beginPath();
+    for(let i=0;i<rows.length;i++){
+      const p=rows[i];
+      if(p.ground===null)continue;
+      if(joins(rows[i-1],p))g.lineTo(X(p.x),Y(p.ground));
+      else g.moveTo(X(p.x),Y(p.ground));
+    }
+    g.strokeStyle=c.ground;g.lineWidth=1.6;
+    g.setLineDash([5,3]);g.stroke();g.setLineDash([]);
+    g.beginPath();g.fillStyle=c.ground;
+    let last=-Infinity;
+    for(let i=0;i<rows.length;i++){
+      const p=rows[i];
+      if(p.ground===null)continue;
+      const x=X(p.x),y=Y(p.ground),before=joins(rows[i-1],p),after=joins(p,rows[i+1]);
+      if(before&&after&&(x-last<12||X(rows[i+1].x)-x<6))continue;
+      const radius=!before&&!after?2.4:1.6;
+      g.moveTo(x+radius,y);g.arc(x,y,radius,0,Math.PI*2);last=x;
+    }
     g.fill();
   }
 
   function selection(g, f, c, index) {
     const {model, size, w, top, bottom, X, Y} = f;
-    const row = model.byIndex[index] || model.rows[0];
-    const x = X(row.x), y = Y(row.z);
+    const row = model.byIndex[index];
     g.font = font(w < 390 ? 10 : size + 1);
     g.textBaseline = 'middle';
     g.textAlign = 'left';
-    g.fillStyle = c.line;
-    const title = '中桩高程 (m)   /   桩号 (m)   ·   非等比';
-    const short = '中桩高程(m)  桩号(m)  非等比';
-    const chain = label(row.x), detail = chain + '    ' + row.z.toFixed(3) + ' m';
-    const width = s => g.measureText(s).width;
-    const name = width(title) + width(detail) < w - 36 ? title : short;
-    const info = width(name) + width(detail) < w - 36 ? detail : chain;
-    const space = Math.max(w * .38, w - 36 - width(info));
-    g.fillText(name, 10, 11, space);
-    g.textAlign = 'right';
-    g.fillStyle = c.cursor;
-    g.fillText(info, w - 10, 11, w - 36 - Math.min(space, width(name)));
+    if(!row){
+      g.fillStyle=c.text;
+      g.fillText('当前断面缺少有效高程 · 非等比',8,11,w-16);
+      return;
+    }
+    const x = X(row.x), y = Y(row.z);
+    const chain=label(row.x),ground=row.ground;
+    const width=s=>g.measureText(s).width;
+    const missing=ground===null,delta=missing?null:ground-row.z;
+    const design='设计 '+formatElevation(row.z)+' m';
+    const terrain=missing?(model.verified?'原地面缺测':'原地面未核'):'原地面 '+formatElevation(ground)+' m';
+    const scale='桩号 / 中桩高程 (m) · 非等比';
+    const diff=missing?'':'地面减设计 '+formatElevation(delta,true)+' m';
+    const options=[[design,terrain,diff,scale],[design,terrain,'',scale],
+      ['设计',missing?terrain:'原地面','','桩号/中桩高程(m) · 非等比']];
+    const span=a=>a.reduce((n,s)=>n+(s?width(s)+10:0),0)+width(chain)+52;
+    const parts=options.find(a=>span(a)<=w)||options.at(-1);
+    const k=Math.min(1,w/span(parts));
+    let pen=8*k;
+    for(let j=0;j<parts.length;j++){
+      const s=parts[j];
+      if(!s)continue;
+      g.fillStyle=j===0?c.line:j===1?c.ground:c.text;
+      if(j<2&&(j===0||model.known)){
+        g.strokeStyle=g.fillStyle;g.lineWidth=2;
+        g.setLineDash(j?[4,2]:[]);
+        g.beginPath();g.moveTo(pen,11);g.lineTo(pen+13*k,11);g.stroke();
+        g.setLineDash([]);pen+=18*k;
+      }else if(j===1)g.fillStyle=c.text;
+      g.fillText(s,pen,11,width(s)*k);pen+=(width(s)+10)*k;
+    }
+    g.fillStyle=c.cursor;g.textAlign='right';
+    g.fillText(chain,w-8*k,11,width(chain)*k);
     g.strokeStyle = c.cursor;
     g.lineWidth = 1.5;
     g.setLineDash([4, 3]);
@@ -1545,6 +1638,10 @@ return {rows,adjacent,chainage,table};
     g.moveTo(x, top - 4); g.lineTo(x, bottom + 5);
     g.stroke();
     g.setLineDash([]);
+    if(!missing){
+      g.beginPath();g.arc(x,Y(ground),Math.abs(Y(ground)-y)<5?6:4,0,2*Math.PI);
+      g.strokeStyle=c.ground;g.lineWidth=2;g.stroke();
+    }
     g.beginPath();
     g.arc(x, y, 4, 0, 2 * Math.PI);
     g.fill();
@@ -1587,5 +1684,5 @@ return {rows,adjacent,chainage,table};
     }
     g.restore();
   }
-  root.MineRoadProfile = Object.freeze({draw, hit});
+  root.MineRoadProfile = Object.freeze({draw, hit, reading, formatElevation});
 })(window);

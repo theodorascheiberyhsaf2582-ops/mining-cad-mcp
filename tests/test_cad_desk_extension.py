@@ -66,6 +66,33 @@ class DeskExtension(unittest.TestCase):
         nav._spot_path(nav.location(self.work)).write_bytes(b'bad')
         self.assertEqual(self.call()['view'],mine['view'])
         self.assertNotIn('position',self.call())
+    def test_explicit_road_framing_is_optional_and_replayable(self):
+        page=self.page()
+        value=dict(index=54,pin='a'*64,profile='route')
+        def save(data):
+            return self.call(workspace_id=self.workspace,position=dict(page,value=data))
+        old=save(value)
+        self.assertEqual(self.call()['position']['value'],value)
+        for frame in ('station','all','station'):
+            selection=dict(value,frame=frame)
+            current=save(selection)
+            self.assertNotEqual(old['stamp'],current['stamp'])
+            self.assertEqual(self.call()['position']['value'],selection)
+            self.assertEqual(old['page_stamp'],current['page_stamp'])
+            old=current
+        for invalid in (None,True,[],{},'focus','url','file','',0,1):
+            with self.assertRaises(ValueError):save(dict(value,frame=invalid))
+        self.assertEqual(self.call()['position'],old)
+        self.assertTrue(save(dict(value,frame='station',pin='f'*64))['stale'])
+        self.assertTrue(save(dict(value,frame='all',index=101))['stale'])
+        mine=self.page('mine')
+        with self.assertRaises(ValueError):
+            self.call(workspace_id=self.workspace,
+                      position=dict(mine,value=dict(pin='b'*64,airway=88,frame='station')))
+        self.assertTrue(save(dict(value,frame='all'))['stale'])
+        self.assertNotIn('position',self.call())
+        self.assertFalse(list(self.work.iterdir()))
+
     def test_invalid_and_stale_positions_do_not_replace_valid_selection(self):
         slot=self.page()
         value=dict(pin='a'*64,index=45,profile='cross')

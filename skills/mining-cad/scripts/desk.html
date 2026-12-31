@@ -78,6 +78,17 @@
       <button data-do="screen" title="收起或展开侧栏"><i data-i="max"></i></button>
     </div>
     <div id="shadeReadout" hidden></div>
+    <div id="stationDock" role="dialog" aria-label="核对定位桩号" hidden>
+      <div id="stationMessage" aria-live="polite" aria-atomic="true">
+        <div><strong id="stationState"></strong><span id="stationActive"></span></div>
+        <span id="stationNote"></span>
+      </div>
+      <select id="stationChoices" aria-label="定位到实际断面" hidden></select>
+      <div class="station-actions">
+        <button type="button" id="stationCancel" class="framed" title="撤销输入，保留当前桩号（Esc）">保留原桩</button>
+        <button type="button" id="stationApply" class="primary" title="确认定位（Enter）">定位</button>
+      </div>
+    </div>
     <div id="vBottom"><div id="legend"></div><span id="scale"></span></div>
     <div id="empty" hidden></div>
     <div id="overlay" hidden><div class="spin"></div><span id="task"></span></div>
@@ -85,7 +96,7 @@
   <section id="profile" hidden>
     <div class="sectbar">
       <button class="icon" data-do="prev" title="上一桩"><i data-i="left"></i></button>
-      <input id="chainage" aria-label="输入桩号，按回车定位" title="输入桩号或米数，按回车定位">
+      <input id="chainage" aria-controls="stationDock" role="combobox" aria-autocomplete="none" aria-expanded="false" aria-haspopup="dialog" autocomplete="off" maxlength="48" aria-label="输入桩号，回车定位，Esc 保留原桩" title="输入桩号或米数，按回车定位">
       <button class="icon" data-do="next" title="下一桩"><i data-i="right"></i></button>
       <input type="range" id="slider" min="0" max="1" step="1" aria-label="选择横断面">
       <button id="track" data-do="track" title="始终跟随当前桩"><i data-i="aim"></i><span>跟随</span></button>

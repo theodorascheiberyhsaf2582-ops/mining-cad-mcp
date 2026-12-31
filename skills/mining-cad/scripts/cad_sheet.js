@@ -213,6 +213,12 @@ if(!snapshot)cadSheets=(()=>{
         '<span class="cs-meter-help">← → 选点 · Enter 确认 · N 换邻点 · 再选重测 · Esc 退出</span></div></div><div class="cs-config">'+
       field('出图来源','<select id="csSource"'+(rows.length===1?' disabled':'')+'>'+options+'</select>')+
       '<label id="csRange" class="field" hidden><small>出图范围</small><select id="csVolume"></select></label>'+
+      '<section id="csRoadStep" aria-label="联查横断面" hidden>'+
+        '<strong id="csRoadAt"></strong><small id="csRoadWhere"></small>'+
+        button('csRoadThis','','framed','hidden')+
+        button('csRoadBack','','framed','hidden')+
+        button('csRoadAhead','','framed','hidden')+
+        button('csRoadOrigin','','framed','hidden')+'</section>'+
       field('图纸','<select id="csPage" disabled></select>')+
       '<div class="cs-colors" role="group" aria-label="图纸配色">'+
         button('csColor','彩色','', 'aria-pressed="true"')+button('csMono','灰度','','aria-pressed="false"')+'</div>'+
@@ -236,6 +242,72 @@ if(!snapshot)cadSheets=(()=>{
     };
     let current=null,mono=false,sheetCode='';
     const inSeries=()=>!scope.hidden&&volume.value!=='';
+    const routeBox=$('csRoadStep'),stationLabel=$('csRoadAt'),where=$('csRoadWhere');
+    let routeOrigin=null,displayedPoint=null;
+    const fitsPoint=q=>q&&Number.isSafeInteger(q.index)&&q.index>=0&&
+      Number.isFinite(q.station)&&typeof q.label==='string'&&/^-?K\d+\+\d{3}\.\d{3}$/.test(q.label);
+    function samePoint(a,b){return !!(a&&b&&a.index===b.index&&a.station===b.station&&a.label===b.label);}
+    function verifiedPoint(r,ref,wanted){
+      if(ref.type!=='road')return null;
+      const p=r.road_position,v=r.pending_book;
+      if(p==null&&!wanted)return null; // An earlier service can still preview a plan.
+      const bad=()=>{throw Error('断面或分册与所选桩号不符，请关闭出图窗口并重新载入道路。');};
+      if(!fitsPoint(p)||r.source_sha256!==ref.pin||!v||!Number.isSafeInteger(v.total)||v.total<0||
+         !Number.isSafeInteger(v.size)||v.size<=0||v.volumes!==Math.ceil(v.total/v.size))bad();
+      if(ref.batch!=null){
+        if(v.batch!==ref.batch||r.page>=Math.min(v.size,v.total-ref.batch*v.size)||
+           r.pages.length!==Math.min(v.size,v.total-ref.batch*v.size)||
+           r.pages[r.page].code!=='RD-02-'+String(p.index+1).padStart(4,'0'))bad();
+        if(wanted&&(!samePoint(p,wanted)||r.page!==wanted.page||ref.batch!==wanted.batch))bad();
+      }else{
+        if(v.batch!=null||ref.index!==p.index||wanted&&!samePoint(p,wanted))bad();
+        for(const link of [p.before,p.current,p.after]){
+          if(link==null)continue;
+          if(!fitsPoint(link)||!Number.isSafeInteger(link.batch)||link.batch<0||link.batch>=v.volumes||
+             !Number.isSafeInteger(link.page)||link.page<0||link.page>=v.size||link.batch*v.size+link.page>=v.total)bad();
+        }
+        if(p.current&&!samePoint(p,p.current)||p.before&&p.before.index>=p.index||p.after&&p.after.index<=p.index)bad();
+      }
+      return p;
+    }
+    function routeSteps(p,ref,page,v){
+      routeBox.hidden=!p;
+      if(!p){routeOrigin=null;return;}
+      const mark=q=>q.label+' · 断面 '+(q.index+1);
+      const loc=q=>'第 '+(q.batch+1)+' 册 · 第 '+(q.page+1)+' 页';
+      const isBook=ref.batch!=null;
+      if(!isBook)routeOrigin={point:p,page};
+      stationLabel.textContent=(isBook?'图册 ':'选中 ')+mark(p);
+      stationLabel.title='原始里程 '+p.station+' m';
+      where.textContent=isBook?loc({batch:ref.batch,page})+' · '+p.station+' m':
+        (p.station+' m · '+(p.current?'待核，'+loc(p.current):v.total?'本桩未列入待核图册':'本路线未列出待核断面'));
+      const control=(id,link,label)=>{
+        const b=$(id);b.hidden=!link;b.onclick=null;
+        if(!link)return;
+        b.textContent=label+(id==='csRoadThis'?'':mark(link));
+        b.title=loc(link)+' · '+link.station+' m';
+        b.onclick=()=>{
+          if(!active()||!current||busy||inSeries()||current.source!==ref)return;
+          volume.value=String(link.batch);
+          if(!inSeries())return;
+          return preview(link.page,true,false,false,link);
+        };
+      };
+      control('csRoadThis',!isBook&&p.current,'查看本桩待核页');
+      control('csRoadBack',!isBook&&!p.current&&p.before,'前一待核桩 · ');
+      control('csRoadAhead',!isBook&&!p.current&&p.after,'后一待核桩 · ');
+      const backTo=$('csRoadOrigin');
+      backTo.hidden=!(isBook&&routeOrigin);backTo.onclick=null;
+      if(!backTo.hidden){
+        const target=routeOrigin;
+        backTo.textContent='返回'+(['路线平面','单桩横断面','路线纵断面'][target.page]||'路线图')+' · '+target.point.label;
+        backTo.title='返回出图时选中的断面，原始里程 '+target.point.station+' m';
+        backTo.onclick=()=>{
+          if(!active()||!current||busy||!inSeries()||current.source!==ref)return;
+          volume.value='';return preview(target.page,true,false,false,target.point);
+        };
+      }
+    }
     function ranges(info){
       if(!info?.total){scope.hidden=true;volume.innerHTML='';return;}
       const number=rows[+source.value].source.index+1;
@@ -631,7 +703,7 @@ if(!snapshot)cadSheets=(()=>{
     }
     book.onchange=dwg.onchange=formats;
     if(zip)zip.onchange=formats;
-    function preview(page,reset=false,forceBook=false,keepView=false){
+    function preview(page,reset=false,forceBook=false,keepView=false,wanted=null){
       if(busy||!active())return;
       const row=rows[+source.value];
       const last=keepView&&current?{level,at:anchor()}:null;
@@ -641,6 +713,8 @@ if(!snapshot)cadSheets=(()=>{
         book.checked=dwg.checked=false;
         pages.innerHTML='';pages.disabled=true;
       }
+      routeBox.hidden=true;displayedPoint=null;
+      $('csColor').disabled=$('csMono').disabled=true;
       grid=null;caption='';meterMode(false);
       current=null;publish.disabled=zoom.disabled=true;retry.hidden=true;
       zoomTo(0);
@@ -661,6 +735,7 @@ if(!snapshot)cadSheets=(()=>{
           if(!r.ok||r.page!==page||r.mode!==ref.type||r.mono!==mono||!valid(r.ticket)||
              !r.pages?.[page]||!/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(r.preview))
             throw Error('预览数据不完整，请重新读取模型。');
+          const point=verifiedPoint(r,ref,wanted);
           let vector=home.cad_vectors&&imageUrl(r.vectors);
           if(vector){
             img.src=vector;
@@ -680,9 +755,11 @@ if(!snapshot)cadSheets=(()=>{
           img.hidden=false;$('csLoading').hidden=true;
           $('csTitle').textContent=t.code+'　'+t.title;
           ranges(r.pending_book);
+          routeSteps(point,ref,page,r.pending_book);
           const quality=vector?'A3 矢量':'A3';
           const details=t.code==='RD-03'?['不支持量距',r.detail,'横纵比例见图',r.unit,quality]:
             [quality,r.ratio,r.unit,r.detail];
+          if(point)details.splice(t.code==='RD-03'?1:0,0,'断面 '+(point.index+1));
           info.classList.toggle('cs-can-measure',!!grid);
           if(inSeries()){
             const v=r.pending_book;
@@ -695,15 +772,19 @@ if(!snapshot)cadSheets=(()=>{
           if(pages.disabled)book.checked=false;
           $('csPages').textContent='共 '+pages.length+' 张';
           formats();publish.disabled=false;
+          displayedPoint=point&&ref.batch!=null?{...point,batch:ref.batch,page}:point;
+          $('csColor').disabled=$('csMono').disabled=false;
           ready=current;
         }catch(e){
           if(active()){
-            current=null;publish.disabled=true;controls();
+            current=null;displayedPoint=null;
+            $('csColor').disabled=$('csMono').disabled=true;
+            publish.disabled=true;controls();
             if(wide)displayWide(false);
             $('csLoading').textContent='无法预览当前图纸';retry.hidden=false;
             const fallback=page===2&&row.source.type==='road'&&!inSeries()&&reset;
             if(fallback)retry.textContent='改看路线平面';
-            retry.onclick=()=>fallback?preview(0,true):preview(page,false,forceBook);
+            retry.onclick=()=>fallback?preview(0,true):preview(page,false,forceBook,false,wanted);
           }
           throw e;
         }
@@ -715,12 +796,18 @@ if(!snapshot)cadSheets=(()=>{
         else if(wide&&!keepView)frameView('auto');else controls();
       });
     }
-    source.onchange=()=>{ranges(null);preview(rows[+source.value].page,true);};
-    volume.onchange=()=>preview(inSeries()?0:rows[+source.value].page,true,inSeries());
+    source.onchange=()=>{routeOrigin=null;ranges(null);preview(rows[+source.value].page,true);};
+    volume.onchange=()=>{
+      const link=routeOrigin?.point.current;
+      if(inSeries()){
+        const target=link&&link.batch===+volume.value?link:null;
+        preview(target?.page??0,true,true,false,target);
+      }else preview(routeOrigin?.page??rows[+source.value].page,true,false,false,routeOrigin?.point);
+    };
     pages.onchange=()=>preview(+pages.value);
     for(const m of [false,true])$(m?'csMono':'csColor').onclick=()=>{
-      if(m===mono||busy)return;
-      mono=m;preview(pages.length?+pages.value:rows[+source.value].page,false,false,true);
+      if(m===mono||busy||!current||!active())return;
+      mono=m;return preview(current.page,false,false,true,displayedPoint);
     };
     publish.onclick=()=>{
       if(!active()||!current||busy)return;
@@ -737,6 +824,7 @@ if(!snapshot)cadSheets=(()=>{
   }
   return {available:g=>!!sources(g).length||!!(home.cad_sheets&&home.workspace_id&&outdatedMap(g)),open:(g,view)=>{
     if(outdatedMap(g))throw Error('道路版本已变化，请刷新项目并重新选择桩号后出图。');
+    if(hub?.mode()==='road'&&typeof stationReadyForCAD==='function'&&!stationReadyForCAD())return;
     open(sources(g,view||{}));
   },openReport};
 })();

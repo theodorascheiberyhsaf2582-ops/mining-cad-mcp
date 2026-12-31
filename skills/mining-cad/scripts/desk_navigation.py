@@ -340,8 +340,11 @@ def _spot_matches(view,value):
     if view.get('page')=='mine':
         return set(value)=={'pin','airway'} and type(value['airway']) is int and 0<value['airway']<2**53
     if view.get('page')=='road':
-        return (set(value)=={'pin','index','profile'} and type(value['index']) is int and 0<=value['index']<2**31
-                and value['profile'] in ('cross','route'))
+        required={'pin','index','profile'}
+        # An explicit view operation is replayed once. Never accept arbitrary camera data.
+        return (set(value) in (required,required|{'frame'}) and type(value['index']) is int and
+                0<=value['index']<2**31 and value['profile'] in ('cross','route') and
+                ('frame' not in value or value['frame'] in ('station','all')))
     return False
 
 

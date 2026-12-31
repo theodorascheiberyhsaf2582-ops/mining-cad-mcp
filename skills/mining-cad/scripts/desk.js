@@ -296,6 +296,13 @@ const view=new View($('render'),(id,extend)=>{
   if(kind==='mine')selectSegment(id);else setStation(id);
 });
 view.onShade=shadeBar;
+function frameViewHere(frame){
+  if(frame==='all')view.fit();else view.focus();
+  if(kind==='road'&&currentRoad)hub?.selectionChanged(frame);
+}
+view.canvas.addEventListener('dblclick',()=>{
+  if(!busy&&kind==='road'&&currentRoad&&!view.meter?.picking())hub?.selectionChanged('station');
+});
 // A pointer trace is transient. It cannot select, scroll a list, write a draft
 // or change the camera. The keyboard can also trace a row before choosing it.
 function pointerTrace(){
@@ -941,6 +948,7 @@ function bar(){
   $('subtitle').textContent=mine?(session?'第 '+session.no+' 版  ·  '+(model?.kind==='report'?'工作副本':session.teaching?'教学方案':'联用方案'):'只读预览'):
       (roadItem?'纬地横断面  ·  开放曲面':'读取同名配套数据');
   $('profile').hidden=mine||!currentRoad;
+  if(mine||!currentRoad)finishStationEdit();
   $('cadModes').hidden=snapshot||!mine||!session;
   $('add').hidden=!mine||!session;
   $('add').title=mine?'新建井巷方案':'导入纬地项目';
@@ -1580,9 +1588,9 @@ async function unpack(bytes,key){
   return data;
 }
 const b64=data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0));
-async function loadRoad(item){
+async function loadRoad(item,present=showRoad){
   if(!item)return roadEmpty();
-  if(roadCache&&roadCache.pin===item.sha256){const v=await call('open_road',item);return showRoad({...item,folder:v.info.folder},roadCache.data);}
+  if(roadCache&&roadCache.pin===item.sha256){const v=await call('open_road',item);return present({...item,folder:v.info.folder},roadCache.data);}
   const r=await call('open_road',item),bytes=new Uint8Array(r.bytes);
   for(let offset=0;offset<r.bytes;){
     const chunk=await call('road_chunk',{key:r.key,offset,size:child?140*1024:512*1024});
@@ -1592,7 +1600,7 @@ async function loadRoad(item){
     $('task').textContent='加载道路模型  '+Math.round(100*offset/r.bytes)+'%';
   }
   const data=await unpack(bytes,r.key);
-  roadCache={pin:item.sha256,data};showRoad({...item,folder:r.info.folder},data);
+  roadCache={pin:item.sha256,data};present({...item,folder:r.info.folder},data);
 }
 function roadEmpty(){
   kind='road';model=null;currentRoad=null;roadItem=null;view.clear();
@@ -1601,12 +1609,12 @@ function roadEmpty(){
   $('empty').innerHTML=icon('road')+'<h2>导入纬地道路</h2><p>从平面线形和设计横断生成三维曲面，按桩号核对设计线与原地面。</p>'+btn('new','选择项目','plus');
   $('empty').hidden=false;bar();statusNote();footer();shortcuts();
 }
-function showRoad(item,data){
+function showRoad(item,data,initialIndex=0){
   // Let the project shelf save the previous mine selection before dropping the session.
   if(hub){hub.observe('roads',item.name);session=null;}
   kind='road';currentRoad=data;roadItem=item;track=false;model=null;
   $('empty').hidden=true;$('profile').hidden=false;$('track').classList.remove('active');
-  index=0;$('slider').max=data.sections.length-1;
+  index=initialIndex;$('slider').max=data.sections.length-1;
   view.road(data,index);
   window.MineCAD.road(view,item.name,paint);
   titleText(data.name,'设计横断 · 东 / 北 / 高');
@@ -1686,7 +1694,7 @@ function scheduleStation(next){
     if(!busy&&kind==='road'&&currentRoad===owner)setStation(upcomingStation);
   });
 }
-const gapText=v=>Number.isFinite(v)?(v>.0005?'+':'')+number(Math.abs(v)<.0005?0:v,3)+' m':'无数据';
+const gapText=v=>Number.isFinite(v)?window.MineRoadProfile.formatElevation(v,true)+' m':'无数据';
 let slideFrame=0,roadPane=null;
 function exportEnds(data,filter){
   if(snapshot||busy||kind!=='road'||currentRoad!==data||!roadItem)return;
@@ -1704,11 +1712,13 @@ function exportEnds(data,filter){
 function roadInspector(data){
   const panel=$('detail'),a=data.check;
   const value=(label,id)=>'<div class="row"><span>'+label+'</span><b id="'+id+'"></b></div>';
-  panel.innerHTML=heading('横断面核对','<span class="tag" id="roadIndex"></span>')+
+  panel.innerHTML=heading('断面核对','<span class="tag" id="roadIndex"></span>')+
     block('','<div class="row"><div class="big" id="roadStation"></div>'+ic('focus','aim','定位当前桩','framed')+'</div>'+
-      '<div class="gap"></div>'+value('中桩高程','roadZ')+value('东坐标','roadE')+value('北坐标','roadN')+value('左 / 右点数','roadPoints'),'props')+
+      '<div id="roadExact" hidden></div><div class="gap"></div>'+value('中桩设计高程','roadZ')+value('中桩原地面','roadGround')+
+      value('中桩高差','roadDelta')+'<div class="gap"></div>'+value('东坐标','roadE')+value('北坐标','roadN')+
+      value('左 / 右点数','roadPoints'),'props road-metrics')+
     block('端点高差<span class="tag" id="roadChecked"></span>',value('左侧','roadL')+value('右侧','roadR')+
-      '<p class="muted">原地面减设计高程。正值表示原地面更高。横断图横纵比例自动适配。</p>','props')+
+      '<p class="muted">高差取原地面减设计高程。中桩和两端分别取值，缺测处不插值。</p>','props')+
     block('未接合端'+tag(a.ground_checked?data.gaps.length:'—',data.gaps.length?'alert':''),'<div id="roadGapTable"></div>','dataStop')+
     block('路线范围',row('起点',station(a.first))+row('终点',station(a.last)),'props');
   panel.scrollTop=0;
@@ -1727,13 +1737,22 @@ function setStation(i,focus=false,share=true){
   const data=currentRoad,p=view.section,w=p.centreWorld,a=data.check;
   const label=station(p.chain);
   $('slider').value=index;$('slider').setAttribute('aria-valuetext',label);
-  $('chainage').title='输入桩号或米数 · Ctrl+F　按 [ 或 ] 跳转待核断面';
+  finishStationEdit();
+  $('chainage').title=stationCaption(data,index)+' · Ctrl+F 输入桩号或米数，按 [ 或 ] 跳转待核断面';
   $('chainage').value=label;
   if(roadPane?.data!==data||!roadPane.host.isConnected)roadPane=roadInspector(data);
   const needs=roadPane.alerts.has(index),coverage=a.ground_checked&&[p.dl,p.dr].every(Number.isFinite);
   $('roadIndex').textContent=(index+1)+' / '+a.station_count;
   $('roadStation').textContent=label;
-  $('roadZ').textContent=number(w[2],3)+' m';
+  const exact=$('roadExact');
+  exact.hidden=!stationCoincides(data,index);
+  exact.textContent=exact.hidden?'':'原始里程 '+p.chain+' m · 同名桩号';
+  const profile=window.MineRoadProfile,reading=profile.reading(data,index);
+  const elevation=(v,sign=false)=>Number.isFinite(v)?profile.formatElevation(v,sign)+' m':'缺测';
+  $('roadZ').textContent=elevation(reading?.design??w[2]);
+  $('roadGround').textContent=elevation(reading?.ground);
+  $('roadDelta').textContent=elevation(reading?.difference,true);
+  for(const k of ['roadGround','roadDelta'])$(k).classList.toggle('unread',!Number.isFinite(reading?.ground));
   $('roadE').textContent=number(w[0],3);$('roadN').textContent=number(w[1],3);
   $('roadPoints').textContent=data.sections[index][2]+' / '+data.sections[index][3];
   $('roadChecked').textContent=needs?'待核':coverage?'已对照':'缺地面';
@@ -1741,7 +1760,7 @@ function setStation(i,focus=false,share=true){
   $('roadL').textContent=gapText(p.dl);$('roadR').textContent=gapText(p.dr);
   roadPane.table.select(index,focus);
   drawProfile();
-  if(share)hub?.selectionChanged();
+  if(share)hub?.selectionChanged(focus?'station':undefined);
 }
 new ResizeObserver(drawProfile).observe($('section'));
 function draftGuard(){
@@ -1806,9 +1825,24 @@ async function loadHome(t,first=false){
 async function refresh(){
   if(kind==='mine'&&session)await loadHome({session:session.session});
   else if(kind==='road'){
-    home=await call('home');
+    if(!stationReady('刷新'))return;
+    const prior=home,road=currentRoad,source=roadItem,project=hub?.current();
+    const ready=()=>kind==='road'&&home===prior&&road===currentRoad&&source===roadItem&&
+      project===hub?.current()&&stationReady('刷新');
+    const fresh=await call('home');
+    if(!ready())return;
+    const item=fresh.roads.find(r=>r.name===source?.name)||(hub?hub.filter('roads',fresh.roads)[0]:fresh.roads[0]);
     roadCache=null;
-    await loadRoad(home.roads.find(r=>r.name===roadItem?.name)||(hub?hub.filter('roads',home.roads)[0]:home.roads[0]));
+    if(!item){home=fresh;return roadEmpty();}
+    await loadRoad(item,(row,data)=>{
+      if(!ready())return;
+      // Displayed millimetres can coincide. Keep the original section only on the same source.
+      const keep=road&&source?.sha256&&source.sha256===row.sha256&&source.name===row.name&&
+        fresh.workspace===prior.workspace&&fresh.workspace_id===prior.workspace_id&&
+        (!hub||fresh.projects?.find(g=>g.roads?.includes(row.name))?.name===project)&&
+        data.sections[index]?.[0]===road.sections[index][0];
+      home=fresh;showRoad(row,data,keep?index:0);
+    });
   }else await loadHome();
 }
 function dualTeaching(){return !!hub&&!!home?.projects?.some(g=>g.lesson==='pit');}
@@ -2096,9 +2130,9 @@ function pageMode(){
   const row=(key,mark,title,tip,active)=>'<button type="button" data-do="'+key+'" class="pc-link-choice" aria-pressed="'+active+'">'+
     icon(mark)+'<span><b>'+title+'</b><small>'+tip+'</small></span>'+(active?icon('check'):'')+'</button>';
   modal('本窗口的页面联动','<div id="pcLinkChoices">'+
-    row('linkPages','sync','跟随工作区','同一工作区同步项目、工具、方案、选中巷道、道路桩号及横纵断面。重新开启会跟随最近页面。',!local)+
+    row('linkPages','sync','跟随工作区','同一工作区同步项目、工具、方案、选中巷道、道路桩号及横纵断面。道路定位和全图操作会在两端同步。',!local)+
     row('isolatePages','layers','独立浏览','只在本窗口切换，方便在另一窗口对照图纸或方案。',local)+
-    '</div><p class="pc-link-note">仅对本窗口生效。各窗口独立调整视角，保存、监听和软件连接不受影响。</p>',
+    '</div><p class="pc-link-note">仅对本窗口生效。自由旋转和滚轮缩放保留在各自窗口。保存、监听和软件连接不受影响。</p>',
     btn('close','关闭','','framed'));
 }
 function more(){
@@ -2155,15 +2189,171 @@ function chooseLayer(key,on){
     if(e.tagName==='INPUT')e.checked=on;else{e.classList.toggle('off',!on);e.setAttribute('aria-pressed',String(on));}
   }
 }
-function showStation(){
-  const value=window.MineRoadReview.chainage($('chainage').value);
-  if(!Number.isFinite(value)||value<currentRoad.check.first-.001||value>currentRoad.check.last+.001){
-    toast('请输入本路线范围内的桩号或米数。',true);return;
+// Look up original section indices, never indices of a sampled profile or filtered list.
+const roadLookup=new WeakMap();
+function stationLookup(data){
+  if(roadLookup.has(data))return roadLookup.get(data);
+  const rows=[];
+  for(let i=0;i<data.sections.length;i++){
+    const m=data.sections[i]?.[0];
+    if(Number.isFinite(m))rows.push({m,i});
   }
-  const j=nearest(currentRoad.sections,value);
-  setStation(j,true);
-  if(Math.abs(value-view.section.chain)>.00051)toast('已定位最近的实际断面 '+station(view.section.chain));
+  rows.sort((a,b)=>a.m-b.m||a.i-b.i);
+  const result={rows,byIndex:new Map(rows.map((p,j)=>[p.i,j]))};
+  roadLookup.set(data,result);return result;
 }
+function stationCoincides(data,i){
+  const {rows,byIndex}=stationLookup(data),j=byIndex.get(i);
+  if(j==null)return false;
+  return [rows[j-1],rows[j+1]].some(p=>p&&station(p.m)===station(rows[j].m));
+}
+function stationOffset(v){
+  if(!Number.isFinite(v))return '';
+  const abs=Math.abs(v);
+  if(abs<1e-9)return '里程相同';
+  if(abs<.0000005)return (v>0?'+':'−')+'<0.000001 m';
+  return (v>0?'+':'−')+Number(abs.toFixed(6))+' m';
+}
+function stationOptions(data,text){
+  const {rows}=stationLookup(data),value=window.MineRoadReview.chainage(text);
+  const error=message=>({message,value,items:[],chosen:null});
+  if(!Number.isFinite(value)||!rows.length)return error('请输入完整桩号或米数');
+  const first=rows[0].m,last=rows.at(-1).m;
+  const same=(a,b)=>Math.abs(a-b)<=Number.EPSILON*8*Math.max(1,Math.abs(a),Math.abs(b));
+  const rounded=station(value),canonical=same(value,window.MineRoadReview.chainage(rounded));
+  const exactLabel=m=>canonical&&station(m)===rounded;
+  if(value<first&&!exactLabel(first)&&!same(first,value)||value>last&&!exactLabel(last)&&!same(last,value))
+    return error('路线范围 '+station(first)+' 至 '+station(last));
+  let lo=0,hi=rows.length;
+  while(lo<hi){
+    const mid=lo+Math.floor((hi-lo)/2);
+    if(rows[mid].m<value)lo=mid+1;else hi=mid;
+  }
+  // Keep every row behind a rounded label. A sub-millimetre entry can disambiguate it.
+  let left=lo,right=lo;
+  while(left>0&&(exactLabel(rows[left-1].m)||same(rows[left-1].m,value)))left--;
+  while(right<rows.length&&(exactLabel(rows[right].m)||same(rows[right].m,value)))right++;
+  let items=rows.slice(left,right),message='',chosen=null;
+  if(items.length){
+    if(items.length>1)message='同一桩号有多个断面，请按序号选择';
+    else chosen=items[0].i;
+  }else{
+    const a=rows[lo-1],b=rows[lo];
+    if(!a||!b)return error('不在本路线内');
+    while(left>0&&rows[left-1].m===a.m)left--;
+    while(right<rows.length&&rows[right].m===b.m)right++;
+    items=rows.slice(left,right);
+    const da=value-a.m,db=b.m-value;
+    if(same(da,db)||same(a.m+(b.m-a.m)/2,value))message='距两桩相同，请选择实际断面';
+    else{
+      const nearest=da<db?a:b;
+      if(items.filter(q=>q.m===nearest.m).length===1)chosen=nearest.i;
+      else message='最近里程有多个断面，请按序号选择';
+    }
+  }
+  return {value,items,chosen,message};
+}
+function stationCaption(data,i){
+  const m=data.sections[i][0];
+  return station(m)+' · 第 '+(i+1)+' 断面'+(stationCoincides(data,i)?' · '+m+' m':'');
+}
+let pendingStation=null;
+const chainInput=$('chainage'),chainDock=$('stationDock'),chainSelect=$('stationChoices');
+function stationEditing(){
+  return kind==='road'&&!!currentRoad&&
+    (pendingStation?.data===currentRoad||chainInput.value!==station(currentRoad.sections[index][0]));
+}
+function finishStationEdit(){
+  pendingStation=null;
+  chainDock.hidden=true;chainInput.removeAttribute('aria-invalid');chainInput.classList.remove('pending');
+  chainInput.setAttribute('aria-expanded','false');
+  if(chainSelect.options.length)chainSelect.replaceChildren();
+}
+function focusStationField(){
+  chainInput.focus({preventScroll:true});chainInput.select();
+  if(chainInput.getBoundingClientRect().bottom>innerHeight||chainInput.getBoundingClientRect().top<0)
+    chainInput.scrollIntoView({block:'center',inline:'nearest'});
+}
+function cancelStationInput(){
+  finishStationEdit();
+  if(kind==='road'&&currentRoad){
+    chainInput.value=station(currentRoad.sections[index][0]);focusStationField();
+  }
+}
+function updateStationInput(fromCad=false){
+  if(kind!=='road'||!currentRoad)return;
+  if(slideFrame){cancelAnimationFrame(slideFrame);slideFrame=0;$('slider').value=index;}
+  const value=chainInput.value;
+  const match=stationOptions(currentRoad,value);
+  pendingStation={data:currentRoad,text:value,base:index,match,fromCad};
+  const multiple=match.items.length>1,empty=!match.items.length;
+  chainDock.hidden=false;chainInput.classList.add('pending');
+  chainInput.setAttribute('aria-expanded','true');
+  chainInput.setAttribute('aria-invalid',String(empty));
+  $('stationActive').textContent='当前 '+stationCaption(currentRoad,index);
+  $('stationState').textContent=fromCad?'出图前请确认桩号':'尚未定位';
+  const itemLabel=p=>'第 '+(p.i+1)+' 断面 · '+station(p.m)+' · '+p.m+' m';
+  chainSelect.innerHTML=(multiple&&match.chosen===null?option('','选择实际断面',true):'')+
+    match.items.map(p=>option(p.i,itemLabel(p),p.i===match.chosen)).join('');
+  chainSelect.hidden=!multiple;
+  chainSelect.disabled=!multiple;
+  chainSelect.value=match.chosen===null?'':String(match.chosen);
+  updateStationChoice();
+}
+function selectedStationChoice(){
+  if(!pendingStation||chainSelect.value==='')return null;
+  return pendingStation.match.items.find(p=>String(p.i)===chainSelect.value)||null;
+}
+function updateStationChoice(){
+  const p=selectedStationChoice(),match=pendingStation?.match;
+  $('stationApply').disabled=!p;
+  const offset=p?stationOffset(p.m-match.value):'';
+  $('stationNote').textContent=p?'第 '+(p.i+1)+' 断面 · '+p.m+' m'+
+    (offset==='里程相同'?' · 与输入一致':' · 与输入相差 '+offset):match?.message||'';
+  $('stationNote').classList.toggle('station-warn',!p);
+}
+function showStation(){
+  if(busy||kind!=='road'||!currentRoad)return;
+  if(!stationEditing()){
+    setStation(index,true);focusStationField();return;
+  }
+  if(!pendingStation||pendingStation.data!==currentRoad||pendingStation.text!==chainInput.value||pendingStation.base!==index)
+    updateStationInput();
+  const p=selectedStationChoice();
+  if(!p){
+    if(pendingStation.match.items.length)chainSelect.focus({preventScroll:true});
+    else focusStationField();
+    return;
+  }
+  const d=p.m-pendingStation.match.value;
+  setStation(p.i,true);focusStationField();
+  if(Math.abs(d)>1e-9||stationCoincides(currentRoad,p.i))
+    toast('已定位 '+stationCaption(currentRoad,p.i)+(Math.abs(d)>1e-9?'，偏移 '+stationOffset(d):''));
+}
+function stationReadyForCAD(){return stationReady('出图');}
+function stationReady(action){
+  if(kind!=='road'||!currentRoad)return true;
+  if(slideFrame)setStation(upcomingStation);
+  if(!stationEditing())return true;
+  if($('dialog').open)close();
+  if(pendingStation?.data!==currentRoad||pendingStation?.text!==chainInput.value||pendingStation?.base!==index)
+    updateStationInput(action==='出图');
+  $('stationState').textContent=action+'前请确认桩号';
+  focusStationField();return false;
+}
+chainInput.addEventListener('input',e=>{if(!e.isComposing)updateStationInput();});
+chainInput.addEventListener('compositionend',()=>updateStationInput());
+chainSelect.onchange=updateStationChoice;
+$('stationApply').onclick=showStation;
+$('stationCancel').onclick=cancelStationInput;
+for(const event of ['pointerdown','pointermove','pointerup','click','dblclick','wheel','contextmenu'])
+  chainDock.addEventListener(event,e=>e.stopPropagation());
+chainDock.addEventListener('keydown',e=>{
+  if(e.isComposing||e.keyCode===229)return;
+  e.stopPropagation();
+  if(e.key==='Escape'){e.preventDefault();cancelStationInput();}
+  if(e.target===chainSelect&&e.key==='Enter'){e.preventDefault();showStation();}
+});
 function updateDialogProgress(){
   const el=$('derror');
   if(el.dataset.wait&&el.textContent===el.dataset.wait)el.hidden=true;
@@ -2214,8 +2404,8 @@ function act(el){
   }
   if(action==='slim'){view.cad?.close();return slim(el.dataset.pane);}
   if(['iso','top','side','east'].includes(action))return view.orientation(action);
-  if(action==='fit')return view.fit();
-  if(action==='focus')return view.focus();
+  if(action==='fit')return frameViewHere('all');
+  if(action==='focus')return frameViewHere('station');
   if(action==='plus'||action==='minus')return view.zoom(action==='plus'?1.3:1/1.3);
   if(action==='screen'){
     if(mover.current())return;
@@ -2255,6 +2445,7 @@ function act(el){
   if(action==='commit')return run('重新建模并逐项检查',()=>commit('edit',{changes:captureChanges(),reason:$('reason').value.trim()}));
   if(hub&&action==='refresh'&&!hub.main()){close();return run('刷新项目',async()=>{home=await call('home');await hub.choose(hub.current());});}
   if(action==='refresh'||action==='discard'){
+    if(kind==='road'&&!stationReady('刷新'))return;
     if(draft&&action!=='discard')return modal('重新读取方案',note('面板里的未提交输入将被放弃。工作副本和历史版本保持不变。','warnbox'),
       cancel+btn('discard','放弃输入并刷新','','danger'));
     close();return run('核对最新项目',refresh);
@@ -2424,7 +2615,11 @@ on(document,'keydown',e=>{
     }
     return;
   }
-  if(e.target.id==='chainage'&&e.key==='Enter'){e.preventDefault();showStation();return;}
+  if(e.target.id==='chainage'){
+    if(e.key==='Enter'){e.preventDefault();showStation();return;}
+    if(e.key==='Escape'&&stationEditing()){e.preventDefault();cancelStationInput();return;}
+    if(e.key==='ArrowDown'&&pendingStation&&!chainSelect.hidden){e.preventDefault();chainSelect.focus({preventScroll:true});return;}
+  }
   if(e.defaultPrevented||e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
   if(e.key.toLowerCase()==='m'&&kind==='mine'&&!snapshot&&!draft&&!e.repeat&&!e.shiftKey){
     const row=e.target.closest?.('#segments [data-segment]');
@@ -2451,7 +2646,7 @@ on(document,'keydown',e=>{
   if(e.key.toLowerCase()==='l'&&kind==='mine'&&!e.repeat&&!e.isComposing){
     e.preventDefault();return labelDialog();
   }
-  if(e.key.toLowerCase()==='f')view.fit();
+  if(e.key.toLowerCase()==='f')frameViewHere('all');
   if(['1','2','3','4'].includes(e.key))view.orientation(['iso','top','side','east'][+e.key-1]);
   if(e.key==='Escape'){view.cad?.close();$('app').classList.remove('wide');}
   if(kind==='road'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){

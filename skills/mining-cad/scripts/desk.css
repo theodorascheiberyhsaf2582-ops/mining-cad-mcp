@@ -241,3 +241,49 @@ html:has(#dialog:modal),body:has(#dialog:modal){overflow:hidden}
  .sectbar #slider{min-width:16px}
  .sectbar #chainage{width:79px;font-size:11px}
 }
+
+/* An unconfirmed chainage never replaces the selected section in a CAD request. */
+#stationDock{
+ position:absolute;z-index:11;left:9px;bottom:9px;
+ width:min(490px,calc(100% - 18px));max-height:calc(100% - 18px);overflow:auto;
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 9px;align-items:center;
+ padding:10px 12px;border:1px solid var(--border);border-radius:10px;
+ background:var(--paper);color:var(--ink);box-shadow:0 4px 16px #08152340;
+ font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;
+}
+#stationDock[hidden],#stationChoices[hidden]{display:none}
+#stationMessage{overflow-wrap:anywhere;min-width:0}
+#stationMessage>div,.station-actions{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px}
+#stationState,#stationNote.station-warn{color:var(--alert)}
+#stationActive{color:var(--muted)}
+#stationNote{color:var(--brand);display:block;margin-top:2px;font-weight:600}
+#stationChoices{grid-column:1/-1;grid-row:2;width:100%;min-width:0;min-height:29px;font:inherit;padding:3px 6px}
+.station-actions{grid-area:1/2;gap:5px}
+#stationDock button{font-size:12px;white-space:nowrap;padding:5px 10px}
+#chainage.pending{background:var(--warn);color:var(--alert);border-color:var(--alert)}
+#chainage.pending[aria-invalid=true]{color:var(--bad);border-color:var(--bad)}
+#roadExact{color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.35;font-size:12px}
+#detail .road-metrics .row b{font-variant-numeric:tabular-nums}
+#roadDelta{color:var(--brand)}
+#roadDelta.unread,#roadGround.unread{font-size:12px;color:var(--muted)}
+#roadStation{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#stationCancel:focus-visible,#stationApply:focus-visible,#stationChoices:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+@media(max-width:540px){
+ #stationDock{width:calc(100% - 12px);left:6px;bottom:6px;gap:6px;padding:8px}
+ #stationMessage{grid-column:1/-1}
+ #stationChoices{grid-column:1;grid-row:2}
+ #stationDock button{padding-inline:7px}
+ .station-actions{grid-area:2/2}
+ #stationDock:has(#stationChoices[hidden]) .station-actions{grid-area:1/2}
+ #stationDock:has(#stationChoices[hidden]) #stationMessage{grid-area:1/1}
+}
+
+@media(max-width:405px){
+ #stationDock{grid-template-columns:minmax(0,1fr);padding:7px 9px;gap:6px}
+ #stationDock #stationMessage,#stationDock:has(#stationChoices[hidden]) #stationMessage{grid-area:1/1}
+ #stationDock #stationChoices{grid-area:2/1}
+ #stationDock .station-actions,#stationDock:has(#stationChoices[hidden]) .station-actions{grid-area:auto/1;justify-content:flex-end}
+ #stationDock .station-actions::before{content:"Esc 保留原桩";color:var(--muted);margin-right:auto;font-size:11px}
+ #stationActive{word-break:keep-all}
+ #stationDock button{padding:5px 12px}
+}

@@ -1,8 +1,10 @@
 # 矿山模型工作台 · Mining CAD MCP
 
-**Windows x64　·　2.9.16-r6 源码**　　[在本机生成并安装 r6](docs/r6.md#从正式-r5-更新)　　[下载 r4 基础更新](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r4-Win64-Update.zip)　·　[阅读安装步骤](#安装与更新)　·　[查看 A3 样图](qa/workbench-r3/README.md)　·　[下载离线查看器](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/viewer/mining-cad-r3-viewer.zip)
+**Windows x64　·　2.9.16-r7 源码**　　[构建双案例便携版](distribution/README.md)　·　[从 r6 更新](docs/r7.md#从正式-r6-更新)　　[下载 r4 基础更新](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r4-Win64-Update.zip)　·　[阅读安装步骤](#安装与更新)　·　[查看 A3 样图](qa/workbench-r3/README.md)　·　[下载离线查看器](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/viewer/mining-cad-r3-viewer.zip)
 
 从分层模型查看采场、井巷与运输道路，选择巷段或桩号后，可以在桌面或 Codex 侧栏预览和导出图纸。桌面版可独立运行。　[查看 r4 快捷键、看图技巧与验收说明](qa/workbench-r4/README.md)
+
+**[按桩号核图](docs/r7.md)**　输入里程，核对真实断面。预览时可定位到本桩所在的待核图册，分开查看中桩高差和左右端点高差。桌面和侧栏可以同步断面与定位动作。
 
 **[r6 出图指南](docs/r6.md)**　青峰露天矿增加可量距的 A–A′ 剖面。道路纵断面会跟随当前中桩，保留缺测标记。勾选「同时打包 ZIP」可将本次图纸和清单一起交给离线复核页。
 
@@ -14,7 +16,7 @@
 
 ## 安装与更新
 
-已有正式 r5 时，可直接[构建 r6 离线更新包](docs/r6.md#从正式-r5-更新)。首次安装按表完成到 r4 的更新，再使用[保留的 r5 源码](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/tree/93206f99da955c67bbf1ed65f136c5ec476907fc)生成 r5 包，最后用本版源码生成 r6 包。便携版和一体包使用相同更新包，构建过程不读取个人工程。
+首次使用可按[双案例便携版说明](distribution/README.md)在本机直接生成含两个示例的 r7 程序包，使用一份正式 2.9.16 原始 ZIP 即可。更新现有安装时请按下表逐版操作。到 r4 后还需分别安装 [r5](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/93206f99da955c67bbf1ed65f136c5ec476907fc/docs/r5.md#从正式-r4-更新)、[r6](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/428cc74e1475ef1373faaed3391f86a753f682e8/docs/r6.md#从正式-r5-更新) 和 [r7](docs/r7.md#从正式-r6-更新)。每版请使用链接所指的源码快照。
 
 | 当前版本 | 操作顺序 |
 | --- | --- |
@@ -22,13 +24,14 @@
 | 已有原版 2.9.16 或 r1 | [r2](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r2-Win64-Update.zip) → [r3](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r3-Win64-Update.zip) → [r4](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r4-Win64-Update.zip) |
 | 已有正式 r2 | [r3](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r3-Win64-Update.zip) → [r4](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r4-Win64-Update.zip) |
 | 已有正式 r3 | [r4](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/updates/mining-cad-mcp-2.9.16-r4-Win64-Update.zip) |
-| 已有正式 r4 | [用 r5 源码生成并安装 r5](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/93206f99da955c67bbf1ed65f136c5ec476907fc/docs/r5.md#从正式-r4-更新)，随后安装 r6 |
-| 已有正式 r5 | [在本机生成并安装 r6](docs/r6.md#从正式-r5-更新)，使用采场剖面、道路纵断面和 ZIP 导出 |
+| 已有正式 r4 | [用 r5 源码生成并安装 r5](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/93206f99da955c67bbf1ed65f136c5ec476907fc/docs/r5.md#从正式-r4-更新)，随后安装 r6、r7 |
+| 已有正式 r5 | [用 r6 源码生成并安装 r6](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/428cc74e1475ef1373faaed3391f86a753f682e8/docs/r6.md#从正式-r5-更新)，随后安装 r7 |
+| 已有正式 r6 | [在本机生成并安装 r7](docs/r7.md#从正式-r6-更新) |
 
 1. 保存编辑，退出工作台并关闭相关服务。将各个更新包分别解压到程序目录以外的新文件夹。请保留原程序目录、更新记录和备份。
 2. 将含有 `矿山模型工作台.exe` 和 `manage.py` 的发行文件夹依次拖到该更新包的 `Check.cmd`、`Update.cmd` 上。每次检查通过后再更新。
 3. 运行发行目录中的 `检查插件.cmd`。双击 `矿山模型工作台.exe`，打开菜单确认显示所安装的补丁版本。运行 `启动双案例.cmd --check` 可单独核对教学入口。
-4. 需要回退时，先用 r6 包的 `Check-Restore.cmd` 和 `Restore.cmd` 回到 r5。再按需逐级还原，每次使用对应版本的还原命令。
+4. 需要回退时，先用 r7 包的 `Check-Restore.cmd` 和 `Restore.cmd` 回到 r6。再按需逐级还原，每次使用对应版本的还原命令。
 
 桌面需要 .NET Framework 4.8 和 WebView2 Runtime。若独立安装过 Codex 技能，请用更新后的 `安装到Codex.cmd` 同步。保存并关闭旧面板，重新连接 `mine3d` 或重启 Codex 后再打开工作台。首次配置可运行 `检查MCP.cmd` 和 `连接Codex-MCP.cmd`，再让 Codex 打开矿山模型工作台。
 
@@ -61,12 +64,12 @@
 
 [工作台指南](skills/mining-cad/references/workbench.md)　·　[更新包摘要](SHA256SUMS.txt)　·　[r4 验收](qa/workbench-r4/README.md)　·　[r3 记录](qa/validation-2.9.16-r3.json)　·　[原版下载](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/releases/tag/v2.9.16)　·　[历版功能、课程与完整开发指南](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/0eac12948046bc767c83b22893e0f72615a1870b/README.md)
 
-开发者可在 Windows 上用 Python 3.12 及以上版本准备独立的 r6 开发目录。请在干净的源码目录下运行以下命令，保留 `updates` 下原始的 r3 和 r4 更新包，并备好未解压的原版 Portable 或 Complete ZIP。根目录的 `checksums.json` 保留 r2 基线。准备工具依次重建 r3、r4、r5、r6 清单，遇到已有同名目录会停止。可用 `--output` 另选新目录。
+开发者可在 Windows 上用 Python 3.12 及以上版本准备独立的 r7 开发目录。请在干净的源码目录下运行以下命令，保留 `updates` 下原始的 r3 和 r4 更新包，并备好未解压的原版 Portable 或 Complete ZIP。根目录的 `checksums.json` 保留 r2 基线。准备工具依次重建 r3、r4、r5、r6、r7 清单，遇到已有同名目录会停止。可用 `--output` 另选新目录。
 
 ```powershell
-python -I -B -X utf8 .\tools\prepare_r6.py '.\mining-cad-mcp-2.9.16-Win64-Portable.zip'
+python -I -B -X utf8 .\tools\prepare_r7.py '.\mining-cad-mcp-2.9.16-Win64-Portable.zip'
 if ($LASTEXITCODE) { throw '请先完成开发目录准备' }
-Set-Location -LiteralPath .\dist\workbench-r6
+Set-Location -LiteralPath .\dist\workbench-r7
 $py = '.\skills\3dmine-control\runtime\python.exe'
 & $py -I -B -X utf8 .\manage.py check-mine
 & $py -I -B -X utf8 .\tools\test_nonroad.py

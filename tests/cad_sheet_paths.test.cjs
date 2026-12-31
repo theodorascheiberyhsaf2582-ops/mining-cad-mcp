@@ -10,7 +10,7 @@ const base={ok:true,ticket,manifest_sha256:digest,folder,pages:1,
   dwg:null,dwg_verified:false,csv:null,manifest:folder+'\\图纸清单.json'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const unesc=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
-function setup({native=false,result={},write,pack=false,report=false,vectors=undefined,displayCode=''}={}){
+function setup({native=false,result={},write,pack=false,report=false,vectors=undefined,displayCode='',custom=null}={}){
   const events=new Map();
   const dialog={open:true,addEventListener(k,fn){events.set(k,fn);},
     removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k);},events},calls=[],home={cad_sheets:true,cad_zip:pack,cad_vectors:vectors!==undefined,workspace_id:'lab',roads:[{name:'R',sha256:pin}]};
@@ -43,6 +43,7 @@ function setup({native=false,result={},write,pack=false,report=false,vectors=und
       if(action==='reveal')return {ok:true};
       if(args.task==='publish')return {...base,...result};
       assert.equal(args.task,'preview');
+      if(custom)return custom(args);
       const batch=args.source.batch;
       return {ok:true,mode:args.source.type,mono:args.mono,page:args.page,ticket,preview:'iVBORw0KGgoA',
         vectors,ratio:'1 : 100',pages:[{code:'RD-02',title:'第一张'},{code:displayCode||'RD-02-0002',title:'第二张'}],
@@ -493,4 +494,98 @@ test('Main focus fits the axes and headings of the pit section and station profi
     assert.ok(a.top+33*a.height/297>=0&&a.top+bottom*a.height/297<=n.csPaper.clientHeight);
     n.csReturn.onclick();assert.ok(!n.csJump.hidden);
   }
+});
+
+
+// The fake host returns original route indices, not indices in a filtered list.
+function routeHost({selected=1,inside=true,bad=false}={}){
+  const indexOf=n=>n===selected?1:n<selected?0:n+2;
+  const marker=n=>({index:indexOf(n),station:10*n,label:'K0+'+String(10*n).padStart(3,'0')+'.000',
+    batch:Math.floor(n/2),page:n%2});
+  const code=n=>'RD-02-'+String(indexOf(n)+1).padStart(4,'0');
+  return args=>{
+    const batch=args.source.batch,series=batch!=null;
+    const meta={total:4,size:2,volumes:2,batch};
+    const i=series?batch*2+args.page:selected;
+    const {index,station,label}=marker(i);
+    const point=series?{index,station,label}:{index:1,station,label,before:marker(0),
+      after:marker(2),current:inside?marker(selected):null};
+    if(bad&&series)point.station+=.0001;
+    return {ok:true,mode:'road',mono:args.mono,page:args.page,ticket,source_sha256:pin,
+      preview:'iVBORw0KGgoA',ratio:'1 : 100',pending_book:meta,road_position:point,
+      pages:[0,1].map(k=>({title:'断面',code:series?code(batch*2+k):'RD-0'+(k+1)}))};
+  };
+}
+test('jump to the selected review page, retain the route reference and return to the original sheet',async()=>{
+  const app=setup({custom:routeHost()});await app.done();
+  const n=app.nodes;
+  assert.equal(n.csRoadThis.hidden,false);assert.equal(n.csRoadBack.hidden,true);
+  assert.match(n.csRoadAt.textContent,/断面 2/);assert.match(n.csRoadWhere.textContent,/第 2 页/);
+  n.csRoadThis.onclick();await app.done();
+  const a=app.calls.at(-1).args;
+  assert.deepEqual(a.source,{type:'road',name:'R',pin,batch:0});assert.equal(a.page,1);
+  assert.equal(n.csBook.checked,false);assert.equal(n.csRoadOrigin.hidden,false);
+  n.csRoadOrigin.onclick();await app.done();
+  assert.deepEqual(app.calls.at(-1).args.source,{type:'road',name:'R',pin,index:1});
+  assert.equal(app.calls.at(-1).args.page,1);
+});
+test('choosing the current volume goes directly to the selected page but still exports the whole volume',async()=>{
+  const app=setup({custom:routeHost()});await app.done();
+  const n=app.nodes;
+  n.csVolume.value='0';n.csVolume.onchange();await app.done();
+  assert.equal(app.calls.at(-1).args.page,1);assert.equal(n.csBook.checked,true);
+  n.csVolume.value='1';n.csVolume.onchange();await app.done();
+  assert.equal(app.calls.at(-1).args.page,0);
+  n.csVolume.value='';n.csVolume.onchange();await app.done();
+  assert.equal(app.calls.at(-1).args.source.index,1);
+});
+test('a route position outside the book can reach both neighbouring review stations',async()=>{
+  for(const [id,batch] of [['csRoadBack',0],['csRoadAhead',1]]){
+    const app=setup({custom:routeHost({inside:false})});await app.done();
+    const n=app.nodes;assert.match(n.csRoadWhere.textContent,/未列入/);assert.equal(n.csRoadThis.hidden,true);
+    n[id].onclick();await app.done();
+    assert.equal(app.calls.at(-1).args.source.batch,batch);assert.equal(app.calls.at(-1).args.page,0);
+    assert.equal(n.csBook.checked,false);assert.equal(n.csRoadOrigin.hidden,false);
+  }
+});
+test('a mismatched sub-millimetre station cannot be previewed, retried as another station or released',async()=>{
+  const app=setup({custom:routeHost({bad:true})});await app.done();
+  const n=app.nodes;
+  await assert.rejects(n.csRoadThis.onclick(),/断面或分册/);
+  assert.ok(n.csPublish.disabled);assert.equal(n.csRetry.hidden,false);
+  assert.ok(n.csMono.disabled&&n.csColor.disabled);
+  const before=app.calls.length;n.csMono.onclick();assert.equal(app.calls.length,before);
+  await assert.rejects(n.csRetry.onclick(),/断面或分册/);
+  assert.ok(n.csPublish.disabled);assert.ok(app.calls.every(c=>c.args.task==='preview'));
+});
+test('a service without the optional station record hides the new controls',async()=>{
+  const app=setup();await app.done();assert.equal(app.nodes.csRoadStep.hidden,true);
+  assert.equal(app.nodes.csPublish.disabled,false);
+});
+
+
+test('retinting a selected station keeps the verified page and rejects a changed reading',async()=>{
+  let tamper=false;
+  const app=setup({custom:args=>routeHost({bad:tamper})(args)});await app.done();
+  const n=app.nodes;viewport(app);await n.csRoadThis.onclick();
+  await n.csMono.onclick();
+  assert.equal(app.calls.at(-1).args.page,1);assert.equal(app.calls.at(-1).args.mono,true);
+  assert.equal(n.csColor.disabled,false);assert.equal(n.csPublish.disabled,false);
+  tamper=true;await assert.rejects(n.csColor.onclick(),/断面或分册/);
+  assert.ok(n.csColor.disabled&&n.csMono.disabled&&n.csPublish.disabled);
+  tamper=false;await n.csRetry.onclick();
+  assert.equal(n.csPublish.disabled,false);assert.equal(app.calls.at(-1).args.page,1);
+});
+test('a failed neighbour load has to retry the chosen page before colour or export is enabled',async()=>{
+  const app=setup({custom:routeHost({inside:false})});await app.done();
+  const n=app.nodes;
+  viewport(app);n.csImage.decode=async()=>{throw Error('图片解码失败')};
+  await assert.rejects(n.csRoadAhead.onclick(),/解码失败/);
+  assert.equal(n.csMono.disabled,true);
+  const attempts=app.calls.length;n.csMono.onclick();assert.equal(app.calls.length,attempts);
+  n.csImage.decode=async()=>{};await n.csRetry.onclick();
+  assert.equal(app.calls.at(-1).args.page,0);assert.equal(app.calls.at(-1).args.source.batch,1);
+  await n.csMono.onclick();await app.publish();
+  assert.equal(app.calls.at(-1).args.page,0);assert.equal(app.calls.at(-1).args.source.batch,1);
+  assert.equal(app.calls.at(-1).args.mono,true);
 });

@@ -2081,3 +2081,12 @@
  #csMeterBar{padding:0;min-height:22px}
  #csMeterBar button{min-height:21px;font-size:11px;padding:1px 5px}
 }
+
+#csRoadStep{display:flex;flex-direction:column;gap:5px;min-width:0;border-left:3px solid var(--brand);background:var(--tint);border-radius:6px;padding:8px 10px;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#csRoadStep[hidden],#csRoadStep button[hidden]{display:none}
+#csRoadStep strong{font-size:13px;color:var(--brand);font-weight:650}
+#csRoadStep small{line-height:1.45}
+#csRoadStep button{line-height:1.4;font-size:12px;min-height:30px;white-space:normal;overflow-wrap:anywhere;padding:5px 8px;background:var(--paper);justify-content:center;border-color:var(--border)}
+#csRoadStep button:hover{background:var(--sel);border-color:var(--brand)}
+#csRoadStep #csRoadThis{color:var(--brand);font-weight:600}
+@media(max-width:760px){#csRoadStep{grid-column:1/-1}}

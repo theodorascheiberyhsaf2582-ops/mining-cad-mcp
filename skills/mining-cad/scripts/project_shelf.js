@@ -1398,6 +1398,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    app.classList.remove('pcMax','wide');
  }
  function enter(next,sub=''){
+   if(next!==mode&&mode==='road'&&typeof finishStationEdit==='function'){
+     finishStationEdit();if(currentRoad)$('chainage').value=station(currentRoad.sections[index][0]);
+   }
    if(next!==mode)rememberMine();
    if(mode!==next&&!$('toast').classList.contains('error'))$('toast').hidden=true;
    $('hpPreview')?.disconnect?.();
@@ -1878,7 +1881,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(mode==='feature'&&available(next,subpage)&&(['mine','full'].includes(subpage)||subpage.startsWith('m-')))return section(subpage);
    catalog(data);
  }
- const idle=()=>appReady&&!busy&&!draft&&!polling&&!document.hidden&&!hasModal();
+ const idle=()=>appReady&&!busy&&!draft&&!polling&&!document.hidden&&!hasModal()&&
+   !(mode==='road'&&typeof stationEditing==='function'&&stationEditing());
  // Share the current page and optional, version-specific selection.
  const navEnabled=!document.documentElement.hasAttribute('data-self-test');
  let stamp='',localKey='',pending=null,epoch=0,reading=false,sending=false,applying=false;
@@ -1920,10 +1924,15 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      return {pin:session.revision,airway:selected};
    return null;
  }
- function selectionChanged(){
+ function selectionChanged(frame){
    if(!home.positions||!navEnabled||independent||!appReady||applying||remoteSpot||draft||mover.current())return;
    const value=selectedSpot(),v=selectedView();
    if(!value||!v?.item)return;
+   if(mode==='road'&&home.road_frame===true){
+     if(frame==='station'||frame==='all')value.frame=frame;
+     else if(localSpot?.value?.pin===value.pin&&localSpot.value.index===value.index&&localSpot.value.frame)
+       value.frame=localSpot.value.frame;
+   }
    if(!stamp&&!pending){localKey='';navigationChanged();}
    localSpot={value,view:v,workspace_id:home.workspace_id};epoch++;
    clearTimeout(spotTimer);spotTimer=setTimeout(publishSpot,260);
@@ -1953,19 +1962,24 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const r=record.position,value=r?.value;
    if(!r?.stamp||r.stamp===spotStamp||!value||r.page_stamp!==stamp||independent||localSpot||
       JSON.stringify(record.view)!==JSON.stringify(selectedView())||draft||mover.current())return;
-   spotStamp=r.stamp;
+   if(mode==='road'&&typeof stationEditing==='function'&&stationEditing())return;
+   // A new position may arrive before the new model. Retry until applied.
    remoteSpot=true;
    try{
      if(mode==='road'&&currentRoad&&value.pin===roadItem?.sha256&&Number.isInteger(value.index)&&
        value.index>=0&&value.index<currentRoad.sections.length&&['route','cross'].includes(value.profile)){
        if(longitudinal!==(value.profile==='route'))switchProfile(value.profile==='route',true);
-       if(index!==value.index)setStation(value.index);
+       const focus=value.frame==='station';
+       if(index!==value.index||focus)setStation(value.index,focus,false);
+       if(value.frame==='all')view.fit();
+       if(index===value.index&&longitudinal===(value.profile==='route'))spotStamp=r.stamp;
      }
      if(mode==='mine'&&value.pin===session?.revision&&Number.isSafeInteger(value.airway)&&
-        value.airway!==selected&&model?.segments.some(s=>s.airway_id===value.airway)){
+        model?.segments.some(s=>s.airway_id===value.airway)){
        const key='v'+value.airway;
        if(view.cad?.hidden(key)||view.cad?.locked(key)||view.cad?.excluded(key))return;
-       selectSegment(value.airway);
+       if(value.airway!==selected)selectSegment(value.airway);
+       if(selected===value.airway)spotStamp=r.stamp;
      }
    }finally{remoteSpot=false;}
  }

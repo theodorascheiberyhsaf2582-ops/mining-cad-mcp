@@ -714,14 +714,44 @@ def _road_profile(data,i):
     return ch,centre,design,ground,(dl,dr)
 
 
-def cross_sheet(data,name,pin,i,teaching=False,*,series=False):
+def _centre_note(h,x,design_y,ground_y,text):
+    """Centre an elevation difference on its datum without hiding a survey or design edge."""
+    if abs(design_y-ground_y)<26:
+        return False
+    l,t,r,b=h.extent
+    for label in (text,text.removeprefix('中桩 ')):
+        half=plot.text_width(label,3.15,True)*.5+1.6
+        for ratio in (.5,.43,.57,.36,.64,.3,.7):
+            y=design_y+(ground_y-design_y)*ratio
+            for move in (0.,2.,-2.,4.,-4.):
+                a,c=x+move-half,x+move+half
+                top,bottom=y-3.1,y+3.1
+                if a<l+2 or c>r-2 or top<t+2 or bottom>b-2:continue
+                if h.clashes(a-1,top-.8,c+1,bottom+.8):continue
+                if any(a<right+1.2 and c>left-1.2 and top<bot+1.0 and bottom>high-1.0
+                       for left,high,right,bot in h.blocked):continue
+                h.blocked.append((a,top,c,bottom))
+                h.rect(a,top,c,bottom,'LABEL_BOX',None,0,WHITE)
+                h.text(x+move,y+1.,label,3.15,'CENTER_READING',BLUE,True,'middle')
+                return True
+    return False
+
+
+def cross_sheet(data,name,pin,i,teaching=False,*,series=False,ground_verified=None):
+    from cad_longitudinal import _ground, _difference, _reading
     ch,centre,design,ground,gaps=_road_profile(data,i)
+    check=data.get('check') or {}
+    verified=(type(check) is dict and check.get('station_count',len(data['sections']))==len(data['sections'])
+              and check.get('ground_checked',ground_verified) is True and ground_verified is not False)
+    elevation=_ground(data['sections'][i]) if verified else None
+    change=_difference(centre[2],elevation)
     st=label_station(ch)
     code='RD-02-'+f'{i+1:04d}' if series else 'RD-02'
     h=Sheet(code,st+' 道路横断面图',name,pin,'运输道路   /   横断面',teaching,
             '第 '+str(i+1)+' 断面   /   共 '+f'{len(data["sections"]):,}'+' 个断面')
     h.frame(design+ground,north=False,axes=('偏距','高程'))
-    h.data.update(station=ch,detail=st+' · '+str(len(design))+' 个设计点')
+    reading='中桩 ΔZ '+_reading(change,True)+(' m' if change is not None else '')
+    h.data.update(station=ch,detail=st+' · '+str(len(design))+' 个设计点 · '+reading)
     screen=[h.xy(p) for p in design];terrain=[h.xy(p) for p in ground]
     l,t,r,b=h.extent
     cx,cz=h.xy((0,centre[2]))
@@ -737,8 +767,18 @@ def cross_sheet(data,name,pin,i,teaching=False,*,series=False):
     if dim_y is not None:
         h.blocked.append((screen[0][0]-2,dim_y-6,screen[-1][0]+2,dim_y+1.5))
         for x,y in (screen[0],screen[-1]):h.protect([(x,y),(x,dim_y)],.5)
+    # The two samples share the same measured offset. On a crowded sheet,
+    # preserve both numeric values in the table even if a leader cannot fit.
+    station_y=h.xy((0,elevation))[1] if elevation is not None else None
+    readable=station_y is not None and abs(station_y-cz)>=4
+    if readable:
+        if abs(station_y-cz)>=10:
+            h.line((cx,cz),(cx,station_y),'CENTER_DIFFERENCE',BLUE,.33,(2.3,1.25))
+            _centre_note(h,cx,cz,station_y,reading)
+        h.protect([(cx,cz),(cx,station_y)],1.)
+        h.dot((cx,station_y),1.16,'CENTER_GROUND',WARM,.35,WHITE)
     h.dot((cx,cz),1.16,'CENTER',BLUE,.35,WHITE)
-    h.annotate((cx,cz),f'中桩  {centre[2]:.3f} m',color=BLUE,bold=True,distance=11,prefer=(1,-1))
+    h.annotate((cx,cz),'中桩设计  '+_reading(centre[2])+' m',color=BLUE,bold=True,distance=11,prefer=(1,-1),dot=False)
     flags={row[1] for row in data['gaps'] if row[0]==ch}
     sides=[]
     for k,(j,key,label,direction) in enumerate([(0,'left','左侧',-1),(-1,'right','右侧',1)]):
@@ -760,6 +800,9 @@ def cross_sheet(data,name,pin,i,teaching=False,*,series=False):
             h.annotate((x,y),label+'端点  '+f'{point[1]:.3f} m',color=color,bold=True,distance=10,
                        prefer=(direction,-1),dot=False)
         sides.append((point,z,gap,status))
+    if readable:
+        h.annotate((cx,station_y),'中桩地面  '+_reading(elevation)+' m',color=WARM,bold=True,
+                   distance=11,prefer=(-1,-1),dot=False)
     h.data['cross']=dict(index=i,center=centre,gaps=list(gaps),status=[side[-1] for side in sides])
     # Dimension the two true projected offsets. Keep the datum and dimension labels separate.
     y=dim_y
@@ -773,8 +816,10 @@ def cross_sheet(data,name,pin,i,teaching=False,*,series=False):
             for u in (q[0],cx):h.line((u-1,y+1),(u+1,y-1),'DIM',INK,.25)
             h.text((q[0]+cx)/2,y-1.7,f'{mm:.3f}',3.2,'DIM_TEXT',INK,False,'middle')
     h.section(31.3,1,'中桩信息')
-    h.metrics(51,[('桩号',st),('东坐标 / m',f'{centre[0]:.3f}'),('北坐标 / m',f'{centre[1]:.3f}'),
-                  ('中桩高程 / m',f'{centre[2]:.3f}'),('左、右点数',str(data['sections'][i][2])+'  /  '+str(data['sections'][i][3]))],9.0)
+    h.metrics(48.8,[('桩号',st),('东坐标 / m',f'{centre[0]:.3f}'),('北坐标 / m',f'{centre[1]:.3f}'),
+                    ('中桩设计 / m',_reading(centre[2])),('中桩原地面 / m',_reading(elevation)),
+                    ('中桩高差 / m',_reading(change,True)),
+                    ('左、右点数',str(data['sections'][i][2])+'  /  '+str(data['sections'][i][3]))],6.85)
     h.section(94,2,'端点对照  /  m')
     for x,title in ((320,'读数'),(373,'左侧'),(404,'右侧')):
         h.text(x,113,title,3.2,'TABLE_TEXT',GRAY,True,'start' if x==320 else 'end')
@@ -995,6 +1040,24 @@ def road_sheet(data,summary,name,pin,index,teaching=False):
 BATCH_SIZE=50
 
 
+def _road_position(data, ids, index):
+    """Reference the original route. A side filter must never renumber the review book."""
+    from bisect import bisect_left
+    rows=data['sections']
+    def ref(i):
+        m=rows[i][0]
+        return dict(index=i,station=m,label=label_station(m))
+    def marker(k):
+        if not 0<=k<len(ids):
+            return None
+        batch,page=divmod(k,BATCH_SIZE)
+        return dict(**ref(ids[k]),batch=batch,page=page)
+    p=bisect_left(ids,index)
+    included=p<len(ids) and ids[p]==index
+    return dict(**ref(index),current=marker(p) if included else None,
+                before=marker(p-1),after=marker(p+1 if included else p))
+
+
 def _road_drawings(data,summary,ref,pin):
     """Use one page per station, even when the two sides both need review."""
     name=ref['name']
@@ -1006,7 +1069,8 @@ def _road_drawings(data,summary,ref,pin):
     meta=dict(total=total,size=BATCH_SIZE,volumes=volumes)
     if 'batch' not in ref:
         idx=ref['index']
-        result=[road_sheet(data,summary,name,pin,idx),cross_sheet(data,name,pin,idx)]
+        result=[road_sheet(data,summary,name,pin,idx),
+                cross_sheet(data,name,pin,idx,ground_verified=summary.get('ground') is True)]
         # Keep the plan and selected cross section in their original positions.
         # Unavailable profiles must not be replaced by geometry from another station.
         from cad_longitudinal import longitudinal_sheet
@@ -1014,11 +1078,13 @@ def _road_drawings(data,summary,ref,pin):
         if profile is not None:
             result.append(profile)
         meta['longitudinal']=profile is not None
+        meta['position']=_road_position(data,ids,idx)
     else:
         begin=ref['batch']*BATCH_SIZE
         need(0<=begin<total,'当前没有这一册待核断面，请重新读取道路。')
         take=ids[begin:begin+BATCH_SIZE]
-        result=[cross_sheet(data,name,pin,i,series=True) for i in take]
+        result=[cross_sheet(data,name,pin,i,series=True,ground_verified=summary.get('ground') is True)
+                for i in take]
         meta.update(batch=ref['batch'],first=label_station(data['sections'][take[0]][0]),
                     last=label_station(data['sections'][take[-1]][0]))
     result[0]['pending_book']=meta
@@ -1324,6 +1390,13 @@ def request(engine,args):
                     mode=args['source']['type'],page=args['page'],mono=args['mono'],
                     ratio=sheet['ratio'],unit=sheet['unit'],detail=sheet['detail'],
                     pending_book=sheets[0].get('pending_book'))
+        if args['source']['type']=='road':
+            if 'batch' in args['source']:
+                result['road_position']=dict(index=sheet['cross']['index'],station=sheet['station'],
+                                              label=label_station(sheet['station']))
+            else:
+                result['road_position']=sheets[0]['pending_book']['position']
+                result['pending_book']={k:v for k,v in result['pending_book'].items() if k!='position'}
         # Optional display data never enter the ticket or a saved CAD document.
         if args.get('vectors') is True:
             try:
