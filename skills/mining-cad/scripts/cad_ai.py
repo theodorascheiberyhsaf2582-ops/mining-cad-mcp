@@ -54,6 +54,12 @@ def schemas(a):
     return {
         'cad_standards': a.tool('查制图参考', '只读内置目录。指定图种返回规则、来源、图层、图例和可调字段。'
                                 '不打开工程或读取个人样式库。', dict(sheet=sheet)),
+        'cad_style_assess': a.tool('核对本图拟改样式', '读取工作台复制的本页参数，检查单组样式是否适用。'
+                                   '不读样式库或项目。先看 applicable，再看逐项提示。主图与同步图例以工作台试图为准。'
+                                   '传入单行 JSON 字符串，不要附图纸、路径或多余文字。',
+                                   dict(check_json=a.string('本页核对 JSON，mining-cad-check/1，最多 128 KiB。', 128*1024),
+                                        preset_json=a.string('单份样式 JSON，mining-cad-preset/1，最多 58 KiB。', 58*1024)),
+                                   ('check_json','preset_json')),
         'cad_style_preview': a.tool('预览制图样式参数', '先查 cad_standards。返回规范化数据、字段差异、名称冲突、'
                                     '单条导入 JSON 和预览摘要。先看 comparison 的比对范围和补项，再看 deviations。'
                                     '未渲染，不能据此认定合规。',
@@ -234,9 +240,18 @@ def process(tool, arguments, *, allow_save=False):
         if tool == 'cad_standards':
             _need(not arguments or set(arguments) == {'sheet'} and type(arguments['sheet']) is str)
             return _catalog(arguments.get('sheet'))
+        if tool == 'cad_style_assess':
+            _need(set(arguments) == {'check_json', 'preset_json'} and
+                  all(type(value) is str for value in arguments.values()),
+                  '请只提供本页核对 JSON 和一份样式 JSON。')
+            import cad_assess
+            try:
+                return cad_assess.assess(arguments['check_json'], arguments['preset_json'])
+            except ValueError as exc:
+                raise RequestError(str(exc)) from None
         if tool == 'cad_style_preview':
             return _preview(arguments)
-        _need(tool == 'cad_style_save_as' and allow_save is True, '仅可查询制图参考和预览样式。')
+        _need(tool == 'cad_style_save_as' and allow_save is True, '仅可查询制图参考、核对本图和预览样式。')
         _need(TICKET <= arguments.keys() and arguments['confirm'] is True,
               '请先展示本次预览，取得明确同意后再确认另存。')
         row = _preview({k: v for k, v in arguments.items() if k not in TICKET})

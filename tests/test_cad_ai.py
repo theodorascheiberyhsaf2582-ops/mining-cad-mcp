@@ -313,7 +313,7 @@ class Integration(Isolated):
         responses = [json.loads(line)['result'] for line in result.stdout.splitlines()]
         self.assertEqual(len(responses), len(calls) + 2)
         tools = {t['name']: t for t in responses[1]['tools']}
-        for name in (QUERY, PREVIEW, SAVE):
+        for name in (QUERY, 'cad_style_assess', PREVIEW, SAVE):
             self.assertIs(tools[name]['annotations']['readOnlyHint'], name != SAVE)
             self.assertIs(tools[name]['inputSchema']['additionalProperties'], False)
         self.assertEqual(tools[SAVE]['inputSchema']['properties']['confirm']['enum'], [True])
@@ -357,6 +357,35 @@ class Integration(Isolated):
         self.assertFalse(self.cli(SAVE, save_args(STYLE, row), fail=True)['ok'])
         self.assertFalse(self.cli(QUERY, {'path': 'unexpected.json'}, fail=True)['ok'])
         self.assertNotEqual(self.command(CAD / 'cad_ai.py', 'unexpected.json', raw=b'{}').returncode, 0)
+        self.assertFalse(self.local.exists())
+
+    def test_exchange_assessment_cli_and_both_real_services(self):
+        import cad_standards
+        from test_cad_pick import cad, road
+        original = cad.cross_sheet(road(), '隐藏路线名称', 'a'*64, 1, series=True)
+        config = {'legend': {'items': {'GAP_LINE': {'sync': True, 'color': '#bb0000'}}}}
+        reviewed = cad_standards.review(ink.apply(original, config), mono=True, original=original, config=config)
+        reviewed['page'] = dict(number=2, total=3, family_count=3, scope='family')
+        doc = dict(schema=transfer.SCHEMA, scope='layers', name='临时建议', data={'ENDPOINT': {'color': '#113355'}})
+        def wire(data):
+            return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+        tool = 'cad_style_assess'
+        args = dict(check_json=wire(reviewed), preset_json=wire(doc))
+        expected = ai.process(tool, args)
+        self.assertTrue(expected['applicable'])
+        self.assertIn('partial', expected['changes'][0]['flags'])
+        self.assertIn('monochrome', expected['changes'][0]['flags'])
+        self.assertNotIn('隐藏路线名称', wire(expected))
+        self.assertNotIn('临时建议', wire(expected))
+        self.assertEqual(self.cli(tool, dict(args, check_json=json.dumps(reviewed, indent=2))), expected)
+        self.assertFalse(self.cli(tool, dict(args, path='example'), fail=True)['ok'])
+        for script in (MINE / 'mine_mcp.py', CAD / 'suite_mcp.py'):
+            reply, invalid, extra = self.mcp(script, [(tool, args), (tool, dict(args, check_json='{}')),
+                                                     (tool, dict(args, confirm=True))])
+            self.assertFalse(reply['isError'], str(reply)[:600])
+            self.assertEqual(reply['structuredContent'], expected)
+            self.assertTrue(invalid['isError'] and extra['isError'])
+            self.assertNotIn('临时建议', str(invalid))
         self.assertFalse(self.local.exists())
 
     def test_both_stdio_endpoints_cli_ticket_private_library_and_replay(self):

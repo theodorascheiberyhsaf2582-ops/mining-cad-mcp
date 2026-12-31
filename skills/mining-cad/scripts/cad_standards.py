@@ -15,7 +15,7 @@ import cad_appearance as ink
 import cad_keys as keys
 
 SCHEMA = 'mining-cad-standards/1'
-PIN = 'e17203730a95f8d02df0d1632e291206e0f2bcef087643fc750d05bd07fb146e'
+PIN = '481ea13b51313de3c44bb28110d46cc16b9448ccde38e3ccb415fb632a333559'
 FAMILIES = ('OP-01','OP-02','UG-01','UG-02','UG-03','UG-04','RD-01','RD-02','RD-03','REPORT')
 VENT_KEYS = ('VENT_DOOR','VENT_REGULATOR','VENT_STOPPING','VENT_CURTAIN','VENT_FOCUS',
              'VENT_FORWARD','VENT_REVERSE','VENT_ZERO','VENT_MISSING')
@@ -74,6 +74,11 @@ def catalog(sheet=None):
     ink.need(type(sheet) is str and sheet in FAMILIES, '请用 cad_standards 无参查看可用图号。')
     out.update(copy.deepcopy(doc['sheets'][sheet]))
     rows = [{k:v for k,v in rule.items() if k!='families'} for rule in doc['rules'] if _applies(rule,sheet)]
+    available = {r['id'] for r in rows}
+    targets = doc['style_reviews']
+    out['style_reviews'] = {group:{k:[x for x in choices if x in available] for k, choices in
+                                     targets[group].items()} for group in ('scope', 'field')}
+    out['style_reviews']['sheet'] = [x for x in targets['sheet'].get(sheet, []) if x in available]
     refs = {r['source'] for r in rows}
     names = out['layer_keys']
     legend = _legend(sheet)
@@ -167,6 +172,57 @@ def _road_facts(add, spec, ops, original, config, mono):
                 ['legend' if style.get('sync') and 'color' in style else 'layers',layer,'color'])
 
 
+def _white_facts(add, spec, ops, original, config):
+    """Route each warning to the control that actually turned that ink white."""
+    before = original['ops']
+    white = [i for i, op in enumerate(ops) if (op.get('color') or '').lower() == '#ffffff'
+             and (i >= len(before) or (before[i].get('color') or '').lower() != '#ffffff')
+             and not (op['type']=='path' and op['layer'] in spec['recommended_layers'])]
+    if not white:
+        return
+    legend = config.get('legend', {})
+    items = legend.get('items', {})
+    links = keys.linked(original) if items else {}
+    marks = {i: (e['key'], e['layer']) for e in keys.entries(original)
+             for i in [*e['mark'],e['text']]}
+    native = spec['sheet'] != 'REPORT'
+
+    def owner(i):
+        op = ops[i]
+        layer = op['layer']
+        prop = 'textColor' if op['type']=='text' else 'color'
+        if i in marks:
+            key, source = marks[i]
+            if prop in items.get(key, {}):
+                return 'legend', key, prop
+            if prop == 'textColor':
+                return 'legend', '', prop
+            return 'layers', source, prop
+        if i < len(before) and ink._heading(before[i], native) and 'textColor' in legend:
+            return 'legend', '', prop
+        if layer in ink.FRAME:
+            if (i < len(before) and 'accent' in config.get('frame', {}) and
+                    ink._frame_field(before[i], native, i == 0) == 'accent'):
+                return 'frame', '', 'accent'
+            return 'frame', '', prop
+        key = links.get(i)
+        if items.get(key, {}).get('sync') and prop in ink.PEN and prop in items[key]:
+            return 'legend', key, prop
+        return 'layers', layer, prop
+
+    counts = {}
+    for i in white:
+        target = owner(i)
+        counts[target] = counts.get(target, 0) + 1
+    for target, n in counts.items():
+        group, key, prop = target
+        title = {'layers':'图层','frame':'图框','legend':'图例'}[group]
+        attr = {'color':'线色','accent':'强调色','textColor':'文字颜色'}[prop]
+        label = spec['labels'].get(key, '')
+        add('linework', ' · '.join(v for v in (title, label, attr) if v),
+            f'本次样式有 {n} 处图线或文字改为白色。核对底色和打印效果。', 'attention', list(target))
+
+
 def _vent_facts(add, info):
     rows = info['rows']
     controls = [r for r in rows if r['control']]
@@ -186,7 +242,111 @@ def _vent_facts(add, info):
         add('vent','图面标记',f'{missing} 条有方向的风路未绘箭头，请对照风路表。','attention')
 
 
-def _editable(spec, appearance, config):
+def _collect(samples, field, value):
+    """Keep a bounded, order-independent sample even on a dense report page."""
+    bucket = samples.get(field)
+    if bucket is None:
+        samples[field] = {value}
+    elif value not in bucket and (len(bucket) < 3 or value < max(bucket)):
+        bucket.add(value)
+        if len(bucket) > 3:
+            bucket.remove(max(bucket))
+
+
+def _emit(row, name, samples):
+    if not samples:
+        return
+    single, mixed = {}, {}
+    for field, bucket in sorted(samples.items()):
+        values = [list(v) if isinstance(v, tuple) else v for v in sorted(bucket)]
+        single[field] = values[0] if len(values) == 1 else None
+        if len(values) > 1:
+            mixed[field] = values
+    row[name] = single
+    if mixed:
+        row['mixed' if name == 'paper' else 'original_mixed'] = mixed
+
+
+def _paper_sample(paper, original, approx, before, after, mono):
+    """Only display properties cross this boundary. Never copy an op or its coordinates."""
+    def colour(o, prop='color'):
+        return ink.plot.style_color(o[prop], mono, o['layer'], prop == 'fill')
+
+    if not after.get('color') and not after.get('fill'):
+        return
+    if after['type'] == 'text':
+        _collect(paper, 'textColor', colour(after))
+        _collect(paper, 'weight', 'bold' if after['bold'] else 'regular')
+        _collect(paper, 'size_mm', round(after['size'], 6))
+        return
+    if before.get('color'):
+        width = round(before['width'], 6)
+        _collect(original, 'width_mm', width)
+        if round(width * 100, 4) not in ink.WIDTHS:
+            approx.add('width')
+        if before['type'] == 'path':
+            dash = tuple(round(v, 6) for v in before['dash'])
+            _collect(original, 'dash_mm', dash)
+            if dash != ink.DASH[ink._dash(dash)]:
+                approx.add('dash')
+    if after.get('color'):
+        _collect(paper, 'color', colour(after))
+        _collect(paper, 'width_mm', round(after['width'], 6))
+        if after['type'] == 'path':
+            _collect(paper, 'dash_mm', tuple(round(v, 6) for v in after['dash']))
+    if after.get('fill'):
+        _collect(paper, 'fill', colour(after, 'fill'))
+    if after['type'] == 'circle':
+        _collect(paper, 'radius_mm', round(after['radius'], 6))
+        shape = after.get('symbol', 'circle')
+        if shape in ink.VALUES['symbol']:
+            _collect(paper, 'symbol', shape)
+
+
+def _paper_rows(layers, legend, original, sheet, mono):
+    # The style engine preserves indices, appending only frame decorations and banners.
+    # Find samples by the original legend caption, never by a user's replacement text.
+    marks = {i: row['key'] for row in keys.entries(original) if row['key'] in legend
+             for i in [*row['mark'], row['text']]}
+    by_layer = {key: ({}, {}, set()) for key in layers}
+    by_item = {key: ({}, {}, set()) for key in legend}
+    for i, before in enumerate(original['ops']):
+        target = by_item[marks[i]] if i in marks else by_layer.get(before['layer'])
+        if target is not None:
+            _paper_sample(*target, before, sheet['ops'][i], mono)
+    for entries, groups in ((layers, by_layer), (legend, by_item)):
+        for key, (paper, old, approx) in groups.items():
+            row = entries[key]
+            _emit(row, 'paper', paper)
+            if approx:
+                row['approximate'] = sorted(approx)
+                _emit(row, 'original', {field+'_mm': old[field+'_mm'] for field in approx})
+
+
+def _bindings(layer, row, source, legend, items):
+    # Groups describe applicability per pen field. A path-only dash override can be
+    # complete even when the layer also contains unrelated circles or text.
+    default = {'': ink.PEN.intersection(row['base'])}
+    groups = {}
+    for key, fields in source.get('bindings', default).items():
+        visible = ink.PEN.intersection(fields, row['base'])
+        if visible:
+            groups.setdefault(key if key in legend else '', set()).update(visible)
+    if not groups:
+        return
+    row['bindings'] = {key: sorted(fields) for key, fields in sorted(groups.items())}
+    for field in sorted(ink.PEN.intersection(row['base'])):
+        relevant = [key for key, fields in row['bindings'].items() if field in fields]
+        owners = [key for key in relevant if key and items.get(key, {}).get('sync') and field in items[key]]
+        if not owners:
+            continue
+        scope = 'all' if len(owners) == len(relevant) else 'partial'
+        row.setdefault('overrides', {})[field] = dict(scope=scope, keys=owners)
+        for key in owners:
+            legend[key].setdefault('controls', {}).setdefault(layer, []).append(field)
+
+
+def _editable(spec, appearance, config, original, sheet, mono):
     """Allowlisted style metadata for external assistants. No names or lettering."""
     from cad_style_transfer import SCHEMA as transfer
     groups = spec['style_fields']
@@ -215,8 +375,15 @@ def _editable(spec, appearance, config):
         base = values(r['source'],pen)
         sync = bool(r['layer'] and ink.PEN.intersection(base))
         fields = [*base,'label']+(['sync'] if sync else [])
-        legend[key] = dict(label=spec['labels'][key],layer=r['layer'],base=base,
+        legend[key] = dict(label=spec['labels'][key],layer=r['layer'] if r['layer'] in layers else '',base=base,
                            fields=fields,style=values(rules.get('items',{}).get(key,{}),fields))
+    layers = dict(sorted(layers.items()))
+    legend = dict(sorted(legend.items()))
+    _paper_rows(layers, legend, original, sheet, mono)
+    for source in sorted(appearance['layers'], key=lambda r: r['key']):
+        key = source['key']
+        if key in layers:
+            _bindings(key, layers[key], source, legend, rules.get('items', {}))
     framed = appearance['framed']
     frame_fields = groups['frame'] if framed else ['color','width','dash','textColor','weight','size']
     heading = (['heading'] if appearance['heading'] else []) + (['sample'] if framed and appearance['sample'] else [])
@@ -227,7 +394,12 @@ def _editable(spec, appearance, config):
                 size_max=dict(default=100,legend_item=110 if framed else 100),
                 layers=layers, frame=dict(fields=frame_fields,style=values(config.get('frame',{}),frame_fields)),
                 legend=dict(fields=common,style=values(rules,common),items=legend),
-                note='每次返回一个分组的样式 JSON。layers 按图层键填写，base 的键即可调字段，空值表示多种画法。'
+                note='每次返回一个分组的样式 JSON，只传要改变的字段。layers 按图层键填写。'
+                     'base 是可调控件的候选值，切勿整组回填。approximate 标出近似项，original 给出对应原始笔画。'
+                     'paper 是当前纸面值，灰度时以转换后的颜色为准。_mm 表示毫米，dash_mm 空数组为实线。'
+                     '空值表示多种画法，mixed 和 original_mixed 每项至多列三种样值。'
+                     'bindings 按图例键列出可关联的画笔字段，空键表示未关联。overrides 标明实际接管的图例，'
+                     'all 和 partial 指可用该字段的全部或部分图元。controls 列出图例实际接管的层和字段。'
                      '图例条目放在 legend 分组的 data.items。style 仅列本页明确指定的非文字样式，原文字未随表发送。'
                      '颜色用小写 #rrggbb，线宽单位 0.01 mm。点大小和字号为百分比。仅原生图例条目可选择大于 100 的字号。'
                      '图例 sync=true 时，明确设置的符号属性优先于所关联图层。借助核对表查实际输出，勿更改缺测及安全提示。')
@@ -255,15 +427,18 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
         ratio = sheet.get('ratio') or '按原图签复核'
     add('scale','主图比例',ratio+' · '+(sheet.get('unit') or '图面毫米'),
         'manual' if family=='REPORT' else 'observed')
+    if original and config:
+        _white_facts(add, spec, ops, original, config)
     if fam in _PLAN:
-        present = any(o['layer']=='NORTH' and (o.get('color') or o.get('fill')) and o['type']=='path' for o in ops)
+        present = any(o['layer']=='NORTH' and o['type']=='path' and
+                      any((o.get(k) or '').lower() not in ('','#ffffff') for k in ('color','fill')) for o in ops)
         add('road-plan' if fam=='RD-01' else 'mine-view','指北标志',
-            '检出指北图层，仍须按坐标基准核向。' if present else '未检出指北线，请核对原图与方向说明。',
+            '检出指北图层，仍须按坐标基准核向。' if present else '未检出非白色指北线，请核对原图、底色与方向说明。',
             'observed' if present else 'attention')
     text = [o for o in ops if o['type']=='text' and o.get('color')]
     if text:
         smallest = min(text,key=lambda o:o['size'])
-        add('road-font' if family.startswith('RD-') else 'mine-page','最小字号',
+        add('road-font' if family.startswith('RD-') else 'lettering','最小字号',
             f"图面标称 {smallest['size']:.2f} mm。按打印件核实字形和可读性。")
     widths = sorted({round(o['width'],6) for o in ops if o['type']!='text' and o.get('color')
                      and o['layer']!='PAPER'},reverse=True)
@@ -275,6 +450,8 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
         if changed:
             desc += '。部分线宽与工作台参考组不同。'
         add('road-pens' if is_road else 'pen','全图笔宽',desc,'difference' if changed else 'observed')
+    if 'cut-view' in ids and (fam in ('OP-02','UG-03','RD-02','SECTION','BLOCK_SECTION')):
+        add('cut-view','剖切位置','请按同一剖切位置、观察方向及标注单位，对照平面图和剖面或断面。','manual')
     if is_road:
         _binding(add, spec, ops, (w,h))
         _road_facts(add, spec, ops, original or sheet, config or {}, mono)
@@ -301,7 +478,8 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
             '图号、图名、比例和单位已显示。阶段、日期、版本和签字另核。',
             'attention' if missing else 'manual')
     return dict(schema='mining-cad-check/1',sheet=family,label=spec['label'],mono=bool(mono),
-                page_family=fam,editable=_editable(spec,appearance or ink.describe(original or sheet),config or {}),
+                page_family=fam,editable=_editable(spec, appearance or ink.describe(original or sheet),
+                                                   config or {}, original or sheet, sheet, mono),
                 version=spec['version'],verified_on=spec['verified_on'],scope=spec['scope'],limits=spec['limits'],
                 facts=facts,rules=spec['rules'],sources=spec['sources'],
                 reference=spec['recommended_layers'],width_unit=spec['width_unit'])

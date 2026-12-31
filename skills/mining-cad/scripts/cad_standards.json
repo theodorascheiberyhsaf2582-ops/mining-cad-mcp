@@ -1,6 +1,6 @@
 {
   "schema": "mining-cad-standards/1",
-  "version": "2027.01.01.1",
+  "version": "2027.01.01.2",
   "verified_on": "2027-01-01",
   "scope": "中国金属非金属矿山专业设计示例及厂矿道路复核图。煤矿按专业另选标准。",
   "limits": "仅为标准索引、条文摘要和工作台检查项。未核对标准原表的数值不设为法定限制。资料、现场、签字和适用版本由专业人员复核。参考笔宽组属于程序预设。",
@@ -162,6 +162,42 @@
       "scope": "仅供煤矿项目另行选标。金属非金属示例不自动套用。",
       "level": "已核标准信息，详细图表按项目采用版本复核",
       "url": "https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56868"
+    },
+    "GB/T 14691-1993": {
+      "label": "技术制图 字体",
+      "scope": "技术图样中的文字、数字与字母。印刷成品另核专业字高要求。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=44F8A8E5B9D37004AB8445B42992B1BC"
+    },
+    "GB/T 17450-1998": {
+      "label": "技术制图 图线",
+      "scope": "通用图线表达。具体专业的线型、线宽和图式另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=ED5D794A6EFCD039618233C957C058DB"
+    },
+    "GB/T 14692-2008": {
+      "label": "技术制图 投影法",
+      "scope": "图样采用的投影和观察方向。测绘坐标基准与投影带另核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=1072044E4F129FBC0423C354C2D6FE51"
+    },
+    "GB/T 17451-1998": {
+      "label": "技术制图 图样画法 视图",
+      "scope": "主视图、局部视图及方向标识的复核。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=67A24B951CEF91989FE8DB3D95283155"
+    },
+    "GB/T 17452-1998": {
+      "label": "技术制图 图样画法 剖视图和断面图",
+      "scope": "剖视或断面表达。井巷、露天采场和道路须同时核对专业图式。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=06E5A0FCC09804941A558A9757815E14"
+    },
+    "GB/T 17453-2005": {
+      "label": "技术制图 图样画法 剖面区域的表示法",
+      "scope": "只在图面实际表示剖面区域时参考，地质岩性和矿体填充另核专业图例。",
+      "level": "已核国家标准公开平台题录和现行状态。核对方法为工作台提示，使用时请查正式条文。",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=53CBA855629E05F0ACF4FF2C67184521"
     }
   },
   "reference_widths": [
@@ -559,6 +595,86 @@
       "text": "查线宽、虚实和灰度可读性，确认打印线型尺度。工作台宽度字段按 0.01 mm 存储。"
     },
     {
+      "id": "lettering",
+      "families": [
+        "*"
+      ],
+      "source": "GB/T 14691-1993",
+      "clause": "字体",
+      "mode": "manual",
+      "title": "字形辨识",
+      "text": "打印核对汉字、数字、单位和上下标，检查细小文字、缺字、重叠与裁切。程序字号和纸面实测字高需分别核实。"
+    },
+    {
+      "id": "linework",
+      "families": [
+        "*"
+      ],
+      "source": "GB/T 17450-1998",
+      "clause": "图线",
+      "mode": "inspect",
+      "title": "图线辨识",
+      "text": "对照原图和灰度样张，检查线型、交接、粗细和白底可见性。白色笔画提示是程序筛查，不能代替打印检查。"
+    },
+    {
+      "id": "projection",
+      "families": [
+        "*"
+      ],
+      "source": "GB/T 14692-2008",
+      "clause": "投影法",
+      "mode": "manual",
+      "title": "投影方向",
+      "text": "区分平面投影、法向断面、纵断和局部示意。先确认视向、轴向、单位和比例，再对照模型。"
+    },
+    {
+      "id": "views",
+      "families": [
+        "OP",
+        "UG-01",
+        "UG-02",
+        "UG-04",
+        "RD-01",
+        "RD-03",
+        "REPORT"
+      ],
+      "source": "GB/T 17451-1998",
+      "clause": "视图",
+      "mode": "manual",
+      "title": "视图定位",
+      "text": "核对主视图、局部图、定位图之间的对应位置、方向标记和比例。不同视图的量距范围分开确认。"
+    },
+    {
+      "id": "cut-view",
+      "families": [
+        "OP-02",
+        "UG-02",
+        "UG-03",
+        "RD-02",
+        "REPORT"
+      ],
+      "source": "GB/T 17452-1998",
+      "clause": "剖视图和断面图",
+      "mode": "manual",
+      "title": "剖切位置",
+      "text": "核对剖切位置、视向、代号和截面轮廓。巷道断面与平面图按同一巷段定位，道路断面按同一桩号定位。"
+    },
+    {
+      "id": "cut-area",
+      "families": [
+        "OP-02",
+        "UG-02",
+        "UG-03",
+        "RD-02",
+        "REPORT"
+      ],
+      "source": "GB/T 17453-2005",
+      "clause": "剖面区域",
+      "mode": "manual",
+      "title": "剖面填充",
+      "text": "图上有剖面填充时核对边界、相邻区域区分、灰度可读性及与图例的一致性。仅绘轮廓时先判断是否适用。"
+    },
+    {
       "id": "mine-index",
       "families": [
         "OP",
@@ -874,6 +990,122 @@
     "只有图层画法受影响，点形不改变模型坐标和断面计算。图例条目 sync 为 true 时，指定的符号属性优先于图层。",
     "手动样式可覆盖默认值。调整后应在工作台核对最终画面、图例、灰度及正式出图要求。不得伪造签名或审批。",
     "scope 标明图种适用范围。rules[].parameters 内数值按本条 unit 表示。图层或图例 width 字段按 0.01 mm 整数表示，换算后还须核对字段可选值。",
-    "REPORT 汇总封存图类别。工作台将各图种分别保存，实际页面的 appearance.family 决定哪些字段可用。"
-  ]
+    "REPORT 汇总封存图类别。工作台将各图种分别保存，实际页面的 appearance.family 决定哪些字段可用。",
+    "style_reviews 表中的规则标识用于查阅。按图种先过滤 rules，再取本次分组、字段和图种的并集。它们给出检查线索，不是参数合法性的判定条件。"
+  ],
+  "style_reviews": {
+    "scope": {
+      "layers": [
+        "cad",
+        "pen",
+        "mine-legend"
+      ],
+      "frame": [
+        "sheet",
+        "title",
+        "road-page",
+        "mine-page"
+      ],
+      "legend": [
+        "mine-legend",
+        "cad"
+      ]
+    },
+    "field": {
+      "color": [
+        "linework",
+        "pen"
+      ],
+      "dash": [
+        "linework",
+        "road-pens"
+      ],
+      "width": [
+        "linework",
+        "road-pens",
+        "road-clear"
+      ],
+      "symbol": [
+        "mine-legend",
+        "linework"
+      ],
+      "point": [
+        "mine-legend",
+        "linework"
+      ],
+      "fill": [
+        "cut-area",
+        "mine-legend",
+        "linework"
+      ],
+      "textColor": [
+        "lettering",
+        "road-font"
+      ],
+      "weight": [
+        "lettering",
+        "road-font"
+      ],
+      "size": [
+        "lettering",
+        "road-font"
+      ],
+      "heading": [
+        "lettering"
+      ],
+      "banner": [
+        "lettering",
+        "title"
+      ],
+      "reference": [
+        "lettering",
+        "title"
+      ],
+      "label": [
+        "lettering"
+      ],
+      "border": [
+        "sheet",
+        "road-page",
+        "mine-page"
+      ],
+      "sample": [
+        "linework",
+        "mine-legend"
+      ],
+      "sync": [
+        "linework",
+        "mine-legend",
+        "road-pens"
+      ],
+      "accent": [
+        "lettering",
+        "linework"
+      ],
+      "panel": [
+        "lettering"
+      ]
+    },
+    "sheet": {
+      "RD-01": [
+        "road-plan"
+      ],
+      "RD-02": [
+        "road-cross"
+      ],
+      "RD-03": [
+        "road-long"
+      ],
+      "UG-04": [
+        "vent",
+        "vent-facility"
+      ],
+      "UG-03": [
+        "cut-view"
+      ],
+      "OP-02": [
+        "cut-view"
+      ]
+    }
+  }
 }

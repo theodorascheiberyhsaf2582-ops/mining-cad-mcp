@@ -1246,7 +1246,7 @@ def _review_drawings(work, name, pin):
     _checked_drawing(baseline,8*1024**2,pin)
 
 
-def _load(engine,args,*,catalog=None,vector_options=None,check_options=None):
+def _load(engine,args,*,catalog=None,vector_options=None,check_options=None,originals=None):
     work=engine.work
     kind=_request_check(work,args)
     ref=args['source'];name,pin=ref['name'],ref['pin']
@@ -1298,8 +1298,8 @@ def _load(engine,args,*,catalog=None,vector_options=None,check_options=None):
     if kind=='road' and 'batch' not in ref and args['page']==2 and len(sheets)==2:
         need(False,'未取得可用的纵断面。请先核对中桩顺序和高程，也可改看路线平面。')
     need(work==engine.work and len(sheets)>args['page'],changed)
-    # Bind colour mode and page, not an output path. The server recomputes all geometry at publication.
-    seal={k:args[k] for k in ('project','workspace_id','source','mono','page')}
+    if originals is not None:originals.extend(sheets)
+    styles={}
     if 'styles' in args:
         import cad_appearance as ink
         import cad_keys
@@ -1313,14 +1313,19 @@ def _load(engine,args,*,catalog=None,vector_options=None,check_options=None):
             if check_options is not None and args.get('review') is True:
                 check_options.update(original=original,config=cfg)
         if styles:
-            seal['styles']=styles
             sheets=[ink.apply(s,styles.get(cad_keys.family(s['code']))) for s in sheets]
+    return sheets,pin,_ticket(args,sheets,pin,styles)
+
+
+def _ticket(args,sheets,pin,styles):
+    # Bind colour mode and page, not an output path. Publication recomputes all geometry.
+    seal={k:args[k] for k in ('project','workspace_id','source','mono','page')}
+    if styles:seal['styles']=styles
     seal['digest']=pin
     seal['order']=[s['code'] for s in sheets]
     seal['format']='workbench-cad/1'
     seal['drawings']=[_digest(_doc(s)) for s in sheets]
-    ticket=_digest(json.dumps(seal,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
-    return sheets,pin,ticket
+    return _digest(json.dumps(seal,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
 
 
 _ZIP_LIMIT=64*1024**2
@@ -1456,10 +1461,30 @@ def _save(engine,args,sheets,pin,ticket):
                 ticket=ticket,dwg_verified=dwg_ok,bytes=size,source_sha256=pin,review_oversize=wide)
 
 
+def _check_page(args,sheets,catalog,options):
+    import cad_keys,cad_standards
+    page=args['page']
+    report=cad_standards.review(sheets[page],mono=args['mono'],appearance=catalog,**options)
+    count=sum(cad_keys.family(s['code'])==catalog['family'] for s in sheets)
+    report['page']=dict(number=page+1,total=len(sheets),family_count=count,scope='family')
+    return report
+
+
 def request(engine,args):
+    trial='trial' in args
+    if trial:
+        import cad_trial
+        token,text,display=cad_trial.validate(args)
+        args={k:v for k,v in args.items() if k!='trial'}
     catalog={} if 'styles' in args and args['task']=='preview' else None
     vector_options={};check_options={}
-    sheets,pin,ticket=_load(engine,args,catalog=catalog,vector_options=vector_options,check_options=check_options)
+    originals=[] if trial else None
+    sheets,pin,ticket=_load(engine,args,catalog=catalog,vector_options=vector_options,
+                            check_options=check_options,originals=originals)
+    if trial:
+        need(ticket==token,'当前图纸或样式已变动，请更新预览后重新试用。')
+        review=_check_page(args,sheets,catalog,check_options)
+        return cad_trial.preview(args,text,review,originals,sheets,pin,ticket,_ticket,display)
     sheet=sheets[args['page']]
     if args['task']=='preview':
         result=dict(ok=True,pages=[dict(code=s['code'],title=s['title']) for s in sheets],
@@ -1477,8 +1502,7 @@ def request(engine,args):
         if catalog is not None:result['appearance']=catalog
         if check_options:
             try:
-                import cad_standards
-                result['review']=cad_standards.review(sheet,mono=args['mono'],appearance=catalog,**check_options)
+                result['review']=_check_page(args,sheets,catalog,check_options)
             except (OSError,ValueError,KeyError,TypeError,ImportError,IndexError,OverflowError):
                 result['review']=None
         # Optional display data never enter the ticket or a saved CAD document.

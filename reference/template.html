@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-__STYLE__'; script-src 'sha256-__SCRIPT__'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'">
+<title>制图参考 · 矿山工作台</title>
+<style>:root{color-scheme:light;--ink:#102f41;--muted:#526875;--edge:#d1dfe6;--main:#006a5e;--night:#112e40;--tint:#def3ee;background:#f1f5f7;color:var(--ink);font:15px/1.62 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+*{box-sizing:border-box}body,h1,h2,h3,p{margin:0}button,input,textarea,select{font:inherit;color:inherit;min-width:0}button,select{cursor:pointer}button{background:transparent;border:0;padding:7px 12px;border-radius:6px;font-weight:600}button:hover{background:#ecf5f6;color:#02564d}a{color:#00675e;text-underline-offset:3px}a:hover{color:#91420b}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #cb7617;outline-offset:2px}button:disabled{opacity:.4}[hidden]{display:none!important}
+header{background:var(--night);color:white}.shell{max-width:1320px;margin:0 auto;padding:0 34px}.bar,.brand,.intro,.controls,.meta,#views,.pen,.refs,.line,.actions{display:flex;align-items:center;gap:12px}.bar{min-height:68px;gap:20px}.brand{display:flex;gap:11px;align-items:center;font-size:19px;font-weight:bold;letter-spacing:.04em}.brand svg{color:#74dec8}.bar b{font-size:15px;border-left:1px solid #73909c;padding-left:20px;font-weight:400}.local{font-size:13px;letter-spacing:.06em;margin-left:auto;color:#d1e7ed;white-space:nowrap}.local:before{content:"";display:inline-block;width:7px;height:7px;background:#65dec6;border-radius:50%;margin-right:8px}
+main.shell{display:grid;grid-template-columns:248px minmax(0,1fr);gap:32px;padding-top:28px;padding-bottom:54px}aside{position:sticky;align-self:start;top:16px;max-height:calc(100vh - 30px);overflow-y:auto;padding:6px 14px 18px 0;border-right:1px solid var(--edge)}.mobile,#picker{display:none}nav h3{color:#617586;font-size:13px;letter-spacing:.09em;padding:16px 12px 4px}nav h3:first-child{padding-top:2px}.asideHint{font-size:12px;color:var(--muted);border-top:1px solid var(--edge);margin:16px 10px 0;padding-top:12px}nav button{display:flex;align-items:center;width:100%;text-align:left;line-height:1.55;gap:12px;font-size:14px;margin:1px 0;padding:10px 12px;font-weight:500}nav button span,.mono,code{font:13px/1.5 Consolas,"SFMono-Regular",monospace}nav button span{min-width:48px;color:var(--muted)}nav button[aria-current=true]{box-shadow:inset 3px 0 #007263;color:#035d54;background:#d7eee9;font-weight:700}nav button[aria-current=true] span{color:inherit}
+.pane{min-width:0}.intro{justify-content:space-between;gap:18px;padding:4px 0 19px}.mono{font-weight:bold;color:var(--main);letter-spacing:.065em}.intro h1{font-size:30px;line-height:1.45;margin:3px 0 6px;font-weight:700}.intro p,.desc,footer,.meta{color:var(--muted);font-size:14px}.primary,.primary:hover{background:var(--main);color:white;box-shadow:0 2px 3px #0b3d3c12;font-size:14px;font-weight:600;padding:10px 16px;flex-shrink:0}.primary:hover{background:#045649}.primary span{margin-left:6px}
+#samples:not(:empty){background:#fff;border:1px solid var(--edge);border-radius:10px;padding:16px 18px;margin-bottom:17px}.pen{justify-content:space-between;gap:14px}.pen>div{flex:1;min-width:0}.pen svg{display:block;width:100%;margin-bottom:2px;height:24px}.pen b{display:block;font-size:15px}.pen small{display:block;color:#526875}.caption{font-size:12px;color:#526875;margin-top:12px;border-top:1px solid #e4ebef;padding-top:10px}
+.controls,.meta{justify-content:space-between;gap:10px}.controls{border-bottom:1px solid #c1d4df;min-height:50px}#views{gap:2px}#views button{padding:14px 16px;line-height:1.4;font-size:15px;color:#405b6f;border-radius:0;border-bottom:3px solid transparent}#views button[aria-pressed=true]{color:#046759;border-color:var(--main)}input,select{border-radius:6px;padding:7px 11px;background:white;border:1px solid #beccd4;font-size:14px}input{width:215px;max-width:100%}.meta{font-size:13px;min-height:49px}#clear{color:var(--main);padding:3px 8px;white-space:nowrap}
+#feed{display:grid;gap:10px}article{border-radius:9px;background:white;border:1px solid var(--edge);padding:17px 19px;overflow-wrap:anywhere;min-width:0}article h2{font-size:17px;line-height:1.5;margin-bottom:6px}article p{font-size:14px;line-height:1.8}article .desc{margin-top:3px}.line,.actions,.refs{flex-wrap:wrap;gap:7px 12px}.line{justify-content:space-between;border-top:1px solid #e7edef;padding-top:9px;margin-top:12px;color:#496472;font-size:13px}.line button,.refs a{color:var(--main);background:#eaf6f2;font-weight:500;font-size:13px;padding:4px 9px}.refs a{border-radius:4px;text-decoration:none}.refs{margin-top:12px}.badge{font-size:12px;font-weight:500;padding:3px 8px;line-height:1.5;border-radius:4px;float:right;color:#89500d;background:#fbf1dc;margin-left:12px}.badge.fact{background:#e7f3f8;color:#275b71}
+.field{display:flex;align-items:center;gap:9px 18px;flex-wrap:wrap;padding:10px 16px;border-radius:5px;font-size:14px}.field code{min-width:146px;overflow-wrap:anywhere;color:var(--main)}.field span{margin-left:auto;font-size:13px;color:var(--muted)}
+textarea{display:block;width:100%;max-width:100%;font:13px/1.65 Consolas,"Microsoft YaHei UI",monospace;border-radius:6px;border:1px solid #c9dbe4;color:#183d51;background:#f5f9fb;margin:12px 0;padding:12px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}.actions button:not(.primary){border:1px solid #c1d4da;font-size:14px}.tip{font-size:13px;color:#006a5e}.empty{padding:38px 10px;text-align:center;color:var(--muted)}footer{line-height:1.7;padding:19px 3px;font-size:13px}#feed>*{min-width:0}
+@media(max-width:970px){main.shell{grid-template-columns:216px minmax(0,1fr);gap:20px}.shell{padding-inline:20px}#views button{padding-inline:9px}.controls{flex-wrap:wrap}input{width:100%}.controls{padding-bottom:9px}.pen{flex-wrap:wrap}.pen>div{min-width:135px}}
+@media(max-width:760px){.shell{padding-inline:16px}main.shell{display:block;padding-top:15px}nav,.asideHint,.local{display:none}aside{position:static;display:flex;border:0;align-items:center;gap:14px;padding:0 0 14px}#picker,.mobile{display:block}#picker{flex:1;max-width:100%;padding:10px}.mobile{white-space:nowrap;font-size:13px;color:#526875}.bar{gap:14px;min-height:56px}.bar b{padding-left:14px}.brand{font-size:16px}.intro{flex-wrap:wrap;gap:10px}.intro h1{font-size:24px}.primary{padding:8px 13px}.intro p{font-size:13px}.field span{margin-left:0}article{padding:14px}.meta{min-height:43px}.controls{gap:4px}#views{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.25fr;width:100%}#views button{font-size:14px;padding:10px 4px;white-space:nowrap}.pen>div{min-width:126px}}
+@media(max-width:410px){.shell{padding-inline:12px}.brand{gap:5px}.bar b{font-size:14px}.line,.refs{gap:7px}.pen>div{min-width:98px}.pen b,.pen small{font-size:12px}article h2{font-size:16px}.actions .primary{flex-shrink:1}.mobile{display:none}#samples:not(:empty){padding:12px}.caption{margin-top:8px}#views button{font-size:13px;padding-inline:3px}}
+@media print{header{background:white;color:black}.shell{padding:0}main.shell{display:block}aside,#handoff,#filter,#views button[aria-pressed=false],.meta button,.actions{display:none}article{break-inside:avoid}#feed{display:block}article{margin:9px 0}.line button{color:#222}}.lab-card{padding:0;overflow:hidden}
+.l-head,.l-bottom{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:14px 18px}
+.l-head{background:#edf6f5;border-bottom:1px solid var(--edge)}.l-head h2{margin:0 0 1px}.l-head .desc{margin:0;font-size:13px}
+.lab-card button:not(.primary){border:1px solid #b3c9cf;background:white;color:#135962;padding:7px 12px;font-size:14px}
+.lab-card button:not(.primary):hover{background:#e0f3ef}
+.lab-card button[aria-pressed=true]{background:#116d65;color:white;border-color:#116d65}
+.l-source{padding:14px 18px;border-bottom:1px solid var(--edge);background:#fafcfd}
+.l-source p{font-size:13px;color:#435966}.l-source textarea{background:white;max-height:270px}
+[data-caution]{color:#954017;font-size:13px}
+.l-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.l-editor,.l-result{padding:17px 18px;min-width:0}.l-editor{border-right:1px solid var(--edge)}
+.l-kicker{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}.l-group{display:flex;gap:6px;flex-wrap:wrap}
+.l-editor select{width:100%;max-width:100%;font-size:14px}.l-select{display:block;margin-bottom:12px}
+.l-fields{display:grid;gap:0}.l-value{border-top:1px solid #e1ebed;display:grid;grid-template-columns:115px minmax(0,1fr);align-items:center;gap:6px;padding:10px 0}
+.l-value label{display:flex;align-items:center;gap:8px;font-size:14px}.l-value input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--main)}
+.l-value small{grid-column:2;font-size:12px;color:var(--muted);line-height:1.4}
+.l-value input[type=color]{padding:1px;height:30px;min-width:35px;width:45px;cursor:pointer}
+.l-value .l-color{display:flex;align-items:center;gap:8px}.l-color code{font-size:14px;font-weight:bold;color:var(--ink);letter-spacing:.03em}
+.l-value[data-mark=yes] label{color:var(--main);font-weight:600}
+.l-result{background:#fbfcfd}.l-result .l-notes{margin:10px 0 12px;padding-left:18px;font-size:13px;color:#614011}
+.l-reel{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.l-swatch{border:1px solid #c9dbde;border-radius:6px;overflow:hidden;background:white}
+.l-swatch svg{display:block;width:100%}.l-swatch small{display:block;background:#edf3f5;font-size:12px;text-align:center;padding:5px;color:#345262}
+.l-result textarea{background:white;font-size:12px;border-color:#d1dfe3;min-height:110px;margin:6px 0 10px}
+.l-link summary{cursor:pointer;font-weight:600;color:#076659;font-size:14px;margin:13px 0 5px}
+.l-link div{font-size:13px;margin-top:8px}.l-link small{font-size:13px;color:#4a606d}
+.l-group,.l-target{margin-bottom:12px}.l-target select{width:100%}
+.l-bottom{border-top:1px solid var(--edge);font-size:13px;color:var(--muted)}
+.l-change{font-size:13px;padding:6px 8px;border-left:3px solid #0d7567;background:#e8f5f2;margin:10px 0}
+.l-empty{font-size:13px;color:var(--muted)}
+.controls{flex-wrap:wrap}#views{flex-wrap:wrap}#views button{padding-inline:12px}
+@media(max-width:1050px){.l-grid{grid-template-columns:1fr}.l-editor{border-right:0;border-bottom:1px solid var(--edge)}.l-reel{max-width:540px}.l-value{grid-template-columns:minmax(100px,36%) minmax(0,1fr)}.controls{padding-bottom:8px}#filter{width:100%}}
+@media(max-width:760px){#views{grid-template-columns:1.4fr .85fr 1fr 1fr 1fr;gap:0}#views button{font-size:13px;padding:12px 2px}.l-editor,.l-result,.l-head,.l-source,.l-bottom{padding:12px}.l-value{grid-template-columns:95px minmax(0,1fr)}.lab-card button:not(.primary){padding:7px 9px}.lab-card .primary{font-size:14px}}
+@media(max-width:355px){#views button{font-size:12px}#views{grid-template-columns:1.3fr .7fr .92fr 1fr 1fr}.l-reel{gap:4px}.l-color code{font-size:12px}}
+@media print{.l-source,.l-head button,.l-bottom button,.l-result .actions{display:none}}
+
+.l-dialog{border:1px solid #c9dbe1;border-radius:12px;padding:20px;color:var(--ink);width:min(400px,92vw)}.l-dialog::backdrop{background:#0a283861}.l-dialog .actions{margin-top:14px;justify-content:flex-end}
+.l-group button:not([data-edited="0"]):after{content:" · " attr(data-edited);font-variant-numeric:tabular-nums}
+#side button.has-edits:after{content:'●';color:#108477;font-size:11px;margin-left:auto}
+.l-owner{display:flex;flex-wrap:wrap;gap:4px}.l-owner button:not(.primary),.l-edits button:not(.primary){font-size:12px;color:#126659;padding:2px 6px;white-space:normal;text-align:left}
+.l-edits{display:flex;gap:5px;flex-wrap:wrap;padding:4px 0 8px}.l-edits button[data-current=yes]:not(.primary){border-color:#10907d;background:#e3f3ef}
+.l-color input[type=text]{max-width:108px;width:100%;min-width:0;font:13px/1.5 Consolas,"Microsoft YaHei UI",monospace;padding:5px 6px}.l-unknown input[type=color]{opacity:.45}
+.l-value small[data-caution]{color:#9d390c;grid-column:1/-1}
+@media(max-width:460px){.l-value input[type=color]{width:31px;min-width:31px}.l-color input[type=text]{font-size:12px}.l-value .l-color{gap:4px}}
+</style></head>
+<body>
+<header><div class="shell bar"><span class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 22 17 6l9 11 3-3 5 8-16 9Z"/><path d="m3 22 15-6 8 1m-8-1v15M8 17l10-5 5 2"/></svg>矿山工作台</span><b>制图参考</b><span class="local">离线查阅</span></div></header>
+<main class="shell">
+<aside><label class="mobile" for="picker">选择图种</label><select id="picker" aria-label="选择图种"></select><nav id="side" aria-label="按图种查看"></nav><p class="asideHint" id="asideHint"></p></aside>
+<div class="pane">
+<section class="intro" aria-labelledby="name"><div><div id="code" class="mono"></div><h1 id="name"></h1><p id="scope"></p></div><button id="handoff" class="primary">给 AI 的资料 <span aria-hidden="true">↗</span></button></section>
+<div id="samples"></div>
+<div class="controls">
+ <div id="views" role="group" aria-label="查看内容"><button data-mode="rules" aria-pressed="true">核对清单</button><button data-mode="sources">来源</button><button data-mode="fields">可调项</button><button data-mode="lab">配样式</button><button data-mode="ai">AI 调用</button></div>
+ <input id="filter" type="search" aria-label="筛选当前列表" placeholder="筛选本页内容">
+</div>
+<div class="meta"><span id="summary" aria-live="polite"></span><button id="clear" hidden>清除筛选</button></div>
+<div id="feed"></div>
+<noscript>查看交互清单需启用本地 JavaScript。也可直接阅读资料包内的 Markdown 指南和 JSON 索引。</noscript>
+<footer>按图种整理的条款摘要和工作台参考画法。请核实项目要求、标准版本及原表原图。程序不鉴定图纸合规性。核对表和内置资料只在本机处理。点击外部来源才会访问对应网站。</footer>
+</div></main>
+<script>'use strict';
+const pack=__DATA__,index=pack.index,bySheet=pack.by_sheet;
+const $=id=>document.getElementById(id),feed=$('feed'),filter=$('filter'),labels={rules:'项核对内容',sources:'个来源',fields:'组可调对象',lab:' 个对象编辑器',ai:'份调用参考'};
+let key='RD-02',mode='rules',focusSource='',revision=0;
+const all=Object.keys(bySheet),types=Object.entries(index.sources);
+function add(root,tag,text,cls){
+ const el=document.createElement(tag);if(cls)el.className=cls;
+ if(text!==undefined)el.textContent=text;root.append(el);return el;
+}
+function button(root,title,call,cls){
+ const b=add(root,'button',title,cls);b.type='button';b.onclick=call;return b;
+}
+function link(root,title,url){
+ if(!/^https:\/\//.test(url))return;
+ const a=add(root,'a',title+' ↗');a.href=url;a.rel='noopener noreferrer';a.target='_blank';return a;
+}
+function item(k,t,group){
+ const b=button($('side'),t,()=>select(k));b.dataset.key=k;const token=add(b,'span',k==='ALL'?'ALL':k);b.prepend(token);
+ const o=add(group,'option',(k==='ALL'?'':k+'　')+t);o.value=k;
+}
+const chooser=$('picker');
+const groups=[['RD','道路'],['UG','地下'],['OP','露天'],['REPORT','报告']];
+item('ALL','全部图种',chooser);
+for(const [prefix,t]of groups){
+ add($('side'),'h3',t);const g=add(chooser,'optgroup');g.label=t;
+ for(const k of all)if(k.startsWith(prefix))item(k,bySheet[k].label,g);
+}
+$('asideHint').textContent=index.rule_count+' 项核对内容 · '+types.length+' 个来源。资料核对日 '+index.verified_on+'。';
+chooser.onchange=()=>select(chooser.value);
+function select(v){
+ if(v!==key)practice=perSheet.get(v)||null;
+ key=all.includes(v)||v==='ALL'?v:'RD-02';chooser.value=key;
+ if(location.hash!=='#'+key)location.hash=key;
+ document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.key===key)));
+ const d=bySheet[key];$('code').textContent=(d?key:'ALL')+'　/　'+(d?'按图种查阅':'10 类图纸');
+ $('name').textContent=d?d.label:'全部图种';$('scope').textContent=(d||index).scope;
+ document.title=$('name').textContent+' · 矿山制图参考';
+ showPens(d);switchMode(mode);
+}
+function showPens(rd){
+ const el=$('samples');el.replaceChildren();
+ if(!rd||!Object.keys(rd.recommended_layers).length)return;
+ const group=add(el,'div',undefined,'pen');
+ for(const [id,v]of Object.entries(rd.recommended_layers)){
+  const e=add(group,'div'),ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'line');
+  svg.setAttribute('viewBox','0 0 210 24');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+  for(const [k,x]of Object.entries({x1:2,y1:12,x2:208,y2:12,stroke:id.includes('GROUND')?'#a4552c':'#0d635f','stroke-width':v.width/14}))line.setAttribute(k,x);
+  if(v.dash==='axis')line.setAttribute('stroke-dasharray','25 5 3 5');svg.append(line);e.append(svg);
+  add(e,'b',rd.labels[id]||id);add(e,'small',(v.width/100).toFixed(2)+' mm　'+(v.dash==='axis'?'点划线':'实线'));
+ }
+ add(el,'div','工作台图层参考值。屏幕线样只示意相对粗细和线型，打印效果请按实际大小检查。','caption');
+}
+const rulesAll=[...new Map(Object.values(bySheet).flatMap(d=>d.rules.map(r=>[r.id,r]))).values()];
+const ruleFamilies=r=>all.filter(k=>bySheet[k].rules.some(f=>f.id===r.id));
+function switchMode(n,source=''){
+ if(!Object.hasOwn(labels,n))return;
+ mode=n;focusSource=source;filter.value='';
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(n===b.dataset.mode)));
+ filter.hidden=n==='ai'||n==='lab';draw();
+}
+function matches(value,query){
+ const text=JSON.stringify(value).normalize('NFKC').toLowerCase();return query.every(v=>text.includes(v));
+}
+function showRule(r,global){
+ const el=add(feed,'article');
+ add(el,'span',r.mode==='inspect'?'查图面':'查资料',r.mode==='inspect'?'badge fact':'badge');
+ add(el,'h2',r.title);add(el,'p',r.text);
+ const row=add(el,'div',undefined,'line');add(row,'span',r.source+'　'+r.clause);
+ button(row,'查看依据',()=>{switchMode('sources',r.source);goToControls()});
+ if(global){const fam=ruleFamilies(r);add(el,'p',fam.length===all.length?'适用全部图种':fam.join(' · '),'desc')}
+}
+function showSource([id,s]){
+ const el=add(feed,'article');
+ add(el,'h2',id+'　'+s.label);add(el,'p',s.scope);add(el,'p',s.level,'desc');
+ const row=add(el,'div',undefined,'refs');
+ link(row,'来源页',s.url);for(const r of s.references||[])link(row,r.clause,r.url);
+ const list=bySheet[key]?.rules||rulesAll;const amount=list.filter(r=>r.source===id).length;
+ if(amount)button(row,'相关条款 '+amount,()=>{switchMode('rules');filter.value=id;draw();goToControls()});
+}
+function goToControls(){document.querySelector('.controls').scrollIntoView({block:'start'});document.querySelector('[data-mode][aria-pressed=true]').focus({preventScroll:true})}
+function dataBox(title,note,payload,filename){
+ const el=add(feed,'article');add(el,'h2',title);add(el,'p',note,'desc');
+ const value=typeof payload==='string'?payload:JSON.stringify(payload,null,2);
+ const input=add(el,'textarea');input.rows=Math.min(9,Math.max(3,value.split('\n').length));input.value=value;input.readOnly=true;input.spellcheck=false;input.setAttribute('aria-label',title);
+ const row=add(el,'div',undefined,'actions');const mark=revision;
+ button(row,'复制',async()=>{
+  input.focus({preventScroll:true});input.select();
+  try{await navigator.clipboard.writeText(value);if(revision===mark)tip.textContent='已复制。'}
+  catch{if(revision===mark)tip.textContent='已选择文本，请按 Ctrl+C。'}
+ },'primary');
+ button(row,'保存到本机',()=>{
+  const blob=new Blob([value+'\n'],{type:filename.endsWith('.json')?'application/json':'text/plain;charset=utf-8'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ });
+ const tip=add(row,'span','','tip');tip.setAttribute('role','status');
+}
+
+// The data source is always either the built-in virtual page or a local, explicitly
+// pasted checklist. Only app-defined field names and values leave the editor.
+const GROUPS={layers:'图层',frame:'图框',legend:'图例'};
+const FIELD={color:'线色',width:'线宽',dash:'线型',fill:'填充色',point:'点大小',symbol:'点形',textColor:'字色',weight:'字形',size:'字号',accent:'强调色',panel:'分栏底色',border:'外框',sample:'样线长度',sync:'主图同步'};
+const INK=['color','fill','textColor','accent','panel'];
+const WORDS={solid:'实线',axis:'点划线',dash:'虚线',dot:'点线',regular:'常规',bold:'加粗',single:'单框',double:'双框',corner:'角标框',square:'方形',circle:'圆形',cross:'十字形',diamond:'菱形',normal:'标准',long:'长',short:'短'};
+const START={color:'#166a99',fill:'#e7edf4',textColor:'#173749',accent:'#197278',panel:'#e7f1f3',width:50,dash:'solid',size:95,point:140,symbol:'square',weight:'bold',border:'single',sample:'normal',sync:false};
+const owns=(d,k)=>d&&Object.hasOwn(d,k);
+const colorOK=x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x);
+const pretty=(k,v)=>k==='width'?(v/100).toFixed(2)+' mm':k==='point'||k==='size'?v+'%':k==='sync'?(v?'开启':'关闭'):WORDS[v]||String(v);
+const perSheet=new Map();
+let practice=null;
+function localSource(d,doc){
+ if(!doc||doc.schema!=='mining-cad-check/1'||doc.version!==index.version||doc.sheet!==d.sheet||!doc.editable||
+   doc.editable.preset_schema!=='mining-cad-preset/1'||typeof doc.mono!=='boolean'||!Array.isArray(doc.rules)||!Array.isArray(doc.facts))throw Error();
+ const spec=d.style_fields,e=doc.editable,frame=e.frame,legend=e.legend,blank=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ if(![e.layers,legend,legend.items,frame].every(blank))throw Error();
+ const clean=(row,possible,name,group)=>{
+  if(!blank(row)||!blank(row.style))throw Error();
+  const keys=group==='layers'?Object.keys(row.base):row.fields;
+  if(!Array.isArray(keys)||keys.some(k=>typeof k!=='string'||!possible.includes(k)))throw Error();
+  const valid=keys.filter(k=>owns(FIELD,k));
+  const cap=group==='legend'&&name&&d.sheet!=='REPORT'?spec.size_max.native_legend_item:spec.size_max.default;
+  const values=(src,strict)=>{
+   const result={};
+   for(const k of valid){
+    const v=src?.[k];if(v==null)continue;
+    const ok=INK.includes(k)?colorOK(v):k==='sync'?typeof v==='boolean':
+     spec.values[k]?.includes(v)&&(k!=='size'||v<=cap);
+    if(ok)result[k]=v;
+    else if(strict)throw Error();
+   }
+   return result;
+  };
+  const partial=new Set(),full=new Set(),owners={};
+  for(const k of valid){
+   if(row.overrides?.[k]?.scope==='partial')partial.add(k);
+   if(row.overrides?.[k]?.scope==='all')full.add(k);
+   const targets=row.overrides?.[k]?.keys;
+   if(Array.isArray(targets))owners[k]=[...new Set(targets.filter(id=>typeof id==='string'&&d.legend_keys.includes(id)&&owns(legend.items,id)))];
+  }
+  const approx=new Set(valid.filter(k=>Array.isArray(row.approximate)&&row.approximate.includes(k)));
+  const mixed=new Set(valid.filter(k=>owns(row.mixed,({width:'width_mm',dash:'dash_mm',point:'radius_mm',size:'size_mm'})[k]||k)||row.base?.[k]===null));
+  const paper={};
+  for(const k of INK.concat(['symbol','weight'])){
+   const v=row.paper?.[k];
+   if(INK.includes(k)?colorOK(v):spec.values[k]?.includes(v))paper[k]=v;
+  }
+  const mm=row.paper?.width_mm;
+  if(typeof mm==='number'&&Number.isFinite(mm)&&mm>0&&mm<100)paper.width=Math.round(mm*1e6)/1e4;
+  if(Array.isArray(row.paper?.dash_mm)){
+   const dash=({'[]':'solid','[3,1.5]':'dash','[0.5,1.2]':'dot','[6,1.5,1,1.5]':'axis'})[JSON.stringify(row.paper.dash_mm)];
+   if(dash)paper.dash=dash;
+  }
+  const control=values(row.style,true);
+  return {name,group,keys:valid,cap,control,base:values(row.base,false),paper,mixed,partial,full,approx,owners};
+ };
+ const groups={layers:[],frame:[],legend:[]};
+ for(const k of d.layer_keys)if(owns(e.layers,k))groups.layers.push(clean(e.layers[k],[...spec.pen,...spec.typography],k,'layers'));
+ groups.frame.push(clean(frame,d.sheet==='REPORT'?['color','textColor','width','dash','weight','size']:spec.frame,'','frame'));
+ if(Array.isArray(legend.fields)&&legend.fields.length)groups.legend.push(clean(legend,spec.legend,'','legend'));
+ for(const k of d.legend_keys)if(owns(legend.items,k))groups.legend.push(clean(legend.items[k],spec.legend_item,k,'legend'));
+ for(const k of Object.keys(groups))groups[k]=groups[k].filter(x=>x.keys.length);
+ if(!groups.frame.length||!Object.values(groups).some(v=>v.length))throw Error();
+ for(const e of groups.layers)for(const [k,ids] of Object.entries(e.owners)){
+  e.owners[k]=ids.filter(id=>groups.legend.some(v=>v.name===id));
+ }
+ return groups;
+}
+function tone(c,name,fill){
+ if(!colorOK(c)||c.toLowerCase()==='#ffffff')return c;
+ const rgb=parseInt(c.slice(1),16),y=.2126*(rgb>>16)+.7152*(rgb>>8&255)+.0722*(rgb&255);
+ const n=y%1===.5?2*Math.round((y-.5)/2):Math.round(y);
+ const level=fill?(n===255?255:Math.min(249,Math.max(20,n))):name.includes('GRID')||n>185?171:n>115?71:22;
+ return '#'+level.toString(16).padStart(2,'0').repeat(3);
+}
+function swatch(root,entry,values,gray){
+ const box=add(root,'div',null,'l-swatch'),svgNode=(p,tag,atts)=>{
+  const a=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(atts))a.setAttribute(k,v);
+  p.append(a);return a;
+ };
+ const svg=svgNode(box,'svg',{viewBox:'0 0 196 94','aria-hidden':'true'});
+ const ch=(k,v)=>gray?tone(values[k]||v,entry.name,k==='fill'||k==='panel'):values[k]||v;
+ const ink=ch('color','#214452'),weight=Math.max(.5,(values.width||35)/15),dash=({axis:'18 4 3 4',dot:'2 3',dash:'12 5',solid:'none'})[values.dash]||'none';
+ const style={stroke:ink,'stroke-width':weight,'stroke-dasharray':dash,fill:'none'};
+ const isText=entry.keys.includes('textColor'),showPoint=entry.keys.includes('point')||entry.keys.includes('symbol');
+ if(entry.group==='frame'){
+  const rect=(x,y,w,h,pen)=>svgNode(svg,'rect',{x,y,width:w,height:h,...pen});
+  if(values.border==='double')rect(7,6,182,82,{...style,'stroke-width':1});
+  if(values.border==='corner')svgNode(svg,'path',{d:'M26 6H7V25M170 6H189V25M26 88H7V69M170 88H189V69',...style,'stroke-width':1.4});
+  rect(14,12,168,70,style);
+  rect(104,47,75,32,{fill:ch('panel','#e8f2f2')});
+  rect(104,47,75,4,{fill:ch('accent','#11665b')});
+ }else if(showPoint){
+  const d=(values.point||100)/10;
+  for(const x of [46,98,150]){
+   const y=isText?33:47,v={...style,'stroke-dasharray':'none',fill:ch('fill','#ffffff')};
+   if(values.symbol==='square')svgNode(svg,'rect',{x:x-d,y:y-d,width:2*d,height:2*d,...v});
+   else if(values.symbol==='diamond')svgNode(svg,'path',{d:'M'+x+' '+(y-d)+'l'+d+' '+d+' -'+d+' '+d+' -'+d+' -'+d+'z',...v});
+   else if(values.symbol==='cross')svgNode(svg,'path',{d:'M'+(x-d)+' '+y+'h'+2*d+'M'+x+' '+(y-d)+'v'+2*d,...v,fill:'none'});
+   else svgNode(svg,'circle',{cx:x,cy:y,r:d,...v});
+  }
+ }else if(entry.keys.includes('fill')){
+  svgNode(svg,'path',{d:'M22 53L57 21L123 25L176 16V57H22Z',...style,fill:ch('fill','#c3dbe1')});
+ }else if(entry.keys.includes('color')||entry.keys.includes('sample')){
+  const length=({short:80,normal:126,long:162})[values.sample]||146,y=isText?32:47;
+  svgNode(svg,'line',{x1:98-length/2,y1:y,x2:98+length/2,y2:y,...style});
+ }
+ if(isText){
+  const title=entry.group==='frame',top=title?69:showPoint||entry.keys.some(k=>['color','sample','fill'].includes(k))?77:52;
+  const e=svgNode(svg,'text',{x:title?142:98,y:top,fill:ch('textColor','#243f50'),'font-size':13*(values.size||100)/100,'font-weight':values.weight==='bold'?700:400,'text-anchor':'middle'});
+  e.textContent=title?'图签 03':'Aa 123  图例';
+ }
+ add(box,'small',gray?'灰度示意':'彩色示意');
+}
+
+function practicePanel(d){
+ const card=add(feed,'article',undefined,'lab-card');
+ if(!d){
+  const intro=add(card,'div',undefined,'l-head');
+  add(intro,'h2','先选一个图种');button(intro,'试做道路横断面',()=>select('RD-02'),'primary');
+  const box=add(card,'div',null,'l-editor');
+  add(box,'p','从左侧或上方选择图种。可使用内置虚构样页，或粘贴工作台导出的核对表。不会加载工程。');
+  return 1;
+ }
+ const init=()=>{
+  const source=pack.checks[key];
+  practice={code:key,groups:localSource(d,source),mono:source.mono,group:'layers',selected:new Map(),choices:new Map(),real:false};
+ };
+ if(!practice||practice.code!==key)init();
+ perSheet.set(key,practice);
+ const header=add(card,'div',undefined,'l-head'),left=add(header,'div');
+ add(left,'h2',practice.real?'本机核对表 · '+key:'虚构样页 · '+key);
+ add(left,'p',practice.real?'已按本页筛选字段。仅在本次打开期间按图种暂存。':'可以粘贴自己的核对表。同一组勾选项合并导出，切换图种保留。','desc');
+ const reset=button(header,practice.real?'清除本页数据':'用自己的核对表',()=>{if(practice.real){resolveChange('清除本页数据？',()=>{perSheet.delete(key);practice=null;draw()});return}
+   source.hidden=!source.hidden;reset.setAttribute('aria-expanded',String(!source.hidden));if(!source.hidden)input.focus();
+ });
+ const source=add(card,'div',null,'l-source');source.hidden=true;
+ reset.setAttribute('aria-controls','lab-source');source.id='lab-source';
+ if(!practice.real)reset.setAttribute('aria-expanded','false');
+ add(source,'p','在工作台「CAD 出图 → 出图核对 → 供 AI 复核」复制 '+key+' 的本页 JSON。仅在本机读取字段和样式。不会将核对表放入输出，也不保存输入。');
+ const input=add(source,'textarea');input.spellcheck=false;input.rows=4;input.maxLength=131073;input.autocomplete='off';input.setAttribute('aria-label','本页核对表 JSON');
+ const sourceRow=add(source,'div',undefined,'actions');
+ const load=button(sourceRow,'按本页字段配样式',()=>{
+   try{
+    const str=input.value.trim();
+    if(new TextEncoder().encode(str).length>131072)throw Error();
+    const doc=JSON.parse(str),groups=localSource(d,doc);
+    resolveChange('换成粘贴的核对表？',()=>{
+     practice={code:key,groups,mono:doc.mono,group:'layers',selected:new Map(),choices:new Map(),real:true};
+     input.value='';draw();feed.querySelector('button[aria-pressed=true]')?.focus({preventScroll:true});
+    });
+   }catch{
+    error.textContent='请使用本版 '+key+' 的完整核对表，文件需在 128 KiB 内。勿粘贴样式、指令或整套图纸。';
+   }
+ },'primary');
+ button(sourceRow,'取消',()=>{input.value='';error.textContent='';source.hidden=true;reset.setAttribute('aria-expanded','false');reset.focus()});
+ const error=add(source,'p');error.dataset.caution='';error.setAttribute('role','alert');
+ const grid=add(card,'div',null,'l-grid'),panel=add(grid,'div',null,'l-editor'),result=add(grid,'div',null,'l-result');
+ const controls=add(panel,'div',undefined,'l-group'),choose=add(panel,'label',undefined,'l-select');
+ add(choose,'span','选择对象','l-kicker');
+ const selectRow=add(choose,'select');selectRow.setAttribute('aria-label','选择对象');
+ const fields=add(panel,'div',null,'l-fields');
+ const help=add(panel,'p','修改时自动勾选。取消后复位。● 表示已编辑。本组所有已勾选的对象会合并为一份样式。','desc');
+ const p=practice;
+ if(!p.groups[p.group].length)p.group=Object.keys(GROUPS).find(k=>p.groups[k].length);
+ for(const [group,label] of Object.entries(GROUPS)){
+  const b=button(controls,label,()=>{p.group=group;populate()});
+  b.disabled=!p.groups[group].length;b.dataset.scope=group;
+  if(b.disabled)b.title='本页无可调'+label;
+ }
+ let current,selection,settings;
+ selectRow.onchange=()=>{p.selected.set(p.group,selectRow.value);paint()};
+ function populate(){
+  for(const b of controls.children)b.setAttribute('aria-pressed',String(b.dataset.scope===p.group));
+  const choices=p.groups[p.group];
+  const pref=key==='UG-03'?'SECTION_POINT':key==='UG-04'?'VENT_DOOR':'DESIGN_LINE';
+  const name=p.selected.get(p.group)??choices.find(x=>x.name===pref)?.name??choices[0].name;
+  selectRow.replaceChildren();
+  for(const c of choices){
+   const label=c.name?d.labels[c.name]+' · '+c.name:p.group==='frame'?'主框和图签':'通用设置';
+   const o=add(selectRow,'option',label);o.value=c.name;
+  }
+  selectRow.value=name;choose.hidden=choices.length<2;
+  paint();
+ }
+ const totalEdits=()=>[...p.choices.values()].some(v=>v.checked.size);
+ function resolveChange(title,apply,body){
+  if(!totalEdits()){apply();return}
+  const dlg=add(card,'dialog',undefined,'l-dialog');
+  dlg.setAttribute('aria-label','确认清除调整');
+  add(dlg,'h2',title);
+  add(dlg,'p',body||'会清空这个图种下尚未导出的勾选项。其他图种保留。');
+  const actions=add(dlg,'div',null,'actions');
+  const no=button(actions,'继续编辑',()=>dlg.close());no.autofocus=true;
+  button(actions,'确认清除',()=>{dlg.close();apply()},'primary');
+  dlg.addEventListener('close',()=>dlg.remove(),{once:true});
+  dlg.showModal();
+ }
+ function id(entry){return entry.group+'.'+entry.name}
+ function selectedItems(scope){
+  return p.groups[scope].flatMap(entry=>{
+   const edit=p.choices.get(id(entry));
+   if(!edit?.checked.size)return [];
+   const patch=Object.fromEntries(Object.keys(FIELD).filter(k=>edit.checked.has(k)).map(k=>[k,edit.settings[k]]));
+   return [{entry,patch}];
+  });
+ }
+ function titleFor(c){
+  return c.name?d.labels[c.name]+' · '+c.name:p.group==='frame'?'主框和图签':'通用设置';
+ }
+ function markEdits(){
+  for(const b of controls.children){
+   const n=selectedItems(b.dataset.scope).length;
+   b.dataset.edited=String(n);b.setAttribute('aria-label',GROUPS[b.dataset.scope]);
+  }
+  p.groups[p.group].forEach((e,i)=>{
+   const opt=selectRow.options[i];
+   opt.textContent=(p.choices.get(id(e))?.checked.size?'●　':'')+titleFor(e);
+  });
+  for(const b of document.querySelectorAll('#side [data-key]')){
+   const m=perSheet.get(b.dataset.key);
+   b.classList.toggle('has-edits',Boolean(m&&[...m.choices.values()].some(x=>x.checked.size)));
+  }
+ }
+ function jump(scope,name){
+  p.group=scope;p.selected.set(scope,name);populate();
+  selectRow.focus({preventScroll:true});selectRow.scrollIntoView({block:'nearest'});
+ }
+ function paint(){
+  current=p.groups[p.group].find(v=>v.name===selectRow.value);
+  const token=id(current),defaults={...current.base,...current.control};
+  if(!p.choices.has(token))p.choices.set(token,{checked:new Set(),settings:{...defaults}});
+  const edit=p.choices.get(token);selection=edit.checked;settings=edit.settings;
+  fields.replaceChildren();
+  for(const k of Object.keys(FIELD).filter(k=>current.keys.includes(k))){
+   const row=add(fields,'div',undefined,'l-value');row.dataset.field=k;
+   const lab=add(row,'label'),on=add(lab,'input'),label=FIELD[k];
+   on.type='checkbox';on.setAttribute('aria-label','写入'+label);add(lab,'span',label);
+   let syncControl;
+   function restore(){
+    if(owns(defaults,k))settings[k]=defaults[k];else delete settings[k];
+    selection.delete(k);refresh();
+   }
+   function refresh(){
+    on.disabled=settings[k]===undefined;
+    on.title=on.disabled?'请先选择具体值':'';
+    on.checked=selection.has(k);
+    row.dataset.mark=on.checked?'yes':'no';
+    syncControl(settings[k]);
+   }
+   function update(v){
+    if(v===undefined)restore();
+    else{settings[k]=v;selection.add(k);refresh()}
+    show();
+   }
+   on.onchange=()=>update(on.checked?settings[k]:undefined);
+   if(INK.includes(k)){
+    const el=add(row,'div',null,'l-color'),c=add(el,'input'),v=add(el,'input');
+    c.type='color';c.setAttribute('aria-label',label);
+    v.type='text';v.maxLength=7;v.setAttribute('aria-label',label+'色值');v.autocomplete='off';v.spellcheck=false;
+    v.placeholder='保持原色';
+    v.title='可输入 #rrggbb';
+    const err=add(row,'small');err.dataset.caution='';err.hidden=true;err.setAttribute('aria-live','polite');
+    syncControl=value=>{
+     const has=colorOK(value);
+     v.value=has?value:'';c.value=has?value:START[k];
+     el.classList.toggle('l-unknown',!has);err.hidden=true;
+    };
+    v.oninput=()=>{if(colorOK(v.value))update(v.value.toLowerCase())};
+    v.onchange=()=>{
+     const val=v.value.trim();
+     if(!val)update(undefined);
+     else if(colorOK(val))update(val.toLowerCase());
+     else{refresh();err.textContent='未采用，色值格式应为 #rrggbb。';err.hidden=false}
+    };
+    c.oninput=()=>update(c.value);
+   }else{
+    const el=add(row,'select');el.setAttribute('aria-label',label);
+    const list=k==='sync'?[false,true]:d.style_fields.values[k].filter(v=>k!=='size'||v<=current.cap);
+    add(el,'option','保持原值').value='';
+    for(const value of list){
+     const opt=add(el,'option',pretty(k,value));opt.value=String(value);
+    }
+    syncControl=value=>{el.value=value===undefined?'':String(value)};
+    el.onchange=()=>update(list[el.selectedIndex-1]);
+   }
+   refresh();
+   const desc=[];
+   if(owns(current.paper,k))desc.push('图面 '+pretty(k,current.paper[k]));
+   if(current.mixed.has(k))desc.push('本页有多种画法');
+   if(current.approx.has(k))desc.push('控件值近似');
+   if(current.full.has(k)||current.partial.has(k))desc.push(current.full.has(k)?'图例覆盖':'图例部分覆盖');
+   if(desc.length)add(row,'small',desc.join(' · '));
+   if(current.owners[k]?.length){
+    const box=add(row,'small',null,'l-owner');
+    for(const owner of current.owners[k])button(box,'查看图例 · '+d.labels[owner],()=>jump('legend',owner));
+   }
+  }
+  show();
+ }
+ function show(){
+  markEdits();
+  allReset.disabled=!selectedItems(p.group).length;
+  const group=p.group,name=current.name;
+  const modified=selectedItems(group);
+  const patch=modified.find(x=>x.entry===current)?.patch||{};
+  const proposed={...current.base,...current.control};
+  for(const [k,v]of Object.entries(current.paper))if(!p.mono||!INK.includes(k))proposed[k]=v;
+  if(group==='legend'&&name){
+   const all=modified.find(x=>!x.entry.name)?.patch||{};
+   for(const field of ['textColor','weight','size'])if(owns(all,field)&&!owns(current.control,field))proposed[field]=all[field];
+  }
+  for(const [k,v]of Object.entries(patch))if(!current.full.has(k))proposed[k]=v;
+  const spec=d.style_reviews;
+  result.replaceChildren();
+  add(result,'span',GROUPS[group]+' · '+(d.labels[name]||'通用设置'),'l-kicker');
+  const reel=add(result,'div',undefined,'l-reel');
+  swatch(reel,current,proposed,false);swatch(reel,current,proposed,true);
+  add(result,'p',(p.mono?'核对表为灰度页。':'')+'小样仅示意属性和相对粗细。多种画法只示意其一。最终效果请在工作台对照。','desc');
+  const notes=add(result,'ul',null,'l-notes');
+  if(modified.length===0)add(result,'p','选定字段后，这里会出现本组样式 JSON。','l-empty');
+  else {
+   const data={};let count=0;
+   for(const {entry:e,patch:change} of modified){
+    count+=Object.keys(change).length;
+    if(group==='layers')data[e.name]=change;
+    else if(e.name)(data.items??={})[e.name]=change;
+    else Object.assign(data,change);
+    const title=(e.name?d.labels[e.name]:GROUPS[group])+' · ';
+    for(const [k,v]of Object.entries(change)){
+     if(INK.includes(k)&&v.toLowerCase()==='#ffffff')add(notes,'li',title+FIELD[k]+'为白色，白纸上可能看不见。');
+     if(e.full.has(k)||e.partial.has(k)){
+      const item=add(notes,'li',title+FIELD[k]+(e.full.has(k)?'被图例全部覆盖，改图层后可能不变。':'被图例部分覆盖。'));
+      for(const owner of e.owners[k]||[])button(item,'查看图例 · '+d.labels[owner],()=>jump('legend',owner));
+     }
+     if(e.mixed.has(k))add(notes,'li',title+FIELD[k]+'有多种画法。套用单值可能消除差别。');
+     if(e.approx.has(k))add(notes,'li',title+FIELD[k]+'为近似值，即使同档也可能改变图面。');
+    }
+    if(e.keys.includes('fill')&&owns(change,'color')&&!owns(change,'fill'))add(notes,'li',title+'线色只改轮廓。内部沿用原填充，需要同色时请另勾填充色。');
+    if(group==='legend'&&e.name&&(change.sync??e.control.sync))add(notes,'li',title+'同步已开。条目明确指定的画笔也可能影响主图。');
+    if(group==='legend'&&!e.name)add(notes,'li','已有单条文字设置可能覆盖通用值。');
+    if(group==='frame'&&key.startsWith('RD-')&&change.border&&change.border!=='single')add(notes,'li','双框和角标可能伸入道路图纸的装订留白。');
+   }
+   const reference=group==='layers'?d.recommended_layers[name]:null;
+   for(const k of selection)if(reference&&owns(reference,k)){
+    const v=reference[k];
+    add(result,'div',FIELD[k]+' · 工作台参考 '+pretty(k,v)+(v===patch[k]?'　相同':'　改用 '+pretty(k,patch[k])),'l-change');
+   }
+   const sample={schema:'mining-cad-preset/1',scope:group,name:key+' '+GROUPS[group]+'试用',data};
+   const raw=JSON.stringify(sample,null,2);
+   add(result,'h2',GROUPS[group]+'样式 · '+modified.length+' 个对象 · '+count+' 项');
+   const edits=add(result,'div',null,'l-edits');
+   for(const v of modified){
+    const c=v.entry,chip=button(edits,c.name?d.labels[c.name]:group==='frame'?'图框':'通用设置',()=>jump(group,c.name));
+    chip.dataset.current=c===current?'yes':'no';chip.title='定位 '+(c.name||GROUPS[group]);
+   }
+   const output=add(result,'textarea');output.value=raw;output.readOnly=true;output.spellcheck=false;output.rows=Math.min(13,raw.split('\n').length);output.setAttribute('aria-label','可试用样式 JSON');
+   const actions=add(result,'div',null,'actions');
+   button(actions,'复制样式',async()=>{
+    output.focus({preventScroll:true});output.select();
+    try{await navigator.clipboard.writeText(raw);info.textContent='已复制，粘贴到工作台「试用样式」。'}
+    catch{info.textContent='已选中文本，请按 Ctrl+C。'}
+   },'primary');
+   button(actions,'保存 JSON',()=>{
+    const f=URL.createObjectURL(new Blob([raw+'\n'],{type:'application/json'}));
+    const a=document.createElement('a');a.download=key+'-'+GROUPS[group]+'-试用.json';a.href=f;a.click();setTimeout(()=>URL.revokeObjectURL(f),60000);
+   });
+   const info=add(actions,'span','','tip');info.setAttribute('role','status');
+  }
+  notes.hidden=!notes.children.length;
+  const wanted=new Set([...spec.scope[group],...spec.sheet,...modified.flatMap(x=>Object.keys(x.patch).flatMap(k=>spec.field[k]||[]))]);
+  const entries=d.rules.filter(r=>wanted.has(r.id));
+  if(entries.length){
+   const refs=add(result,'details',null,'l-link');
+   add(refs,'summary','查相关依据 · '+entries.length);
+   for(const item of entries){
+    add(refs,'div',item.source+' · '+item.clause);
+    add(refs,'small',item.text);
+   }
+   add(refs,'div','参考值为工作台提供的选项，查阅正式条文后再确定项目画法。');
+  }
+ }
+ const foot=add(card,'div',null,'l-bottom');
+ add(foot,'span','把结果粘到「CAD 出图 → 出图核对 → 试用样式」，再对照实际图面。');
+ button(foot,'重置当前对象',()=>{p.choices.delete(p.group+'.'+current.name);paint()});
+ const allReset=button(foot,'清除本组勾选',()=>{
+  if(!selectedItems(p.group).length)return;
+  resolveChange('清除'+GROUPS[p.group]+'勾选？',()=>{
+   for(const item of p.groups[p.group])p.choices.delete(id(item));paint();
+  },'仅清除此图种下的'+GROUPS[p.group]+'调整。其他组保留。');
+ });
+ populate();
+ return 1;
+}
+
+function snippets(d){
+ const code=d?.sheet;
+ const task='请按'+(d?code+' '+d.label:'所选图种')+'核对制图要求。先读适用范围、来源和缺失资料，再按本页 editable 中已有的图层、图例和字段提出最少改动。保留未点名字段。有 MCP 时用 cad_style_assess 核对本页覆盖、混合值、灰度和相关依据。明确标出参考值、差异和人工待核项。无依据不要补数，不能替代工程审批。先给我看预览和一条可导入的样式 JSON，未经我确认不另存。';
+ dataBox('发给助手的要求','仅在确认接收方和内容后复制。此页不含你的工程，也不会自动发送资料。',task,key+'-给助手的要求.txt');
+ dataBox(d?'本图种规则和字段':'全部图种规则和字段','可保存给离线 AI 使用。具体图纸还需从工作台复制本页核对表。不要把这份索引当成样式导入。',d||{index,by_sheet:bySheet},key+'-制图参考.json');
+ const read={tool:'cad_standards',arguments:code?{sheet:code}:{}};
+ dataBox('查询制图参考','命令行每次接收一份 UTF-8 请求。使用 MCP 时把 arguments 中的参数传给对应工具。',read,key+'-查询.json');
+ if(!d)return 3;
+ let list=pack.examples.filter(v=>v.tool==='cad_style_preview'&&v.arguments.sheet===code);
+ if(!list.length)list=[{tool:'cad_style_preview',arguments:{sheet:code,scope:'frame',name:code+' 蓝框',data_json:'{"color":"#164262"}'}}];
+ for(const ex of list){
+  const x=ex.arguments;
+  dataBox('预览'+({layers:'图层',frame:'图框',legend:'图例'}[x.scope])+' · '+x.name,'只检查参数。比对范围请看 comparison，导入时只取返回的 import_json 内容。套用后再检查图面。',ex,key+'-'+x.scope+'-预览.json');
+ }
+ const source=pack.checks[code];
+ const targets=Object.values(pack.presets).filter(row=>row.sheet===code).map(v=>v.data);
+ if(!targets.length)targets.push(source.editable.example);
+ dataBox('本图种虚构样页','可用于离线试跑。实际图纸请在工作台用「供 AI 复核」复制所选页。不要用样页参数代替实际读数。',source,key+'-核对表示例.json');
+ for(const v of targets){
+  dataBox('可直接试用 · '+v.name,'只包含一组需要改动的字段。可粘贴至工作台「试用样式」。',v,key+'-'+v.scope+'-样式.json');
+  dataBox('按虚构样页核对 · '+v.name,'cad_style_assess 只读取两个 JSON 字符串。结果查看 applicable、changes 和 warnings。此示例使用内置虚构数据。',{tool:'cad_style_assess',arguments:{check_json:JSON.stringify(source),preset_json:JSON.stringify(v)}},key+'-'+v.scope+'-核对请求.json');
+ }
+ return list.length+4+targets.length*2;
+}
+function draw(){
+ revision++;feed.replaceChildren();let n=0;
+ const d=bySheet[key],query=filter.value.normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean);
+ $('clear').hidden=!(focusSource||query.length);
+ if(mode==='rules'){
+  const list=[...(d?d.rules:rulesAll)];
+  if(d)list.sort((a,b)=>ruleFamilies(a).length-ruleFamilies(b).length);
+  for(const r of list)if(matches([r,index.sources[r.source]?.label],query)){showRule(r,!d);n++}
+ }else if(mode==='sources'){
+  for(const pair of Object.entries((d||index).sources))if((!focusSource||pair[0]===focusSource)&&matches(pair,query)){showSource(pair);n++}
+ }else if(mode==='fields'){
+  const note=add(feed,'article');add(note,'h2','按实际图页选择字段');
+  add(note,'p','图框、图层和图例独立保存。颜色用 #rrggbb，线宽 70 表示 0.70 mm。大于 100% 的字号只适用于原生图例的单个条目。主图受同步图例控制时请修改相应条目。');
+  add(note,'p','以下是图种可能使用的标识。工作台本页核对表的 editable 会排除当前没有的对象和受保护字段。','desc');
+  for(const sh of d?[d]:Object.values(bySheet)){
+   const rows=[['frame','图框',sh.style_fields.frame.join(' · ')],...sh.layer_keys.map(k=>[k,sh.labels[k]||k,sh.symbol_layers.includes(k)?'图层 · 可换点形':'图层'])];
+   if(sh.legend_keys.length)rows.push(['legend','图例',sh.style_fields.legend.join(' · ')],...sh.legend_keys.map(k=>[k,sh.labels[k]||k,sh.symbol_legends.includes(k)?'图例 · 可换点形':'图例']));
+   for(const [id,title,tag]of rows)if(matches([sh.sheet,id,title,tag],query)){
+    const row=add(feed,'article',undefined,'field');add(row,'code',id);add(row,'b',title);add(row,'span',(d?'':sh.sheet+' · ')+tag);n++;
+   }
+  }
+ }else if(mode==='lab')n=practicePanel(d);else n=snippets(d);
+ $('summary').textContent=mode==='lab'?'本机试配 · 仅输出勾选的字段':(focusSource?'已定位来源 · ':'')+n+' '+labels[mode];
+ if(!n)add(feed,'div','未找到匹配内容。可清除筛选，或切换到全部图种。','empty');
+}
+$('clear').onclick=()=>{filter.value='';focusSource='';draw();filter.focus()};
+filter.oninput=()=>{focusSource='';draw()};
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>switchMode(b.dataset.mode);
+$('handoff').onclick=()=>{switchMode('ai');goToControls()};
+window.onhashchange=()=>{if(location.hash.slice(1)!==key)select(location.hash.slice(1))};
+select(location.hash.slice(1));
+</script></body></html>

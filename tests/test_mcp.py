@@ -132,8 +132,8 @@ class StdioTests(unittest.TestCase):
         c.send(dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=1)))
         c.send(dict(jsonrpc="2.0", method="tools/call", params=dict(name="practice_start", arguments=dict(code="V01"))))
         tools = c.rpc("tools/list")["tools"]
-        self.assertEqual(len(tools), 74)
-        self.assertTrue({"cad_standards", "cad_style_preview", "cad_style_save_as"} <= {t["name"] for t in tools})
+        self.assertEqual(len(tools), 75)
+        self.assertTrue({"cad_standards", "cad_style_assess", "cad_style_preview", "cad_style_save_as"} <= {t["name"] for t in tools})
         writes = {"practice_start", "practice_submit", "practice_d01", "project_build",
                   "cad_style_save_as",
                   "design_run", "design_resume", "design_chain_build", "design_sections_save", "native_prepare", "native_open", "native_view", "native_reopen", "link_build", "link_shared", "link_solid_build", "suite_build",

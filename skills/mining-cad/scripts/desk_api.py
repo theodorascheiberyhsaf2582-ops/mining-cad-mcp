@@ -105,7 +105,7 @@ def _pack_styles(page):
 # input, snapshot or IPC payload can reach this loader.
 _UI_SCRIPTS=(
     "desk_view.js","compare.js","quantity.js","desk_air.js","desk_f5.js",
-    "mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_pick.js","cad_check.js","cad_appearance.js",
+    "mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_pick.js","cad_check.js","cad_trial.js","cad_appearance.js",
     "desk_share.js","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js",
     "desk_plans.js","desk_classroom.js","desk_cut.js","desk_contour.js","desk_depth.js",
     "desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js",
@@ -169,7 +169,7 @@ def html(*,snapshot=None,desktop=False):
         block='{{WIND_LAB}}\n'+tags+'{{YUNXIU}}\n<script>{{desk.js}}</script>'
         need(page.count(block)==1,'工作台模块入口或顺序不完整。')
         page=page.replace(block,block.replace(tags,''))
-    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_pick.js","cad_check.js","cad_appearance.js","desk.js"]:
+    for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","mine_profile.js","wind_controls.js","road_quantities.js","surface_quantities.js","workbench_nav.js","cad_style_transfer.js","cad_pick.js","cad_check.js","cad_trial.js","cad_appearance.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
                               '<script data-bundled-graphics="preload">if(!window.THREE)throw Error("三维引擎未载入。");</script>')
@@ -200,7 +200,7 @@ def html(*,snapshot=None,desktop=False):
             parts.append(src)
             return ""
         case=_case_html(lambda src:script(_desktop_script(src)),emit)
-        sheets=('project_shelf','workbench_nav','cad_appearance','cad_style_transfer')
+        sheets=('project_shelf','workbench_nav','cad_appearance','cad_style_transfer','cad_trial')
         styles='\n'.join((HERE/(key+'.css')).read_text('utf8') for key in sheets)
         case+=mine_scene.shell(lambda src:emit(script(src)))+'<style id="deskShelf">'+styles+'</style>'
         entry="const sheet=$('desktopCSS');"
@@ -384,9 +384,10 @@ class Desk:
             data['cad_profiles']=True
             data['cad_styles']=True
             data['cad_check']=True
+            data['cad_trial']=True
             data['cad_vent']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r10'
+            data['desk_patch']=VERSION+'-r11'
         return data
 
     def attach(self,result):

@@ -1,0 +1,128 @@
+/* Trial comparison is a local modal, separate from publication and from the style library. */
+#csReview .cc-try{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-block:9px}
+#csReview .cc-try small{flex:1 0 112px;margin:0}
+#csReview .cc-open-trial,#csTrialUndo{border:1px solid var(--accent);background:var(--sel);color:var(--brand);font-weight:600;min-height:31px}
+#csTrialUndo[hidden],#cadTrial [hidden]{display:none!important}
+#cadTrial{box-sizing:border-box;width:min(580px,calc(100vw - 28px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 28px);margin:auto;padding:0;overflow:hidden;
+ color:var(--ink);background:var(--paper);border:1px solid var(--border);border-radius:13px;box-shadow:0 15px 80px #071d3766;font:14px/1.55 "Microsoft YaHei UI",system-ui,sans-serif}
+#cadTrial[open]{display:flex;flex-direction:column}
+#cadTrial *{min-width:0;box-sizing:border-box}
+#cadTrial::backdrop{background:#06233b88}
+#cadTrial :is(header,footer){padding:12px 17px;display:flex;align-items:center;gap:9px;flex:none}
+#cadTrial header{border-bottom:1px solid var(--border)}
+#cadTrial .try-head strong{font-size:17px}
+#cadTrial .try-tag{padding:2px 8px;border-radius:5px;font-size:12px;font-weight:500;background:var(--sel);color:var(--brand)}
+#cadTrial button{font-family:inherit;font-size:13px;line-height:1.3;min-height:32px;padding:5px 10px;border-radius:6px;white-space:normal;height:auto;overflow-wrap:anywhere;cursor:pointer;flex-shrink:0}
+#cadTrial button:disabled{cursor:default;opacity:.5}
+#cadTrial :is(button,textarea,input):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+#cadTrial .try-close{margin-left:auto}
+#cadTrial .try-content{min-height:0;overflow:auto;overscroll-behavior:contain}
+#cadTrial .try-form{padding:16px 18px 12px}
+#cadTrial .try-title{font-size:15px}
+#cadTrial .try-form p{margin:5px 0 13px;color:var(--muted)}
+#cadTrial .try-samples{display:flex;gap:6px;flex-wrap:wrap}
+#cadTrial .try-samples button{font-size:12.5px;color:var(--brand);padding:4px 8px;background:var(--tint)}
+#cadTrial textarea{display:block;width:100%;line-height:1.6;font-size:13px;min-height:116px;max-height:50dvh;background:var(--paper);border:1px solid var(--border);border-radius:7px;padding:10px;color:var(--ink);font-family:Consolas,"Microsoft YaHei UI",monospace;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;margin:11px 0 6px}
+#cadTrial textarea::placeholder{color:var(--muted);opacity:.8}
+#cadTrial small{font-size:12.5px;color:var(--muted)}
+#cadTrial .try-status{background:var(--sel);color:var(--brand);margin:0 15px 12px;padding:7px 10px;border-radius:6px;max-height:20dvh;overflow:auto;overflow-wrap:anywhere;flex:none}
+#cadTrial .try-error,#cadTrial .try-attn,#cadTrial .try-bad{background:#fff3e3;color:#843900}
+#cadTrial footer{border-top:1px solid var(--border);justify-content:flex-end;flex-wrap:wrap}
+#cadTrial footer small{flex:1 0 120px}
+#cadTrial footer .primary{min-width:100px;min-height:36px;font-weight:600;padding-inline:15px}
+#cadTrial.try-wide{width:min(1370px,calc(100vw - 32px))}
+#cadTrial .try-result{display:grid;grid-template-columns:minmax(0,1fr) clamp(238px,24vw,318px);align-items:stretch}
+#cadTrial .try-main{padding:12px 16px;background:var(--tint);display:flex;flex-direction:column;gap:7px;align-items:stretch;justify-content:center}
+#cadTrial .try-tabs,#cadTrial .try-slider{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#cadTrial .try-modes{display:flex;gap:4px}
+#cadTrial button[aria-pressed=true]{background:var(--sel);color:var(--brand);border-color:var(--accent);font-weight:600}
+#cadTrial .try-stage{background:#d3dfdf;border:1px solid #c3d3d3;display:flex;align-items:center;justify-content:center;padding:9px;border-radius:7px}
+#cadTrial .try-paper{position:relative;aspect-ratio:420/297;width:min(100%,max(330px,calc((100dvh - 300px)*1.41414)));cursor:zoom-in;overflow:hidden;background:white;box-shadow:0 2px 16px #0c284825}
+#cadTrial .try-zoom{cursor:zoom-out}
+#cadTrial .try-paper img,#cadTrial .try-mask{position:absolute;inset:0;display:block;user-select:none;width:100%;height:100%;pointer-events:none;transform-origin:0 0}
+#cadTrial .try-split{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);background:#008875;box-shadow:0 0 0 1px #fff9;pointer-events:none}
+#cadTrial .try-slider input{flex:1;height:24px;padding:0;accent-color:var(--brand);cursor:ew-resize}
+#cadTrial .try-guide{align-self:center}
+#cadTrial .try-rail{height:0;min-height:100%;border-left:1px solid var(--border);overflow:auto;padding:13px;overflow-wrap:anywhere}
+#cadTrial .try-spots{border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:5px;padding-bottom:10px;margin-bottom:10px}
+#cadTrial .try-spots:empty{display:none}
+#cadTrial .try-spots strong{width:100%;font-size:13px;margin-bottom:3px}
+#cadTrial .try-spots button{padding:4px 7px;font-size:12.5px;max-width:100%}
+#cadTrial .try-summary{font-size:13px}
+#cadTrial .try-summary strong{font-size:14px}
+#cadTrial .try-summary small{display:block;margin-top:6px}
+#cadTrial .try-attn{padding:4px 7px;border-radius:4px;margin-top:5px}
+#cadTrial .try-item{display:flex;flex-direction:column;gap:3px;padding:9px 4px;font-size:13px;border-top:1px solid var(--border)}
+#cadTrial .try-items{margin-top:10px}
+#cadTrial .try-item span{color:var(--brand);font-variant-numeric:tabular-nums}
+#cadTrial .try-item code{display:block;font:11.5px Consolas,monospace;color:var(--muted)}
+#cadTrial .try-bad code{color:inherit}
+#cadTrial .try-rejected{display:block}
+#cadTrial .try-rejected .try-main{display:none}
+#cadTrial .try-rejected .try-rail{height:auto;border:none}
+@media(max-width:759px){
+ #cadTrial .try-result{display:block}
+ #cadTrial .try-rail{height:auto;min-height:0;border:none}
+ #cadTrial .try-main{padding:10px;gap:5px}
+ #cadTrial .try-stage{padding:6px}
+ #cadTrial footer small{flex-basis:100%;text-align:left}
+ #cadTrial :is(header,footer){padding:9px 12px;gap:6px}
+ #cadTrial .try-form{padding:12px}
+ #cadTrial.try-wide,#cadTrial{width:calc(100vw - 14px);max-width:calc(100vw - 14px);max-height:calc(100dvh - 14px)}
+}
+@media(max-width:420px){
+ #cadTrial .try-head strong{font-size:15px}
+ #cadTrial .try-modes{gap:3px}
+ #cadTrial .try-tabs{gap:4px;flex-wrap:wrap}
+ #cadTrial .try-tabs button{padding:4px 7px;font-size:12px}
+ #cadTrial .try-guide{font-size:12px}
+ #cadTrial .try-tag{padding-inline:6px}
+ #cadTrial textarea{height:160px}
+}
+@media(max-height:475px){
+ #cadTrial :is(header,footer){padding-block:5px}
+ #cadTrial .try-main{padding:7px}
+ #cadTrial footer small{flex:1 0 100px}
+ #cadTrial .try-tag{padding-block:0}
+}
+
+#cadTrial .try-discard:not([hidden]){display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;background:var(--tint);border-block:1px solid var(--border);padding:11px 16px;font-size:13px}
+#cadTrial .try-discard div{margin-right:auto;font-weight:600}
+#cadTrial .try-clear{margin-left:auto}
+#cadTrial .try-pages{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#cadTrial .try-tones{display:flex;gap:3px}
+#cadTrial .try-pages select{border:1px solid var(--border);font-size:13px;margin-left:auto;max-width:100%;height:32px;border-radius:6px;background:var(--paper);color:var(--ink);padding:3px}
+#cadTrial .try-pages :is(button,select){font-size:12.5px;padding:3px 8px}
+#cadTrial .try-pages small:last-child{margin-left:auto}
+#cadTrial .try-item small{font-variant-numeric:tabular-nums}
+#cadTrial .try-base{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+#cadTrial .try-paper{touch-action:pan-y}
+#cadTrial .try-paper.try-zoom{touch-action:none;cursor:grab}
+#cadTrial .try-paper.try-zoom:active{cursor:grabbing}
+#cadTrial .try-pair{aspect-ratio:840/297;width:100%;user-select:none}
+#cadTrial .try-pair :is(.try-base,.try-mask){width:50%;overflow:hidden}
+#cadTrial .try-pair .try-mask{left:50%;border-left:1px solid #88a5a6}
+#cadTrial .try-pair-label{display:flex;justify-content:space-around;font-size:12.5px;color:var(--muted)}
+#cadTrial .try-pair-label strong:last-child{color:var(--brand)}
+#cadTrial .try-main{min-height:288px}
+#cadTrial .try-paper:not(.try-pair){width:min(100%,max(300px,calc((100dvh - 335px)*1.41414)))}
+@media(max-width:759px){
+ #cadTrial .try-pages{gap:5px}
+ #cadTrial .try-tabs button{padding-inline:6px}
+ #cadTrial .try-pages :is(select,button){padding-inline:5px}
+ #cadTrial .try-pages small{font-size:12px}
+ #cadTrial .try-main{min-height:0}
+ #cadTrial .try-pages select{margin-left:0}
+}
+@media(max-width:366px){
+ #cadTrial .try-tabs button{padding-inline:5px}
+ #cadTrial .try-pages small:last-child{margin-left:0}
+ #cadTrial .try-main{padding:7px}
+}
+
+
+#cadTrial .try-refs summary{cursor:pointer;color:var(--brand);font-weight:500;line-height:24px}
+#cadTrial .try-refs b{display:block;margin:6px 0 3px;color:var(--brand);font-size:12.5px}
+#cadTrial .try-refs div{font-size:12.5px;line-height:1.55}
+#cadTrial .try-refs small{display:block;margin-top:7px}
+#cadTrial .try-discard:not([hidden])~footer{opacity:.55}

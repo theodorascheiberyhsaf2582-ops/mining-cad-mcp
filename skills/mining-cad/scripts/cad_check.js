@@ -15,14 +15,20 @@ function match(doc,family,mono){
     doc.rules.every(r=>r?.id&&Object.hasOwn(doc.sources,r.source))&&
     doc.facts.every(f=>Object.hasOwn(names,f?.state)&&doc.rules.some(r=>r.id===f.rule));
 }
-function exchange(doc){
+function scopeInfo(doc){
+  const p=doc?.page;
+  if(!p||p.scope!=='family'||![p.number,p.total,p.family_count].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=p.total)||p.total>512)return;
+  return {number:p.number,total:p.total,family_count:p.family_count,scope:'family'};
+}
+function exchange(doc,compact=false){
   // No drawing, names, geometry, user text, ticket or library is included.
   return JSON.stringify({schema:doc.schema,sheet:doc.sheet,label:doc.label,version:doc.version,mono:doc.mono,
-    verified_on:doc.verified_on,scope:doc.scope,page_family:doc.page_family,
+    verified_on:doc.verified_on,scope:doc.scope,page_family:doc.page_family,page:scopeInfo(doc),
     limits:doc.limits,reference:doc.reference,width_unit:doc.width_unit,
     facts:doc.facts,rules:doc.rules,sources:doc.sources,editable:doc.editable,
     lookup:{tool:'cad_standards',arguments:{sheet:doc.sheet}},preview_tool:'cad_style_preview',
-    instructions:'核对适用范围和可调字段。输出拟改样式、变动及人工待核项。无 MCP 时，按 editable.example 结构生成单条样式 JSON 供工作台检查。未经确认不保存。'},null,2);
+    assess_tool:'cad_style_assess',
+    instructions:'核对本页可调项、原笔画及同步覆盖。按 editable.example 提交单组 JSON，只写拟改字段。请说明影响的同类图页、未解决的人工待核项。可调用 cad_style_assess，最终效果在工作台试用。未经确认不保存。'},null,compact?0:2);
 }
 function create(host,api){
   if(!host)return null;
@@ -97,7 +103,16 @@ function create(host,api){
       expanded=box.open;
     };
     add(box,'div',data.sheet+' · '+data.label+' · '+(data.mono?'灰度':'彩色'),'cc-intro');
+    const p=scopeInfo(data);
+    if(p)add(box,'small','第 '+p.number+' / '+p.total+' 页 · 本组样式按图种套用，本册有 '+p.family_count+' 张同类图。','cc-pages');
     add(box,'small',data.scope,'cc-scope');
+    if(api.trial&&p&&!dirty){
+      const row=add(box,'div','','cc-try');
+      button(row,'试用样式',()=>{
+        if(token===revision&&!dirty&&api.active()&&!api.busy())api.trial(data);
+      },'framed cc-open-trial');
+      add(row,'small','粘贴单份 JSON，对照修改前后');
+    }
     const tabs=add(box,'div','','cc-tabs'),body=add(box,'div','','cc-body');
     const paint=()=>{
       body.replaceChildren();
@@ -110,18 +125,18 @@ function create(host,api){
     if(dirty)return;
     const wrap=add(box,'details','','cc-share');
     add(wrap,'summary','供 AI 复核');
-    add(wrap,'small','含比例、图层、颜色、图面参数、数量及核对结果。隐去工程名及自填文字。先查看，再按需复制。不会自动发送。');
+    add(wrap,'small','含页序、比例、图层、图例关联、图面参数和核对结果。隐去工程名、坐标及自填文字。按需复制，不会自动发送。');
     wrap.ontoggle=()=>{if(wrap.open&&token===revision&&api.active())wrap.scrollIntoView({block:'nearest'});};
     const area=add(wrap,'textarea');area.readOnly=true;area.value=exchange(data);area.rows=6;
     area.setAttribute('aria-label','本页核对 JSON');
     const copy=button(wrap,'复制核对表',async()=>{
       if(token!==revision||dirty||!api.active()||api.busy())return;
       try{
-        await navigator.clipboard.writeText(area.value);
+        await navigator.clipboard.writeText(exchange(data,true));
         if(revision===token)copy.textContent='已复制';
       }catch{
         if(token!==revision||!api.active())return;
-        area.focus();area.select();copy.textContent='已选中，请按 Ctrl+C';
+        area.value=exchange(data,true);area.focus();area.select();copy.textContent='已选中，请按 Ctrl+C';
       }
     });
   }
@@ -139,5 +154,5 @@ function create(host,api){
     }
   };
 }
-global.CadCheck=Object.freeze({create,match,summary,exchange});
+global.CadCheck=Object.freeze({create,match,summary,exchange,scopeInfo});
 })(window);

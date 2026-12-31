@@ -201,7 +201,7 @@ def _selected(data,number):
 
 
 def invoke(server,a,action,/,**kw):
-    if action in ("cad_standards","cad_style_preview","cad_style_save_as"):
+    if action in ("cad_standards","cad_style_assess","cad_style_preview","cad_style_save_as"):
         import cad_ai
         try:
             return cad_ai.process(action,kw,allow_save=True)

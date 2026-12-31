@@ -462,7 +462,11 @@ function create(host,api){
       return !key&&keys.includes(prop)?'图框 · '+captions[prop]:'';
     }
     const list=spec[group];
-    if(!key)return group==='legend'&&prop==='heading'&&spec.heading&&list.length?'图例 · 标题':'';
+    if(!key){
+      if(group!=='legend'||!list.length)return '';
+      if(prop==='textColor'&&list.some(r=>!r.fixed))return '图例 · 文字颜色';
+      return prop==='heading'&&spec.heading?'图例 · 标题':'';
+    }
     const row=list.find(s=>s.key===key);
     if(!row||row.fixed||(prop&&!(group==='legend'&&prop==='label')&&!Object.hasOwn(row.source||{},prop)))return '';
     const text=group==='legend'?(applied[spec.family]?.legend?.items?.[key]?.label||row.label):row.label;
@@ -502,6 +506,15 @@ function create(host,api){
   }
   return {
     describeTarget,focusTarget,holdReason,
+    stageTrial(family,group,values,patch){
+      if(!spec||family!==spec.family||!Object.hasOwn(scopes,group)||!plain(values)||!plain(patch)||
+         failed||dirty()||holdReason())return false;
+      scope=group;confirm='';open=true;libraryOpen=false;
+      const first=Object.keys(scope==='legend'?patch.items||{}:scope==='layers'?patch:{})[0];
+      if(first)selection.set(stamp(),first);
+      assign(copy(values));render();
+      return dirty();
+    },
     current:()=>compact(copy(styles)),
     guard:()=>!available||dirty()||failed,
     requestLeave(exit){

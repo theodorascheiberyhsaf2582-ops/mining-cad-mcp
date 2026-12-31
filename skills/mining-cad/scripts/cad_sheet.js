@@ -234,6 +234,7 @@ if(!snapshot)cadSheets=(()=>{
       '<div class="cs-colors" role="group" aria-label="图纸配色">'+
         button('csColor','彩色','', 'aria-pressed="true"')+button('csMono','灰度','','aria-pressed="false"')+'</div>'+
       (home.cad_styles?'<section id="csAppearance" aria-label="出图样式" hidden></section>':'')+
+      (home.cad_trial?button('csTrialUndo','还原试用前样式','framed','hidden title="还原本次试用，换图或重新预览后结束"'):'')+
       (home.cad_styles?'<section id="csReview" aria-label="出图核对" hidden></section>':'')+
       '<div class="cs-output" id="csOutput"><strong>输出文件</strong><p id="csFormat">可编辑 DXF 和矢量 PDF</p>'+
       output('csBook','整套图纸 <small id="csPages"></small>')+
@@ -354,7 +355,70 @@ if(!snapshot)cadSheets=(()=>{
       source.value=lockedSheet.source;pages.value=lockedSheet.page;volume.value=lockedSheet.volume;
       return false;
     }
-    const checks=home.cad_styles&&home.cad_check?window.CadCheck?.create($('csReview'),{edit:locateCheck,active,busy:()=>busy}):null;
+    const undoTrial=$('csTrialUndo');
+    let lastTrial=null;
+    const cleanTrial=()=>{lastTrial=null;if(undoTrial)undoTrial.hidden=true;};
+    const trialReady=origin=>active()&&current===origin&&!busy&&origin&&!editor.guard()&&!editor.holdReason();
+    const stopTrial=text=>{if(active())toast(text,true);};
+    function openTrial(doc){
+      const origin=current;
+      if(!trialReady(origin))return stopTrial(editor.holdReason()||'请先更新当前图纸。');
+      const {ticket,...args}=origin;
+      const start=img.src;
+      const validParent=()=>active()&&origin===current&&!editor.guard();
+      async function check(preset,display){
+        if(!trialReady(origin))throw Error('原图已变动，请重新打开试用。');
+        const payload={...args,task:'preview',vectors:true,review:true,trial:{ticket,preset_json:preset,display}};
+        if(JSON.stringify({action:'export',body:payload}).length>65536)
+          throw Error('请求内容过长。请仅保留要改动的字段，或拆成多份样式再试。');
+        const r=await call('export',payload);
+        if(!trialReady(origin)||!r?.ok||r.source_ticket!==ticket||r.page!==origin.page||
+            r.page_family!==doc.page_family||r.mono!==origin.mono||
+            r.scope!==r.assessment?.scope||!Array.isArray(r.assessment?.changes)||
+            !Array.isArray(r.assessment?.warnings)||typeof r.assessment?.applicable!=='boolean')
+          throw Error('图纸、连接或样式已更新，请重开当前图纸。');
+        if(!r.assessment.applicable)return {result:r};
+        const url=data=>imageUrl(data?.vectors)||(/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(data?.preview)?'data:image/png;base64,'+data.preview:'');
+        const pic=url(r),v=r.display;
+        const validPage=i=>Number.isSafeInteger(i)&&i>=1&&i<=doc.page.total;
+        const validList=list=>Array.isArray(list)&&list.every(validPage)&&new Set(list).size===list.length;
+        const baseline=(v?.number===origin.page+1&&v?.mono===origin.mono)?start:url(r.baseline);
+        if(!valid(r.ticket)||!pic||!baseline||!r.group||!r.patch||!Number.isSafeInteger(r.changed)||
+            r.changed<0||!Array.isArray(r.layers)||!validPage(v?.number)||v.mono!==display.mono||
+            (display.number&&display.number!==v.number)||!validList(v.eligible)||!v.eligible.includes(v.number)||
+            !validList(v.color_pages)||!validList(v.mono_pages)||!validList(r.changed_pages)||
+            [...v.color_pages,...v.mono_pages].some(n=>!v.eligible.includes(n))||
+            JSON.stringify(r.changed_pages)!==JSON.stringify(v.mono?v.mono_pages:v.color_pages)||
+            r.changed_pages.includes(v.number)!==(r.changed>0))
+          throw Error('试用图像不完整。请更新预览后重新试用。');
+        return {result:r,before:baseline,after:pic};
+      }
+      function adopt(r){
+        if(!trialReady(origin)||r.source_ticket!==ticket||r.ticket===ticket||!r.changed||!r.changed_pages?.includes(r.display?.number))
+          return stopTrial('暂时无法采用。请核对原图和试图差异。');
+        const previous=origin.styles?.[doc.page_family]?.[r.scope]||{};
+        if(!editor.stageTrial(doc.page_family,r.scope,r.group,r.patch))
+          return stopTrial('本页样式未改变。');
+        preview(origin.page,false,false,true,displayedPoint,r.ticket)?.then(()=>{
+          if(!active()||current?.ticket!==r.ticket||!undoTrial)return;
+          lastTrial={source:r.ticket,ticket,prior:previous,scope:r.scope,family:doc.page_family};
+          undoTrial.hidden=false;
+          const clue=r.display?.number!==origin.page+1||r.display?.mono!==origin.mono?
+            '已采用并回到原页和原配色。':'已更新预览，可还原试用前样式。';
+          toast(clue+'尚未保存或导出。');
+        });
+      }
+      window.CadTrial.open(doc,{owner:$('dialog'),alive:validParent,check,adopt});
+    }
+    if(undoTrial)undoTrial.onclick=()=>{
+      const last=lastTrial;
+      if(!last||!trialReady(current)||last.source!==current.ticket)return stopTrial('请先处理未完成的样式操作。');
+      if(editor.stageTrial(last.family,last.scope,last.prior,{}))
+        preview(current.page,false,false,true,displayedPoint,last.ticket);
+    };
+    const checks=home.cad_styles&&home.cad_check?window.CadCheck?.create($('csReview'),{
+      edit:locateCheck,active,busy:()=>busy,trial:home.cad_trial&&window.CadTrial&&home.cad_vectors?openTrial:null
+    }):null;
     const editor=home.cad_styles&&window.CadAppearance?window.CadAppearance.create($('csAppearance'),{
       active,busy:()=>busy,initial:styleMemory.get(memoryKey),backToSheet,clearPick,
       service:body=>{
@@ -895,8 +959,9 @@ if(!snapshot)cadSheets=(()=>{
     }
     book.onchange=dwg.onchange=formats;
     if(zip)zip.onchange=formats;
-    function preview(page,reset=false,forceBook=false,keepView=false,wanted=null){
+    function preview(page,reset=false,forceBook=false,keepView=false,wanted=null,expectedTicket=null){
       if(busy||!active())return;
+      cleanTrial();
       const row=rows[+source.value];
       const last=keepView&&current?{level,at:anchor()}:null;
       stopDrag();moved=false;
@@ -933,6 +998,7 @@ if(!snapshot)cadSheets=(()=>{
           if(!r.ok||r.page!==page||r.mode!==ref.type||r.mono!==mono||!valid(r.ticket)||
              !r.pages?.[page]||!/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(r.preview))
             throw Error('预览数据不完整，请重新读取模型。');
+          if(expectedTicket&&expectedTicket!==r.ticket)throw Error('当前图纸已发生变化，请重新核对样式。');
           const point=verifiedPoint(r,ref,wanted);
           let vector=home.cad_vectors&&imageUrl(r.vectors);
           if(vector){
