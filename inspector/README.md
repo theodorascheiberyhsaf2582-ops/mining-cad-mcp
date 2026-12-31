@@ -1,6 +1,6 @@
 # 矿山工作台 · CAD 复核工具
 
-[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r6 整套文件版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
+[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r8 整套文件版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
 
 在 GitHub 文件页点 **Download raw file**，将 `mining-cad-inspector-zip.html` 保存到电脑，双击后用近期版本的 Chrome 或 Edge 打开。工具从空白页启动，在本机复核所选文件，不上传、不改写原件。关闭页面前请导出需要的记录。
 
@@ -14,7 +14,7 @@
 
 支持普通 ZIP32 存储和 Deflate 压缩，文件名使用 UTF-8 或纯 ASCII。压缩包最多 64 MiB，全部声明展开量合计最多 128 MiB，目录最多 3 层、1,024 个条目、32 套图册。只使用清单目录里的图纸文件，不打开目录外的 HTML 或 TXT 说明。带密码、分卷、ZIP64、注释、扩展字段、数据描述符或其他编码的文件，请先用可信解压工具解压，再选择所需图册的整套文件。
 
-两种 r6 页面共用读图、记录和叠图功能。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
+两种 r8 页面共用读图、记录和叠图功能，仍可打开旧版图册。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
 
 ## 从工作台出图
 
@@ -24,6 +24,14 @@
 4. 切换文件时点「换图册」。如果所选内容不完整或校验失败，原图册仍可用。工具不支持直接读取单张第三方 DWG 或其他来源的散装 DXF。
 
 每个文件按清单中的 SHA-256 核对。可将导出时另存的清单摘要粘贴到输入框，另行核对清单本身。文件与同一目录的清单一致，不能证明文件来源。请仅打开可信图纸。单套上限为 128 MiB 和 65,000 个图元，单张 DXF 上限为 8 MiB。
+
+## r8 通风设施与风向复核图
+
+1. 在工作台选中风路并单独导出 **UG-04**。打开这一套完整文件，或在 ZIP 中选择它所在的目录。每份通风图清单只能包含一张图。工具会核对出图来源、图号以及标题栏、详情栏和复核表中的风路编号。
+2. 对照首行记录查看选中风路的设施、位置占比、风量和方向。正负号相对设计起点至终点。位置占比从设计起点沿三维轴线起算。缺测、近零、零风量及密闭读数冲突分别显示。短线、重合或竖直投影可能省略箭头，请以表中记录为准。
+3. 按 `I` 点选风路轴线，或按 `M` 吸附轴线端点。读数是 E、N 平面投影长度，不含高差。竖直风路的圆点、设施符号、定位点、引线和风向标记不参与图元测量或端点吸附。按 `R` 可查看和导出测量记录。
+
+本图只列选中风路及附近风路，平面交叉不能证明连通。UG-04 未声明可核对的平面基准，工具不会据此叠图。离线复核只读图纸，不运行通风解算。存档读数和独立试算不能证明本次原厂解算或收敛。
 
 ## r6 剖面与纵断面
 
@@ -77,8 +85,10 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `mining-cad-inspector-zip.html`（r6 ZIP 与目录） | `c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658` |
-| `mining-cad-inspector.html`（r6 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `5884735d1ef089c92f4098eda4060d944ce5f3c3aa1cacb3653e8ce43d16da6d` |
+| `mining-cad-inspector-zip.html`（r8 ZIP 与目录） | `9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f` |
+| `mining-cad-inspector.html`（r8 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `d391a6e7f7a590bf5b45d0d68593cf1b1385940abfe2e3dda5385435cffbd80d` |
+| r6、r7 ZIP 与目录版 | `c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658` |
+| r6、r7 整套文件版 | `5884735d1ef089c92f4098eda4060d944ce5f3c3aa1cacb3653e8ce43d16da6d` |
 | [r5 内置版（固定版本）](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html) | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
 | [r5 之后的首版 ZIP 复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/93206f99/inspector/mining-cad-inspector-zip.html) | `61ff4d7fd0dc68c7efea6bb1b997faada88473c948066ac6a7822db5b2c3b8f1` |
 

@@ -15,6 +15,7 @@ module.exports=function compare(c,meters){
   function validate(s){
     const m=s.model;
     requireThat(s.code!=='RD-03','纵断面横纵比例分别标注，不支持等比叠图。');
+    requireThat(s.code!=='UG-04','通风复核图未声明平面基准，不能据此叠图比较风路。');
     requireThat(m?.unit==='m'&&m.box?.length===4&&m.box.every(Number.isFinite)&&
       m.box[2]>m.box[0]&&m.box[3]>m.box[1]&&m.scale>0&&Number.isFinite(m.scale)&&
       Number.isFinite(m.view?.cx)&&Number.isFinite(m.view?.cy)&&Array.isArray(m.items),

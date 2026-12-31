@@ -165,6 +165,12 @@ function drawingCore(){
   }
   function category(layer,code){
     const s=layer.replace(/^FILL_/,'');
+    if(code==='UG-04'&&s.startsWith('VENT_')){
+      if(s==='VENT_AXIS')return 'model';
+      if(s==='VENT_DETAIL'||s==='VENT_REGISTER')return 'panel';
+      if(s==='VENT_LABEL')return 'text';
+      return 'focus';
+    }
     if(code==='RD-03'){
       if(s==='PROFILE_TRACE'||s==='PROFILE_GROUND')return 'model';
       if(s==='PROFILE_SELECTED')return 'focus';
@@ -181,6 +187,8 @@ function drawingCore(){
     return 'model';
   }
   const pitLine=layer=>/^PIT_SEC_(?:TERRAIN|SLOPE|BENCH|ROAD|FLOOR)$/.test(layer);
+  // A vertical projection is a dot. Its paper radius is unrelated to airway length.
+  const ventLine=t=>t?.kind==='LINE'&&(t.layer==='VENT_AXIS'||t.layer==='VENT_FOCUS');
   // A plan inset uses a separate projection. Only the E/Z frame identifies the cut.
   function pitFrame(m){
     const labels=m.items.filter(t=>t.kind==='TEXT'&&t.layer==='PIT_SECTION_ID');
@@ -193,13 +201,13 @@ function drawingCore(){
     const points=[];
     const eligible=/^(BENCH_CREST|BENCH_TOE|PIT_RIM|SURFACE_LIMIT|ROAD_AXIS|ROAD_EDGE|BUILDING|CONVEYOR|SILO|PLANT_YARD|STOCKPILE|TURNING_PAD|LEVEL_AXIS|RAMP_AXIS|DRIFT_BOUNDARY|FOCUS_AXIS|FOCUS_BOUNDARY|FOCUS_NODE|JUNCTION|VERTICAL|SECTION_PROFILE|SECTION_POINT|SECTION_ORIGIN|ALIGNMENT|PAVEMENT_EDGE|SELECTED|OPEN_END|DESIGN_LINE|DESIGN_VERTEX|CENTER|ENDPOINT|EXISTING_GROUND|GAP_POINT)$/;
     if(model.box)for(const it of model.items){
-      if(model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
+      if(model.code==='UG-04'?!ventLine(it):model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
         (!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH'))continue;
       // A vertical shaft is a point. Its two crosshair strokes have a paper-space size.
       if(it.layer==='VERTICAL'&&it.kind!=='CIRCLE')continue;
       for(const p of it.points)if(inside(p,model.box))points.push({p,layer:it.layer});
     }
-    const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL']);
+    const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL','VENT_FOCUS']);
     return points.sort((a,b)=>Number(priority.has(b.layer))-Number(priority.has(a.layer)));
   }
   function snap(p,pts,margin,hidden){
@@ -232,6 +240,6 @@ function drawingCore(){
     if(n!==0&&Math.abs(n)<.0005)return n.toPrecision(3);
     return displays[Number(group)].format(n===0?0:n);
   }
-  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame};
+  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame,ventLine};
 }
 module.exports=drawingCore;

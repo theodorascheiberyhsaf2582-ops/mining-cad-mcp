@@ -89,7 +89,7 @@ def check_desktop(app, work, lesson):
     try:
         home = desk.home()
         require(home.get("desk_patch") == v.VERSION and
-                all(home.get(k) for k in ("cad_sheets", "cad_vectors", "cad_profiles", "cad_zip")),
+                all(home.get(k) for k in ("cad_sheets", "cad_vectors", "cad_profiles", "cad_zip", "cad_vent", "cad_styles")),
                 "工作台版本或 CAD 功能未就绪。")
         tool = api._review_link()
         require(tool and tool["sha256"] == v.REVIEW_SHA and Path(tool["path"]) == app / v.REVIEW,
@@ -111,6 +111,14 @@ def check_desktop(app, work, lesson):
         x = [p[0] for g in m["snap"] if g["layer"] == "SECTION_PROFILE" for p in g["points"]]
         require(m["axes"] == ["U", "V"] and x and abs((max(x)-min(x))*m["world"][2]-5.6) < 1e-8,
                 "西翼 V088 法向断面宽度错误。")
+        wind = dict(type="mine", name=v.WEST, pin=west["revision"], airway=88, vent=True)
+        view = desk.request("export", dict(kind="cad_sheet", workspace_id=home["workspace_id"], task="preview",
+                            project=v.CLOUD, page=0, mono=False, vectors=True, source=wind,
+                            styles={"UG-04": {"frame": {"border": "corner", "banner": "通风图核对"}}}))
+        require([s["code"] for s in view["pages"]] == ["UG-04"] and
+                view["appearance"]["family"] == "UG-04" and view["appearance"]["legend"] and
+                view["vectors"]["measure"]["axes"] == ["E", "N"] and "通风图核对" in view["vectors"]["svg"],
+                "V088 通风图或自定义图框预览失败。")
     finally:
         desk.close()
 

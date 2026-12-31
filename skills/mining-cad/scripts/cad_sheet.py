@@ -1120,6 +1120,10 @@ def _doc(obj):
 def _request_check(work,args):
     common={'kind','task','workspace_id','project','source','page','mono'}
     export=args.get('task')=='publish'
+    if 'styles' in args:
+        import cad_appearance
+        cad_appearance.normalize(args['styles'])
+        common.add('styles')
     if not export and args.get('vectors') is True:common.add('vectors')
     if export and args.get('zip') is True:common.add('zip')
     need(args.get('task') in ('preview','publish') and args.get('kind')=='cad_sheet' and
@@ -1134,7 +1138,9 @@ def _request_check(work,args):
     ref=args['source'];kind=ref.get('type')
     need(kind in ('pit','mine','road','report'),'无法识别出图来源。')
     fields={'type','name','pin'}
-    if kind=='mine':fields.add('airway')
+    if kind=='mine':
+        fields.add('airway')
+        if ref.get('vent') is True:fields.add('vent')
     if kind=='road':fields.add('batch' if 'batch' in ref else 'index')
     need(set(ref)==fields and type(ref['name']) is str and 0<len(ref['name'])<=255 and
          type(ref['pin']) is str and re.fullmatch('[0-9a-f]{64}',ref['pin']),'模型名称或版本无效。')
@@ -1205,7 +1211,7 @@ def _review_drawings(work, name, pin):
     _checked_drawing(baseline,8*1024**2,pin)
 
 
-def _load(engine,args):
+def _load(engine,args,*,catalog=None):
     work=engine.work
     kind=_request_check(work,args)
     ref=args['source'];name,pin=ref['name'],ref['pin']
@@ -1240,9 +1246,15 @@ def _load(engine,args):
             from desk_api import viewport_frames
             viewport_frames(work,state)
             focus=ref['airway'] or state['model']['segments'][0]['airway_id']
-            sheets=[mine_sheet(state,focus,True),mine_sheet(state,focus,False)]
-            normal=normal_sheet(state,focus)
-            if normal:sheets.append(normal)
+            if ref.get('vent'):
+                from cad_vent import vent_sheet
+                ventilation=vent_sheet(state,focus)
+                need(ventilation,'当前风路没有可核对的通风资料。请选有风量或设施的实体风路。')
+                sheets=[ventilation]
+            else:
+                sheets=[mine_sheet(state,focus,True),mine_sheet(state,focus,False)]
+                normal=normal_sheet(state,focus)
+                if normal:sheets.append(normal)
         else:
             need(name in g['roads'] and any(r['name']==name and r['sha256']==pin for r in h['roads']),changed)
             data,summary=_road_model(work,name,pin)
@@ -1252,6 +1264,15 @@ def _load(engine,args):
     need(work==engine.work and len(sheets)>args['page'],changed)
     # Bind colour mode and page, not an output path. The server recomputes all geometry at publication.
     seal={k:args[k] for k in ('project','workspace_id','source','mono','page')}
+    if 'styles' in args:
+        import cad_appearance as ink
+        import cad_keys
+        styles=ink.normalize(args['styles'])
+        if catalog is not None:
+            catalog.update(ink.describe(sheets[args['page']]))
+        if styles:
+            seal['styles']=styles
+            sheets=[ink.apply(s,styles.get(cad_keys.family(s['code']))) for s in sheets]
     seal['digest']=pin
     seal['order']=[s['code'] for s in sheets]
     seal['format']='workbench-cad/1'
@@ -1326,7 +1347,7 @@ def _save(engine,args,sheets,pin,ticket):
             if 'selected' in sheet:page['airway']=sheet['selected']
             if 'section_scale' in sheet:
                 page.update(inset_scale_denominator=sheet['section_scale'],measure_section_on='UG-03')
-            for detail in ('normal_section','pit_section','longitudinal'):
+            for detail in ('normal_section','pit_section','longitudinal','vent'):
                 if detail in sheet:page[detail]=sheet[detail]
             if args['dwg']:
                 try:
@@ -1347,6 +1368,16 @@ def _save(engine,args,sheets,pin,ticket):
                index_csv=csv_name,pending_book=sheets[0].get('pending_book') if series else None,
                monochrome=mono,dwg_requested=args['dwg'],dwg_verified=dwg_ok,warning=issue,
                scope='A3 复核图。封存报告图签沿用原报告，坐标单位详见每页。',production_approval=False)
+        if args.get('styles'):
+            import cad_keys
+            import cad_appearance
+            profiles=cad_appearance.normalize(args['styles'])
+            used={cad_keys.family(s['code']) for s in output}
+            subset={k:v for k,v in profiles.items() if k in used}
+            if subset:
+                m['appearance_sha256']=_digest(json.dumps(subset,ensure_ascii=False,sort_keys=True,
+                                                        separators=(',',':'),allow_nan=False).encode('utf8'))
+                m['styled_families']=sorted(subset)
         manifest_data=json.dumps(m,indent=2,ensure_ascii=False,allow_nan=False).encode('utf8')
         put(book_index,manifest_data)
         wide=(wide or len(manifest_data)>3*1024**2 or len(names)>516 or size>128*1024**2 or
@@ -1382,7 +1413,8 @@ def _save(engine,args,sheets,pin,ticket):
 
 
 def request(engine,args):
-    sheets,pin,ticket=_load(engine,args)
+    catalog={} if 'styles' in args and args['task']=='preview' else None
+    sheets,pin,ticket=_load(engine,args,catalog=catalog)
     sheet=sheets[args['page']]
     if args['task']=='preview':
         result=dict(ok=True,pages=[dict(code=s['code'],title=s['title']) for s in sheets],
@@ -1397,6 +1429,7 @@ def request(engine,args):
             else:
                 result['road_position']=sheets[0]['pending_book']['position']
                 result['pending_book']={k:v for k,v in result['pending_book'].items() if k!='position'}
+        if catalog is not None:result['appearance']=catalog
         # Optional display data never enter the ticket or a saved CAD document.
         if args.get('vectors') is True:
             try:

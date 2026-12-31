@@ -1003,7 +1003,7 @@ function showState(data,keep=false){
   unpoint();
   mover.release(false);
   const same=keep&&session?.session===data.session&&kind==='mine';
-  hub?.observe('sessions',data.session);
+  hub?.observe('sessions',data.session,data.model?.kind==='network'&&data.model?.report_air?.variant!=='physical');
   kind='mine';currentRoad=null;roadItem=null;model=data.model;
   if(model.section_up){
     try{model.segments=window.MineMove.sectionFrames(model,model.segments);}
@@ -1407,6 +1407,61 @@ function adjacent(s){
 }
 const supportsTest=m=>m?.kind==='network'&&m.components?.ventsim&&m.metrics.cycles&&m.metrics.fixed_branches&&m.flow_source!=='none';
 function mayTest(){return kind==='mine'&&session&&supportsTest(model);}
+const windInspector=window.MineWindControls?.create();
+let profileTick=0;
+function revealMineDimensions(){
+  cancelAnimationFrame(profileTick);
+  profileTick=requestAnimationFrame(()=>{
+    const active=document.activeElement,view=$('detail'),chart=$('mineProfile');
+    if(!chart||!view||!['width_m','height_m'].includes(active?.dataset.edit)||!chart.offsetHeight)return;
+    const pane=view.getBoundingClientRect(),controls=$('width_m').closest('label').getBoundingClientRect();
+    const bottom=(chart.querySelector('.mp-area')||chart).getBoundingClientRect().bottom;
+    const padded=Math.min(innerHeight,pane.bottom)-9;
+    const delta=bottom-padded;
+    // Scroll the inspector, never the model. Keep both fields within reach even on a small display.
+    const maxShift=controls.top-Math.max(0,pane.top)-7;
+    if(delta>0&&maxShift>0)view.scrollTop+=Math.min(maxShift,delta);
+    else if(maxShift<0)view.scrollTop+=maxShift;
+  });
+}
+on(document,'focusin',e=>{
+  if(e.target.matches?.('#editValues [data-edit=width_m],#editValues [data-edit=height_m]'))revealMineDimensions();
+});
+function drawMineProfile(){
+  const host=$('mineProfile');
+  if(!host||!window.MineProfile||!model||kind!=='mine')return;
+  const width=$('width_m'),height=$('height_m'),s=activeRow();
+  if(!s||!width||!height)return;
+  const editable=!!(model.kind==='network'&&!width.readOnly&&!height.readOnly&&
+    !snapshot&&session&&!session.pending?.length&&session.state==='clean'&&!latest);
+  const w=width.valueAsNumber,h=height.valueAsNumber;
+  const opts={editable,held:$('editValues').classList.contains('show-base'),
+    invalid:!(w>0&&h>0&&Number.isFinite(w)&&Number.isFinite(h)),width:w,height:h};
+  host.innerHTML=window.MineProfile.render(s,opts);
+  host.onclick=e=>{
+    const key=e.target.closest('[data-profile-field]')?.dataset.profileField;
+    if(!editable||!['width_m','height_m'].includes(key))return;
+    const input=key==='width_m'?width:height;
+    if(!input.isConnected||input.readOnly)return;
+    input.focus();input.select();
+  };
+}
+function mountWindInspector(s,canEdit){
+  const host=$('windInspector');
+  if(!host||!windInspector)return;
+  windInspector.mount(host,{model,row:s,view,canEdit:!!(canEdit&&mayPlace()),example:session?.example,
+    reason:snapshot?'离线快照，仅可查看。':!session?'内置样例，仅可查看。':
+      session.pending?.length?'请先核对待交接文件。':latest||session.state!=='clean'?'请先切换到最新可编辑版本。':'',
+    pick(id){
+      draftGuard();
+      const row=model.segments.find(t=>t.airway_id===id);
+      if(!row||!canPick(row))throw Error('请先核对巷道的显示、锁定和标高筛选状态。');
+      selectSegment(id);
+      if(selected!==id)return false;
+      view.focus();
+      $('windInspector')?.scrollIntoView({block:'nearest'});
+    },warn:fail});
+}
 function mineDetails(){
   if(view.lengthDraft){view.lengthDraft=null;view.draw();}
   const s=activeRow();if(!s)return;
@@ -1429,7 +1484,9 @@ function mineDetails(){
   const airflow=showWind?'<div id="cadWind" class="'+(reading.source?'':'waiting')+'" title="'+esc(saved?'VSM 存档读数，未验证本次 F5 解算':reading.source?'工作台独立试算，非原厂解算结果':'暂无风量结果')+'">'+
     '<span>'+reading.source+'风向</span><b'+(reading.sign?' id="cadFlowDirection"':'')+'>'+esc(reading.wind)+'</b>'+
     (reading.source?'<span>'+reading.source+'风量</span><b class="cad-reading-q">'+esc(reading.value)+'</b><small>'+(saved?'VSM 读数 · 未核对本次 F5 解算':'工作台试算 · 未核对原厂解算')+'</small>':'')+'</div>':'';
-  $('detail').innerHTML=heading(s.role==='external'?'边界属性':'巷道属性',tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':''))+
+  const windMode=!!hub?.wind?.(),withWind=windInspector&&(showWind||s.control||mayPlace()||windMode);
+  const settings=withWind?block('通风设置','<div id="windInspector"></div>','wn-wind'):'';
+  $('detail').innerHTML=(windMode?settings:'')+heading(s.role==='external'?'边界属性':'巷道属性',tag(s.length_editable?'自由端':'连接段',s.length_editable?'ok':''))+
     block('','<div class="row"><div class="big cut" title="'+esc(label)+'">'+esc(label)+'</div>'+ic('focus','aim','定位到这段井巷','framed')+
       btn('cadQuick','','more','icon framed','巷道快捷操作','id="cadQuick" aria-label="巷道快捷操作" aria-haspopup="dialog"')+'</div>'+
       (caption?'<p class="cad-caption">'+esc(caption)+'</p>':'')+
@@ -1443,10 +1500,10 @@ function mineDetails(){
       '<div class="cad-object-row">'+(canEdit&&s.role!=='external'?btn('cadMove','移动巷道<kbd>M</kbd>','move','full cad-start','拖动起点、终点或整段巷道，按 M 开始','id="cadStart"'):'')+
       btn('cadStyle',sw(view.cad?.tint('v'+selected)||tint(s))+'<span>外观</span>','','framed','颜色、透明度与线框','id="cadStyleOpen"')+'</div>'+
       (hub?.fromReport?.()||'')+(links?'<details id="cadLinks"><summary>全矿与方案联动</summary>'+links+'</details>':''),'cad-object')+
-    block('几何与风阻'+(canEdit&&rect?btn('coords','节点坐标','pen','link'):''),
+    block('巷道参数'+(canEdit&&rect?btn('coords','节点坐标','pen','link'):''),
       '<p id="cadGeometryHint" role="status" hidden></p>'+
       '<div class="pair" id="editValues">'+num('length_m','轴长 / m',s.length_editable)+num('k_kg_m3','摩擦系数 / kg·m⁻³',true)+
-      num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div>'+
+      num('width_m',(s.equivalent?'等效':'')+'宽 / m',rect)+num('height_m',(s.equivalent?'等效':'')+'高 / m',rect)+'</div><div id="mineProfile"></div>'+
       (canEdit&&rect?'<div class="gap"></div>'+btn('routeOpen','图上改线 · 调坡','pen','framed full','平面、立面和沿线纵断面'):'')+
       (canEdit?'<div id="editControls" hidden><div class="draft-owner" role="status">未提交 · '+esc(session.session)+' · V'+String(selected).padStart(3,'0')+'<br>当前输入仅保留在本窗口</div>'+
         '<div class="draft-line"><span>本版差值 · 点按恢复</span><button type="button" id="holdOriginal" aria-pressed="false" title="按住或长按空格查看此版本保存的数值，松开继续编辑">按住看原值</button></div>'+
@@ -1462,11 +1519,7 @@ function mineDetails(){
        (saved&&Number.isFinite(s.independent_m3s)?row('独立试算',flowValue(s.independent_m3s))+
         row('绝对差',flowValue(Math.abs(value-s.independent_m3s))):'')+'</div>'+
        (canEdit&&mayTest()?btn('f5-start','复测 F5 · 核对存档','wind','framed full'):''),'dataStop')+
-    (s.control||canEdit&&mayPlace()?block('通风设施',
-       (s.control?row('类型与状态',s.control.label)+row('距设计起点',number(100*s.control.position,3)+'%')+
-        row('附加风阻',s.control.blocked?'零通流':s.control.resistance_ns2_m8+' N·s²/m⁸')+
-        row('取值依据',s.control.basis):'')+
-       (canEdit&&mayPlace()?btn('facilities','布置设施 · 试算风量','wind','framed full'):'') ):'')+
+    (windMode?'':settings)+
     block('三端对应',row('3DMine',s.axis_layer)+row('Ventsim','ID '+s.airway_id)+row('SolidCraft',s.body)+row('断面积',number(s.mesh_area_m2,2)+' m²')+
       (s.role!=='external'&&!(session?.example==='yunxiu_air'&&s.airway_id>=239)&&s.prism_m3!=null?
         row('直棱柱体积',number(s.prism_m3,2)+' m³'):'')+
@@ -1474,7 +1527,7 @@ function mineDetails(){
       (s.length_editable?row('长度参数',s.length_parameter):''),'props')+
     block('起止点 · 东 / 北 / 高','<div class="mono">'+esc(val(s.start_m))+'<br>'+esc(val(s.end_m))+'</div><p class="muted">'+esc(model.z_datum)+'</p>')+
     adjacent(s);
-  bindOriginal();
+  bindOriginal();drawMineProfile();mountWindInspector(s,canEdit);
   cadList(view.cad,false);
 }
 function draftRows(){
@@ -1486,6 +1539,7 @@ function draftRows(){
   return rows;
 }
 function editAudit(){
+  drawMineProfile();revealMineDimensions();
   const rows=draftRows(),list=$('draftDiff');
   list.replaceChildren();
   const s=activeRow(),r=rows.find(x=>x.key==='length_m'),preview=r&&window.MineView.proposedAxis(s,r.value);
@@ -1518,7 +1572,7 @@ function bindOriginal(){
   const pair=$('editValues');
   let pointer=null;
   function press(active){
-    pair.classList.toggle('show-base',active);
+    pair.classList.toggle('show-base',active);drawMineProfile();
     if(view.lengthDraft){view.lengthDraft.held=active;view.draw();}
     hold.setAttribute('aria-pressed',String(active));
     hold.textContent=active?'本版原值':'按住看原值';
@@ -1637,7 +1691,7 @@ $('track').insertAdjacentHTML('beforebegin','<div id="sectionModes" role="group"
   '<button type="button" data-chart-mode="route" aria-label="纵断面" aria-pressed="false" title="查看中桩高程，拖动定位断面">纵断</button></div>');
 function switchProfile(route,remote=false){
   if(kind!=='road'||!currentRoad||busy&&!remote)return;
-  longitudinal=route;
+  longitudinal=route;hub?.profile?.(route);
   $('profile').classList.remove('collapsed');
   for(const b of $('sectionModes').querySelectorAll('button'))b.setAttribute('aria-pressed',String((b.dataset.chartMode==='route')===route));
   profileCanvas.setAttribute('aria-label',route?'中桩高程纵断面。拖动定位，左右键切换，Home 和 End 跳至首尾。':'设计线与原地面横断面');
@@ -2087,8 +2141,10 @@ async function saveView(){
     pathRow(data.file)+'<h3>SHA-256</h3>'+pathRow(data.sha256),
     (native?btn('reveal','打开导出目录','folder','framed','打开导出目录','data-target="export"'):'')+btn('close','完成','','primary'));
 }
-function quantities(number=null,sc=false){
-  draftGuard();
+function quantities(number=null,sc=false,inspectSaved=false){
+  if(!inspectSaved||mover.current())draftGuard();
+  const previewOnly=!!(inspectSaved&&draft);
+  if(previewOnly&&(sc||number!==null))throw Error('当前仅可查看已保存版本。');
   if(snapshot||kind!=='mine'||!session||latest||session.state!=='clean')throw Error('请先核对联用方案和工作副本，再复核井巷体积。');
   const args={session:session.session,revision:session.revision,revision_no:number??session.no,solidcraft:sc};
   const saved=selected;
@@ -2096,11 +2152,14 @@ function quantities(number=null,sc=false){
     const data=await call('quantities',args);
     if(session?.revision!==args.revision||data.source.head!==args.revision||data.source.no!==args.revision_no)
       throw Error('计量版本发生变化，请先刷新。');
-    modal('井巷几何量复核','<div id="qRoot" class="mq"></div>',btn('close','关闭','','framed'));
+    modal('井巷工程量 · 第 '+data.source.no+' 版',
+      (previewOnly?note('只读复核已保存版本，当前宽高和轴长输入尚未计入。关闭后可继续编辑。','warnbox'):'')+
+      '<div id="qRoot" class="mq"></div>',btn('close','关闭','','framed'));
     $('dialog').classList.add('q-wide');
     const hooks={
       selected:saved,
       actions:node=>{
+        if(previewOnly){node.textContent='已保存版 · 只读';return;}
         node.innerHTML='<select aria-label="选择计量版本" id="qEdition">'+session.history.slice().reverse().map(h=>
           option(h.no,'第 '+h.no+' 版'+(h.no===session.no?' · 当前':''),h.no===data.source.no)).join('')+'</select>'+
           '<button type="button" id="qVerify" title="使用已核验的本机命令行和临时总装副本">SolidCraft 复核</button>'+
@@ -2117,7 +2176,7 @@ function quantities(number=null,sc=false){
         });
       }
     };
-    if(data.source.no===session.no)hooks.jump=id=>{
+    if(!previewOnly&&data.source.no===session.no)hooks.jump=id=>{
       if(busy||!model.segments.some(s=>s.airway_id===id))return;
       close();selectSegment(id);view.focus();$('detail').scrollTop=0;
     };
@@ -2333,10 +2392,12 @@ function showStation(){
 function stationReadyForCAD(){return stationReady('出图');}
 function stationReady(action){
   if(kind!=='road'||!currentRoad)return true;
-  if(slideFrame)setStation(upcomingStation);
-  if(!stationEditing())return true;
+  if(!stationEditing()){
+    if(slideFrame)setStation(upcomingStation);
+    return true;
+  }
   if($('dialog').open)close();
-  if(pendingStation?.data!==currentRoad||pendingStation?.text!==chainInput.value||pendingStation?.base!==index)
+  if(slideFrame||pendingStation?.data!==currentRoad||pendingStation?.text!==chainInput.value||pendingStation?.base!==index)
     updateStationInput(action==='出图');
   $('stationState').textContent=action+'前请确认桩号';
   focusStationField();return false;
@@ -2579,6 +2640,7 @@ on(document,'change',e=>{
   if(el.id==='project'){
     const next=el.value;
     if(draft){bar();toast('请先提交或撤销当前输入。',true);return;}
+    if(kind==='road'&&!stationReady('切换道路')){el.value=roadItem?.name||'';return;}
     run('正在检查项目文件',async()=>{
       try{
         if(kind==='mine')await loadSession(next);

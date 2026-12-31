@@ -15,6 +15,9 @@ function startViewer(c,connect,installReadings){
   const openRail=matchMedia('(max-width:880px)');
   const board=$('board'),paper=$('paper'),art=$('art'),overlay=$('overlay');
   const layerText={
+    VENT_AXIS:'风路设计轴线',VENT_FOCUS:'选中风路',VENT_NODE:'风路端点',VENT_ANCHOR:'设施定位点',VENT_LABEL:'风路引注',
+    VENT_DETAIL:'选中风路详情',VENT_REGISTER:'风路复核表',VENT_DOOR:'风门',VENT_REGULATOR:'调节风窗',VENT_STOPPING:'密闭',
+    VENT_CURTAIN:'风帘',VENT_FORWARD:'正向风量',VENT_REVERSE:'反向风量',VENT_ZERO:'零或近零风量',VENT_MISSING:'风量缺测或冲突',
     PIT_SEC_TERRAIN:'外围地表',PIT_SEC_SLOPE:'台阶坡面',PIT_SEC_BENCH:'平台与采场上缘',PIT_SEC_ROAD:'螺旋坡道路基',
     PIT_SEC_FLOOR:'坑底与接坡',PIT_SECTION_ID:'剖切位置',PIT_SECTION_WARN:'缺口与孤立触点',PIT_LOCATOR:'剖面位置图',
     PIT_TICK:'高程刻度',PIT_DIRECTION:'剖切方向',PROFILE_GROUND:'中桩原地面',PROFILE_VALUE:'当前中桩读数',PROFILE_SCALE:'横纵比例',
@@ -197,6 +200,13 @@ function startViewer(c,connect,installReadings){
       const k=s.model.items.findIndex(t=>t.layer==='PIT_SECTION_ID'&&t.kind==='TEXT');
       selected.push({k,label:'剖切位置',value:s.model.items[k].value});
       field('水平跨度');field('高程范围');field('交线 / 线段');field('缺口 / 孤立触点',1,'缺口 / 触点');
+    }else if(s.code==='UG-04'){
+      const labels=['选中风路','','设施','位置占比','风量','相对方向'];
+      const focus=s.model.items.map((t,k)=>({t,k})).filter(({t})=>t.layer==='VENT_REGISTER'&&
+        t.kind==='TEXT'&&Math.abs(t.points[0][1]-196.8)<1e-5).sort((a,b)=>a.t.points[0][0]-b.t.points[0][0]);
+      focus.forEach(({t,k},i)=>{
+        if(labels[i])selected.push({k,label:labels[i],value:t.value+(i===4&&t.value!=='缺测'?' m³/s':'')});
+      });
     }else if(s.code==='UG-03'){
       field('水平全宽');field('竖向全高');field('轮廓面积');
     }else if(s.code.startsWith('UG-')){
@@ -213,7 +223,7 @@ function startViewer(c,connect,installReadings){
     }else{
       field('采场总数',1,'采场总数',' 个');field('主开拓实长 / m',1,'主开拓实长',' m');field('巷道实长 / m',1,'巷道实长',' m');
     }
-    const airway=s.model.items.find(t=>t.value&&t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))?.value.match(/^V\d+/)?.[0];
+    const airway=s.code==='UG-04'?null:s.model.items.find(t=>t.value&&t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))?.value.match(/^V\d+/)?.[0];
     for(const id of ['factsDesk','factsPhone']){
       const box=$(id),h=make('h2');
       box.replaceChildren();
@@ -367,7 +377,8 @@ function startViewer(c,connect,installReadings){
     board.classList.toggle('measuring',measuring);
     $('desk').classList.toggle('inTool',measuring);
     $('strip').hidden=$('frameNote').hidden=!measuring;
-    put('frameNote',s.code==='OP-02'?'主图 E、Z 等比 · 仅吸附剖面交线顶点':
+    put('frameNote',s.code==='UG-04'?'主图平面投影 · 仅吸附风路轴线端点':
+      s.code==='OP-02'?'主图 E、Z 等比 · 仅吸附剖面交线顶点':
       s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
     pressed('pan',!measuring);pressed('measure',measuring);
     // The mobile facts panel changes the board bounds before ResizeObserver runs.

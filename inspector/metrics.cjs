@@ -12,7 +12,7 @@ module.exports=function inspector(c){
   ]);
   const valid=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const axes=new Set(['ALIGNMENT','ROAD_AXIS','DESIGN_LINE']);
-  const priority=h=>h.layer==='FOCUS_AXIS'?2:Number(axes.has(h.layer));
+  const priority=h=>h.layer==='FOCUS_AXIS'||h.layer==='VENT_FOCUS'?2:Number(axes.has(h.layer));
   const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
   const metric=m=>m?.unit==='m'&&m.box?.length===4&&Number.isFinite(m.scale)&&m.scale>0;
   function vertices(model,item){
@@ -30,7 +30,7 @@ module.exports=function inspector(c){
     if(!metric(model))return [];
     const out=[];
     for(const [index,item] of model.items.entries()){
-      if(model.code==='OP-02'?(!c.pitLine(item.layer)||item.closed):!layers.has(item.layer))continue;
+      if(model.code==='UG-04'?!c.ventLine(item):model.code==='OP-02'?(!c.pitLine(item.layer)||item.closed):!layers.has(item.layer))continue;
       if(!['LINE','LWPOLYLINE'].includes(item.kind))continue;
       if(item.kind==='LINE'&&item.points?.length!==2)continue;
       const points=vertices(model,item);

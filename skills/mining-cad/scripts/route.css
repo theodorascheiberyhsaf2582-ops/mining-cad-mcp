@@ -92,6 +92,16 @@
 .ar-fields.duo{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ar-box label{display:block;min-width:0}
 .ar-box label span{margin-bottom:3px}
+.ar-profile-ref{margin-top:11px}
+#arMethod{scroll-margin-top:46px}
+#arProfile .mp-plot,#sec-profile .mp-plot{max-width:222px}
+#sec-profile{font-size:12px;color:var(--muted)}
+#sec-profile .mp-root{max-width:344px;margin-inline:auto}
+#rt #rtCross .rt-profile-values:not([hidden]){display:flex;gap:4px;flex-wrap:wrap;margin:3px 0}
+#rt #rtCross .rt-profile-values button{
+  padding:3px 6px;font-size:12px;min-height:28px;min-width:0;white-space:normal;
+  overflow-wrap:anywhere;color:var(--brand);font-variant-numeric:tabular-nums;
+}
 .ar-fields.node label{display:flex;align-items:center;gap:7px}
 .ar-fields.node{grid-template-columns:1fr;gap:6px}
 .ar-fields.node label span{margin:0;flex:0 0 37px}

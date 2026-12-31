@@ -1,5 +1,6 @@
 // Guarded A3 drawing preview. Export uses the same workspace, revision, view and page.
 if(!snapshot)cadSheets=(()=>{
+  const styleMemory=new Map();
   const types={pit:'采场',mine:'井巷',road:'道路',report:'报告'};
   const valid=pin=>typeof pin==='string'&&/^[0-9a-f]{64}$/.test(pin);
   function outdatedMap(g){
@@ -26,6 +27,9 @@ if(!snapshot)cadSheets=(()=>{
       const version=here?session.no:r.no;
       add(ref,r.session+' · 第 '+version+' 版'+(airway?' · V'+String(airway).padStart(3,'0'):''),
         here?8:shown?7:view.item===r.session?6:quick?4:0,airway?0:1);
+      if(home.cad_vent&&r.kind==='network'&&!['physical','solid'].includes(r.air_variant)&&r.example!=='yunxiu_physical')
+        add({...ref,vent:true},r.session+' · 第 '+version+' 版'+(airway?' · V'+String(airway).padStart(3,'0'):''),
+          here&&view.page==='network'?10:here?5:-1,0);
     }
     const board=active==='about'?$('hpPreview')?.dataset:null;
     for(const r of home.roads||[]){
@@ -55,7 +59,7 @@ if(!snapshot)cadSheets=(()=>{
       (r.dwg_verified?' · DWG 已重开核验':'')+(r.csv?' · CSV 索引':'')+(r.zip?' · ZIP':'');
     const hint=native?'打开目录可查看本次全部文件。':'将目录路径粘贴到文件资源管理器地址栏，按 Enter 打开。';
     const link=r.inspector;
-    const offered=link?.sha256==='c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658'&&
+    const offered=link?.sha256==='9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f'&&
       typeof link.path==='string'&&/(?:^|[\\/])(?:cad_review|mining-cad-inspector-zip)\.html$/.test(link.path)&&
       !/[\r\n\0]/.test(link.path)&&!/^[a-z][\w+.-]+:/i.test(link.path);
     const review=r.review_oversize?note('大图册可能超过离线复核上限，建议分册或单张导出。可直接查看 PDF。','warnbox'):
@@ -131,6 +135,7 @@ if(!snapshot)cadSheets=(()=>{
     try{return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}catch{return null;}
   }
   const layers={
+    VENT_FOCUS:'当前风路',VENT_AXIS:'风路轴线',
     PIT_SEC_TERRAIN:'地形剖线',PIT_SEC_SLOPE:'台阶坡面',PIT_SEC_BENCH:'台阶平台',
     PIT_SEC_ROAD:'路基剖线',PIT_SEC_FLOOR:'坑底',
     BENCH_CREST:'坡顶',BENCH_TOE:'坡脚',PIT_RIM:'采场境界',ROAD_AXIS:'道路中线',
@@ -147,7 +152,7 @@ if(!snapshot)cadSheets=(()=>{
     const {box,axes,world,snap}=data||{};
     const tuple=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
     const expected=t.code==='OP-02'?'E,Z':t.code==='UG-03'?'U,V':/^RD-02(?:-\d{4,8})?$/.test(t.code)?'偏距,高程':
-      /^(?:OP-01|UG-01|UG-02|RD-01)$/.test(t.code)?'E,N':'';
+      /^(?:OP-01|UG-01|UG-02|UG-04|RD-01)$/.test(t.code)?'E,N':'';
     const scale=/^1\s*:\s*([0-9]+(?:\.[0-9]+)?)$/.exec(ratio);
     if(!expected||!Array.isArray(axes)||axes.length!==2||!axes.every(a=>typeof a==='string')||
        axes.join(',')!==expected||!tuple(box,4)||!tuple(world,3)||!(world[2]>0&&world[2]<1e7)||
@@ -160,6 +165,7 @@ if(!snapshot)cadSheets=(()=>{
     for(const row of snap){
       if(!Array.isArray(row?.points)||typeof row.layer!=='string'||!Object.hasOwn(layers,row.layer))return null;
       if((t.code==='OP-02')!==row.layer.startsWith('PIT_SEC_'))return null;
+      if((t.code==='UG-04')!==row.layer.startsWith('VENT_'))return null;
       for(const pt of row.points){
         if(++count>25000||!tuple(pt,2)||!inside(...pt))return null;
         const key=pt.join(',');
@@ -182,7 +188,7 @@ if(!snapshot)cadSheets=(()=>{
     if(!rows.length)throw Error('暂无可出图的模型，请重新读取项目。');
     const workspace=home.workspace_id;
     const output=(id,t)=>'<label class="cs-tick"><input type="checkbox" id="'+id+'"><span>'+t+'</span></label>';
-    const options=rows.map(({source,label},i)=>option(i,types[source.type]+' · '+label)).join('');
+    const options=rows.map(({source,label},i)=>option(i,(source.vent?'通风图':types[source.type])+' · '+label)).join('');
     const back=report?btn('rep-result','返回报告','left','framed'):'';
     const tool=(id,key,text,extra='')=>button(id,icon(key),'cs-tool',
       'aria-controls="csPaper" aria-label="'+text+'" title="'+text+'" disabled '+extra);
@@ -222,6 +228,7 @@ if(!snapshot)cadSheets=(()=>{
       field('图纸','<select id="csPage" disabled></select>')+
       '<div class="cs-colors" role="group" aria-label="图纸配色">'+
         button('csColor','彩色','', 'aria-pressed="true"')+button('csMono','灰度','','aria-pressed="false"')+'</div>'+
+      (home.cad_styles?'<section id="csAppearance" aria-label="出图样式" hidden></section>':'')+
       '<div class="cs-output" id="csOutput"><strong>输出文件</strong><p id="csFormat">可编辑 DXF 和矢量 PDF</p>'+
       output('csBook','整套图纸 <small id="csPages"></small>')+
       output('csDwg','另存 DWG <small>仅当前图</small>')+
@@ -287,7 +294,7 @@ if(!snapshot)cadSheets=(()=>{
         b.textContent=label+(id==='csRoadThis'?'':mark(link));
         b.title=loc(link)+' · '+link.station+' m';
         b.onclick=()=>{
-          if(!active()||!current||busy||inSeries()||current.source!==ref)return;
+          if(!active()||!current||busy||inSeries()||current.source!==ref||lockedSheet)return;
           volume.value=String(link.batch);
           if(!inSeries())return;
           return preview(link.page,true,false,false,link);
@@ -303,7 +310,7 @@ if(!snapshot)cadSheets=(()=>{
         backTo.textContent='返回'+(['路线平面','单桩横断面','路线纵断面'][target.page]||'路线图')+' · '+target.point.label;
         backTo.title='返回出图时选中的断面，原始里程 '+target.point.station+' m';
         backTo.onclick=()=>{
-          if(!active()||!current||busy||!inSeries()||current.source!==ref)return;
+          if(!active()||!current||busy||!inSeries()||current.source!==ref||lockedSheet)return;
           volume.value='';return preview(target.page,true,false,false,target.point);
         };
       }
@@ -321,6 +328,37 @@ if(!snapshot)cadSheets=(()=>{
       volume.innerHTML=parts.join('');scope.hidden=false;
     }
     const active=()=>panel.isConnected&&$('dialog').open&&home.workspace_id===workspace;
+    const memoryKey=JSON.stringify([workspace,rows[0].project,report]);
+    let reapply=null,lockedSheet=null;
+    function lockSheet(pending){
+      // A change must be previewed against its own drawing before moving to another one.
+      if(!!lockedSheet===pending)return;
+      if(pending)lockedSheet={source:source.value,page:pages.value,volume:volume.value};
+      else lockedSheet=null;
+      source.disabled=pending||rows.length===1;
+      volume.disabled=pending;
+      pages.disabled=pending||pages.length<2;
+      for(const name of ['csRoadThis','csRoadBack','csRoadAhead','csRoadOrigin']){
+        const b=$(name);if(b)b.disabled=pending;
+      }
+      controls();
+    }
+    function canChangeSheet(){
+      if(!lockedSheet)return true;
+      source.value=lockedSheet.source;pages.value=lockedSheet.page;volume.value=lockedSheet.volume;
+      return false;
+    }
+    const editor=home.cad_styles&&window.CadAppearance?window.CadAppearance.create($('csAppearance'),{
+      active,busy:()=>busy,initial:styleMemory.get(memoryKey),
+      service:body=>call('export',{kind:'cad_style_library',...body}),
+      preview:()=>current?preview(current.page,false,false,true,displayedPoint):reapply?.(),
+      onDirty:(value,pending)=>{publish.disabled=value||!current;lockSheet(!!pending);},
+      remember:value=>{
+        styleMemory.delete(memoryKey);
+        if(Object.keys(value).length)styleMemory.set(memoryKey,value);
+        if(styleMemory.size>12)styleMemory.delete(styleMemory.keys().next().value);
+      }
+    }):null;
     const prev=$('csPrev'),next=$('csNext'),paging=$('csPaging'),minus=$('csMinus'),plus=$('csPlus'),focus=$('csFocus');
     // Ratios are relative to the fitted sheet. They never affect the export scale.
     const steps=[1,1.25,1.6,2,2.5,3.2,4,5,6.4];
@@ -484,12 +522,31 @@ if(!snapshot)cadSheets=(()=>{
       const dialog=$('dialog');
       const outside=e=>{
         if(e.key==='Escape'&&!panel.contains(e.target))panel.onkeydown(e);
+        if(e.key==='Escape'&&!e.defaultPrevented&&!e.repeat&&!e.isComposing&&e.keyCode!==229&&!measuring&&!wide&&!level&&lockedSheet)
+          checkExit(e);
+      };
+      let leaving=false;
+      const checkExit=e=>{
+        if(leaving||!lockedSheet||busy||!active()||!editor)return;
+        const back=e.type==='click'?e.target.closest?.('[data-do="close"],[data-do="rep-result"]'):null;
+        if(e.type==='click'&&!back)return;
+        if(measuring)meterMode(false);
+        if(wide)displayWide(false);
+        if(editor.requestLeave(()=>{
+          if(!active()||busy)return;
+          leaving=true;
+          try{if(back?.isConnected)back.click();else dialog.close();}finally{leaving=false;}
+        })){
+          e.preventDefault();e.stopImmediatePropagation();
+        }
       };
       const release=()=>{
         // The finder may have closed and reopened this dialog before its close event.
         if(active())return;
         size?.disconnect();container?.disconnect();dialog.removeEventListener('close',release);
         dialog.removeEventListener('keydown',outside);
+        dialog.removeEventListener('click',checkExit,true);
+        dialog.removeEventListener('cancel',checkExit,true);
       };
       const size=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
         if(!active()){release();return;}
@@ -504,11 +561,15 @@ if(!snapshot)cadSheets=(()=>{
       size?.observe(img);
       dialog.addEventListener('close',release);
       dialog.addEventListener('keydown',outside);
+      if(editor){
+        dialog.addEventListener('click',checkExit,true);
+        dialog.addEventListener('cancel',checkExit,true);
+      }
     }
     function controls(){
       const locked=!current;
-      prev.disabled=locked||pages.selectedIndex<=0;
-      next.disabled=locked||pages.selectedIndex>=pages.length-1;
+      prev.disabled=locked||!!lockedSheet||pages.selectedIndex<=0;
+      next.disabled=locked||!!lockedSheet||pages.selectedIndex>=pages.length-1;
       paging.hidden=pages.length<2;
       $('csCount').textContent=locked?'…':(pages.selectedIndex+1)+' / '+pages.length;
       minus.disabled=locked||level===0;plus.disabled=locked||level===steps.length-1;
@@ -606,7 +667,7 @@ if(!snapshot)cadSheets=(()=>{
     };
     function turn(delta){
       const i=pages.selectedIndex+delta;
-      if(busy||!active()||!current||i<0||i>=pages.length)return;
+      if(busy||!active()||!current||lockedSheet||i<0||i>=pages.length)return;
       pages.selectedIndex=i;
       return preview(i,false,false,wide&&inSeries())?.then(()=>{if(active()&&current)paper.focus({preventScroll:true});});
     }
@@ -717,6 +778,8 @@ if(!snapshot)cadSheets=(()=>{
       $('csColor').disabled=$('csMono').disabled=true;
       grid=null;caption='';meterMode(false);
       current=null;publish.disabled=zoom.disabled=true;retry.hidden=true;
+      reapply=()=>preview(page,false,forceBook,false,wanted);
+      editor?.start();
       zoomTo(0);
       img.hidden=true;img.removeAttribute('src');
       $('csLoading').hidden=false;$('csLoading').textContent='正在核对模型…';
@@ -730,6 +793,7 @@ if(!snapshot)cadSheets=(()=>{
           let ref=row.source;
           if(ref.type==='road'&&inSeries())ref={type:'road',name:ref.name,pin:ref.pin,batch:+volume.value};
           const args={kind:'cad_sheet',workspace_id:workspace,source:ref,project,page,mono};
+          if(editor)args.styles=editor.current();
           const r=await call('export',{...args,task:'preview',...(home.cad_vectors?{vectors:true}:{})});
           if(!active())return;
           if(!r.ok||r.page!==page||r.mode!==ref.type||r.mono!==mono||!valid(r.ticket)||
@@ -748,6 +812,7 @@ if(!snapshot)cadSheets=(()=>{
           }
           if(!active())return;
           current={...args,ticket:r.ticket};
+          editor?.ready(r.appearance,mono);
           const t=r.pages[page];
           sheetCode=t.code;
           if(vector&&!report)grid=calibration(r.vectors.measure,t,r.ratio);
@@ -777,7 +842,7 @@ if(!snapshot)cadSheets=(()=>{
           ready=current;
         }catch(e){
           if(active()){
-            current=null;displayedPoint=null;
+            current=null;displayedPoint=null;editor?.fail();
             $('csColor').disabled=$('csMono').disabled=true;
             publish.disabled=true;controls();
             if(wide)displayWide(false);
@@ -796,21 +861,22 @@ if(!snapshot)cadSheets=(()=>{
         else if(wide&&!keepView)frameView('auto');else controls();
       });
     }
-    source.onchange=()=>{routeOrigin=null;ranges(null);preview(rows[+source.value].page,true);};
+    source.onchange=()=>{if(!canChangeSheet())return;routeOrigin=null;ranges(null);preview(rows[+source.value].page,true);};
     volume.onchange=()=>{
+      if(!canChangeSheet())return;
       const link=routeOrigin?.point.current;
       if(inSeries()){
         const target=link&&link.batch===+volume.value?link:null;
         preview(target?.page??0,true,true,false,target);
       }else preview(routeOrigin?.page??rows[+source.value].page,true,false,false,routeOrigin?.point);
     };
-    pages.onchange=()=>preview(+pages.value);
+    pages.onchange=()=>canChangeSheet()?preview(+pages.value):undefined;
     for(const m of [false,true])$(m?'csMono':'csColor').onclick=()=>{
       if(m===mono||busy||!current||!active())return;
       mono=m;return preview(current.page,false,false,true,displayedPoint);
     };
     publish.onclick=()=>{
-      if(!active()||!current||busy)return;
+      if(!active()||!current||busy||editor?.guard())return;
       const args={...current,task:'publish',book:book.checked,dwg:dwg.checked};
       if(zip?.checked)args.zip=true;
       run(args.dwg?'正在生成图纸，并用 AutoCAD 重开核验':'正在复核图纸并写入新目录',async()=>{
@@ -826,5 +892,9 @@ if(!snapshot)cadSheets=(()=>{
     if(outdatedMap(g))throw Error('道路版本已变化，请刷新项目并重新选择桩号后出图。');
     if(hub?.mode()==='road'&&typeof stationReadyForCAD==='function'&&!stationReadyForCAD())return;
     open(sources(g,view||{}));
+  },openVentilation:(g,view)=>{
+    const rows=sources(g,view||{}).filter(r=>r.source.vent&&r.source.name===session?.session);
+    if(!rows.length)throw Error('请先选择可出图的通风方案和风路。');
+    open(rows);
   },openReport};
 })();

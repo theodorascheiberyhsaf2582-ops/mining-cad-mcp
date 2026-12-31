@@ -22,12 +22,47 @@ window.MineSections=({$,esc,option,field,button,action,show,note,info,cards,line
     vent=base.existing_drifts||control('vent').checked;
     policy=read('policy');provenance=read('origin');
   }
+  function profile(){
+    if(!window.MineProfile?.render||base.existing_drifts)return;
+    const slot=control('profile');
+    if(!slot)return;
+    slot.textContent='';
+    if(read('shape')!=='rectangle')return;
+    const anchor=read('anchor'),n=k=>number({[k]:read(k)},k,k);
+    let w,h,u,v;
+    try{
+      w=n('width');h=n('height');
+      if(!(w>0&&h>0&&w<=1e9&&h<=1e9&&w*h>1e-12))throw Error();
+    }catch{slot.textContent='请填写有效的矩形宽高以查看断面。';return;}
+    if(!['floor','mid','own'].includes(anchor)){slot.textContent='选择轴线位置后显示断面。';return;}
+    try{
+      u=anchor==='own'?n('u'):0;
+      v=anchor==='own'?n('v'):anchor==='mid'?h/2:0;
+      if(Math.abs(u)>w/2||v<0||v>h)throw Error();
+    }catch{slot.textContent='请填写断面内或边上的 U、V 坐标。';return;}
+    // Attachment coordinates are measured from the floor midpoint. The
+    // normal plane is measured from the supplied route anchor instead.
+    const points=[[-w/2,0],[w/2,0],[w/2,h],[-w/2,h]].map(([x,y])=>[(x-u)*1000,(y-v)*1000]);
+    slot.innerHTML=window.MineProfile.render({shape:'rectangle',width_m:w,height_m:h,section_xy_mm:points});
+    const badge=slot.querySelector('.mp-state');
+    if(badge)badge.textContent='附件输入';
+    // This form edits the source parameters directly, including off-centre
+    // anchors. Never ask for a network-style resize of that outline.
+    slot.querySelectorAll('.mp-fields > .mp-field').forEach((field,i)=>{
+      const key=i?'height':'width',button=slot.ownerDocument.createElement('button');
+      button.type='button';button.className=field.className;button.dataset.profileField=key+'_m';
+      button.title='定位到'+(i?'高度':'宽度')+'输入框';
+      button.append(...field.childNodes);field.replaceWith(button);
+      button.addEventListener('click',()=>{control(key).focus();control(key).select();});
+    });
+  }
   function refresh(){
     if(!base.existing_drifts){
       control('rect').hidden=read('shape')!=='rectangle';
       control('arch').hidden=read('shape')!=='three_center';
       control('uv').hidden=read('anchor')!=='own';
       control('xyz').hidden=read('up')!=='own';
+      profile();
     }
     control('air').hidden=!base.existing_drifts&&!control('vent').checked;
   }
@@ -43,6 +78,7 @@ window.MineSections=({$,esc,option,field,button,action,show,note,info,cards,line
       grid(select('anchor','轴线在断面中的位置',anchors,r.anchor)+select('up','首段参考方向',refs,r.up))+
       '<div id="sec-uv">'+grid(input('u','U 坐标 m',r.u)+input('v','V 坐标 m',r.v))+'</div>'+
       '<div id="sec-xyz">'+grid(input('x','东分量',r.x)+input('y','北分量',r.y)+input('z','上分量',r.z))+'</div>'+
+      (window.MineProfile?.render?'<div id="sec-profile"></div>':'')+
       input('source','本条断面、锚点和朝向依据',r.source,'填写图号、版次、断面或位置说明',true)+'</div>';
     show(old?'补录风路条件':'编制井巷断面附件',
       '<div class="rp-job rp-good"><b>'+esc(base.project)+'</b>'+
@@ -64,6 +100,7 @@ window.MineSections=({$,esc,option,field,button,action,show,note,info,cards,line
       button('result','返回成果','left')+action('sec-check','复核全部路线','check'));
     control('route').onchange=()=>{save();index=Number(read('route'));edit();};
     for(const k of ['shape','anchor','up','vent'])if(control(k))control(k).onchange=refresh;
+    if(!old&&window.MineProfile?.render)for(const k of ['width','height','u','v'])control(k).oninput=profile;
     refresh();
   }
   function number(row,key,label){

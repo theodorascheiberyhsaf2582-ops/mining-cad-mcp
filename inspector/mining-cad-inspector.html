@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-0u2kqjAunAUKVW5oDOjxmr+FBsxLBU9f5bYL8yT42ZA='; script-src 'sha256-8T2fHq+lp5IxdAhpjWDYb+P0frKxmGuaoXy23bwLgCw='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-0u2kqjAunAUKVW5oDOjxmr+FBsxLBU9f5bYL8yT42ZA='; script-src 'sha256-q7zdLOoxRCeKfLVuqpd3xZfLTyqqlidIIIX6RKZFNL0='">
 <title>矿山工作台 · CAD 图纸复核</title>
 <style>*{box-sizing:border-box}
 :root{--bg:#e6eeef;--ink:#172f36;--gray:#60757a;--edge:#d9e4e4;--mint:#08786c;--pale:#e1f4ef;--faint:#f5f9f9;--nav:#0c3035;--gold:#f3bb75;--mono:"Cascadia Mono",Consolas,monospace;--rail:247px}
@@ -726,6 +726,9 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   const openRail=matchMedia('(max-width:880px)');
   const board=$('board'),paper=$('paper'),art=$('art'),overlay=$('overlay');
   const layerText={
+    VENT_AXIS:'风路设计轴线',VENT_FOCUS:'选中风路',VENT_NODE:'风路端点',VENT_ANCHOR:'设施定位点',VENT_LABEL:'风路引注',
+    VENT_DETAIL:'选中风路详情',VENT_REGISTER:'风路复核表',VENT_DOOR:'风门',VENT_REGULATOR:'调节风窗',VENT_STOPPING:'密闭',
+    VENT_CURTAIN:'风帘',VENT_FORWARD:'正向风量',VENT_REVERSE:'反向风量',VENT_ZERO:'零或近零风量',VENT_MISSING:'风量缺测或冲突',
     PIT_SEC_TERRAIN:'外围地表',PIT_SEC_SLOPE:'台阶坡面',PIT_SEC_BENCH:'平台与采场上缘',PIT_SEC_ROAD:'螺旋坡道路基',
     PIT_SEC_FLOOR:'坑底与接坡',PIT_SECTION_ID:'剖切位置',PIT_SECTION_WARN:'缺口与孤立触点',PIT_LOCATOR:'剖面位置图',
     PIT_TICK:'高程刻度',PIT_DIRECTION:'剖切方向',PROFILE_GROUND:'中桩原地面',PROFILE_VALUE:'当前中桩读数',PROFILE_SCALE:'横纵比例',
@@ -908,6 +911,13 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       const k=s.model.items.findIndex(t=>t.layer==='PIT_SECTION_ID'&&t.kind==='TEXT');
       selected.push({k,label:'剖切位置',value:s.model.items[k].value});
       field('水平跨度');field('高程范围');field('交线 / 线段');field('缺口 / 孤立触点',1,'缺口 / 触点');
+    }else if(s.code==='UG-04'){
+      const labels=['选中风路','','设施','位置占比','风量','相对方向'];
+      const focus=s.model.items.map((t,k)=>({t,k})).filter(({t})=>t.layer==='VENT_REGISTER'&&
+        t.kind==='TEXT'&&Math.abs(t.points[0][1]-196.8)<1e-5).sort((a,b)=>a.t.points[0][0]-b.t.points[0][0]);
+      focus.forEach(({t,k},i)=>{
+        if(labels[i])selected.push({k,label:labels[i],value:t.value+(i===4&&t.value!=='缺测'?' m³/s':'')});
+      });
     }else if(s.code==='UG-03'){
       field('水平全宽');field('竖向全高');field('轮廓面积');
     }else if(s.code.startsWith('UG-')){
@@ -924,7 +934,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     }else{
       field('采场总数',1,'采场总数',' 个');field('主开拓实长 / m',1,'主开拓实长',' m');field('巷道实长 / m',1,'巷道实长',' m');
     }
-    const airway=s.model.items.find(t=>t.value&&t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))?.value.match(/^V\d+/)?.[0];
+    const airway=s.code==='UG-04'?null:s.model.items.find(t=>t.value&&t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))?.value.match(/^V\d+/)?.[0];
     for(const id of ['factsDesk','factsPhone']){
       const box=$(id),h=make('h2');
       box.replaceChildren();
@@ -1078,7 +1088,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     board.classList.toggle('measuring',measuring);
     $('desk').classList.toggle('inTool',measuring);
     $('strip').hidden=$('frameNote').hidden=!measuring;
-    put('frameNote',s.code==='OP-02'?'主图 E、Z 等比 · 仅吸附剖面交线顶点':
+    put('frameNote',s.code==='UG-04'?'主图平面投影 · 仅吸附风路轴线端点':
+      s.code==='OP-02'?'主图 E、Z 等比 · 仅吸附剖面交线顶点':
       s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
     pressed('pan',!measuring);pressed('measure',measuring);
     // The mobile facts panel changes the board bounds before ResizeObserver runs.
@@ -1473,6 +1484,12 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   }
   function category(layer,code){
     const s=layer.replace(/^FILL_/,'');
+    if(code==='UG-04'&&s.startsWith('VENT_')){
+      if(s==='VENT_AXIS')return 'model';
+      if(s==='VENT_DETAIL'||s==='VENT_REGISTER')return 'panel';
+      if(s==='VENT_LABEL')return 'text';
+      return 'focus';
+    }
     if(code==='RD-03'){
       if(s==='PROFILE_TRACE'||s==='PROFILE_GROUND')return 'model';
       if(s==='PROFILE_SELECTED')return 'focus';
@@ -1489,6 +1506,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     return 'model';
   }
   const pitLine=layer=>/^PIT_SEC_(?:TERRAIN|SLOPE|BENCH|ROAD|FLOOR)$/.test(layer);
+  // A vertical projection is a dot. Its paper radius is unrelated to airway length.
+  const ventLine=t=>t?.kind==='LINE'&&(t.layer==='VENT_AXIS'||t.layer==='VENT_FOCUS');
   // A plan inset uses a separate projection. Only the E/Z frame identifies the cut.
   function pitFrame(m){
     const labels=m.items.filter(t=>t.kind==='TEXT'&&t.layer==='PIT_SECTION_ID');
@@ -1501,13 +1520,13 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     const points=[];
     const eligible=/^(BENCH_CREST|BENCH_TOE|PIT_RIM|SURFACE_LIMIT|ROAD_AXIS|ROAD_EDGE|BUILDING|CONVEYOR|SILO|PLANT_YARD|STOCKPILE|TURNING_PAD|LEVEL_AXIS|RAMP_AXIS|DRIFT_BOUNDARY|FOCUS_AXIS|FOCUS_BOUNDARY|FOCUS_NODE|JUNCTION|VERTICAL|SECTION_PROFILE|SECTION_POINT|SECTION_ORIGIN|ALIGNMENT|PAVEMENT_EDGE|SELECTED|OPEN_END|DESIGN_LINE|DESIGN_VERTEX|CENTER|ENDPOINT|EXISTING_GROUND|GAP_POINT)$/;
     if(model.box)for(const it of model.items){
-      if(model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
+      if(model.code==='UG-04'?!ventLine(it):model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
         (!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH'))continue;
       // A vertical shaft is a point. Its two crosshair strokes have a paper-space size.
       if(it.layer==='VERTICAL'&&it.kind!=='CIRCLE')continue;
       for(const p of it.points)if(inside(p,model.box))points.push({p,layer:it.layer});
     }
-    const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL']);
+    const priority=new Set(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL','VENT_FOCUS']);
     return points.sort((a,b)=>Number(priority.has(b.layer))-Number(priority.has(a.layer)));
   }
   function snap(p,pts,margin,hidden){
@@ -1540,7 +1559,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(n!==0&&Math.abs(n)<.0005)return n.toPrecision(3);
     return displays[Number(group)].format(n===0?0:n);
   }
-  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame};
+  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame,ventLine};
 })(),api=>(function intake(api,reader){
   'use strict';
   const {c,current,load,toast,rail,files}=api,loader=reader(c);
@@ -1712,7 +1731,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     $('pan').setAttribute('aria-pressed','false');pick.setAttribute('aria-pressed','true');
     bar.hidden=false;
     $('frameNote').hidden=false;
-    put($('frameNote'),page.code==='OP-02'?'仅主图剖面交线 · E、Z 等比':
+    put($('frameNote'),page.code==='UG-04'?'仅风路轴线平面投影 · 不含高差':
+      page.code==='OP-02'?'仅主图剖面交线 · E、Z 等比':
       page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
     reset();ctx.resize();$('board').focus({preventScroll:true});
   }
@@ -1965,7 +1985,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   ]);
   const valid=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const axes=new Set(['ALIGNMENT','ROAD_AXIS','DESIGN_LINE']);
-  const priority=h=>h.layer==='FOCUS_AXIS'?2:Number(axes.has(h.layer));
+  const priority=h=>h.layer==='FOCUS_AXIS'||h.layer==='VENT_FOCUS'?2:Number(axes.has(h.layer));
   const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
   const metric=m=>m?.unit==='m'&&m.box?.length===4&&Number.isFinite(m.scale)&&m.scale>0;
   function vertices(model,item){
@@ -1983,7 +2003,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(!metric(model))return [];
     const out=[];
     for(const [index,item] of model.items.entries()){
-      if(model.code==='OP-02'?(!c.pitLine(item.layer)||item.closed):!layers.has(item.layer))continue;
+      if(model.code==='UG-04'?!c.ventLine(item):model.code==='OP-02'?(!c.pitLine(item.layer)||item.closed):!layers.has(item.layer))continue;
       if(!['LINE','LWPOLYLINE'].includes(item.kind))continue;
       if(item.kind==='LINE'&&item.points?.length!==2)continue;
       const points=vertices(model,item);
@@ -2269,6 +2289,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   const ensure=(ok,msg)=>{if(!ok)throw new TypeError(msg)};
   const describe=r=>r.layer?'捕捉 '+layerTitle(r.layer):'自由选点';
   function context(page,item){
+    if(page.code==='UG-04')return '风路平面投影，不含高差';
     if(page.code==='OP-02')return '采场剖面 E、Z 坐标 · N=1000 m';
     if(item.layer==='ALIGNMENT')return '路线中线二维折线长，与首尾桩号差分开读取';
     if(page.code.startsWith('RD-02'))return '偏距与高程断面内的二维读数';
@@ -2277,6 +2298,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     return '平面投影';
   }
   function entity(page,item){
+    if(page.code==='UG-04'&&(!c.ventLine(page.model.items[item.index])||item.layer!==page.model.items[item.index].layer))return null;
     if(page.code==='OP-02'&&(!c.pitLine(item.layer)||item.closed))return null;
     const a=meters.measure(page.model,item);
     if(!a.start||!a.end||a.vertices<2||!Number.isFinite(a.length)||a.length<=0)return null;
@@ -2616,6 +2638,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   function validate(s){
     const m=s.model;
     requireThat(s.code!=='RD-03','纵断面横纵比例分别标注，不支持等比叠图。');
+    requireThat(s.code!=='UG-04','通风复核图未声明平面基准，不能据此叠图比较风路。');
     requireThat(m?.unit==='m'&&m.box?.length===4&&m.box.every(Number.isFinite)&&
       m.box[2]>m.box[0]&&m.box[3]>m.box[1]&&m.scale>0&&Number.isFinite(m.scale)&&
       Number.isFinite(m.view?.cx)&&Number.isFinite(m.view?.cy)&&Array.isArray(m.items),
@@ -3110,11 +3133,16 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       &&Array.isArray(m.sheets)&&integer(m.sheets.length,1,512)&&typeof m.monochrome==='boolean',
           '请使用工作台导出的 A3 复核图清单。');
     const allowed={
-      pit:/^OP-0[12]$/,mine:/^UG-0[123]$/,road:/^(?:RD-0[13]|RD-02(?:-\d{4,8})?)$/,
+      pit:/^OP-0[12]$/,mine:/^UG-0[1234]$/,road:/^(?:RD-0[13]|RD-02(?:-\d{4,8})?)$/,
       report:/^(?:P01|A–A′|[LBM]\d{2,3})$/
     };
     const kind=m.source.type;
     check(own(allowed,kind),'清单的出图来源不受支持。');
+    if(own(m.source,'vent')){
+      check(kind==='mine'&&m.source.vent===true&&label(m.source.name,255)&&m.sheets.length===1&&
+        m.sheets[0]?.code==='UG-04'&&m.pending_book==null&&!own(m.source,'batch'),
+        '通风复核图只接受单张井巷出图。');
+    }
     const names=new Set(),codes=new Set();
     function accept(k,ext){
       check(safe(k).endsWith('.'+ext)&&!names.has(k)&&own(m.files,k)&&HASH.test(m.files[k]),
@@ -3140,6 +3168,9 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
             '图纸单位与图签不一致。');
       check(own(row,'pit_section')===(row.code==='OP-02')&&own(row,'longitudinal')===profile,
         '剖面或纵断面数据与图号不符。');
+      check(own(row,'vent')===(row.code==='UG-04')&&(row.code==='UG-04')===(m.source.vent===true),
+        '通风图号与来源或复核表不一致。');
+      if(row.code==='UG-04')ventRows(row,m.source);
       if(row.code==='OP-02'){
         const q=row.pit_section;
         check(row.coordinate_basis==='剖面 E、Z / m'&&obj(q)&&q.north===1000&&q.layers===14&&
@@ -3185,6 +3216,83 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   }
   const near=(a,b)=>Math.abs(a-b)<1e-5;
   const texts=(m,layer)=>m.items.filter(t=>t.layer===layer&&t.kind==='TEXT');
+  const flowSource={saved:'VSM 存档',independent:'独立试算',none:'无风量来源'};
+  const ventID=id=>'V'+String(id).padStart(3,'0');
+  const controls={
+    door:['风门',{open:'开启',closed:'关闭有漏风'}],regulator:['调节风窗',{open:'全开',throttled:'调节中'}],
+    stopping:['密闭',{sealed:'完全密闭',leaky:'有漏风'}],curtain:['风帘',{raised:'掀起',lowered:'放下'}]
+  };
+  function ventRows(row,source){
+    const v=row.vent,invalid='通风复核表的范围、来源或选中风路不符。';
+    check(obj(v)&&typeof v.source==='string'&&own(flowSource,v.source)&&row.coordinate_basis==='平面坐标 / m'&&
+      !own(row,'normal_section')&&!own(row,'cross')&&integer(row.airway,1,999999999)&&
+      (source.airway===null||source.airway===row.airway)&&integer(v.physical_count,1,6000)&&
+      integer(v.control_count,0,v.physical_count)&&integer(v.excluded,0,6000-v.physical_count)&&
+      Array.isArray(v.rows)&&integer(v.rows.length,1,Math.min(7,v.physical_count))&&v.rows[0]?.id===row.airway,invalid);
+    const ids=new Set(),number=n=>Number.isFinite(n)&&Math.abs(n)<=1e9;
+    let count=0;
+    for(const r of v.rows){
+      check(obj(r)&&integer(r.id,1,999999999)&&!ids.has(r.id)&&typeof r.control==='boolean'&&
+        typeof r.arrow==='boolean'&&typeof r.labelled==='boolean'&&
+        (r.kind===null?r.state===null:r.control&&typeof r.kind==='string'&&own(controls,r.kind)&&
+          (r.state===null||typeof r.state==='string'&&own(controls[r.kind][1],r.state)))&&
+        (r.position===null?r.point_m===null:r.kind&&number(r.position)&&r.position>0&&r.position<1&&
+          Array.isArray(r.point_m)&&r.point_m.length===3&&r.point_m.every(number))&&
+        (r.q===null||v.source!=='none'&&number(r.q)),invalid);
+      ids.add(r.id);if(r.control)count++;
+      const q=r.q,dir=q===null?'missing':r.state==='sealed'&&Math.abs(q)>1e-9?'conflict':
+        !q?'zero':Math.abs(q)<=1e-7?'near':q>0?'forward':'reverse';
+      check(r.direction===dir&&(!r.arrow||dir==='forward'||dir==='reverse'),'通风复核表的风量和风向不符。');
+    }
+    check(count<=v.control_count&&v.control_count-count<=v.physical_count-v.rows.length&&
+      (count||v.rows.some(r=>r.q!==null)),invalid);
+  }
+  function ventPosition(r){
+    if(r.position===null)return r.control?'位置待核':'—';
+    const p=r.position*100;
+    const text=(p*8%4===1?Math.trunc(p*100)/100:p).toFixed(2);
+    return (text==='0.00'?'<0.01':text==='100.00'?'>99.99':text)+' %';
+  }
+  function checkVent(model,row){
+    const v=row.vent,tag=ventID(row.airway),bad='图面编号、选中风路或风量来源与清单不一致。';
+    function cell(layer,x,y){
+      const list=texts(model,layer).filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],y));
+      check(list.length===1,bad);
+      return list[0].value;
+    }
+    const sub=cell('TITLE',307,26.2),panel=cell('PANEL_TEXT',330,38.7);
+    check(cell('TITLE',320,26.6)==='UG-04'&&cell('TITLE',18,26.4)===row.title&&
+      [sub,panel].every(t=>t.match(/\bV\d+\b/g)?.join()===tag)&&sub.split('/').at(-1).trim()===flowSource[v.source],bad);
+    const axes=model.items.filter(t=>t.layer==='VENT_AXIS'||t.layer==='VENT_FOCUS');
+    check(model.box?.join(',')==='34,44,305,168'&&cell('GRID_TEXT',14,39)==='N / m'&&cell('GRID_TEXT',280,39)==='E / m'&&
+      axes.length===v.rows.length&&axes.filter(t=>t.layer==='VENT_FOCUS').length===1&&
+      axes.every(t=>(c.ventLine(t)||t.kind==='CIRCLE')&&t.points.every(p=>c.inside(p,model.box))),
+      '风路轴线或主图坐标框不符。');
+    // Read the fixed register, independent of DXF entity order, colours and editable legend text.
+    const table=texts(model,'VENT_REGISTER').sort((a,b)=>a.points[0][1]-b.points[0][1]||a.points[0][0]-b.points[0][0]);
+    const directions={forward:'正向',reverse:'反向',zero:'零风量',near:'近零',missing:'缺测',conflict:'密闭读数冲突'};
+    check(table.length===v.rows.length*6,bad);
+    for(const [i,r] of v.rows.entries()){
+      const cells=table.slice(i*6,i*6+6),xs=[18,44,r.kind?116:105,163,246,254];
+      const q=r.q,amount=q!==null&&q!==0&&Math.abs(q)<.0005?
+        (q>0?'+':'')+q.toExponential(3).replace(/e-(\d)$/,'e-0$1'):reading(q,true);
+      const direction=cells[5].value,word=directions[r.direction];
+      const facility=r.kind?controls[r.kind][0]+' · '+(controls[r.kind][1][r.state]||'状态待核'):
+        r.control?'类型待核':'无设施记录';
+      check(cells.every((t,j)=>near(t.points[0][0],xs[j])&&near(t.points[0][1],196.8+10*i))&&
+        cells[0].value===ventID(r.id)&&cells[2].value===facility&&cells[3].value===ventPosition(r)&&cells[4].value===amount&&
+        (direction===word||(['forward','reverse'].includes(r.direction)&&[word+' · 上行',word+' · 下行'].includes(direction))),
+        '图面风路复核表的编号、设施、位置、风量或方向与清单不符。');
+      if(i===0){
+        const detail=flowSource[v.source]+'    '+(q===null?'风量缺测':amount+' m³/s    '+direction);
+        check(cell('VENT_DETAIL',320,51)===facility&&cell('VENT_DETAIL',320,68)===detail,
+          '选中风路详情与复核表不符。');
+      }
+    }
+    const labels=texts(model,'VENT_LABEL').map(t=>t.value.split(/\s/)[0]).sort();
+    const expected=v.rows.filter(r=>r.labelled).map(r=>ventID(r.id)).sort();
+    check(labels.length===expected.length&&labels.every((value,i)=>value===expected[i]),bad);
+  }
   function checkPit(m,q){
     check(c.pitFrame(m),'采场剖面的坐标框、E/Z 轴或剖切位置不一致。');
     const paths=m.items.filter(t=>t.layer.startsWith('PIT_SEC_'));
@@ -3245,16 +3353,18 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   }
   function checkedIdentity(model,row,m){
     let airway;
-    if(row.code==='OP-02'||row.code==='RD-03'){
+    if(row.code==='OP-02'||row.code==='RD-03'||row.code==='UG-04'){
       const title=texts(model,'TITLE');
       for(const [x,value] of [[365,row.coordinate_basis],[357.8,row.ratio]]){
         const field=title.filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],259.7));
         check(field.length===1&&field[0].value===value,'图签坐标单位或比例与清单不符。');
       }
       if(row.code==='OP-02')checkPit(model,row.pit_section);
-      else checkProfile(model,row.longitudinal);
+      else if(row.code==='RD-03')checkProfile(model,row.longitudinal);
+      else checkVent(model,row);
     }
-    if(m.source.type==='mine'){
+    if(row.code==='UG-04')airway=row.airway;
+    else if(m.source.type==='mine'){
       const ids=model.items.filter(t=>t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))
         .map(t=>Number(/^V(\d+)/.exec(t.value)[1]));
       airway=ids[0];
@@ -3306,12 +3416,14 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     let short=title;
     if(isCross)short=title.replace(' 道路横断面图','');
     if(s.code==='UG-03'&&integer(s.airway,1,999999))short='V'+String(s.airway).padStart(3,'0')+' · 法向断面';
+    if(s.code==='UG-04')short=ventID(s.airway)+' · 通风复核';
     if(short.length>16)short=short.slice(0,15)+'…';
     let caption='量距仅适用于主图坐标框，插图采用独立比例。';
     if(kind==='report')caption='封存图按图面毫米显示。模型量距仅适用于带等比米制坐标的图纸。';
     else if(s.code==='RD-01')caption='仅左侧平面可量距，中桩高程图纵横比例不同。';
     else if(isCross)caption='偏距与高程等比显示，端点高差为原地面高程减设计高程。';
     else if(s.code==='UG-03')caption='本图使用局部 U、V 坐标，模型空间按米量距。';
+    else if(s.code==='UG-04')caption=ventID(s.airway)+' · '+flowSource[s.vent.source]+' · 可量取风路轴线的平面投影。风量和方向以表中记录为准。';
     else if(s.code==='OP-01')caption='坐标单位为米，主图边界以坐标网外框为准。';
     else if(s.code==='OP-02')caption='N=1000 m，横轴东坐标 E，纵轴高程 Z。仅主图等比，左下位置图供定位。';
     else if(s.code==='RD-03'){

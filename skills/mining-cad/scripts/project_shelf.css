@@ -493,7 +493,7 @@
 }
 @media(max-width:700px){
  #pcScopeLabel{display:none}
- #app.projectMode #pcSwitcher:before{content:"项目";font-size:11px;opacity:.88;flex:none}
+ 
  #pcSwitcher span{flex:1;text-align:left;margin-left:3px}
  #planLabel{font-size:11px;margin-left:1px}
  #app.projectMode #bar #add{width:29px}
@@ -504,7 +504,7 @@
  #moduleBar .pc-tabs button.pc-divider{margin-left:4px}
 }
 @media(max-width:374px){
- #planLabel,#app.projectMode #pcSwitcher:before{display:none}
+ #planLabel{display:none}
 }
 
 #app #cadModes{display:flex;flex:none;gap:2px;padding:3px;background:var(--inset);border-radius:9px;margin-inline:7px}
@@ -1690,6 +1690,13 @@
 .hp-page .hp-no-preview .hp-links{margin:0}
 #app .hp-no-preview .hp-links .primary{background:var(--ice);color:var(--head)}
 #app .hp-no-preview .hp-links .primary:hover{background:#bef9eb}
+#app .hp-no-preview .hp-links button.framed{background:#23445a;color:#f2fbff;border-color:#7193a8}
+#app .hp-no-preview .hp-links button.framed:is(:hover,:focus-visible){background:#315d74;color:#fff;border-color:#a7e5de}
+#app .hp-no-preview .hp-links button:focus-visible{outline:2px solid #9cf6de;outline-offset:3px}
+@media(max-width:470px){
+ #app .hp-no-preview .hp-links{display:grid;grid-template-columns:minmax(0,1fr);padding-inline:16px}
+ #app .hp-no-preview .hp-links button{justify-content:start;min-height:35px}
+}
 .hp-page #pcEntries .pc-tasks:only-child{grid-column:1/-1}
 #app.projectMode main :is(#tree,#detail,#center){border-radius:10px;box-shadow:var(--elev)}
 #app.projectMode main #center{border:1px solid var(--border)}

@@ -16,6 +16,6 @@ exit /b 2
 "%P%" -I -B -X utf8 "%S%" --check
 exit /b %errorlevel%
 :missing
-echo 请完整解压 Windows 发行包并更新至 2.9.16-r7，保留 skills 和 examples 目录。
+echo 请完整解压 Windows 发行包并更新至 2.9.16-r8，保留 skills 和 examples 目录。
 if /i not "%~1"=="--check" pause
 exit /b 2

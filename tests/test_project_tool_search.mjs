@@ -13,9 +13,9 @@ function section(a,b){
 const code=[
   section('const catalogGroups=', 'const items=catalogGroups'),
   section('function findTools()', 'async function openFound'),
-  section('function searchList(', 'function fitToolbar('),
+  section('function searchList(', 'const invoke=k'),
   section('function lessons()', 'async function initial('),
-  'this.tabs=catalogGroups.flatMap(g=>g[1]);findTools();',
+  'this.tabs=catalogGroups.flatMap(g=>g[1]);const byId=new Map(this.tabs.map(r=>[r[0],r]));findTools();',
 ].join('\n');
 function fixture({cad=true,pit=true,cloud=true,narrow=false}={}){
   const project={name:'矿区甲'},view={project:project.name,page:'mine',item:'西翼方案'};
@@ -29,7 +29,7 @@ function fixture({cad=true,pit=true,cloud=true,narrow=false}={}){
     home,busy:false,current:project,lines:()=>home.projects,pick:()=>ctx.current,selectedView:()=>view,
     dualTeaching:()=>home.projects.some(p=>p.lesson==='pit'),
     cadSheets:cad===null?null:{available:p=>cad&&p===project,open:(g,v)=>trace.opens.push({g,v})},
-    tools:{querySelectorAll:()=>narrow?[{dataset:{do:'pc-road'}}]:[]},
+    mode:view.page,session:null,app:{querySelectorAll:()=>narrow?[{dataset:{do:'pc-road'}}]:[]},
     activeTab:()=>view.page,tabsOf:g=>ctx.tabs,lesson:g=>g.name,
     icon:()=>'',esc:String,note:String,btn:(k,t)=>t,$:id=>ids[id],
     manage(){},projectList(){},barSettings(){},newProject(){},draftGuard(){trace.guards++},
@@ -74,7 +74,8 @@ test('missing module, unavailable drawing, and incomplete lesson set are not off
     for(const state of [{pit:false},{cloud:false}]){
       const f=fixture({cad,...state});
       for(const q of ['cad','DXF','DWG','PDF','教学项目']){assert.deepEqual(f.query(q),[]);f.key();}
-      assert.deepEqual(f.query('风门'),['通风设施']);assert.deepEqual(f.trace.actions,[]);
+      for(const key of ['风门','风帘','密闭','调节风窗'])assert.deepEqual(f.query(key),['通风设施']);
+      assert.deepEqual(f.trace.actions,[]);
     }
   }
 });
@@ -100,7 +101,7 @@ test('arrow keys preserve the active result, and stale source errors reach the e
 });
 test('IME, repeat, busy and filtered clicks are ignored; selection guards still run',()=>{
   const f=fixture({narrow:true});
-  assert.equal(f.rows[0].label,'纬地道路建模');assert.equal(f.rows[0].status,'已收起');
+  assert.equal(f.rows[0].label,'道路设计');assert.equal(f.rows[0].status,'已收起');
   f.query('cad');
   for(const flags of [{isComposing:true},{keyCode:229},{repeat:true}])f.key('Enter',flags);
   f.ctx.busy=true;f.key();f.ctx.busy=false;

@@ -80,35 +80,35 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  }
  // Installed controls are independent of project files. A new model appears unless explicitly hidden.
  const catalogGroups=[
-   ['总览与地质',[
+   ['项目资料',[
      ['full','全矿总览','cube','把项目里的各类模型放在一起看'],
      ['m-geology','地质图层','layers','查看矿体、岩层、地形和界线'],
-     ['report','报告建模','doc','从地质报告建模，复查各轮成果']]],
-   ['井巷设计',[
-     ['mine','巷道编辑','cube','选中巷道，拖动端点或整段移动'],
-     ['route','改线与调坡','pen','调整矩形风网的路线、断面和坡度'],
+     ['report','地质建模','doc','从地质报告建模，复查各轮成果']]],
+   ['巷道设计',[
+     ['mine','巷道设计','cube','选中巷道，拖动端点或整段移动'],
+     ['route','路线编辑','pen','调整矩形风网的路线、断面和坡度'],
      ['quantities','井巷工程量','chart','核对井巷实体、交汇和合并体积']]],
-   ['通风分析',[
-     ['network','通风网络','wind','查看风路与风量，或为井巷补建风网'],
-     ['facilities','通风设施','wind','在风网上布置风门、密闭和调节风窗'],
+   ['通风设计',[
+     ['network','通风设计','wind','查看风路与风量，或为井巷补建风网'],
+     ['facilities','通风设施','wind','在风网上布置风门、密闭、调节风窗和风帘'],
      ['ventsim','Ventsim 复测','sync','准备复测任务，核对返回的计算结果']]],
-   ['道路与场地',[
-     ['m-road','已有道路图层','road','查看项目中已建好的道路模型'],
-     ['road','纬地道路建模','road','导入纬地路线和横断面，生成三维道路'],
+   ['总图设计',[
+     ['m-road','道路图层','road','查看项目中已建好的道路模型'],
+     ['road','道路设计','road','导入纬地路线和横断面，生成三维道路'],
      ['m-industrial','工业场地','cube','查看工业广场和地面工程布置'],
      ['m-drainage','排水工程','path','查看排水沟渠及附属设施']]],
    ['露天开采',[
-     ['m-pit','露天采场','cube','查看采场境界与台阶模型'],
+     ['m-pit','采场设计','cube','查看采场境界与台阶模型'],
      ['m-dump','排土场','layers','查看堆排范围和边坡'],
      ['m-reclamation','土地复垦','layers','查看复垦范围和地形']]],
-   ['方案与版本',[
+   ['方案管理',[
      ['plans','方案对比','layers','比较设计差异，另建一套方案'],
      ['history','历史版本','history','查看当前井巷的发布记录和来源']]]
  ];
  // Folder names are part of the import contract and independent of the labels.
  const sourceDirs={geology:'地质',pit:'采场',road:'道路',dump:'排土场',industrial:'工业场地',drainage:'排水',reclamation:'复垦'};
- const oldTerms={mine:'井巷联动 工作副本 会话 节点 位置',route:'断面改线调坡',quantities:'井巷几何量',
-   full:'全矿模型 全矿联看',report:'报告建模','m-geology':'地质建模',road:'道路三维',ventsim:'F5 解算'};
+ const oldTerms={mine:'巷道编辑 井巷联动 工作副本 会话 节点 位置',network:'风图 通风网络',route:'断面 改线与调坡',quantities:'井巷几何量',
+   full:'全矿模型 全矿联看',report:'报告建模','m-geology':'地质建模',road:'道路三维 纬地道路建模 道路工程量','m-pit':'露天采场 采场工程量','m-industrial':'场地工程量',ventsim:'F5 解算'};
  const items=catalogGroups.flatMap(([,rows])=>rows);
  const byId=new Map(items.map(item=>[item[0],item]));
  const labelFor=id=>byId.get('m-'+id)?.[1]||id;
@@ -125,7 +125,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  function autoTab(g,key){
    if(!available(g,key))return false;
    if(key==='full')return g.lesson==='pit'||!occupied(g).length||occupied(g).some(m=>!byId.has('m-'+m.id));
-   return key.startsWith('m-')||['mine','road','report'].includes(key);
+   if(['network','route','facilities','ventsim'].includes(key))
+     return (home.sessions||[]).some(s=>g.sessions.includes(s.session)&&s.kind==='network'&&(key==='route'||!isPhysical(s)));
+   return key.startsWith('m-')||['mine','road','report','quantities'].includes(key);
  }
  function tabsOf(g){
    const pref=g.tabs||{};
@@ -223,6 +225,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      const k=el.dataset.tabChoice;
      if(manager.active.has(k)!==el.checked)change[el.checked?'show':'hide'].push(k);
    }
+   if(mode==='road'&&change.hide.includes('road')&&stationEditing())
+     throw Error('桩号尚未确认。请保留道路设计模块，或取消设置并先处理桩号输入。');
    if(change.show.length||change.hide.length)await call('desk_nav',{project:current,tabs:change});
    home=await call('home');
    manager=null;close();
@@ -335,7 +339,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      has('mine')?btn('pc-mine','打开巷道','pen','primary'):has('road')?btn('pc-road','查看道路','road','primary'):
      has('report')?btn('pc-report','报告建模','doc','primary'):btn('pc-find','查找工具','search','primary');
    const blank=!counts&&!g.view&&!g.moduleError&&!g.report&&!g.sessions.length;
-   const first=has('m-pit')?'road':has('network')&&!has('report')?'mine':'report';
+   const first=has('m-pit')?'road':has('mine')||has('network')?'mine':'report';
    const startActions=[
      ['report','pc-report','从报告开始','doc'],['mine','pc-build','新建巷道方案','cube'],['road','pc-road','导入纬地道路','road']
    ].filter(([k])=>!g.tabs?.hide?.includes(k));
@@ -442,13 +446,28 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      '<div class="pc-options">'+btn('pc-run','<span>打开'+(k==='ventsim'?' ':'')+esc(label)+'</span>',ico,'primary','打开'+label,'data-feature="'+k+'"')+
      btn('pc-edit-chosen','查看所选巷道','cube','framed')+'</div>';
  }
- function prepareSession(g,k){
+ function prepareSession(g,k,prior){
    const select=$('pcSession'),run=page.querySelector('[data-do=pc-run]');
    if(!select||!run)return;
-   const title=run.querySelector('span');
+   const title=run.querySelector('span'),edit=page.querySelector('[data-do=pc-edit-chosen]');
+   select.dataset.owner=g.name;select.dataset.workspace=home.workspace_id;select.dataset.feature=k;
+   // A redraw of this chooser must not replace an explicit selection with the first scheme.
+   if(prior&&prior.dataset.feature===k&&prior.dataset.owner===g.name&&prior.dataset.workspace===home.workspace_id){
+     const row=home.sessions.find(s=>s.session===prior.value&&g.sessions.includes(s.session));
+     if(usableFor(k,row)&&row.revision===prior.dataset.revision)select.value=prior.value;
+     else{
+       select.insertAdjacentHTML('afterbegin',option('','请选择方案',true));
+       select.value='';
+     }
+   }
    const refresh=()=>{
      const s=home.sessions.find(r=>r.session===select.value&&g.sessions.includes(r.session));
-     if(!s||!usableFor(k,s)){run.disabled=true;return;}
+     const hintNode=$('pcRunDetail');
+     run.disabled=edit.disabled=!usableFor(k,s);
+     if(run.disabled){
+       delete select.dataset.revision;
+       hintNode.textContent='方案或版本已变化，请重新选择。';hintNode.hidden=false;return;
+     }
      const report=s.kind==='report',physical=isPhysical(s);
      if(k==='network'){
        title.textContent=report?'补建风网':physical?'查看实体井巷':'查看通风网络';
@@ -458,15 +477,14 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        k==='network'&&physical?'实体方案用于核对巷道位置。需要试算风量时请选择通风网络方案。':
        k==='ventsim'?'打开时核对 VSM 初值、固定风量和环路。':
        k==='facilities'?'打开时核对固定风量和断面类型。':'';
-     const el=$('pcRunDetail');
-     el.textContent=hint;el.hidden=!hint;
-     select.dataset.revision=s.revision;select.dataset.workspace=home.workspace_id;
-     run.disabled=false;
+     hintNode.textContent=hint;hintNode.hidden=!hint;
+     select.dataset.revision=s.revision;
    };
    select.onchange=refresh;refresh();
  }
  function featurePage(k){
    const g=pick(),item=byId.get(k);if(!g||!item)return;
+   const prior=mode==='feature'&&subpage===k?$('pcSession'):null;
    const [,label,ico]=item;
    enter('feature',k);
    let body='',detail=featureText[k]||'';
@@ -484,7 +502,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
    page.innerHTML='<div class="pc-width pc-feature">'+bodyHead(g.name+' · '+label,ico,detail)+
      (g.moduleError?note(esc(g.moduleError),'warnbox'):'')+body+'</div>';
-   prepareSession(g,k);
+   prepareSession(g,k,prior);
  }
  async function runFeature(el){
    const k=el.dataset.feature||'mine',picker=$('pcSession'),id=picker?.value,owner=current;
@@ -507,7 +525,9 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        throw Error('请先查看所选巷道，核对工作副本中的变动。');
      if(k==='facilities'&&!supportsFacilities(m)||k==='ventsim'&&!supportsTest(m)||k==='route'&&m.kind!=='network')
        throw Error('所选方案暂不满足条件。'+featureText[k]);
-     home=fresh;showState(data);
+     home=fresh;
+     if(['network','facilities','ventsim'].includes(k))windTarget=id;
+     try{showState(data);}finally{windTarget='';}
      if(viewOnly){view.fit();return;}
      action=({route:'routeOpen',quantities:'quantities',network:'air-start',facilities:'facilities',ventsim:'f5-start',plans:'plans',history:'history'})[k];
    });
@@ -1045,7 +1065,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const enabled=new Set(tabsOf(g).map(row=>row[0]));
    const active=activeTab();
    const matches=[];
-   const folded=new Set([...tools.querySelectorAll('.pc-tabs button[hidden]')].map(el=>el.dataset.do.slice(3)));
+   const folded=new Set([...app.querySelectorAll('#wnStrip .pc-tabs button[hidden]')].map(el=>el.dataset.do.slice(3)).filter(k=>byId.has(k)));
    const stock=catalogGroups.map(([title,rows])=>[title,rows.filter(([key])=>!folded.has(key))]);
    if(folded.size)stock.unshift(['已选 · 工具栏已收起',tabsOf(g).filter(([key])=>folded.has(key))]);
    // Dialog actions are not project tabs. Recheck the same entry points on activation.
@@ -1235,6 +1255,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    list.onclick=e=>{
      const el=e.target.closest('[data-item]');if(!el||busy)return;
      const item=matches[+el.dataset.item];if(!item)return;
+     if(mode==='road'&&(item.type!=='project'||item.project!==current)&&!stationReady('切换项目'))return;
      run('打开所选项目或成果',()=>openFound(item));
    };
    q.onkeydown=e=>{
@@ -1283,49 +1304,69 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    };
    q.oninput=update;update();q.focus();
  }
- function fitToolbar(){
-   if(!tools.clientWidth)return;
-   const strip=tools.querySelector('.pc-tabs');
-   if(!strip)return;
-   const note=tools.querySelector('.pc-note'),find=tools.querySelector('[data-do=pc-find]');
-   const buttons=Array.from(strip.children);
-   const count=find.querySelector('.pc-overflow');
-   count.hidden=true;
-   buttons.forEach(b=>b.hidden=false);
-   const preferred=buttons.find(b=>b.classList.contains('chosen'));
-   if(note)note.hidden=tools.clientWidth<1230;
-   const css=getComputedStyle(tools);
-   const width=node=>node.getBoundingClientRect().width+parseFloat(getComputedStyle(node).marginInlineStart)+parseFloat(getComputedStyle(node).marginInlineEnd);
-   let left=tools.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-parseFloat(css.columnGap)*6;
-   for(const item of tools.children)if(item!==strip&&!item.hidden&&!item.classList.contains('spacer'))left-=width(item);
-   if(preferred)left-=width(preferred);
-   for(const button of buttons){
-     if(button===preferred)continue;
-     const need=width(button);
-     button.hidden=left<need;
-     if(!button.hidden)left-=need;
-   }
-   if(buttons.some(b=>b.hidden)){
-     const old=width(find);
-     count.hidden=false;count.textContent='18';
-     left-=width(find)-old;
-     for(const b of buttons.slice().reverse()){
-       if(left>=0)break;
-       if(!b.hidden&&b!==preferred){left+=width(b);b.hidden=true;}
-     }
-   }
-   let previous=null;
-   for(const b of buttons)if(!b.hidden){
-     b.classList.toggle('pc-start',!previous||b.dataset.family!==previous.dataset.family);previous=b;
-   }
-   const hidden=buttons.filter(b=>b.hidden).length;
-   count.textContent=String(hidden);count.hidden=!hidden;
-   find.setAttribute('aria-label',hidden?'查找工具，另有 '+hidden+' 项已收起':'查找工具');
-   find.title=hidden?'查找全部工具 · 还有 '+hidden+' 个已选入口 · Ctrl+K':'查找全部工具 · Ctrl+K';
-   find.classList.toggle('has-more',hidden>0);
-   strip.scrollLeft=0;
+ const invoke=k=>{try{act({dataset:{do:'pc-'+k}});}catch(err){fail(err);}};
+ const toolSlot=el('wnToolsSlot');$('add').after(toolSlot);
+ const nav=window.MineWorkbenchNav.create(tools,{btn,icon,esc,invoke,more:moreTools,slot:toolSlot});
+ const fullButton=el('wnFull'),context=el('wnContext');
+ newBox.append(fullButton,context);
+ function moreTools(label,rows){
+   const scope=home.workspace_id,owner=current,tab=activeTab();
+   modal(label+'工具','<div id="wnMore">'+rows.map(({title,tip,ico},i)=>
+     '<button type="button" class="framed" data-index="'+i+'">'+icon(ico)+'<span><b>'+esc(title)+'</b><small>'+esc(tip)+'</small></span></button>').join('')+
+     '</div>',btn('close','关闭','','framed'));
+   $('wnMore').onclick=e=>{
+     const b=e.target.closest('button');
+     if(!b||busy)return;
+     if(scope!==home.workspace_id||owner!==current||tab!==activeTab())return fail(Error('当前项目已变化，请重新打开。'));
+     const item=rows[+b.dataset.index];
+     if(!item)return;
+     close();invoke(item.key);
+   };
  }
- new ResizeObserver(fitToolbar).observe(tools);
+ function addModule(){
+   const g=pick(),owner=current,scope=home.workspace_id;
+   if(!g)return;
+   const enabled=new Set(tabsOf(g).map(([k])=>k)),order=window.MineWorkbenchNav.modules;
+   const rows=order.filter(k=>k!=='about'&&!enabled.has(k)).map(k=>byId.get(k)).filter(Boolean);
+   const body=rows.map(([key,title,ico,hint],i)=>{
+     const summary=summaryOf(g,key,hint);
+     return '<button type="button" class="framed" data-add="'+i+'">'+icon(ico)+'<span><b>'+esc(title)+'</b>'+
+       '<small>'+esc(summary)+'</small></span>'+icon('plus')+'</button>';
+   }).join('');
+   modal('添加模块 · '+owner,
+     '<p class="wn-source">'+(rows.length?'选择一项添加到当前项目。已有模型和文件保持不变。':'可用模块已全部添加。可在工具设置中隐藏不用的入口。')+'</p>'+
+     '<div id="wnMore">'+body+'</div>',btn('pc-manage','工具设置','adjust','framed')+btn('close','关闭','','framed'));
+   $('wnMore').onclick=e=>{
+     const b=e.target.closest('button[data-add]');
+     if(!b||busy)return;
+     const choice=rows[+b.dataset.add];if(!choice)return;
+     const [key,title]=choice;
+     b.setAttribute('aria-busy','true');
+     return run('添加'+title,async()=>{
+       const check=data=>{
+         if(scope!==data.workspace_id||owner!==current||!b.isConnected||!$('dialog').open||
+           !data.projects.some(p=>p.name===owner))throw Error('当前项目已变化，请重新打开。');
+       };
+       check(await call('home'));
+       await call('desk_nav',{project:owner,tabs:{show:[key],hide:[]}});
+       const data=await call('home');
+       check(data);
+       if(!tabsOf(data.projects.find(p=>p.name===owner)).some(t=>t[0]===key))throw Error('项目设置已变，请重新打开。');
+       close();
+       if(draft||mover.current()||mode==='road'&&typeof stationEditing==='function'&&stationEditing()){
+         home=data;draw();
+       }else catalog(data);
+       toast('已在当前项目添加「'+title+'」。');
+       const button=tools.querySelector('.wn-row [data-do="pc-'+key+'"]');
+       const target=button?.offsetWidth?button:tools.querySelector('.wn-picker');
+       if(target){
+         requestAnimationFrame(()=>{if(target.isConnected&&!busy)target.focus({preventScroll:true});});
+         target.classList.add('wn-added');setTimeout(()=>target.classList.remove('wn-added'),2000);
+       }
+     }).finally(()=>b.removeAttribute('aria-busy'));
+   };
+ }
+ function fitToolbar(){nav.fit();}
  on(document,'keydown',e=>{
    if(mode==='about'&&e.key==='/'&&!e.repeat&&!e.defaultPrevented&&!e.isComposing&&e.keyCode!==229&&
      !e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&!busy&&!hasModal()&&
@@ -1336,7 +1377,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    }
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!e.altKey&&!e.isComposing&&
       !busy&&!hasModal()&&pick()&&!e.repeat&&e.keyCode!==229){
-     e.preventDefault();try{draftGuard();if(e.shiftKey)projectList();else findTools();}catch(err){fail(err);}
+     e.preventDefault();try{if(e.shiftKey){draftGuard();projectList();}else findTools();}catch(err){fail(err);}
    }
  });
  function revealTab(){
@@ -1360,27 +1401,17 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    revealTab();
    const g=pick();
    if(!g)return;
-   const tool=([k,t,i,hint],index,list)=>{
-     const divider=index>0&&!catalogGroups.some(([,rows])=>rows.includes(list[index])&&rows.includes(list[index-1]));
-     const family=catalogGroups.findIndex(([,rows])=>rows.some(row=>row[0]===k));
-     const title=family<0?t:catalogGroups[family][0]+' · '+hint;
-     return btn('pc-'+k,t,i,(activeTab()===k?'chosen':'')+(divider?' pc-divider':''),title,'data-family="'+family+'" aria-pressed="'+(activeTab()===k)+'"'+
-     (k.startsWith('m-')?' data-module-id="'+k.slice(2)+'"':''));
-   };
-   const old=tools.querySelector('.pc-tabs')?.scrollLeft||0;
-   tools.innerHTML=tool(['about','项目概况','folder'])+'<div class="pc-tabs">'+tabsOf(g).map(tool).join('')+'</div>'+
-     (cadSheets?.available(g)?btn('pc-cad-sheet','<span>CAD 出图</span>','doc','pc-print','预览并导出 A3 图纸','aria-label="CAD 出图" aria-haspopup="dialog"'):'')+
-     btn('pc-manage','工具设置','adjust','pc-plus','设置本项目显示的工具','aria-label="设置项目工具栏" aria-haspopup="dialog"')+
-     btn('pc-find','<span>查找工具</span><b class="pc-overflow" hidden></b><kbd>Ctrl K</kbd>','search','pc-find-link','查找全部工具 · Ctrl+K','aria-label="查找工具" aria-haspopup="dialog"')+
-     '<div class="spacer"></div><span class="pc-note'+(home.monitored?' pc-watching':'')+'">'+(home.monitored?'监听中 · '+esc(home.monitored):lesson(g)?lesson(g)+' · 虚构示例':g.view==='overlay'?'全矿图层 · 空间核对':'本机工作区')+'</span>';
-   const strip=tools.querySelector('.pc-tabs'),chosen=strip.querySelector('.chosen');
-   strip.scrollLeft=old;
-   if(chosen&&(chosen.offsetLeft<old||chosen.offsetLeft+chosen.offsetWidth>old+strip.clientWidth))
-     strip.scrollLeft=chosen.offsetLeft-(strip.clientWidth-chosen.offsetWidth)/2;
-   strip.onwheel=e=>{
-     if(strip.scrollWidth<=strip.clientWidth||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
-     e.preventDefault();strip.scrollLeft+=e.deltaY;
-   };
+   const show=tabsOf(g).map(([k])=>k),hidden=g.tabs?.hide||[],active=activeTab();
+   const ready=items.filter(([k])=>available(g,k)).map(([k])=>k);
+   const note=home.monitored?'监听中 · '+home.monitored:lesson(g)?'虚构示例':'';
+   context.hidden=!note;
+   context.innerHTML=note?'<span>'+esc(note)+'</span>':'';
+   context.title=note;
+   fullButton.innerHTML=(g.view&&!hidden.includes('full')||show.includes('full'))?
+     btn('pc-full','<span>全矿总览</span>','cube',active==='full'?'here':'','全矿总览','aria-pressed="'+(active==='full')+'"'):'';
+   nav.render({active,show,hidden,ready,catalog:byId,cad:!!cadSheets?.available(g),
+     loaded:(mode==='mine'||mode==='road')&&ready.includes(active),long:longitudinal,
+     vent:!!(mode==='mine'&&active==='network'&&home.cad_vent&&cadSheets?.available(g))});
    stale.hidden=!(mode==='full'&&g.session_revision&&home.sessions.some(s=>s.session===g.name&&s.revision!==g.session_revision));
    fitToolbar();
    document.title=g.name+' · 矿山模型工作台';
@@ -1406,7 +1437,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    $('hpPreview')?.disconnect?.();
    $('rhStage')?.disconnect?.();
    if(next!==mode){view.meter?.stop();view.cad?.close?.();}
-   subpage=sub;mode=next;app.dataset.section=mode;
+   subpage=sub;mode=next;app.dataset.section=mode;app.dataset.module=activeTab();
    if(next!=='full')leave();
    draw();
    navigationChanged();
@@ -1421,7 +1452,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(current!==name)saveLocation();
    if(current!==name){current=name;mode='';subpage='';leave();reset();}
  }
- function observe(type,id){
+ let windTarget='';
+ function observe(type,id,network=false){
    if(!id)return;
    let g=own(type,id);
    if(!g&&type==='sessions'){
@@ -1434,7 +1466,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(!g)return;
    if(workspace!==home.workspace){workspace=home.workspace;current='';remembered.clear();visits.clear();modelViews.clear();previousMine.clear();}
    if(current!==g.name)saveLocation();
-   current=g.name;remembered.set(current+':'+type,id);enter(type==='sessions'?'mine':'road');
+   const inWind=network&&type==='sessions'&&(windTarget===id||(current===g.name&&activeTab()==='network'&&mode==='mine'));
+   current=g.name;remembered.set(current+':'+type,id);enter(type==='sessions'?'mine':'road',inWind?'network':'');
  }
 
  async function stageAction(el,open=false){
@@ -1673,6 +1706,18 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const g=pick();if(!g)return;
    if(next==='about'||!byId.has(next))return overview();
    if(next.startsWith('m-'))return available(g,next)?whole(null,null,next.slice(2)):featurePage(next);
+   if(next==='network'){
+     const prev=remembered.get(current+':sessions');
+     const choices=g.sessions.map(id=>home.sessions.find(s=>s.session===id)).filter(s=>s?.kind==='network'&&!isPhysical(s));
+     const row=choices.find(s=>s.session===prev)||choices[0];
+     if(!row)return featurePage('network');
+     if(sameMine(current,row.session,row.revision)){
+       if(activeTab()!=='network'){enter('mine','network');mineDetails();slim('detail');$('detail').scrollTop=0;}
+       return;
+     }
+     windTarget=row.session;
+     try{return await loadSession(row.session);}finally{windTarget='';}
+   }
    if(!['full','mine','road','report'].includes(next))return featurePage(next);
    if(next==='full')return whole(null,axis);
    if(next==='report'){
@@ -1682,7 +1727,10 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      if(!g.sessions.length)return featurePage('mine');
      const prev=remembered.get(current+':sessions');
      const name=g.sessions.includes(prev)?prev:g.sessions[0];
-     if(sameMine(g.name,name,home.sessions.find(s=>s.session===name)?.revision))return;
+     if(sameMine(g.name,name,home.sessions.find(s=>s.session===name)?.revision)){
+       if(subpage){enter('mine');mineDetails();slim('detail');$('detail').scrollTop=0;}
+       return;
+     }
      await loadSession(name);
    }
    if(next==='road'){
@@ -1743,7 +1791,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  // A starter configures shortcuts only. It never creates or assumes mine data.
  const starters=[
    ['auto','自动显示','folder','接入资料后自动显示相关工具',[]],
-   ['underground','地下矿山','cube','地质、井巷、通风和方案对比',['full','m-geology','report','mine','route','quantities','network','plans']],
+   ['underground','地下矿山','cube','巷道设计、通风、地质建模和方案对比',['full','m-geology','report','mine','route','quantities','network','plans']],
    ['surface','露天矿山','layers','采场、道路、排土场和工业场地',['full','m-geology','report','m-pit','m-dump','road','m-industrial','m-drainage','m-reclamation']],
    ['air','通风分析','wind','风网、设施、复测和历史版本',['mine','network','facilities','ventsim','plans','history']]
  ];
@@ -1799,7 +1847,6 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  const actions={
    'pc-lessons':lessons,
    'pc-study':study,
-   'pc-manage':manage,
    'pc-cad-sheet':()=>cadSheets?.open(pick(),selectedView()),
    'pc-resume':el=>run('打开井巷方案',()=>recentSession(el)),
    'pc-viewmark':el=>resumeView(el).catch(fail),
@@ -1811,7 +1858,6 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    'pc-run':el=>runFeature(el).catch(fail),
    'pc-edit-chosen':el=>runFeature(el).catch(fail),
    'pc-review':()=>run('读取项目报告',()=>studies.showProject({project:current})),
-   'pc-find':findTools,
    'pc-switch':projectList,
    'pc-bar':barSettings,
    'pc-new':newProject,
@@ -1820,9 +1866,100 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    'pc-pick':el=>openProject(lines()[+el.dataset.index]?.name),
    'pc-build':()=>run('选择建模批次',async()=>{home=await call('home');chooseNew('mine');})
  };
+ function showMeasurements(label,source,body,csv){
+   modal(label+'工程量','<div class="wn-source">'+esc(source)+'</div>'+body+
+     '<textarea id="wnTable" class="path" aria-label="工程量 CSV 表" readonly hidden></textarea>',
+     '<span class="wn-source" id="wnState" role="status"></span>'+btn('close','关闭','','framed')+
+     (csv?'<button type="button" id="wnCopy" class="primary">复制 CSV</button>':''));
+   $('dialog').classList.add('q-wide');
+   const area=$('wnTable'),state=$('wnState'),copy=$('wnCopy');
+   if(!copy)return;
+   copy.onclick=async()=>{
+     if(!area.isConnected||busy)return;
+     try{
+       const table=csv();
+       try{await navigator.clipboard.writeText(table);state.textContent='已复制工程量表';}
+       catch{
+         if(!area.isConnected||!$('dialog').open)return;
+         area.value=table;area.hidden=false;area.focus();area.select();state.textContent='按 Ctrl+C 复制选中的表格';
+       }
+     }catch(e){fail(e);}
+   };
+ }
+ async function measureSection(k){
+   const g=pick(),owner=current,scope=home.workspace_id;
+   const stale='模型或项目已变化，请刷新并重新打开工程量。';
+   if(!g||activeTab()!==k||!available(g,k))throw Error(stale);
+   const stage=stageOf(g),orig=modelKey(home,g),road=roadItem,data=currentRoad,at=index;
+   const check=data=>{
+     const group=data.projects.find(p=>p.name===owner);
+     if(!group||scope!==data.workspace_id||owner!==current||activeTab()!==k||stage!==stageOf(group)||
+        group.tabs?.hide?.includes(k)||modelKey(data,group)!==orig||!available(group,k))throw Error(stale);
+     if(k==='road'&&(!road||road!==roadItem||!group.roads.includes(road.name)||
+        !data.roads.some(r=>r.name===road.name&&r.sha256===road.sha256)))throw Error(stale);
+   };
+   check(await call('home'));
+   if(k==='road'){
+     if(!stationReady('计算工程量'))return;
+     if(!data||currentRoad!==data||at!==index||data.schema!=='mining-road-view/1')throw Error(stale);
+     const q=window.MineRoadQuantities;
+     return showMeasurements('道路',owner+' · '+road.name+' · '+road.sha256.slice(0,10),q.panel(data,at),()=>q.csv(data,at));
+   }
+   if(!['m-road','m-pit','m-industrial'].includes(k)||g.view!=='bundle')throw Error(stale);
+   const key=k.slice(2),model=await call('project_model',{project:stage,session:null,module:key});
+   check(await call('home'));
+   const q=window.MineSurfaceQuantities,result=q.read(model,key);
+   showMeasurements(result.title,stage+' · 已登记模型的全部图层',q.panel(model,key),result.ok?()=>q.csv(model,key):null);
+ }
+ function contextAction(key){
+   if(key==='pc-add-module'){addModule();return true;}
+   if(key==='pc-profile'&&mode==='mine'){
+     slim('detail',false);
+     const node=$('mineProfile');
+     if(node){node.scrollIntoView({block:'nearest'});node.querySelector('button')?.focus({preventScroll:true});}
+     return true;
+   }
+   if(key==='pc-quantities'&&mode==='mine'&&window.MineWorkbenchNav.parent(activeTab())==='mine'&&session){
+     quantities(null,false,true);return true;
+   }
+   if(key.startsWith('pc-q-')){
+     if(key==='pc-q-road'&&!stationReady('计算工程量'))return true;
+     run('核对模型工程量',()=>measureSection(key.slice(5)));return true;
+   }
+   if(mode==='road'&&currentRoad&&(key==='pc-cross'||key==='pc-long')){
+     switchProfile(key==='pc-long');return true;
+   }
+   if(key==='pc-vent-sheet'){
+     draftGuard();cadSheets?.openVentilation(pick(),selectedView());return true;
+   }
+   if(key==='pc-networks'){draftGuard();featurePage('network');return true;}
+   if(mode==='mine'&&session&&model){
+     const command={route:'routeOpen',facilities:'facilities',ventsim:'f5-start',plans:'plans',history:'history'}[key.slice(3)];
+     if(command&&(
+       command==='routeOpen'&&model.kind==='network'||
+       command==='facilities'&&mayPlace()||
+       command==='f5-start'&&mayTest()||command==='plans'||command==='history')){
+       draftGuard();
+       if(command!=='history'&&(latest||session.state!=='clean'||session.pending?.length||session.settling))
+         throw Error('请先核对工作副本并切换到最新方案。');
+       act({dataset:{do:command}});return true;
+     }
+   }
+   return false;
+ }
  function actLocal(el,action){
    if(!action.startsWith('pc-'))return false;
+   if(contextAction(action))return true;
+   if(action==='pc-pick'&&lines()[+el.dataset.index]?.name===current)return true;
+   if(action==='pc-'+activeTab()&&mode!=='feature')return true;
+   if(action==='pc-find'){findTools();return true;}
+   if(action==='pc-manage'){manage();return true;}
    draftGuard();
+   if(mode==='road'){
+     const reason=action==='pc-new'?'新建项目':action==='pc-reload'?'刷新':
+       ['pc-pick','pc-study'].includes(action)?'切换项目':!Object.hasOwn(actions,action)?'切换模块':'';
+     if(reason&&!stationReady(reason))return true;
+   }
    if(Object.hasOwn(actions,action))actions[action](el);
    else run('打开项目功能',async()=>{
      home=await call('home');
@@ -1894,7 +2031,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  function navType(g,page){
    if(page==='report'&&g.reportStages?.length)return 'reports';
    if(page==='road')return 'roads';
-   if(page==='mine'||(page==='full'&&g.view==='session'))return 'sessions';
+   if(page==='mine'||page==='network'||(page==='full'&&g.view==='session'))return 'sessions';
    if(g.modelStages?.length&&(page==='full'||page.startsWith('m-')))return 'modelStages';
    return '';
  }
@@ -1905,7 +2042,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    const type=navType(g,page);
    const prev=remembered.get(current+':'+type);
    const options=navItems(g,type),item=type?(options.includes(prev)?prev:options[0]||''):'';
-   return {project:current,page,item};
+   return {project:current,page,item:page==='network'&&mode!=='mine'?'':item};
  }
  function warnNavigation(e){
    if(!navError)toast('页面暂未同步，将自动重试。'+e.message,true);
@@ -2024,6 +2161,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(!g||v.page!=='about'&&!byId.has(v.page)||g.tabs?.hide?.includes(v.page))return null;
    const type=navType(g,v.page);
    if(v.item&&(!type||!navItems(g,type).includes(v.item)))return null;
+   if(v.page==='network'&&v.item&&!data.sessions.some(s=>s.session===v.item&&s.kind==='network'&&!isPhysical(s)))return null;
    return {v,g,type};
  }
  async function follow(data,r,dest){
@@ -2038,7 +2176,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
        if(mode==='full'&&(v.page==='full'||type==='modelStages')&&remembered.get(key)!==v.item)leave();
        remembered.set(key,v.item);
      }
-     await choose(g.name,v.page);
+     if(v.page==='network'&&!v.item)featurePage('network');
+     else await choose(g.name,v.page);
      forgetSpot();stamp=r.stamp;
      if(mode==='mine')await view.cad?.ready?.();
      applySpot(r);
@@ -2133,5 +2272,6 @@ if(!snapshot&&(native||child||side))hub=(()=>{
  });
  return {canLocate:()=>MineScene.match(session,pick()),act:actLocal,current:()=>current,built,published,afterOpen,fromReport,observe,initial,choose,whole,updatePicker,bind,filter,restore,startNavigation,
    navEnabled,independent:()=>independent,setIndependent,selectionChanged,
+   profile:nav.profile,wind:()=>mode==='mine'&&activeTab()==='network',
    main:()=>['mine','road'].includes(mode),scan,draw,mode:()=>mode};
 })();

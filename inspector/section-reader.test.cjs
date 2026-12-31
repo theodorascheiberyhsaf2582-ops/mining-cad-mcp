@@ -40,7 +40,7 @@ function profile(missing=false){
 }
 function drawing({items,row}){
   const mm=row.code==='RD-03';
-  items=[...items,text('TITLE',row.code,15,22),text('TITLE',row.title,30,22),
+  items=[...items,text('TITLE',row.code,320,26.6),text('TITLE',row.title,18,26.4),
     text('TITLE',row.coordinate_basis,365,259.7),text('TITLE',row.ratio,357.8,259.7),
     line('FILL_PAPER',[0,0],[1,0]),line('FRAME',[10,10],[410,10])];
   const layers=new Set(items.map(t=>t.layer)),types={};
@@ -53,6 +53,7 @@ function drawing({items,row}){
     types[t.kind]=(types[t.kind]||0)+1;
     out.push(0,t.kind,5,(i+1).toString(16).toUpperCase(),8,t.layer);
     if(t.kind==='TEXT')out.push(1,t.value,7,'CN',40,3,41,.97);
+    if(t.kind==='CIRCLE')out.push(40,1);
     if(t.kind==='LWPOLYLINE')out.push(90,t.points.length,70,t.closed?1:0);
     t.points.forEach(([x,y],k)=>{const z=t.kind==='LINE'?k:0;out.push(10+z,x,20+z,297-y)});
   }
@@ -63,7 +64,7 @@ async function kit(page){
   const dxf=drawing(page),{row}=page;
   const pdf=Buffer.from('%PDF-1.3\n/Type /Page\n%%EOF\n');
   row.drawing='01-'+row.code+'-test.dxf';
-  const m={schema:'workbench-cad/1',source_sha256:pin,source:row.longitudinal?{type:'road',pin,index:1}:{type:'pit',pin},
+  const m={schema:'workbench-cad/1',source_sha256:pin,source:page.source??(row.longitudinal?{type:'road',pin,index:1}:{type:'pit',pin}),
     production_approval:false,monochrome:false,project:'合成试样',pdf:'test.pdf',sheets:[row],
     files:{[row.drawing]:await c.sha(dxf),'test.pdf':await c.sha(pdf)}};
   const files=[new File([JSON.stringify(m)],'图纸清单.json'),new File([dxf],row.drawing),new File([pdf],m.pdf)];
@@ -128,4 +129,81 @@ test('RD-03 requires matching source, current station, paper labels and scales',
   }
   m.source.batch=0;a.throws(()=>loader.manifest(m));
   delete m.source.batch;m.pending_book={batch:0};a.throws(()=>loader.manifest(m));
+});
+
+function ventilation(){
+  const sample={id:12,control:true,kind:'door',state:'open',position:.5,point_m:[85,197,8],q:-2.125,
+    direction:'reverse',arrow:true,labelled:true};
+  const adjacent={id:21,control:false,kind:null,state:null,position:null,point_m:null,q:null,
+    direction:'missing',arrow:false,labelled:false};
+  const vent={source:'saved',physical_count:4,control_count:1,excluded:1,rows:[sample,adjacent]};
+  const source={type:'mine',name:'合成风路',airway:12,pin,vent:true};
+  const row={code:'UG-04',title:'合成通风复核图',coordinate_basis:'平面坐标 / m',ratio:'1 : 1000',airway:12,vent};
+  const items=[
+    {...line('GRID_BORDER',[34,44],[305,44],[305,168],[34,168]),closed:true},
+    text('GRID_TEXT','N / m',14,39),text('GRID_TEXT','E / m',280,39),
+    text('TITLE','局部选列    V012    /    VSM 存档',307,26.2),text('PANEL_TEXT','选中风路   /   V012',330,38.7),
+    text('VENT_LABEL','V012   风门 · 开启',65,80),text('LEGEND_TEXT','V998 自定义',339,109),
+    text('PANEL_TEXT','V923 图例',330,97.4),text('TITLE','V999',196,18.3),text('TITLE','V777',365,271.7),
+    line('VENT_AXIS',[120,100],[160,125]),line('VENT_FOCUS',[50,100],[120,100]),
+    line('VENT_REVERSE',[80,98],[78,100],[80,102]),line('VENT_DOOR',[82,93],[82,98]),
+    line('LEADER',[85,100],[85,80]),line('FOCUS_AXIS',[85,100],[110,100]),
+    {kind:'CIRCLE',layer:'VENT_ANCHOR',points:[[85,100]]},text('VENT_DETAIL','风门 · 开启',320,51),
+    text('VENT_DETAIL','VSM 存档    -2.125 m³/s    反向',320,68)
+  ];
+  const add=(y,values)=>values.forEach((v,i)=>items.push(text('VENT_REGISTER',v,[18,44,y===196.8?116:105,163,246,254][i],y)));
+  add(206.8,['V021','b → c','无设施记录','—','缺测','缺测']);
+  add(196.8,['V012','a → b','风门 · 开启','50.00 %','-2.125','反向']);
+  return {source,row,items};
+}
+test('UG-04 verifies focused airway independently of edited legends and restores only design axes',async()=>{
+  const {doc}=await kit(ventilation()),p=doc.sheets[0],refs=c.references(p.model),paths=meters.paths(p.model);
+  a.equal(p.subject,'地下');a.match(p.short,/V012/);a.match(p.caption,/VSM 存档/);
+  a.deepEqual(paths.map(t=>t.layer),['VENT_AXIS','VENT_FOCUS']);
+  a.equal(refs.length,4);a.equal(refs[0].layer,'VENT_FOCUS');
+  a.equal(meters.nearest(paths,[120,100],1)[0].layer,'VENT_FOCUS');
+  const rows=paths.map(t=>records.entity(p,t));
+  a.equal(rows[1].length,70);a.match(rows[1].reason,/风路平面投影/);a.deepEqual(rows[1].axes,['E','N']);
+  rows.push(records.pair(p,refs[0],refs[1]).row);
+  const read=require('./csv-input.cjs')(notes).parse(notes.csv(rows));
+  a.equal((await records.prepare(doc,read)).fresh.length,3);
+  await a.rejects(records.prepare(doc,[{...read[0],layer:'VENT_DOOR'}]));
+  a.match(compareSheets(p,p).reason,/平面基准/);
+  const other=ventilation();other.source.airway=null;
+  other.items.reverse();await kit(other);
+});
+test('UG-04 rejects a mixed book, wrong or missing source, ambiguous identity and incorrect counts',async()=>{
+  const {m}=await kit(ventilation());
+  for(const change of [x=>delete x.source.vent,x=>x.source.vent=false,x=>x.source.vent=1,x=>x.source.type='road',
+    x=>x.source.airway=21,x=>delete x.source.airway,x=>x.sheets[0].airway=21,x=>delete x.sheets[0].airway,
+    x=>x.sheets[0].coordinate_basis='局部坐标 / m',x=>x.sheets[0].code='UG-03',x=>delete x.sheets[0].vent,
+    x=>x.sheets.push({...x.sheets[0],code:'UG-01'}),x=>x.sheets[0].vent.rows[1].id=12,
+    x=>x.sheets[0].vent.physical_count=1,x=>x.sheets[0].vent.excluded=6000,x=>x.sheets[0].vent.control_count=0,
+    x=>x.sheets[0].vent.source='none',x=>x.sheets[0].vent.rows[0].q=2.125,x=>x.sheets[0].vent.rows[0].position=1]){
+    const b=structuredClone(m);change(b);a.throws(()=>loader.manifest(b));
+  }
+  const plain=(await kit(section())).m;
+  plain.sheets[0].vent=m.sheets[0].vent;a.throws(()=>loader.manifest(plain));
+});
+test('UG-04 rejects contradictions in checked DXF text, main frame or focused geometry even with matching SHA',async()=>{
+  for(const change of [p=>p.items[1].value='Z / m',p=>p.items[3].value='V013 / VSM 存档',
+    p=>p.items[4].value='选中风路 / V009',p=>p.items[5].value='V033',p=>p.items.push(p.items[4]),
+    p=>p.items.find(t=>t.value==='V012').value='V021',p=>p.items.find(t=>t.value==='-2.125').value='+2.125',
+    p=>p.items.at(-1).value='正向',p=>p.items.find(t=>t.layer==='VENT_FOCUS').layer='VENT_AXIS',
+    p=>p.items.find(t=>t.value==='50.00 %').value='52.00 %',p=>p.items.find(t=>t.layer==='VENT_DETAIL').value='无设施记录',
+    p=>p.items.find(t=>t.layer==='VENT_AXIS').points[0][1]=202,p=>p.row.vent.source='independent']){
+    const p=ventilation();change(p);await a.rejects(kit(p));
+  }
+});
+test('UG-04 accepts vertical dots and near-zero scientific notation without measuring the markers',async()=>{
+  const p=ventilation();
+  for(const t of p.items)if(['VENT_FOCUS','VENT_AXIS'].includes(t.layer)){
+    t.kind='CIRCLE';t.points=[[85,100]];
+  }
+  Object.assign(p.row.vent.rows[0],{q:1e-8,direction:'near',arrow:false});
+  p.items.find(t=>t.value==='-2.125').value='+1.000e-08';p.items.at(-1).value='近零';
+  p.items.find(t=>t.value?.includes('m³/s')).value='VSM 存档    +1.000e-08 m³/s    近零';
+  p.items.find(t=>t.layer==='VENT_REVERSE').layer='VENT_ZERO';
+  const {doc}=await kit(p),model=doc.sheets[0].model;
+  a.deepEqual(meters.paths(model),[]);a.deepEqual(c.references(model),[]);
 });

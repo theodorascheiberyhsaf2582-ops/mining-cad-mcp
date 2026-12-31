@@ -210,3 +210,147 @@ test('a blocked mine selection can retry without bypassing layer controls',()=>{
   s.applySpot(s.record);assert.equal(s.spotStamp,'last');assert.equal(s.selected,1);
   s.view.cad.locked=()=>false;s.applySpot(s.record);assert.equal(s.spotStamp,'next');assert.equal(s.selected,2);
 });
+
+function navigationFixture(){
+  const s=exercise(undefined,2),home=workspace(),noop=()=>{};
+  home.projects[0].sessions=[];
+  home.projects.push({name:'Q',sessions:[],roads:[]});
+  Object.assign(s,{home,mode:'road',subpage:'',current:'P',draft:false,mover:{current:()=>false},
+    roadItem:home.roads[0],remembered:new Map(),session:null,model:null,calls:[],opened:[],draw:noop,
+    pick:()=>s.home.projects.find(g=>g.name===s.current),lines:()=>s.home.projects,
+    activeTab:()=>s.subpage||s.mode,run:(_,fn)=>s.pending=fn(),
+    call:async(kind,args)=>{s.calls.push([kind,args]);return s.home;},
+    actions:Object.fromEntries(['pc-pick','pc-new','pc-reload','pc-switch'].map(k=>[k,()=>s.opened.push(k)])),
+    modal:()=>s.$('dialog').open=true,tools:{querySelector:()=>null},icon:noop,btn:noop,esc:String,
+    showMeasurements:(_,label,body,csv)=>s.readings=[body,csv()],on:(node,type,fn)=>s.change=fn,
+    document:{},bar:noop,loadRoad:async r=>s.opened.push(r.name)});
+  s.currentRoad.schema='mining-road-view/1';
+  s.window.MineRoadQuantities={panel:(data,i)=>data.sections[i][0],csv:(data,i)=>i};
+  vm.runInNewContext(read('workbench_nav.js'),s);
+  vm.runInNewContext(part(desk,'function draftGuard(){','async function loadSession')+
+    part(shelf,'const catalogGroups=','let subpage=')+part(shelf,'function summaryOf(','function bodyHead(')+
+    part(shelf,'function stageOf(','async function openStage(')+part(shelf,'function modelKey(','async function reconcile(')+
+    part(shelf,'function addModule()','function fitToolbar(')+part(shelf,'async function measureSection(','async function initial()')+
+    part(desk,"on(document,'change',e=>{","on($('dialog'),'close'"),s);
+  s.click=k=>s.actLocal({dataset:{index:'1'}},'pc-'+k);
+  s.add=async()=>{
+    s.click('add-module');
+    const b={dataset:{add:'0'},isConnected:true,setAttribute:noop,removeAttribute:noop};
+    return s.$('wnMore').onclick({target:{closest:()=>b}});
+  };
+  return s;
+}
+
+test('project actions and the native road picker cannot abandon a pending station',async()=>{
+  const s=navigationFixture();s.type('30');
+  for(const action of ['new','pick','reload','about','mine']){
+    s.click(action);
+    assert.deepEqual(s.opened,[]);assert.deepEqual(s.calls,[]);
+    assert.equal(s.index,2);assert.equal(s.$('chainage').value,'30');assert.equal(s.stationEditing(),true);
+    assert.equal(s.focus,'chainage');
+  }
+  const target={id:'project',value:'Other',dataset:{}};
+  s.change({target});assert.equal(target.value,'R');assert.equal(s.pending,undefined);
+  s.cancelStationInput();s.click('new');s.click('pick');
+  assert.deepEqual(s.opened,['pc-new','pc-pick']);assert.equal(s.index,2);
+  s.home.roads.push({name:'Other'});target.value='Other';s.change({target});await s.pending;
+  assert.equal(s.opened.at(-1),'Other');
+});
+
+test('the compact project list and tool settings cannot discard a pending station',async()=>{
+  const s=navigationFixture(),list={},target={closest:()=>({dataset:{item:'0'}})};
+  Object.assign(s,{list,matches:[{type:'project',project:'Q'}],openFound:item=>s.opened.push(item.project),
+    manager:{project:'P',active:new Set(['road'])}});
+  s.$('pcChooser').querySelectorAll=()=>[{dataset:{tabChoice:'road'},checked:false}];
+  vm.runInNewContext(part(shelf.slice(shelf.indexOf('function projectList()')),'list.onclick=e=>{','q.onkeydown=e=>{')+
+    part(shelf,'async function applyTabs()','function summaryOf('),s);
+  s.type('30');s.$('dialog').open=true;list.onclick({target});
+  assert.equal(s.$('dialog').open,false);assert.deepEqual(s.opened,[]);
+  s.$('dialog').open=true;
+  await assert.rejects(s.applyTabs(),/桩号/);
+  assert.deepEqual(s.calls,[]);assert.equal(s.$('dialog').open,true);
+  s.close();assert.equal(s.$('chainage').value,'30');assert.equal(s.stationEditing(),true);
+  s.cancelStationInput();list.onclick({target});assert.deepEqual(s.opened,['Q']);
+});
+
+test('adding a module remains available while a road station is unconfirmed',async()=>{
+  const s=navigationFixture();s.type('30');
+  s.call=async(kind,args)=>{
+    if(kind==='desk_nav')s.home.projects[0].tabs=args.tabs;
+    return s.home;
+  };
+  await s.add();
+  assert.equal(s.home.projects[0].tabs.show.length,1);
+  assert.equal(s.index,2);assert.equal(s.$('chainage').value,'30');assert.equal(s.stationEditing(),true);
+});
+
+test('quantities bind the latest drag but never auto-apply text, including a missed input event',async()=>{
+  const s=navigationFixture();
+  s.slideFrame=10;s.upcomingStation=4;s.click('q-road');await s.pending;
+  assert.deepEqual(s.readings,[100,4]);
+  s.readings=null;s.slideFrame=11;s.upcomingStation=2;s.$('chainage').value='30';
+  s.click('q-road');assert.equal(s.slideFrame,0);assert.equal(s.index,4);
+  assert.match(s.$('stationState').textContent,/工程量/);assert.equal(s.readings,null);
+  assert.equal(s.$('chainage').value,'30');assert.equal(s.calls.length,1);
+  s.showStation();s.click('q-road');await s.pending;assert.deepEqual(s.readings,[30,3]);
+  s.readings=null;s.click('q-road');s.type('100');await s.pending;
+  assert.equal(s.readings,null);assert.equal(s.index,3);assert.equal(s.stationEditing(),true);
+});
+
+function chooserFixture(){
+  const s=navigationFixture(),original=s.$,noop=()=>{},runButton={querySelector:()=>({})},editButton={};
+  let select;
+  const page={querySelector:q=>q==='[data-do=pc-run]'?runButton:editButton,
+    set innerHTML(html){
+      const chosen=html.match(/<option value="([AB])" selected>/);
+      select={value:chosen?.[1]||'',dataset:{},insertAdjacentHTML:noop};
+    }};
+  s.home.projects[0].sessions=['A','B'];
+  s.home.sessions=['A','B'].map(id=>({session:id,kind:'report',no:1,revision:id.toLowerCase()}));
+  Object.assign(s,{kind:'mine',mode:'about',currentRoad:null,roadItem:null,page,runButton,editButton,
+    $:id=>id==='pcSession'?select:original(id),bodyHead:noop,featureText:{},
+    option:(v,t,on)=>'<option value="'+v+'"'+(on?' selected':'')+'>'+t+'</option>',
+    enter:(mode,key)=>{s.mode=mode;s.subpage=key;},act:noop,showState:noop,
+    call:async(kind,args)=>{
+      if(kind==='desk_nav')s.pick().tabs=args.tabs;
+      if(kind==='state'){
+        s.requested=args.session;
+        return {...s.home.sessions.find(r=>r.session===args.session),state:'clean',model:{kind:'report'}};
+      }
+      return s.home;
+    }});
+  vm.runInNewContext(part(shelf,'const needsNetwork=','const strata=')+
+    part(shelf,'function catalog(data)','async function reload()')+
+    part(shelf,'function navItems(','function warnNavigation(')+
+    part(shelf,'function destination(','async function follow('),s);
+  const dest=s.destination(s.home,{view:{project:'P',page:'quantities',item:''}});
+  s.featurePage(dest.v.page);
+  s.select=id=>{select.value=id;select.onchange();};
+  s.select('B');
+  return s;
+}
+test('an old quantities chooser keeps the explicit scheme through module addition and submits it',async()=>{
+  const s=chooserFixture();await s.add();
+  assert.equal(s.$('pcSession').value,'B');assert.equal(s.$('pcSession').dataset.revision,'b');
+  await s.runFeature({dataset:{feature:'quantities'}});
+  assert.equal(s.requested,'B');assert.equal(s.remembered.size,0);
+});
+test('a changed or removed scheme requires an explicit choice before either action can run',async()=>{
+  for(const change of [s=>s.home.sessions[1].revision='next',s=>s.pick().sessions=['A']]){
+    const s=chooserFixture();change(s);s.catalog(s.home);s.catalog(s.home);
+    assert.equal(s.$('pcSession').value,'');
+    assert.equal(s.runButton.disabled,true);assert.equal(s.editButton.disabled,true);
+    assert.match(s.$('pcRunDetail').textContent,/重新选择/);
+    await assert.rejects(s.runFeature({dataset:{feature:'quantities'}}),/归属已变化/);
+    assert.equal(s.requested,undefined);
+    s.select('A');assert.equal(s.runButton.disabled,false);assert.equal(s.editButton.disabled,false);
+    await s.runFeature({dataset:{feature:'quantities'}});assert.equal(s.requested,'A');
+  }
+});
+test('an unsubmitted scheme is local to this workspace, project and feature page',()=>{
+  for(const change of [s=>s.home.workspace_id='other',s=>{s.home.projects[1].sessions=['A','B'];s.current='Q';},
+    s=>s.featurePage('history')]){
+    const s=chooserFixture();change(s);s.catalog(s.home);
+    assert.equal(s.$('pcSession').value,'A');assert.equal(s.$('pcSession').dataset.revision,'a');
+  }
+});

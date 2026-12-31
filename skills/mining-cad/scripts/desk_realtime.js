@@ -517,8 +517,10 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
         '涉及 '+n+' 条风路'+(ids?' · '+ids:'')+'。'+(shown&&n>1?'虚线为关联段。':'');
       $('rtImpact').textContent=shown?'预览中 · '+n+' 条风路 · 尚未提交':'对照中 · 原草稿';
     }
-    window.MineLiveProfile?.paint($,editBase,fields.map(input),model.axis_position,
-      {editing:!!editPin,previewing:shown,stale:!!editPin&&editPin!==data.live_revision});
+    const row=shown?trial.model.segments.find(s=>s.airway_id===id):selected();
+    window.MineLiveProfile?.paint($,editBase,shown?fieldValues(row):fields.map(input),model.axis_position,
+      {row,editing:!!editPin,previewing:shown,held:!!trial&&!shown,
+       stale:!!editPin&&(editPin!==data.live_revision||formAxis!==id||editPin!==formPin)});
   }
   function stopPreview(restore=true){
     if(!trial)return;

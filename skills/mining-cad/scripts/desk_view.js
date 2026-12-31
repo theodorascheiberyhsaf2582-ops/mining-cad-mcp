@@ -451,6 +451,220 @@ function screenDistance(a,b,x,y){
   const t=den?clamp(((x-a[0])*dx+(y-a[1])*dy)/den,0,1):0;
   return {t,distance:Math.hypot(a[0]+t*dx-x,a[1]+t*dy-y)};
 }
+// Ventilation controls are symbols at verified stations. Only the attached
+// labels move. Keep a screen-space hit map for this render, never model edits.
+const facilityKinds={
+  door:['门','#fbb13f','风门',{closed:'关闭有漏风',open:'开启'}],
+  regulator:['窗','#35b5fc','调节风窗',{throttled:'调节中',open:'全开'}],
+  stopping:['密','#f35e5c','密闭',{sealed:'完全密闭',leaky:'有漏风'}],
+  curtain:['帘','#b595ff','风帘',{lowered:'放下',raised:'掀起'}]
+};
+function stationVisible(v,row){
+  const k='v'+row.airway_id,p=row.control?.point_m;
+  return Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)&&
+    (!v.movePair||v.movePair.has(row.airway_id))&&!v.shade?.muted?.has(k)&&
+    !v.cad?.hidden(k)&&!v.cad?.excluded?.(k)&&
+    (row.role==='external'?v.layers.external!==false:
+      v.layers.axis||v.layers.solid||(v.layers.axis===undefined&&v.layers.solid===undefined));
+}
+// A category is a visual emphasis on this model's station symbols only.
+// Never change flow, geometry, visibility layers or engineering values here.
+function facilityFilter(view){
+  const f=view.facilityFilter;
+  return f&&f.model===view.model&&!view.station&&!view.trialControls&&!view.cadMoving&&
+    Object.hasOwn(facilityKinds,f.kind)?f.kind:'';
+}
+function facilitySymbol(g,item){
+  const {x,y,row,active,staged}=item,c=row.control;
+  const [glyph,color]=facilityKinds[c.kind];
+  g.save();
+  if(item.highlight){
+    g.beginPath();g.arc(x,y,14,0,tau);g.lineWidth=2.2;g.strokeStyle=color;g.stroke();
+  }else if(item.dimmed&&!active&&!staged)g.globalAlpha=.46;
+  g.lineJoin='round';g.beginPath();
+  // A point-only record carries no verified state. Keep its neutral tile.
+  const shape=!c.label&&!c.state?null:{
+    regulator:[[0,-13],[13,0],[0,13],[-13,0]],
+    stopping:[[-5,-11],[5,-11],[11,-5],[11,5],[5,11],[-5,11],[-11,5],[-11,-5]],
+    curtain:[[-11,-10],[11,-10],[11,11],[5,8],[0,11],[-5,8],[-11,11]]
+  }[c.kind];
+  if(shape){
+    shape.forEach(([u,v],i)=>i?g.lineTo(x+u,y+v):g.moveTo(x+u,y+v));g.closePath();
+  }else g.roundRect(x-10,y-10,20,20,3);
+  g.fillStyle=color;g.fill();
+  g.strokeStyle='#0c1d2a';g.lineWidth=active||staged?6:2;g.stroke();
+  if(active||staged){
+    if(staged)g.setLineDash([4,3]);
+    g.strokeStyle=staged?'#ffdb80':'#fff';g.lineWidth=2.4;g.stroke();
+  }
+  g.fillStyle='#091d2c';g.font='bold '+font(13);g.textAlign='center';g.textBaseline='middle';
+  g.fillText(glyph,x,y+.5);g.restore();
+}
+function facilityText(v,item){
+  const {row,active,staged,locked}=item,c=row.control;
+  const [,,name,states]=facilityKinds[c.kind];
+  const title=c.label||(Object.hasOwn(states,c.state)?name+'（'+states[c.state]+'）':'');
+  if(!title)return null;
+  const tag='V'+String(row.airway_id).padStart(3,'0');
+  const header=(staged?'预览 ':'')+(locked?'锁定 ':'')+tag+'  '+title;
+  if(!active||!v.layers.flow)return [header];
+  const missing=v.shade?.mode==='flow'&&row.role!=='external'&&!v.shade.values.has('v'+row.airway_id);
+  const {wind,source,value}=segmentReading(row);
+  return [header,missing||!source?'风量待核对':wind+'   '+source+' '+value];
+}
+const insideBox=([l,t,r,b],x,y)=>x>=l&&x<=r&&y>=t&&y<=b;
+function cutsBox([x,y],[u,v],[l,t,r,b]){
+  let lo=0,hi=1;
+  for(const [a,d,min,max] of [[x,u-x,l,r],[y,v-y,t,b]]){
+    if(!d){if(a<min||a>max)return false;continue;}
+    const p=(min-a)/d,q=(max-a)/d;
+    lo=Math.max(lo,Math.min(p,q));hi=Math.min(hi,Math.max(p,q));
+    if(hi<lo)return false;
+  }
+  return true;
+}
+function facilityPlace(view,item,w,h,blocked,leaders){
+  const {x,y}=item;
+  if(w>view.w-12||h>view.h-12)return null;
+  const a=w/2,b=h/2;
+  // Fan a projected cluster into four corners before trying the ordinary slots.
+  const offsets=[[21,21],[50,50],[80,80]];
+  if(item.grouped)offsets.unshift([4,30]);
+  for(const [gx,gy] of offsets){
+    for(const [dx,dy] of [[0,-1],[0,1],[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1]]){
+      if(gx!==gy&&(!dx||!dy))continue;
+      const cx=clamp(x+dx*(a+gx),a+6,view.w-a-6);
+      const cy=clamp(y+dy*(b+gy),b+6,view.h-b-6);
+      const box=[cx-a,cy-b,cx+a,cy+b],pad=[cx-a-3,cy-b-3,cx+a+3,cy+b+3];
+      if(overlaps(pad,blocked)||leaders.some(s=>cutsBox(...s,pad)))continue;
+      const end=[clamp(x,cx-a+4,cx+a-4),clamp(y,cy-b+4,cy+b-4)];
+      const u=end[0]-x,v=end[1]-y,d=Math.hypot(u,v);
+      if(d<20)continue;
+      const start=[x+15*u/d,y+15*v/d];
+      if(blocked.some(rect=>!insideBox(rect,x,y)&&cutsBox(start,end,rect)))continue;
+      return {box,pad,leader:[start,end]};
+    }
+  }
+  return null;
+}
+function countBox(view,group,w,blocked){
+  const {x,y}=group[0];
+  const own=new Set(group.map(item=>item.station));
+  const others=blocked.filter(b=>!own.has(b));
+  for(const [l,t] of [[x+9,y-21],[x-w-9,y-21],[x+9,y+5],[x-w-9,y+5],
+                      [x-w/2,y-33],[x-w/2,y+17]]){
+    const box=[l,t,l+w,t+16];
+    if(l>=2&&t>=2&&box[2]<=view.w-2&&box[3]<=view.h-2&&!overlaps(box,others))return box;
+  }
+  // A single compact count can replace the glyph if no adjacent slot is free.
+  const l=clamp(x-w/2,2,view.w-w-2),t=clamp(y-8,2,view.h-18);
+  return [l,t,l+w,t+16];
+}
+function facilityCards(view,g,items,blocked){
+  const groups=[],leaders=[];
+  const hits=view.facilityHits=[];
+  const filter=facilityFilter(view);
+  view.facilityFrame={id:view.id,w:view.w,h:view.h,filter};
+  if(filter){
+    for(const item of items){
+      item.highlight=item.control.kind===filter;
+      item.dimmed=!item.highlight;
+    }
+    // Keep the selected flow card first. Within each projected group, put
+    // the requested symbol on top and keep all other stations selectable.
+    items.sort((a,b)=>b.active-a.active||b.highlight-a.highlight);
+  }
+  const detailed=view.facilityLabels!==false&&!view.meter?.picking?.()&&!view.station?.dragging?.()&&!view.cadMoving;
+  for(const item of items){
+    const {x,y}=item;
+    if(x<0||x>view.w||y<0||y>view.h)continue;
+    const group=groups.find(([p])=>Math.abs(p.x-x)<24&&Math.abs(p.y-y)<24);
+    if(group)group.push(item);else groups.push([item]);
+  }
+  g.save();g.textBaseline='middle';g.textAlign='center';
+  for(const group of groups){
+    if(filter)group.sort((a,b)=>b.highlight-a.highlight);
+    const [first]=group;
+    for(const p of group.slice(1)){
+      // Retain the actual station if projection places it beside the main icon.
+      g.beginPath();g.arc(p.x,p.y,3,0,tau);g.fillStyle=p.dimmed?'#879fab':facilityKinds[p.row.control.kind][1];g.fill();
+      g.lineWidth=1.5;g.strokeStyle='#0c1d2a';g.stroke();
+    }
+    facilitySymbol(g,first);
+    if(group.length===1)continue;
+    for(const item of group)item.grouped=true;
+    const text='×'+group.length;
+    g.font='bold '+font(11);
+    const w=Math.ceil(g.measureText(text).width)+9;
+    const box=countBox(view,group,w,blocked),[x,y]=box;
+    g.beginPath();g.roundRect(x,y,w,16,6);g.fillStyle='#102333';g.fill();
+    g.lineWidth=1.2;g.strokeStyle='#fff';g.stroke();
+    g.fillStyle='#fff';g.fillText(text,x+w/2,y+8);
+    hits.push({group,box});blocked.push(box);
+  }
+  if(detailed){
+    const limit=Math.max(2,Math.floor(view.w*view.h/8200));
+    let placed=0,attempts=0;
+    for(const item of items){
+      const {x,y,row,active,staged,locked}=item;
+      if(x<0||x>view.w||y<0||y>view.h)continue;
+      if(placed>=limit||++attempts>Math.max(16,limit*3))break;
+      const text=facilityText(view,item);
+      if(!text)continue;
+      const size=active&&view.w>390?13:12;
+      g.font='bold '+font(size);
+      const widths=text.map(s=>Math.ceil(g.measureText(s).width)+20);
+      let pos=facilityPlace(view,item,Math.max(...widths),text.length===2?42:24,blocked,leaders);
+      if(!pos&&text.length===2){
+        text.pop();pos=facilityPlace(view,item,widths[0],24,blocked,leaders);
+      }
+      if(!pos)continue;
+      const {box,pad,leader}=pos,[l,t,r,b]=box;
+      const muted=item.dimmed&&!active&&!staged;
+      const ink=muted?'#889da8':locked?'#d2dce5':facilityKinds[row.control.kind][1];
+      g.beginPath();g.moveTo(...leader[0]);g.lineTo(...leader[1]);
+      g.lineWidth=3.6;g.strokeStyle='#0b1c2b';g.stroke();
+      g.lineWidth=1.5;g.strokeStyle=ink;g.stroke();
+      g.beginPath();g.roundRect(l,t,r-l,b-t,6);
+      g.fillStyle=active?'#fff9e7':'#102535';g.fill();
+      g.lineWidth=active?3.5:item.highlight?2.4:1.3;g.strokeStyle=active?'#0b1c2b':ink;g.stroke();
+      if(staged||active){
+        if(staged)g.setLineDash([4,3]);
+        g.lineWidth=1.7;g.strokeStyle=staged?'#ffce6a':ink;g.stroke();
+        if(staged)g.setLineDash([]);
+      }
+      g.fillStyle=active?'#122435':muted?'#bcccd6':'#f6fcff';g.fillText(text[0],(l+r)/2,t+12);
+      if(text[1]){
+        g.font=font(12);g.fillStyle='#0b5569';g.fillText(text[1],(l+r)/2,t+30);
+      }
+      hits.push({group:[item],box,leader});leaders.push(leader);blocked.push(pad);placed++;
+    }
+  }
+  g.restore();
+}
+// Validate against current geometry, selection, layers and viewport before
+// reusing a projected label. A queued redraw must not make a stale label live.
+function facilityHit(view,x,y,eligible){
+  if(!view.facilityHits?.length||view.facilityFrame?.id!==view.id||
+    view.facilityFrame.filter!==facilityFilter(view)||
+    view.facilityFrame.w!==view.w||view.facilityFrame.h!==view.h||view.meter?.picking?.()||view.station?.dragging?.())return null;
+  const d=hit=>hit.leader?screenDistance(...hit.leader,x,y).distance:Infinity;
+  let best=Infinity,chosen=null;
+  for(const hit of view.facilityHits){
+    if(hit.leader&&view.facilityLabels===false)continue;
+    if(insideBox(hit.box,x,y)){chosen=hit;break;}
+    const distance=d(hit);
+    if(distance<=3&&distance<best){best=distance;chosen=hit;}
+  }
+  if(!chosen)return null;
+  const rows=new Set(eligible.map(p=>p.row));
+  const group=chosen.group.filter(item=>{
+    if(!rows.has(item.row)||!stationVisible(view,item.row)||item.row.control!==item.control)return false;
+    const xy=view.at(sub(item.row.control.point_m,view.origin));
+    return xy[0]===item.x&&xy[1]===item.y;
+  });
+  return group.map(p=>p.row.airway_id);
+}
 function visibleSection(a,b,w,h){
   const dx=b[0]-a[0],dy=b[1]-a[1];
   if(![a[0],a[1],dx,dy,w,h].every(Number.isFinite)||w<1||h<1)return null;
@@ -463,7 +677,7 @@ function visibleSection(a,b,w,h){
   }
   return [lo,hi].map(t=>[a[0]+dx*t,a[1]+dy*t]);
 }
-function pointTrace(g,v,reserved){
+function pointTrace(g,v,reserved,hover){
   const {id,count}=v.pointed,key='v'+id;
   const p=v.pieces.find(x=>x.row.airway_id===id);
   if(!p||!v.pickable(p.row)||v.cadMoving||v.shade?.muted?.has(key)||v.cad?.guard?.())return;
@@ -472,7 +686,7 @@ function pointTrace(g,v,reserved){
   if(!visible){
     const dx=a[0]+b[0]-v.w,dy=a[1]+b[1]-v.h;
     const dir='→↘↓↙←↖↑↗'[(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];
-    v.chip(g,v.w*.5,v.h-56,text+' · 轴线在画外 '+dir,false,reserved);
+    hover.push([v.w*.5,v.h-56,text+' · 轴线在画外 '+dir,false]);
     return;
   }
   const [s,t]=visible,point=mid(s,t);
@@ -486,7 +700,7 @@ function pointTrace(g,v,reserved){
   }
   if(id!==v.id||count>1){
     const msg=(id===v.id?'已选 '+code:text)+(count>1?' · '+'Alt 切换 '+count+' 段':'');
-    v.chip(g,point[0],clamp(point[1]-23,18,v.h-18),msg,false,reserved);
+    hover.push([point[0],clamp(point[1]-23,18,v.h-18),msg,false]);
   }
 }
 function frameAxes(yaw,pitch,roll=0){
@@ -499,6 +713,7 @@ function frameAxes(yaw,pitch,roll=0){
 }
 class View{
   constructor(el,onPick){
+    this.facilityLabels=true;this.facilityHits=[];
     this.el=el;this.onPick=onPick;this.major=1;this.layers={};this.yaw=-1.12;this.pitch=.53;
     this.centre=[0,0,0];this.s=1;this.drag=new Map();this.w=1;this.h=1;this.objects=[];
     this.canvas=document.createElement('canvas');
@@ -577,7 +792,8 @@ class View{
     },{passive:false});
   }
   clear(){
-    this.meter?.stop();this.station?.clear();this.impactId=null;this.trialControls=this.trialLinks=null;
+    this.facilityFilter=null;
+    this.facilityHits=[];this.meter?.stop();this.station?.clear();this.impactId=null;this.trialControls=this.trialLinks=null;
     this.cad?.dispose();this.cad=null;this.syncLayers=null;this.movePair=null;
     if(this.shade){this.shade=null;this.onShade?.();}
     for(const obj of this.objects){this.scene.remove(obj);obj.geometry.dispose();obj.material.dispose();}
@@ -866,15 +1082,22 @@ class View{
       const {distance}=screenDistance(a,b,x,y);
       if(distance<=limit)matches.push([distance,id]);
     };
-    const eligible=this.pieces.filter(p=>this.pickable(p.row));
+    const eligible=this.pieces.filter(p=>this.pickable(p.row)&&(!p.row.control||stationVisible(this,p.row)));
+    const explicit=facilityHit(this,x,y,eligible);
+    if(explicit&&!choose)return explicit.slice(0,1);
     for(const p of eligible)if(p.row.control){
       const xy=this.at(sub(p.row.control.point_m,this.origin));
       test(xy,xy,p.row.airway_id,12);
     }
+    // At an exact station tie, pick the same symbol that is drawn on top.
+    const filter=facilityFilter(this);
+    const emphasized=filter&&new Set(eligible.filter(p=>p.row.control?.kind===filter).map(p=>p.row.airway_id));
+    matches.sort((a,b)=>a[0]-b[0]||(filter&&emphasized.has(b[1])-emphasized.has(a[1]))||
+      Number(b[1]===this.id)-Number(a[1]===this.id));
     if(choose||!matches.length)for(const p of eligible)
       test(this.at(p.a),this.at(p.b),p.row.airway_id,Math.max(12,this.s*p.row.width_m*.65));
     matches.sort((a,b)=>a[0]-b[0]);
-    return choose?[...new Set(matches.map(x=>x[1]))]:matches.length?[matches[0][1]]:[];
+    return choose?[...new Set([...(explicit||[]),...matches.map(x=>x[1])])]:matches.length?[matches[0][1]]:[];
   }
   pickable(row){
     const k='v'+row.airway_id;
@@ -887,6 +1110,10 @@ class View{
       const ids=this.targets(x,y,choose||!!context);
       if(!ids.length)return;
       if(context)return context(ids);
+      if(!choose&&!extend&&this.onCandidates&&this.facilityHits?.some(h=>!h.leader&&insideBox(h.box,x,y))){
+        const members=facilityHit(this,x,y,this.pieces.filter(p=>this.pickable(p.row)));
+        if(members?.length>1)return this.onCandidates(members);
+      }
       if(choose&&this.onCandidates&&ids.length>1)return this.onCandidates(ids);
       this.onPick(ids[0],extend);
       return;
@@ -1027,11 +1254,19 @@ class View{
     let ghost;
     controls.push(...(this.station?.reserve(controls)||[]));
     const reserved=controls.concat(this.meter?.reserve()||[]);
-    const shown=this.pieces.filter(p=>(!this.movePair||this.movePair.has(p.row.airway_id))&&p.row.control&&!this.shade?.muted?.has('v'+p.row.airway_id)&&!this.cad?.hidden('v'+p.row.airway_id)&&
-      !(p.row.role==='external'&&this.layers.external===false)).sort((a,b)=>
-        Number(a.row.airway_id===this.id)-Number(b.row.airway_id===this.id));
-    const stations=shown.map(p=>this.at(sub(p.row.control.point_m,this.origin)));
-    for(const [x,y] of stations)reserved.push([x-12,y-12,x+12,y+12]);
+    const shown=[];
+    for(const {row} of this.pieces){
+      if(!stationVisible(this,row)||!Object.hasOwn(facilityKinds,row.control.kind))continue;
+      const [x,y,depth]=this.at(sub(row.control.point_m,this.origin));
+      if(!Number.isFinite(x+y))continue;
+      const id=row.airway_id,active=id===this.id,staged=!!this.trialControls?.has(id);
+      const locked=!!this.cad?.locked('v'+id);
+      const station=[x-15,y-15,x+15,y+15];
+      shown.push({row,control:row.control,x,y,depth,active,staged,locked,station});
+    }
+    shown.sort((a,b)=>b.active-a.active||a.locked-b.locked||b.staged-a.staged||b.depth-a.depth);
+    const stations=shown.map(p=>[p.x,p.y]);
+    for(const item of shown)reserved.push(item.station);
     const avoid={blocked:reserved.slice(),w:this.w,h:this.h};
     // An inspection cursor can be at another level with the same plan
     // projection as the edited branch. Give that projection a single arrow.
@@ -1100,7 +1335,8 @@ class View{
     }
     if(ghost)ghostAxis(this,g,ghost.b,ghost.hint,reserved);
     this.onStack?.(stack.length>1?stack:[]);
-    if(this.pointed)pointTrace(g,this,reserved);
+    const hover=[];
+    if(this.pointed)pointTrace(g,this,reserved,hover);
     const visibleArrows=disjointArrows(stations.length?arrows.filter(({at:[x,y]})=>
       !stations.some(p=>Math.abs(p[0]-x)<19&&Math.abs(p[1]-y)<19)):arrows,this.w,this.h);
     const paintArrow=item=>{
@@ -1127,19 +1363,7 @@ class View{
         if(text&&(isEnd||this.w>320||mode==='height'||mode==='number'))otherNodes.push({x,y,text,isEnd});
       }
     }
-    const keys={door:['门','#fbb13f'],stopping:['密','#ff8885'],regulator:['窗','#60c7ff'],curtain:['帘','#b595ff']};
-    for(const [i,p] of shown.entries()){
-      const c=p.row.control,active=p.row.airway_id===this.id;
-      const [x,y]=stations[i];
-      if(x<0||x>this.w||y<0||y>this.h)continue;
-      const [key,color]=keys[c.kind];
-      g.save();g.fillStyle=color;g.beginPath();g.roundRect(x-10,y-10,20,20,6);g.fill();
-      const staged=this.trialControls?.has(p.row.airway_id);
-      if(staged)g.setLineDash([4,3]);
-      g.strokeStyle=staged?'#ffdb80':active?'#fff':'#0f2232';g.lineWidth=active||staged?2.5:1.5;g.stroke();
-      g.fillStyle='#112435';g.font=font(13);g.textAlign='center';g.textBaseline='middle';
-      g.fillText(key,x,y+.5);g.restore();
-    }
+    facilityCards(this,g,shown,reserved);
     const nodeName=({x,y,text,isEnd})=>{
       if(!isEnd&&named.some(([a,b])=>(x-a)**2+(y-b)**2<gap**2))return;
       g.font=font(11);g.textAlign='left';g.textBaseline='bottom';g.lineWidth=3;
@@ -1154,6 +1378,7 @@ class View{
       }
     };
     for(const p of otherNodes)if(p.isEnd)nodeName(p);
+    for(const args of hover)this.chip(g,...args,reserved);
     for(const args of labels)this.chip(g,...args,reserved);
     for(const args of linkedLabels.slice(0,8))this.chip(g,...args,reserved);
     for(const item of visibleArrows)if(!item.priority)paintArrow(item);

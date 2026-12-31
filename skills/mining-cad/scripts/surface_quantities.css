@@ -1,0 +1,30 @@
+.sq-panel{container-type:inline-size;min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:13px;line-height:1.55;font-variant-numeric:tabular-nums}
+.sq-head{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-bottom:10px}
+.sq-head strong{font-size:15px}
+.sq-head span,.sq-note,.sq-columns,.sq-line small{font-size:12px;color:var(--muted)}
+.sq-warn{margin-block:10px;background:var(--warn);color:var(--alert);padding:8px 11px;border-radius:8px}
+.sq-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.sq-summary div{background:var(--sel);color:var(--brand);padding:11px 13px;border-radius:9px}
+.sq-summary span{font-size:12px}
+.sq-summary b{display:block;font-size:clamp(16px,4.4cqi,22px);letter-spacing:-.02em}
+.sq-line{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:10px;align-items:center;text-align:right;padding:9px 11px}
+.sq-line>:first-child{text-align:left;white-space:pre-wrap}
+.sq-line small{display:block;font-weight:400;white-space:normal;margin-top:2px}
+.sq-group{border:1px solid var(--border);border-radius:9px;overflow:hidden;margin-bottom:10px}
+.sq-group:last-child{margin-bottom:0}
+.sq-group .sq-line+.sq-line{border-top:1px solid var(--border)}
+.sq-title{background:var(--tint);font-weight:600}
+.sq-title strong{color:var(--brand)}
+.sq-columns{margin-top:6px;padding-block:6px}
+@container (max-width:410px){
+  .sq-line{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;text-align:left}
+  .sq-line>:first-child{grid-column:1/-1}
+  .sq-columns{display:none}
+  .sq-note{margin-bottom:12px}
+  .sq-value::before{display:block;font-size:11px;font-weight:400;color:var(--muted);content:"长度 (m)"}
+  .sq-value:last-child::before{content:"表面积 (m²)"}
+  .sq-summary div{padding:8px}
+}
+@container (max-width:285px){
+  .sq-summary{grid-template-columns:1fr}
+}

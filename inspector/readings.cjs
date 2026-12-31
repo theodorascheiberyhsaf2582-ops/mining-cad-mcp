@@ -71,7 +71,8 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory,input
     $('pan').setAttribute('aria-pressed','false');pick.setAttribute('aria-pressed','true');
     bar.hidden=false;
     $('frameNote').hidden=false;
-    put($('frameNote'),page.code==='OP-02'?'仅主图剖面交线 · E、Z 等比':
+    put($('frameNote'),page.code==='UG-04'?'仅风路轴线平面投影 · 不含高差':
+      page.code==='OP-02'?'仅主图剖面交线 · E、Z 等比':
       page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
     reset();ctx.resize();$('board').focus({preventScroll:true});
   }

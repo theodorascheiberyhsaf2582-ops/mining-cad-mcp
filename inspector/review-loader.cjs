@@ -47,11 +47,16 @@ function localReview(c){
       &&Array.isArray(m.sheets)&&integer(m.sheets.length,1,512)&&typeof m.monochrome==='boolean',
           '请使用工作台导出的 A3 复核图清单。');
     const allowed={
-      pit:/^OP-0[12]$/,mine:/^UG-0[123]$/,road:/^(?:RD-0[13]|RD-02(?:-\d{4,8})?)$/,
+      pit:/^OP-0[12]$/,mine:/^UG-0[1234]$/,road:/^(?:RD-0[13]|RD-02(?:-\d{4,8})?)$/,
       report:/^(?:P01|A–A′|[LBM]\d{2,3})$/
     };
     const kind=m.source.type;
     check(own(allowed,kind),'清单的出图来源不受支持。');
+    if(own(m.source,'vent')){
+      check(kind==='mine'&&m.source.vent===true&&label(m.source.name,255)&&m.sheets.length===1&&
+        m.sheets[0]?.code==='UG-04'&&m.pending_book==null&&!own(m.source,'batch'),
+        '通风复核图只接受单张井巷出图。');
+    }
     const names=new Set(),codes=new Set();
     function accept(k,ext){
       check(safe(k).endsWith('.'+ext)&&!names.has(k)&&own(m.files,k)&&HASH.test(m.files[k]),
@@ -77,6 +82,9 @@ function localReview(c){
             '图纸单位与图签不一致。');
       check(own(row,'pit_section')===(row.code==='OP-02')&&own(row,'longitudinal')===profile,
         '剖面或纵断面数据与图号不符。');
+      check(own(row,'vent')===(row.code==='UG-04')&&(row.code==='UG-04')===(m.source.vent===true),
+        '通风图号与来源或复核表不一致。');
+      if(row.code==='UG-04')ventRows(row,m.source);
       if(row.code==='OP-02'){
         const q=row.pit_section;
         check(row.coordinate_basis==='剖面 E、Z / m'&&obj(q)&&q.north===1000&&q.layers===14&&
@@ -122,6 +130,83 @@ function localReview(c){
   }
   const near=(a,b)=>Math.abs(a-b)<1e-5;
   const texts=(m,layer)=>m.items.filter(t=>t.layer===layer&&t.kind==='TEXT');
+  const flowSource={saved:'VSM 存档',independent:'独立试算',none:'无风量来源'};
+  const ventID=id=>'V'+String(id).padStart(3,'0');
+  const controls={
+    door:['风门',{open:'开启',closed:'关闭有漏风'}],regulator:['调节风窗',{open:'全开',throttled:'调节中'}],
+    stopping:['密闭',{sealed:'完全密闭',leaky:'有漏风'}],curtain:['风帘',{raised:'掀起',lowered:'放下'}]
+  };
+  function ventRows(row,source){
+    const v=row.vent,invalid='通风复核表的范围、来源或选中风路不符。';
+    check(obj(v)&&typeof v.source==='string'&&own(flowSource,v.source)&&row.coordinate_basis==='平面坐标 / m'&&
+      !own(row,'normal_section')&&!own(row,'cross')&&integer(row.airway,1,999999999)&&
+      (source.airway===null||source.airway===row.airway)&&integer(v.physical_count,1,6000)&&
+      integer(v.control_count,0,v.physical_count)&&integer(v.excluded,0,6000-v.physical_count)&&
+      Array.isArray(v.rows)&&integer(v.rows.length,1,Math.min(7,v.physical_count))&&v.rows[0]?.id===row.airway,invalid);
+    const ids=new Set(),number=n=>Number.isFinite(n)&&Math.abs(n)<=1e9;
+    let count=0;
+    for(const r of v.rows){
+      check(obj(r)&&integer(r.id,1,999999999)&&!ids.has(r.id)&&typeof r.control==='boolean'&&
+        typeof r.arrow==='boolean'&&typeof r.labelled==='boolean'&&
+        (r.kind===null?r.state===null:r.control&&typeof r.kind==='string'&&own(controls,r.kind)&&
+          (r.state===null||typeof r.state==='string'&&own(controls[r.kind][1],r.state)))&&
+        (r.position===null?r.point_m===null:r.kind&&number(r.position)&&r.position>0&&r.position<1&&
+          Array.isArray(r.point_m)&&r.point_m.length===3&&r.point_m.every(number))&&
+        (r.q===null||v.source!=='none'&&number(r.q)),invalid);
+      ids.add(r.id);if(r.control)count++;
+      const q=r.q,dir=q===null?'missing':r.state==='sealed'&&Math.abs(q)>1e-9?'conflict':
+        !q?'zero':Math.abs(q)<=1e-7?'near':q>0?'forward':'reverse';
+      check(r.direction===dir&&(!r.arrow||dir==='forward'||dir==='reverse'),'通风复核表的风量和风向不符。');
+    }
+    check(count<=v.control_count&&v.control_count-count<=v.physical_count-v.rows.length&&
+      (count||v.rows.some(r=>r.q!==null)),invalid);
+  }
+  function ventPosition(r){
+    if(r.position===null)return r.control?'位置待核':'—';
+    const p=r.position*100;
+    const text=(p*8%4===1?Math.trunc(p*100)/100:p).toFixed(2);
+    return (text==='0.00'?'<0.01':text==='100.00'?'>99.99':text)+' %';
+  }
+  function checkVent(model,row){
+    const v=row.vent,tag=ventID(row.airway),bad='图面编号、选中风路或风量来源与清单不一致。';
+    function cell(layer,x,y){
+      const list=texts(model,layer).filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],y));
+      check(list.length===1,bad);
+      return list[0].value;
+    }
+    const sub=cell('TITLE',307,26.2),panel=cell('PANEL_TEXT',330,38.7);
+    check(cell('TITLE',320,26.6)==='UG-04'&&cell('TITLE',18,26.4)===row.title&&
+      [sub,panel].every(t=>t.match(/\bV\d+\b/g)?.join()===tag)&&sub.split('/').at(-1).trim()===flowSource[v.source],bad);
+    const axes=model.items.filter(t=>t.layer==='VENT_AXIS'||t.layer==='VENT_FOCUS');
+    check(model.box?.join(',')==='34,44,305,168'&&cell('GRID_TEXT',14,39)==='N / m'&&cell('GRID_TEXT',280,39)==='E / m'&&
+      axes.length===v.rows.length&&axes.filter(t=>t.layer==='VENT_FOCUS').length===1&&
+      axes.every(t=>(c.ventLine(t)||t.kind==='CIRCLE')&&t.points.every(p=>c.inside(p,model.box))),
+      '风路轴线或主图坐标框不符。');
+    // Read the fixed register, independent of DXF entity order, colours and editable legend text.
+    const table=texts(model,'VENT_REGISTER').sort((a,b)=>a.points[0][1]-b.points[0][1]||a.points[0][0]-b.points[0][0]);
+    const directions={forward:'正向',reverse:'反向',zero:'零风量',near:'近零',missing:'缺测',conflict:'密闭读数冲突'};
+    check(table.length===v.rows.length*6,bad);
+    for(const [i,r] of v.rows.entries()){
+      const cells=table.slice(i*6,i*6+6),xs=[18,44,r.kind?116:105,163,246,254];
+      const q=r.q,amount=q!==null&&q!==0&&Math.abs(q)<.0005?
+        (q>0?'+':'')+q.toExponential(3).replace(/e-(\d)$/,'e-0$1'):reading(q,true);
+      const direction=cells[5].value,word=directions[r.direction];
+      const facility=r.kind?controls[r.kind][0]+' · '+(controls[r.kind][1][r.state]||'状态待核'):
+        r.control?'类型待核':'无设施记录';
+      check(cells.every((t,j)=>near(t.points[0][0],xs[j])&&near(t.points[0][1],196.8+10*i))&&
+        cells[0].value===ventID(r.id)&&cells[2].value===facility&&cells[3].value===ventPosition(r)&&cells[4].value===amount&&
+        (direction===word||(['forward','reverse'].includes(r.direction)&&[word+' · 上行',word+' · 下行'].includes(direction))),
+        '图面风路复核表的编号、设施、位置、风量或方向与清单不符。');
+      if(i===0){
+        const detail=flowSource[v.source]+'    '+(q===null?'风量缺测':amount+' m³/s    '+direction);
+        check(cell('VENT_DETAIL',320,51)===facility&&cell('VENT_DETAIL',320,68)===detail,
+          '选中风路详情与复核表不符。');
+      }
+    }
+    const labels=texts(model,'VENT_LABEL').map(t=>t.value.split(/\s/)[0]).sort();
+    const expected=v.rows.filter(r=>r.labelled).map(r=>ventID(r.id)).sort();
+    check(labels.length===expected.length&&labels.every((value,i)=>value===expected[i]),bad);
+  }
   function checkPit(m,q){
     check(c.pitFrame(m),'采场剖面的坐标框、E/Z 轴或剖切位置不一致。');
     const paths=m.items.filter(t=>t.layer.startsWith('PIT_SEC_'));
@@ -182,16 +267,18 @@ function localReview(c){
   }
   function checkedIdentity(model,row,m){
     let airway;
-    if(row.code==='OP-02'||row.code==='RD-03'){
+    if(row.code==='OP-02'||row.code==='RD-03'||row.code==='UG-04'){
       const title=texts(model,'TITLE');
       for(const [x,value] of [[365,row.coordinate_basis],[357.8,row.ratio]]){
         const field=title.filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],259.7));
         check(field.length===1&&field[0].value===value,'图签坐标单位或比例与清单不符。');
       }
       if(row.code==='OP-02')checkPit(model,row.pit_section);
-      else checkProfile(model,row.longitudinal);
+      else if(row.code==='RD-03')checkProfile(model,row.longitudinal);
+      else checkVent(model,row);
     }
-    if(m.source.type==='mine'){
+    if(row.code==='UG-04')airway=row.airway;
+    else if(m.source.type==='mine'){
       const ids=model.items.filter(t=>t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))
         .map(t=>Number(/^V(\d+)/.exec(t.value)[1]));
       airway=ids[0];
@@ -243,12 +330,14 @@ function localReview(c){
     let short=title;
     if(isCross)short=title.replace(' 道路横断面图','');
     if(s.code==='UG-03'&&integer(s.airway,1,999999))short='V'+String(s.airway).padStart(3,'0')+' · 法向断面';
+    if(s.code==='UG-04')short=ventID(s.airway)+' · 通风复核';
     if(short.length>16)short=short.slice(0,15)+'…';
     let caption='量距仅适用于主图坐标框，插图采用独立比例。';
     if(kind==='report')caption='封存图按图面毫米显示。模型量距仅适用于带等比米制坐标的图纸。';
     else if(s.code==='RD-01')caption='仅左侧平面可量距，中桩高程图纵横比例不同。';
     else if(isCross)caption='偏距与高程等比显示，端点高差为原地面高程减设计高程。';
     else if(s.code==='UG-03')caption='本图使用局部 U、V 坐标，模型空间按米量距。';
+    else if(s.code==='UG-04')caption=ventID(s.airway)+' · '+flowSource[s.vent.source]+' · 可量取风路轴线的平面投影。风量和方向以表中记录为准。';
     else if(s.code==='OP-01')caption='坐标单位为米，主图边界以坐标网外框为准。';
     else if(s.code==='OP-02')caption='N=1000 m，横轴东坐标 E，纵轴高程 Z。仅主图等比，左下位置图供定位。';
     else if(s.code==='RD-03'){

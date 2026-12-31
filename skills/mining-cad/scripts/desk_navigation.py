@@ -337,7 +337,7 @@ def _spot_matches(view,value):
     if (type(value) is not dict or not view.get('item') or type(value.get('pin')) is not str
             or not re.fullmatch('[a-f0-9]{64}',value['pin'])):
         return False
-    if view.get('page')=='mine':
+    if view.get('page') in ('mine','network'):
         return set(value)=={'pin','airway'} and type(value['airway']) is int and 0<value['airway']<2**53
     if view.get('page')=='road':
         required={'pin','index','profile'}
@@ -351,7 +351,7 @@ def _spot_matches(view,value):
 def _with_spot(base,record):
     # Separate storage keeps the original navigation record readable by older clients.
     # A stale position cannot change the page or identify a file by itself.
-    if record['view']['page'] not in ('mine','road'):
+    if record['view']['page'] not in ('mine','road','network'):
         return record
     try:
         p=_spot_path(base)
@@ -390,6 +390,7 @@ def _save_spot(engine,args):
     else:
         session=next((s for s in h['sessions'] if s['session']==view['item'] and s['session'] in g['sessions']),None)
         if not session or session['revision']!=value['pin']:return dict(stale=True)
+        if view['page']=='network' and session.get('kind')!='network':return dict(stale=True)
         # The receiving client checks the airway against the loaded revision and layer visibility.
         # Never load a working copy, apply geometry, or touch a monitor to move a highlight.
     if not active():return dict(stale=True)
@@ -523,11 +524,15 @@ def request(engine, args):
         return {}
     view = args.get('view')
     need(set(args)=={'view'} and valid(view), '工作台页面信息无效。')
-    group = next((g for g in engine.home()['projects'] if g['name']==view['project']), None)
+    data=engine.home()
+    group = next((g for g in data['projects'] if g['name']==view['project']), None)
     need(group is not None, '项目已变化，请刷新项目列表。')
     page, item = view['page'], view['item']
     choices = (group['roads'] if page=='road' else group['sessions'] if
                page=='mine' or (page=='full' and group['view']=='session') else [])
+    if page=='network' and item:
+        choices=[s['session'] for s in data['sessions'] if s['session'] in group['sessions'] and s.get('kind')=='network']
+        need(item in choices,'所选通风方案不属于此项目。')
     if group.get('modelStages') and (page=='full' or page.startswith('m-')):
         choices=group['modelStages'] if item else []
     if page=='report' and item and 'report' not in group.get('tabs',{}).get('hide',[]):

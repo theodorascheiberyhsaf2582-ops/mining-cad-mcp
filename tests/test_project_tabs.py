@@ -113,6 +113,36 @@ class ProjectTabs(unittest.TestCase):
         self.assertEqual(json.loads(target.read_bytes()), {'marker':2})
         self.assertEqual(list(target.parent.glob('*.tmp')), [])
 
+    def test_wind_view_scoped_position_and_legacy_chooser(self):
+        class Engine:
+            work = self.work
+            def home(self):
+                return dict(projects=[dict(name='练习矿', view='bundle', sessions=['风网一','报告'], roads=[])],
+                            sessions=[dict(session='风网一',kind='network',revision='c'*64),
+                                      dict(session='风网二',kind='network',revision='d'*64),
+                                      dict(session='报告',kind='report',revision='a'*64)],
+                            workspace_id=nav.workspace_id(self.work))
+        e=Engine()
+        wind=dict(project='练习矿',page='network',item='风网一')
+        page=nav.request(e,dict(view=wind))
+        point=dict(page_stamp=page['stamp'],view=wind,value=dict(pin='c'*64,airway=12))
+        def push(p):
+            return nav.request(e,dict(workspace_id=nav.workspace_id(e.work),position=p))
+        push(point)
+        self.assertEqual(nav.request(e,{})['position']['value'],point['value'])
+        for wrong in ('报告','风网二','无关'):
+            with self.assertRaises(ValueError):
+                nav.request(e,dict(view=dict(wind,item=wrong)))
+        self.assertTrue(push(dict(point,value=dict(pin='d'*64,airway=12)))['stale'])
+        with self.assertRaises(ValueError):
+            push(dict(point,value=dict(pin='c'*64,airway=12,frame='all')))
+        chooser = dict(wind,item='')
+        nav.request(e,dict(view=chooser))
+        self.assertTrue(push(point)['stale'])
+        current=nav.request(e,{})
+        self.assertEqual(current['view'],chooser)
+        self.assertNotIn('position',current)
+
     def test_model_selection_is_scoped(self):
         class Engine:
             work = self.work

@@ -72,6 +72,29 @@ window.MineRoute=({$,esc,btn,modal,call,run,close,model,session,selected,saved,p
     check(!dirty,'请先应用输入，或点“还原输入”再切换。');
   }
   const route=()=>g.path(st.route,view);
+  let profileId=selected;
+  function profileControl(legs){
+    if(!window.MineProfile?.render)return '';
+    if(!legs.some(l=>l.id===profileId))profileId=legs[0].id;
+    const title=legs.length===1?'<p class="ar-muted">参照巷段 · '+label(profileId)+'</p>':
+      '<label class="ar-profile-ref"><span>参照巷段 · 应用时调整全部 '+legs.length+' 段</span>'+
+      '<select id="arProfileLeg">'+legs.map(l=>opt(l.id,label(l.id)+'　'+l.a+' → '+l.b,profileId)).join('')+'</select></label>';
+    return title+'<div id="arProfile"></div>';
+  }
+  function refreshProfile(){
+    if(st.tab!==1||st.method!=='section'||!window.MineProfile?.render)return;
+    const slot=$('arProfile');
+    if(!slot)return;
+    const leg=route().legs.find(l=>l.id===profileId);
+    if(!leg||g.outside.has(leg.id)){slot.innerHTML='';return;}
+    // Blank fields retain this leg's draft dimensions, including earlier changes.
+    const options={editable:true};
+    try{
+      options.width=value('Width',true)??leg.wh[0];
+      options.height=value('Height',true)??leg.wh[1];
+    }catch{options.invalid=true;}
+    slot.innerHTML=window.MineProfile.render(g.edges.get(leg.id),options);
+  }
   const neighbor=(n,k)=>g.refs.get(n).map(x=>{
     const can=k!=='append'||!st.route.includes(x.other);
     return button(k,'<b>'+esc(x.other)+'</b><small>'+label(x.id)+(g.outside.has(x.id)?' · 边界':'')+'</small>',
@@ -112,7 +135,7 @@ window.MineRoute=({$,esc,btn,modal,call,run,close,model,session,selected,saved,p
     }else if(can&&method==='section'){
       can=!!first;
       if(can)form+='<div class="ar-fields duo">'+number('Width','宽度 · m','','原值')+number('Height','高度 · m','','原值')+'</div>';
-      info=can?'留空的尺寸沿用各段原值。':'至少选择一段井巷。';
+      info=can?'留空的尺寸沿用各段当前草案值。':'至少选择一段井巷。';
     }else if(can){
       can=!!first&&path.grade!=null;
       if(!can)info='选取有水平长度的井巷，竖直段请单独处理。';
@@ -125,6 +148,7 @@ window.MineRoute=({$,esc,btn,modal,call,run,close,model,session,selected,saved,p
       }
     }
     form+='<p class="ar-muted">'+esc(info)+'</p>'+(can?applyBar('应用到草案'):'');
+    if(can&&method==='section')form+=profileControl(path.legs);
     return track('按行进顺序选点')+band('从 '+last+' 继续选点','<div class="ar-tags">'+neighbor(last,'append')+'</div>')+
       band('路线参数',form)+band('沿线读数 · m',path.legs.length?
         path.legs.map(l=>'<div class="ar-leg"><b>'+label(l.id)+'　'+esc(l.a)+' → '+esc(l.b)+'</b>'+
@@ -164,6 +188,7 @@ window.MineRoute=({$,esc,btn,modal,call,run,close,model,session,selected,saved,p
     if($('arBulk').disabled)st.bulk=false;
     $('arBulk').checked=st.bulk;
     side.innerHTML=[nodePanel,routePanel,changesPanel][st.tab]();
+    refreshProfile();
     side.scrollTop=top;
     const confirm=$('dactions').querySelector('[data-do="routePreview"]');
     confirm.disabled=st.edits.length===0;
@@ -299,15 +324,22 @@ window.MineRoute=({$,esc,btn,modal,call,run,close,model,session,selected,saved,p
     st.resolved=null;display(true);pad.fit();show('路线按当前选点顺序计算，改过的几何保持在草案内。');
   }
   listen(root,'click',safe(e=>{
+    const field=e.target.closest('#arProfile button[data-profile-field]')?.dataset.profileField;
+    if(field){
+      const input=$(field==='width_m'?'arWidth':'arHeight');
+      input.focus();input.select();return;
+    }
     const el=e.target.closest('button[data-ar]');if(el&&!el.disabled)act(el);
   }));
   listen(side,'input',e=>{
     if(e.target.hasAttribute('data-number-entry')){
       dirty=true;show('修改尚未应用。确认本组输入后再切换节点或预览。');
+      if(e.target.id==='arWidth'||e.target.id==='arHeight')refreshProfile();
     }
   });
   listen(root,'change',safe(e=>{
     const el=e.target;
+    if(el.id==='arProfileLeg'){profileId=+el.value;refreshProfile();return;}
     if(el.id==='arStep'){st.step=+el.value;return;}
     if(el.id==='arFactor'){st.factor=+el.value;pad.fit();return;}
     if(el.id==='arBulk'){
@@ -317,6 +349,8 @@ window.MineRoute=({$,esc,btn,modal,call,run,close,model,session,selected,saved,p
     if(el.id==='arMethod'){
       if(dirty){el.value=st.method;guard();}
       st.method=el.value;display();show();
+      $('arMethod')?.focus?.();
+      if(st.method==='section'&&$('arProfile'))$('arMethod')?.scrollIntoView?.({block:'start'});
     }
   }));
   listen(root,'keydown',safe(e=>{

@@ -2,6 +2,7 @@
 // Passive controls use the same revision, stale-write guard and undo stack as geometry.
 window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   const panel=box.querySelector('.rt-panel');
+  const paintControls=window.MineWindControls?.editor?.($);
   const names={door:'风门',stopping:'密闭',regulator:'调节风窗',curtain:'风帘'};
   const state={door:{closed:'关闭有漏风',open:'开启'},stopping:{sealed:'完全密闭',leaky:'有漏风'},
     regulator:{throttled:'调节中',open:'全开'},curtain:{lowered:'放下',raised:'掀起'}};
@@ -13,6 +14,21 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
               (enabled(c.state)?' · R '+c.resistance_ns2_m8:'')+' · '+c.basis):'无设施';
   }
   let on=false,row,model,head,editing,preview,locked=false,kept='';
+  // Local alternatives are scoped to one selected airway and draft revision.
+  // The station belongs to the airway; never copy resistance between kinds.
+  const alternatives=new Map();
+  let formKind='',baseline='',generation=0;
+  function forget(){
+    alternatives.clear();formKind=baseline=kept='';
+  }
+  function signature(){
+    const scalar=id=>{
+      const f=$(id);
+      return f.validity?.badInput?'invalid':f.value===''?'':f.valueAsNumber;
+    };
+    return JSON.stringify([$('vcKind').value,$('vcState').value,scalar('vcPosition'),
+      scalar('vcLoss'),$('vcBasis').value.trim()]);
+  }
   let lesson=null,graded=null;
   function lessonBox(){
     $('vcLessons').hidden=!model.control_lesson;
@@ -61,8 +77,10 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   const has=()=>!!row&&row.role!=='external'&&row.fixed_flow_m3s==null;
   function buttons(){
     $('vcActions').hidden=!editing;
+    const cancel=preview?'取消预览':'取消输入';
     if(on&&row&&has())$('vcSelection').textContent=(editing?'原稿 · ':'')+
-      (row.control?caption(row.control):'未布置 · 从 '+row.start_node+' 向 '+row.end_node+' 量取');
+      (row.control?caption(row.control):'未布置 · 从 '+row.start_node+' 向 '+row.end_node+' 量取')+
+      (editing?'\n点「'+cancel+'」可切换风路。':'');
     $('vcChoices').hidden=!has()||!!preview||!!editing&&editing!==head;
     $('vcFooter').hidden=$('vcActions').hidden&&$('vcChoices').hidden;
     $('vcApply').hidden=!preview;
@@ -73,16 +91,22 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     for(const b of [$('vcV01'),$('vcV02'),$('vcV03'),$('vcGrade'),$('vcExample'),...$('vcGoals').children])
       b.disabled=locked||!!editing;
     $('vcForm').inert=locked||!!editing&&editing!==head;
-    $('vcCancel').textContent=preview?'取消预览':'取消输入';
+    if(on&&has())paintControls?.(row,!!editing,!!editing&&editing!==head,preview?.changes);
+    $('vcCancel').textContent=cancel;
+    const title=$('vcList').children[0];
+    if(title)title.textContent='已布置 '+($('vcList').children.length-1)+' 处 · '+
+      (editing?'点「'+cancel+'」可切换风路':'点击定位');
     for(const b of $('vcList').children)b.disabled=locked||!!editing;
   }
   function invalidate(){
+    generation++;
     preview=null;$('vcResult').hidden=true;
     $('vcResult').replaceChildren();
   }
   function change(){
-    if(!on||locked||!has())return;
-    editing=editing||head;invalidate();buttons();onChange();
+    if(!on||locked||!has()||editing&&editing!==head)return;
+    editing=signature()===baseline?null:head;
+    invalidate();buttons();onChange();
   }
   function resistance(){
     const s=$('vcState').value,input=$('vcLoss'),use=enabled(s);
@@ -99,7 +123,13 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     $('vcState').value=value||Object.keys(opts)[0];resistance();
   }
   $('vcKind').addEventListener('change',()=>{
-    kept='';$('vcLoss').value='';$('vcBasis').value='';states();change();
+    const next=$('vcKind').value;
+    if(!on||locked||!has()||editing&&editing!==head||next===formKind||!Object.hasOwn(state,next))return;
+    const loss=$('vcLoss'),basis=$('vcBasis'),saved=alternatives.get(next);
+    alternatives.set(formKind,{state:$('vcState').value,loss:loss.disabled?kept:loss.value,basis:basis.value});
+    formKind=next;kept='';loss.disabled=false;
+    loss.value=saved?.loss??'';basis.value=saved?.basis??'';
+    states(saved?.state);change();
   });
   $('vcState').addEventListener('change',()=>{resistance();change();});
   for(const k of ['vcPosition','vcLoss','vcBasis'])$(k).addEventListener('input',change);
@@ -141,7 +171,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
       kept='';$('vcLoss').disabled=false;
       $('vcLoss').value=c&&enabled(c.state)?String(c.resistance_ns2_m8):'';
       $('vcBasis').value=c?.basis||'';
-      states(c?.state);invalidate();
+      states(c?.state);formKind=$('vcKind').value;baseline=signature();invalidate();
     }else if(editing!==head){
       invalidate();
       $('vcResult').textContent='草稿已更新。请取消输入，核对当前风网后重新试算。';
@@ -190,11 +220,11 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   }
   async function send(act,pin){
     if(act==='vent_toggle'&&!editing){
-      on=!on;display();panel.scrollTop=0;
+      forget();on=!on;display();panel.scrollTop=0;
       return;
     }
     if(act==='vent_cancel'){
-      editing=null;invalidate();display();return;
+      editing=null;forget();invalidate();display();return;
     }
     if(!on||pin.live_revision!==head||editing&&editing!==head)throw Error('请重新核对设施与草稿版本。');
     if(['vent_v01','vent_v02','vent_v03','vent_grade'].includes(act)){
@@ -213,12 +243,13 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
       if(!preview)throw Error('请先预览本次设施变化。');
       const out=await call('live_controls',{...pin,mode:'apply',changes:preview.changes,preview_sha256:preview.sha});
       if(!out.applied||out.preview_sha256!==preview.sha)throw Error('预览与返回值不符，请重新核对。');
-      editing=null;invalidate();return out;
+      editing=null;forget();invalidate();return out;
     }
     const batch=changes(act);
     invalidate();editing=head;
+    const request=generation;
     const p=await call('live_controls',{...pin,mode:'preview',changes:batch});
-    if(p.applied||p.live_revision!==head||!p.preview_sha256)throw Error('草稿已有变化，请重新预览。');
+    if(request!==generation||p.applied||p.live_revision!==head||!p.preview_sha256)throw Error('输入或草稿已有变化，请重新预览。');
     if(p.trial_map&&(p.session!==pin.session||p.revision!==pin.revision))throw Error('设施试算与当前方案不符。');
     const trial=window.MineStation?.trialModel(model,p,batch);
     preview={sha:p.preview_sha256,changes:batch,model:trial};
@@ -235,8 +266,13 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
       return {row,head,trial:!!preview?.model,enabled:!locked&&!stale&&!group,
         note:stale?'请先取消输入，重新核对风路。':group?'正在预览其他操作，取消后可调整位置。':''};
     },
-    reset(){on=false;lesson=graded=null;$('vcLessons').open=false;editing=null;model=row=head=null;invalidate();display();},
-    show(m,r,rev){model=m;row=r;head=rev;display();},
+    reset(){on=false;lesson=graded=null;$('vcLessons').open=false;editing=null;model=row=head=null;forget();invalidate();display();},
+    show(m,r,rev){
+      const switched=row?.airway_id!==r?.airway_id;
+      if(switched||rev!==head){forget();invalidate();}
+      if(switched)editing=null;
+      model=m;row=r;head=rev;display();
+    },
     lock(disabled,writing){
       locked=disabled;
       $('rtVentMode').disabled=locked||!!editing;

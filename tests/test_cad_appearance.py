@@ -1,253 +1,465 @@
-"""Local CAD style persistence through the public workbench navigation route."""
-from concurrent.futures import ProcessPoolExecutor
-from contextlib import closing
+"""Offline appearance regressions on synthetic A3 sheets and a private preferences directory."""
+import base64
+from copy import deepcopy
+import hashlib
+from importlib.util import find_spec
 import json
-import multiprocessing
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 
-ROOT = Path(__file__).resolve().parents[1]
-if (ROOT / 'src/skills').is_dir():
-    ROOT /= 'src'
-for mod in ('3dmine-control', 'ventsim-control', 'solidcraft-control', 'hintcad-control', 'mining-cad'):
-    sys.path.insert(0, str(ROOT / 'skills' / mod / 'scripts'))
-
-from desk_api import Desk
-from desk_appearance import MAX_BYTES
-import desk_navigation as nav
-from mine_link import LinkError
-import project_shelf
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cad_sheets import _Fixture, cad, desk_api, plot
+import test_cad_pit_section as pit_section
+import test_cad_report as report
+import test_cad_vent as vent
+import cad_appearance as ink
+import cad_keys as keys
+import cad_longitudinal
 
 
-EMPTY = {'stamp': '', 'items': {}}
-STYLES = {'巷道甲': dict(color='#a3BF02', opacity=5, width=1, wire=True, hidden=False, locked=True),
-          '巷道乙': dict(opacity=100, width=6)}
+RED = '#cc2244'
+BLUE = '#1144bb'
+GREEN = '#128935'
 
 
-def appearance(desk, spec, **changes):
-    return desk.request('desk_nav', {'appearance': dict(spec, **changes)})
+def ops(sheet, layer):
+    return [o for o in sheet['ops'] if o['layer'] == layer]
 
 
-def init_writer(barrier):
-    global writer_barrier
-    writer_barrier = barrier
+def texts(sheet):
+    return [o['value'] for o in sheet['ops'] if o['type'] == 'text']
 
 
-def competing_save(work, spec, width):
-    with closing(Desk(work)) as desk:
-        writer_barrier.wait(timeout=30)
-        return appearance(desk, spec, items={'巷道甲': {'width': width}})
+def legend(sheet, key):
+    return next(e for e in keys.entries(sheet) if e['key'] == key)
 
 
-def snapshot(root):
-    return {p.relative_to(root): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
-            for p in root.rglob('*')}
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
 
 
-class CadAppearance(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.local = self.root / 'local'
-        tmp = self.root / 'temp'
-        for folder in (self.local, self.root / 'roam', tmp):
-            folder.mkdir()
-        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.local),
-                                     APPDATA=str(self.root / 'roam'), TEMP=str(tmp),
-                                     TMP=str(tmp), TMPDIR=str(tmp)))
-        self.enterContext(patch.object(tempfile, 'tempdir', str(tmp)))
-        self.desk = self.window('甲')
-        self.spec = dict(workspace_id=self.desk.home()['workspace_id'], kind='mine', scope='练习方案')
-        self.folder = nav.location(self.desk.work).parent / 'Appearance'
-        self.assertTrue(self.folder.is_relative_to(self.local))
+class Appearance(_Fixture):
+    def require_fonts(self):
+        try:
+            plot._fonts()
+        except ValueError as exc:
+            self.skipTest(str(exc))
 
-    def window(self, name):
-        work = self.root / name / '教学工作区'
-        if not work.exists():
-            project = work / project_shelf.ROOT / '练习方案'
-            project.mkdir(parents=True)
-            record = dict(schema='desk-project/1', name=project.name)
-            (project / '项目入口.json').write_text(json.dumps(record), encoding='utf8')
-        return self.enterContext(closing(Desk(work)))
+    def preview(self, args):
+        self.require_fonts()
+        result = self.call(dict(args, vectors=True))
+        self.assertTrue(base64.b64decode(result['preview'], validate=True).startswith(b'\x89PNG\r\n\x1a\n'))
+        self.assertEqual(result['vectors']['format'], 'cad-preview/1')
+        ElementTree.fromstring(result['vectors']['svg'])
+        return result
 
-    def save(self, items=STYLES, stamp=''):
-        return appearance(self.desk, self.spec, stamp=stamp, items=items)
+    def publish_args(self, args, result, book=False):
+        return dict(args, task='publish', ticket=result['ticket'], book=book, dwg=False)
 
-    def test_reads_and_saves_leave_project_and_navigation_unchanged(self):
-        before = snapshot(self.desk.work)
-        local = snapshot(self.local)
-        self.assertEqual(appearance(self.desk, self.spec), EMPTY)
-        self.assertEqual(snapshot(self.local), local)
-        view = dict(project='练习方案', page='about', item='')
-        page = self.desk.request('desk_nav', dict(view=view))
-        saved = self.save()
-        self.assertRegex(saved['stamp'], r'^[0-9a-f]{32}$')
-        self.assertEqual(saved['items'], STYLES)
-        local = snapshot(self.local)
-        self.assertEqual(appearance(self.window('甲'), self.spec), saved)
-        self.assertEqual(self.desk.request('desk_nav', {}), page)
-        self.assertEqual(snapshot(self.local), local)
-        self.assertEqual(snapshot(self.desk.work), before)
+    def publish(self, args, result, codes):
+        output = self.call(self.publish_args(args, result, book=len(codes) > 1))
+        folder = Path(output['folder'])
+        self.assertEqual(folder.parent, self.out)
+        manifest = json.loads(Path(output['manifest']).read_bytes())
+        self.assertEqual(manifest['source'], args['source'])
+        self.assertEqual([p['code'] for p in manifest['sheets']], codes)
+        self.assertFalse(manifest['production_approval'])
+        self.assertEqual(manifest['files'], {p.name: sha(p.read_bytes()) for p in folder.iterdir()
+                                             if p != Path(output['manifest'])})
+        for page in manifest['sheets']:
+            self.assertEqual(plot.compare((folder / page['drawing']).read_bytes()), page['dxf'])
+        self.assertTrue(Path(output['pdf']).read_bytes().startswith(b'%PDF-'))
+        self.convert.assert_not_called()
+        return folder, manifest
 
-    def test_same_named_workspaces_reject_foreign_reads_and_drafts(self):
-        other = self.window('乙')
-        other_id = other.request('home', {})['workspace_id']
-        self.assertNotEqual(other_id, self.spec['workspace_id'])
-        self.assertEqual(self.window('甲').home()['workspace_id'], self.spec['workspace_id'])
-        first = self.save()
-        second = dict(self.spec, workspace_id=other_id)
-        self.assertEqual(appearance(other, second), EMPTY)
-        for data in ({}, dict(stamp='', items=STYLES), dict(stamp=first['stamp'], items={})):
-            with self.assertRaises(LinkError):
-                appearance(other, self.spec, **data)
-        saved = appearance(other, second, stamp='', items={'巷道乙': {'wire': True}})
-        self.assertEqual(appearance(other, second), saved)
-        self.assertEqual(appearance(self.desk, self.spec), first)
+    def assert_geometry(self, before, after):
+        self.assertEqual({k: v for k, v in before.items() if k != 'ops'},
+                         {k: v for k, v in after.items() if k != 'ops'})
+        def geometry(s):
+            return [{k: op[k] for k in ('layer', 'type', 'x', 'y', 'xy', 'closed', 'value') if k in op}
+                    for op in s['ops'] if op['layer'] not in ink.LOCKED]
+        self.assertEqual(geometry(before), geometry(after))
 
-    def test_model_kind_and_scope_are_independent(self):
-        first = self.save()
-        for kind in ('road', 'case', 'overlay', 'report', 'bundle'):
-            with self.subTest(kind=kind):
-                self.assertEqual(appearance(self.desk, self.spec, kind=kind), EMPTY)
-                appearance(self.desk, self.spec, kind=kind, stamp='', items=STYLES)
-        self.assertEqual(appearance(self.desk, self.spec, scope='练习方案二'), EMPTY)
-        self.assertEqual(appearance(self.desk, self.spec), first)
+    def test_catalog_source_and_noop_styles_are_backward_compatible(self):
+        args = self.args()
+        plain = self.preview(args)
+        self.assertNotIn('appearance', plain)
+        empty = self.preview(dict(args, styles={'UG-02': {'legend': {'items': {}}}}))
+        self.assertEqual(plain['ticket'], empty['ticket'])
+        self.assertEqual(plain['vectors'], empty['vectors'])
+        catalog = empty['appearance']
+        self.assertEqual(catalog['family'], 'UG-02')
+        self.assertTrue(catalog['framed'])
+        self.assertFalse(ink.LOCKED.intersection(row['key'] for row in catalog['layers']))
+        styled = self.preview(dict(args, styles={'UG-02': {'layers': {'FOCUS_AXIS': {'color': RED}}}}))
+        self.assertEqual(styled['appearance'], catalog)
+        self.assertNotEqual(styled['ticket'], plain['ticket'])
+        self.assertEqual(styled['vectors']['measure'], plain['vectors']['measure'])
+        self.assertIn(RED, styled['vectors']['svg'])
 
-    def test_noop_keeps_stamp_and_does_not_rewrite_record(self):
-        self.assertEqual(self.save({}), EMPTY)
-        self.assertFalse(list(self.folder.glob('*.json')))
-        saved = self.save()
-        before = snapshot(self.folder)
-        self.assertEqual(self.save(dict(reversed(STYLES.items())), saved['stamp']), saved)
-        self.assertEqual(snapshot(self.folder), before)
+    def test_frame_alone_preserves_captions_geometry_and_warning(self):
+        original = cad._load(self.host, self.args())[0][0]
+        saved = deepcopy(original)
+        for border, extra in [('single', 0), ('double', 0), ('corner', 4)]:
+            with self.subTest(border=border):
+                frame = dict(color=RED, width=70, dash='dot', border=border, banner='Frame A',
+                             reference='DOC-01', textColor=GREEN, accent=BLUE, panel='#ffffef')
+                s = ink.apply(original, {'frame': frame})
+                self.assert_geometry(saved, s)
+                self.assertEqual(original, saved)
+                self.assertEqual(ops(s, 'LEGEND'), ops(saved, 'LEGEND'))
+                self.assertEqual(ops(s, 'LEGEND_TEXT'), ops(saved, 'LEGEND_TEXT'))
+                self.assertEqual(len(ops(s, 'FRAME')), len(ops(saved, 'FRAME')) + extra)
+                self.assertEqual(s['ops'][0]['color'], RED if border == 'double' else None)
+                for o in ops(s, 'FRAME')[1:]:
+                    self.assertEqual((o['color'], o['width'], o['dash']), (RED, .7, [.5, 1.2]))
+                for value in ('Frame A', 'DOC-01', '教学复核', 'UG-02'):
+                    self.assertIn(value, texts(s))
+                for o in ops(saved, 'TITLE'):
+                    if o.get('value') == '教学复核' or o.get('y', 0) > 280:
+                        self.assertIn(o, ops(s, 'TITLE'))
+                self.assertTrue(any(o.get('fill') == '#ffffef' for o in ops(s, 'PANEL')))
+                self.assertTrue(any(o.get('color') == BLUE for o in ops(s, 'TITLE')))
 
-    def test_clear_preserves_version_and_stale_saves_fail_even_for_equal_values(self):
-        first = self.save()
-        cleared = self.save({}, first['stamp'])
-        self.assertEqual(cleared['items'], {})
-        self.assertNotIn(cleared['stamp'], ('', first['stamp']))
-        for stamp in ('', first['stamp']):
-            for items in ({}, STYLES):
-                with self.assertRaises(LinkError):
-                    self.save(items, stamp)
-        self.assertEqual(appearance(self.desk, self.spec), cleared)
+    def test_reference_only_replaces_paper_size_cell_even_if_project_name_matches(self):
+        name = self.mine['session'] = '420 x 297 mm'
+        original = cad.mine_sheet(self.mine, 1, True)
+        result = ink.apply(original, dict(frame=dict(reference='X100')))
+        self.assertEqual(texts(result).count('X100'), 1)
+        self.assertEqual(texts(result).count(name), 2)
+        self.assertEqual([(o['x'], o['y']) for o in ops(result, 'TITLE') if o.get('value') == 'X100'],
+                         [(365, 271.7)])
 
-    def test_empty_lock_after_interrupted_initialization(self):
-        self.folder.mkdir(parents=True)
-        lock = self.folder / 'lock.dat'
-        lock.touch()
-        inode = lock.stat().st_ino
-        saved = self.save()
-        self.assertEqual(lock.stat().st_ino, inode)
-        self.assertEqual(appearance(self.desk, self.spec), saved)
-
-    def test_two_processes_saving_one_revision_have_one_winner(self):
-        # Independent processes exercise the file lock as well as the stamp check.
-        spec = dict(self.spec, stamp=self.save()['stamp'])
-        ctx = multiprocessing.get_context('spawn')
-        gate = ctx.Barrier(2)
-        winners = []
-        with ProcessPoolExecutor(2, mp_context=ctx, initializer=init_writer, initargs=(gate,)) as pool:
-            jobs = [pool.submit(competing_save, self.desk.work, spec, width) for width in (2, 3)]
-            for width, job in zip((2, 3), jobs):
-                try:
-                    result = job.result(timeout=45)
-                except LinkError as exc:
-                    self.assertIn('另一窗口', str(exc))
+    def test_legend_and_layer_precedence_without_colour_matching(self):
+        s = cad._load(self.host, self.args())[0][0]
+        mark = legend(s, 'FOCUS_AXIS')
+        i = mark['mark'][0]
+        other = legend(s, 'LEVEL_AXIS')['mark'][0]
+        s['ops'][other]['color'] = s['ops'][i]['color']
+        saved = deepcopy(s)
+        layers = {'FOCUS_AXIS': dict(color=BLUE, width=50, dash='axis')}
+        inherited = ink.apply(s, {'layers': layers})
+        self.assertEqual(inherited['ops'][i]['color'], BLUE)
+        self.assertEqual(inherited['ops'][i]['dash'], [6., 1.5, 1., 1.5])
+        for sync in (False, True):
+            rule = dict(color=RED, label='Focus X', sync=sync, textColor=GREEN, point=140)
+            spec = dict(heading='Mine key', sample='short', items={'FOCUS_AXIS': rule})
+            result = ink.apply(s, dict(layers=layers, legend=spec))
+            self.assertEqual(result['ops'][i]['color'], RED)
+            self.assertEqual(result['ops'][i]['width'], .5)
+            self.assertEqual(result['ops'][i]['xy'][-1][0], 330.)
+            self.assertEqual(result['ops'][mark['text']]['value'], 'Focus X')
+            self.assertEqual(result['ops'][mark['text']]['color'], GREEN)
+            self.assertIn('Mine key', texts(result))
+            self.assertEqual(result['ops'][other]['color'], saved['ops'][other]['color'])
+            self.assertEqual(ops(result, 'FRAME'), ops(saved, 'FRAME'))
+            self.assertEqual(ops(result, 'LEVEL_AXIS'), ops(saved, 'LEVEL_AXIS'))
+            for key in ('FOCUS_AXIS', 'FOCUS_BOUNDARY', 'FOCUS_NODE'):
+                rows = ops(result, key)
+                self.assertTrue(rows)
+                if sync or key == 'FOCUS_AXIS':
+                    self.assertTrue(all(o['color'] == (RED if sync else BLUE) for o in rows))
                 else:
-                    self.assertEqual(result['items'], {'巷道甲': {'width': width}})
-                    winners.append(result)
-        self.assertEqual(len(winners), 1)
-        self.assertNotEqual(winners[0]['stamp'], spec['stamp'])
-        self.assertEqual(appearance(self.desk, self.spec), winners[0])
+                    self.assertEqual(rows, ops(saved, key))
+            self.assert_geometry(saved, result)
+            self.assertEqual(s, saved)
 
-    def test_reject_malformed_requests(self):
-        bad_specs = [None, [], {}, dict(self.spec, stamp=''), dict(self.spec, items={}),
-                     dict(self.spec, path='extra.json'), dict(self.spec, workspace_id=None)]
-        for field, values in [('kind', ([], None, 'unknown')), ('scope', ('', ' ', 1, 'a\nb', 'x'*769))]:
-            bad_specs.extend(dict(self.spec, **{field: v}) for v in values)
-        for spec in bad_specs:
-            with self.subTest(spec=spec), self.assertRaises(LinkError):
-                self.desk.request('desk_nav', {'appearance': spec})
-        with self.assertRaises(LinkError):
-            self.desk.request('desk_nav', dict(appearance=self.spec, tabs={}))
-        for stamp in (None, 0, [], 'z'*32, '0'*31, '0'*33):
-            with self.subTest(stamp=stamp), self.assertRaises(LinkError):
-                self.save(stamp=stamp)
-        self.assertEqual(appearance(self.desk, self.spec), EMPTY)
+    def test_combined_pit_key_and_absent_layers_never_recolour_nearby_objects(self):
+        s = cad.pit_sheet(self.pit, self.project, 'a'*64)
+        for key in ('INDUSTRY_AND_MINERAL', 'ROAD_EDGE'):
+            entry = legend(s, key)
+            self.assertEqual(entry['layer'], '')
+            result = ink.apply(s, dict(legend=dict(items={key: dict(color=RED, sync=True)})))
+            changed = [i for i, o in enumerate(result['ops']) if o != s['ops'][i]]
+            self.assertEqual(changed, entry['mark'])
 
-    def test_reject_bad_style_fields_types_and_bounds(self):
-        invalid = dict(color=['#abc', 'ff0000', '#abcdef00', 123],
-                       opacity=[4, 101, 80.0, '80'], width=[0, 7, True, 1.0],
-                       hidden=[1], locked=['false'], wire=[None], geometry=[{}])
-        for field, values in invalid.items():
-            for value in values:
-                with self.subTest(field=field, value=value), self.assertRaises(LinkError):
-                    self.save({'巷道甲': {field: value}})
-        for key in ('', ' ', 'a\nb', 'x'*521, '__proto__', 'constructor', 'prototype'):
-            with self.subTest(key=key), self.assertRaises(LinkError):
-                self.save({key: {'hidden': True}})
-        for items in (None, [], {'a': []}, {'a': {}}, {str(i): {'width': 1} for i in range(6001)}):
-            with self.assertRaises(LinkError):
-                self.save(items)
-        self.assertEqual(appearance(self.desk, self.spec), EMPTY)
+    def test_pit_section_heading_and_legend_sync_use_the_section_template(self):
+        s = pit_section.build(pit_section.surface())
+        self.assertEqual(s['code'], 'OP-02')
+        entry = legend(s, 'PIT_SEC_SLOPE')
+        spec = dict(heading='Section X', items={'PIT_SEC_SLOPE': dict(color=RED, sync=True)})
+        result = ink.apply(s, dict(legend=spec))
+        self.assert_geometry(s, result)
+        self.assertTrue(ops(result, 'PIT_SEC_SLOPE'))
+        self.assertTrue(all(o['color'] == RED for o in ops(result, 'PIT_SEC_SLOPE')))
+        self.assertEqual(result['ops'][entry['mark'][0]]['color'], RED)
+        self.assertIn('Section X', texts(result))
+        self.assertNotIn('剖面交线', texts(result))
 
-    def test_failed_flush_removes_only_the_incomplete_temporary_record(self):
-        previous = self.save()
-        with patch.object(nav.os, 'fsync', side_effect=OSError('simulated disk failure')):
-            with self.assertRaises(OSError):
-                self.save({'甲': {'locked': True}}, previous['stamp'])
-        self.assertEqual(list(self.folder.glob('nav-*.tmp')), [])
-        self.assertEqual(appearance(self.desk, self.spec), previous)
-        existing = self.folder / ('nav-' + 'a' * 32 + '.tmp')
-        existing.write_bytes(b'other operation')
-        with patch.object(nav.uuid, 'uuid4') as name:
-            name.return_value.hex = 'a' * 32
-            with self.assertRaises(FileExistsError):
-                self.save({'甲': {'wire': True}}, previous['stamp'])
-        self.assertEqual(existing.read_bytes(), b'other operation')
-        self.assertEqual(appearance(self.desk, self.spec), previous)
+    def test_book_and_single_sheet_apply_only_their_own_families(self):
+        profiles = {'UG-02': dict(frame=dict(banner='Local X')),
+                    'UG-01': dict(frame=dict(banner='Global Y')),
+                    'RD-01': dict(frame=dict(banner='Other Z'))}
+        args = self.args(styles=profiles)
+        sheets, _, _ = cad._load(self.host, args)
+        for s, expected in zip(sheets, [{'Local X'}, {'Global Y'}, set()], strict=True):
+            self.assertEqual(set(texts(s)) & {'Local X', 'Global Y', 'Other Z'}, expected)
+        result = self.preview(args)
+        _, single = self.publish(args, result, ['UG-02'])
+        self.assertEqual(single['styled_families'], ['UG-02'])
+        folder, book = self.publish(args, result, ['UG-02', 'UG-01', 'UG-03'])
+        self.assertEqual(book['styled_families'], ['UG-01', 'UG-02'])
+        for p, title in zip(book['sheets'], [b'Local X', b'Global Y', None], strict=True):
+            raw = (folder / p['drawing']).read_bytes()
+            for caption in (b'Local X', b'Global Y', b'Other Z'):
+                self.assertEqual(caption in raw, caption == title)
+        self.assertNotEqual(single['appearance_sha256'], book['appearance_sha256'])
 
-    def test_serialized_size_limit_is_in_utf8_bytes(self):
-        # A valid record may be much larger than a navigation page (8 KiB).
-        items = {str(i) + '矿'*500: {'width': 1} for i in range(690)}
-        saved = self.save(items)
-        path, = self.folder.glob('*.json')
-        self.assertGreater(path.stat().st_size, MAX_BYTES * .99)
-        self.assertEqual(appearance(self.desk, self.spec), saved)
-        oversized = dict(items)
-        oversized.update({str(i) + '矿'*500: {'width': 1} for i in range(690, 700)})
-        raw = json.dumps(oversized, ensure_ascii=False)
-        self.assertLess(len(raw), MAX_BYTES)
-        self.assertGreater(len(raw.encode()), MAX_BYTES)
-        with self.assertRaises(LinkError):
-            self.save(oversized, saved['stamp'])
-        self.assertEqual(appearance(self.desk, self.spec), saved)
-        self.assertEqual(self.save(STYLES, saved['stamp'])['items'], STYLES)
+    def test_serial_cross_sections_keep_real_indices_and_only_mark_the_open_endpoint(self):
+        self.road['sections'][0][8:10] = [.4, .0]
+        self.road['sections'][2][8:10] = [.0, .04]
+        self.road['gaps'] = [[0, 'left', .4], [100, 'right', .04]]
+        ref = dict(self.refs['road'], batch=0)
+        del ref['index']
+        profiles = {'RD-02': dict(legend=dict(items={'GAP_LINE': dict(color=RED, sync=True)})),
+                    'RD-01': dict(frame=dict(banner='Plan only'))}
+        args = self.args('road', source=ref, styles=profiles)
+        originals = cad._load(self.host, dict(args, styles={}))[0]
+        sheets = cad._load(self.host, args)[0]
+        for original, s, endpoint in zip(originals, sheets, [0, 1], strict=True):
+            self.assert_geometry(original, s)
+            self.assertNotIn('Plan only', texts(s))
+            self.assertEqual(ops(s, 'ENDPOINT')[endpoint]['color'], RED)
+            self.assertEqual(ops(s, 'ENDPOINT')[1-endpoint], ops(original, 'ENDPOINT')[1-endpoint])
+            self.assertEqual(ops(s, 'GAP_POINT')[0]['color'], RED)
+        view = self.preview(args)
+        self.assertEqual(view['appearance']['family'], 'RD-02')
+        _, book = self.publish(args, view, ['RD-02-0001', 'RD-02-0003'])
+        self.assertEqual(book['styled_families'], ['RD-02'])
+        self.assertEqual([p['cross']['index'] for p in book['sheets']], [0, 2])
+        with patch.object(cad, 'BATCH_SIZE', 1):
+            first = self.preview(args)
+            other = dict(args, source=dict(ref, batch=1))
+            self.assertEqual(self.preview(other)['road_position']['index'], 2)
+            with self.assertRaises(ValueError):
+                self.call(self.publish_args(other, first))
 
-    def test_damaged_or_oversize_record_is_never_silently_replaced(self):
-        saved = self.save()
-        path, = self.folder.glob('*.json')
-        raw = path.read_bytes()
-        cases = dict(truncated=raw[:-1], empty=b'', invalid_utf8=b'\xff',
-                     extra=json.dumps(dict(saved, path='bad')).encode(),
-                     invalid_stamp=json.dumps(dict(saved, stamp='bad')).encode(),
-                     invalid_style=json.dumps(dict(saved, items={'a': {'wire': 1}})).encode(),
-                     duplicate=(b'{"stamp":"' + saved['stamp'].encode() +
-                                b'","items":{"a":{"wire":false,"wire":true}}}'),
-                     oversize=raw.ljust(MAX_BYTES+1))
-        for reason, data in cases.items():
-            with self.subTest(reason=reason):
-                path.write_bytes(data)
-                with self.assertRaises(ValueError):
-                    appearance(self.desk, self.spec)
-                for stamp in ('', saved['stamp']):
-                    with self.assertRaises(ValueError):
-                        self.save({}, stamp)
-                self.assertEqual(path.read_bytes(), data)
+    def test_profile_ground_and_design_marks_are_distinct_from_the_current_station_line(self):
+        self.road['sections'][1][6:] = [[[0, 302], [-4, 301.9]], [[0, 302], [4, 300.9]], 1, 0]
+        rules = {key: dict(sync=True, color=colour, fill=colour) for key, colour in
+                 [('PROFILE_TRACE', RED), ('PROFILE_GROUND', BLUE), ('PROFILE_SELECTED', GREEN)]}
+        rules['PROFILE_GROUND']['label'] = '实测地面高程'
+        for known in (True, False):
+            original = cad_longitudinal.longitudinal_sheet(self.road, {'stations': 3, 'ground': known},
+                                                           '路线', 'a'*64, 1)
+            result = ink.apply(original, dict(legend=dict(items=rules)))
+            self.assert_geometry(original, result)
+            marks = ops(result, 'PROFILE_SELECTED')
+            self.assertEqual(marks[0]['color'], GREEN)
+            self.assertEqual(marks[1], ops(original, 'PROFILE_SELECTED')[1])
+            self.assertEqual([o['color'] for o in marks if o['type'] == 'circle'],
+                             [BLUE, RED] if known else [RED])
+            self.assertEqual(marks[-1]['fill'], RED)
+            key = next(r for r in ink.describe(original)['legend'] if r['key'] == 'PROFILE_GROUND')
+            self.assertEqual(key['fixed'], not known)
+            if known:
+                self.assertIn('实测地面高程', texts(result))
+            else:
+                self.assertNotIn('实测地面高程', texts(result))
+                self.assertIn('原地面缺测，未绘线', texts(result))
+                self.assertFalse(ops(result, 'PROFILE_GROUND'))
+
+    def vent_args(self):
+        self.mine['model'] = vent.example()['model']
+        door = dict(color=RED, sync=True, dash='axis', width=70, label='Door X')
+        spec = dict(frame=dict(banner='Vent A', border='corner'),
+                    legend=dict(heading='Vent key', items={'VENT_DOOR': door}))
+        return self.args(source=dict(self.refs['mine'], vent=True), styles={'UG-04': spec})
+
+    def test_ventilation_sync_changes_one_symbol_and_its_anchor_only(self):
+        args = self.vent_args()
+        segments = deepcopy(self.mine['model']['segments'])
+        original = cad._load(self.host, dict(args, styles={}))[0][0]
+        # The host adds a viewport warning even on an unstyled load of these synthetic axes.
+        saved = deepcopy(self.mine)
+        s = cad._load(self.host, args)[0][0]
+        self.assertEqual(s['code'], 'UG-04')
+        self.assertEqual(saved, self.mine)
+        self.assertEqual(segments, self.mine['model']['segments'])
+        self.assert_geometry(original, s)
+        marks = legend(original, 'VENT_DOOR')['mark']
+        self.assertGreater(len(marks), 1)
+        self.assertTrue(all(s['ops'][i]['color'] == RED for i in marks))
+        self.assertTrue(all(o['color'] == RED for o in ops(s, 'VENT_DOOR')))
+        anchors = ops(s, 'VENT_ANCHOR')
+        self.assertEqual(len(anchors), 4)
+        self.assertEqual(anchors[:-1], ops(original, 'VENT_ANCHOR')[:-1])
+        self.assertEqual(anchors[-1]['color'], RED)
+        for key in ('VENT_REGULATOR', 'VENT_STOPPING', 'VENT_CURTAIN', 'VENT_FORWARD', 'VENT_REVERSE'):
+            self.assertTrue(ops(s, key))
+            self.assertEqual(ops(original, key), ops(s, key))
+        self.assertIn('Vent key', texts(s))
+
+    def test_ventilation_colour_survives_svg_dxf_and_pdf_and_respects_mono(self):
+        args = self.vent_args()
+        view = self.preview(args)
+        self.assertEqual([p['code'] for p in view['pages']], ['UG-04'])
+        svg = view['vectors']['svg']
+        for token in (RED, 'Door X', 'Vent A', 'stroke-width="0.7"'):
+            self.assertIn(token, svg)
+        folder, manifest = self.publish(args, view, ['UG-04'])
+        page = manifest['sheets'][0]
+        self.assertEqual(manifest['styled_families'], ['UG-04'])
+        self.assertEqual(page['vent'], json.loads(json.dumps(cad._load(self.host, args)[0][0]['vent'])))
+        raw = (folder / page['drawing']).read_bytes()
+        self.assertIn(b'Door X', raw)
+        layer = raw.replace(b'\r', b'').split(b'\nVENT_DOOR\n', 1)[1].split(b'\n  0\n', 1)[0]
+        self.assertIn(b'420\n13378116\n', layer)
+        self.assertIn(b'MIN-AXIS', layer)
+        self.assertIn(b'370\n70\n', layer)
+        if find_spec('pypdf'):
+            from pypdf import PdfReader
+            pdf = PdfReader(folder / manifest['pdf'])
+            self.assertEqual(len(pdf.pages), 1)
+            p = pdf.pages[0]
+            self.assertIn('Door X', p.extract_text())
+            self.assertIn('Vent A', p.extract_text())
+            colors = [tuple(round(float(c)*255) for c in values)
+                      for values, op in p.get_contents().operations if op == b'RG']
+            self.assertIn((204, 34, 68), colors)
+        mono = self.preview(dict(args, mono=True))
+        self.assertNotEqual(view['ticket'], mono['ticket'])
+        self.assertNotIn(RED, mono['vectors']['svg'])
+        self.assertIn('Door X', mono['vectors']['svg'])
+
+    def test_ticket_cannot_swap_styles_pages_or_the_ventilation_source(self):
+        args = self.vent_args()
+        p = self.publish_args(args, self.preview(args))
+        for edit in (dict(styles={}), dict(mono=True), dict(page=1), dict(book=True),
+                     dict(source=self.refs['mine']), dict(source=dict(args['source'], airway=2)),
+                     dict(styles={'UG-04': dict(frame=dict(banner='Another'))})):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                self.call(dict(p, **edit))
+        ordinary = self.args(styles={'UG-01': {'layers': {'LEVEL_AXIS': dict(color=BLUE)}}})
+        p = self.publish_args(ordinary, self.preview(ordinary), True)
+        with self.assertRaises(ValueError):
+            self.call(dict(p, styles={'UG-01': {'layers': {'LEVEL_AXIS': dict(color=RED)}}}))
+        self.assertFalse(self.out.exists())
+
+    def test_unprintable_custom_letters_are_rejected_before_preview_or_new_library_writes(self):
+        self.require_fonts()
+        old = {'banner': '⌀36'}
+        self.assertEqual(ink.validate('frame', old), old)
+        for scope, record, field in [('frame', old, '图签附注'), ('frame', {'reference': '☑'}, '图签编号'),
+                                     ('legend', {'heading': '☑ 初核'}, '图例标题'),
+                                     ('legend', {'items': {'FOCUS_AXIS': {'label': '⌀36'}}}, '图例条目')]:
+            with self.subTest(scope=scope, field=field), self.assertRaisesRegex(ValueError, field+'.*PDF'):
+                self.call(self.args(styles={'UG-02': {scope: record}}))
+        lib = self.call(dict(kind='cad_style_library', op='list'))
+        with self.assertRaisesRegex(ValueError, '直径可用 Φ'):
+            self.call(dict(kind='cad_style_library', op='save', scope='frame', data=old,
+                           name='检查', revision=lib['revision']))
+        self.assertEqual(lib, self.call(dict(kind='cad_style_library', op='list')))
+        self.assertFalse(self.out.exists())
+        self.preview(self.args(styles={'UG-02': {'frame': {'banner': 'Φ36 初核'}}}))
+
+    def test_invalid_requests_fail_before_publication(self):
+        for value in (0, 1, False, None, 'true', True):
+            with self.subTest(vent=value), self.assertRaises(ValueError):
+                self.call(self.args(source=dict(self.refs['mine'], vent=value)))
+        invalid = [None, [], {'UG-00': {}}, {'UG-01': {'unknown': {}}},
+                   {'RD-02-0001': {}}, {'UG-02': {'frame': {'border': 'off'}}}]
+        for key, value in [('width', True), ('width', 51), ('width', 50.), ('dash', 'none'),
+                           ('color', '#xyz'), ('textColor', '#12345600'), ('size', 999), ('weight', None),
+                           ('banner', '  '), ('banner', 'A%%u'), ('banner', 'A\nB'),
+                           ('banner', '<path>'), ('reference', 'a'*15)]:
+            invalid.append({'UG-02': {'frame': {key: value}}})
+        for key in (*ink.LOCKED, 'external/path', 'lowercase'):
+            invalid.append({'UG-02': {'layers': {key: {'color': RED}}}})
+        invalid += [{'UG-02': {'legend': {'items': {'FOCUS_AXIS': {'sync': 1}}}}},
+                    {'UG-02': {'legend': {'items': {f'K{i}': {} for i in range(65)}}}},
+                    {'UG-02': {'layers': {f'L{i}': {} for i in range(193)}}}]
+        for styles in invalid:
+            with self.subTest(styles=styles), self.assertRaises(ValueError):
+                self.call(self.args(styles=styles))
+        self.assertFalse(self.out.exists())
+
+    def test_library_shared_across_desks_and_separate_from_workspace_and_other_user(self):
+        other = self.root / 'other'
+        other.mkdir()
+        desktop = desk_api.Desk(other, desktop=True)
+        self.addCleanup(desktop.close)
+
+        def request(desk, op='list', **data):
+            return desk.request('export', dict(kind='cad_style_library', op=op, **data))
+
+        initial = request(self.host)
+        self.assertEqual(initial['items'], [])
+        frame = dict(scope='frame', name='Frame 1', data=dict(border='corner', color='#CC2244'))
+        saved = request(desktop, 'save', revision=initial['revision'], **frame)
+        self.assertEqual(request(self.host), saved)
+        self.assertEqual(saved['items'][0]['data']['color'], RED)
+        with self.assertRaises(ValueError):
+            request(self.host, 'save', revision=initial['revision'], **frame)
+        second = request(self.host, 'save', revision=saved['revision'], scope='legend',
+                         name='Frame 1', data=dict(heading='Key'))
+        self.assertEqual(request(desktop), second)
+        self.assertEqual(len(second['items']), 2)
+        for changes in (dict(name='../other'), dict(data={'width': 52}),
+                        dict(scope='layers', data={'TITLE': dict(color=RED)})):
+            with self.assertRaises(ValueError):
+                request(desktop, 'save', revision=second['revision'], **dict(frame, **changes))
+        self.assertEqual(request(self.host), second)
+        with patch.dict(os.environ, {'LOCALAPPDATA': str(self.root / 'another-user')}):
+            self.assertEqual(request(desktop), initial)
+        self.assertEqual(request(self.host), second)
+        final = request(self.host, 'remove', revision=second['revision'], scope='frame', name='frame 1')
+        self.assertEqual(request(desktop), final)
+        self.assertEqual([row['scope'] for row in final['items']], ['legend'])
+        for directory in (other, self.work):
+            self.assertFalse(list(directory.rglob('library.json')))
+
+    def test_sealed_report_styles_preserve_original_svg_title_and_digest_checks(self):
+        # Model and pages come from the actual generator. Stub only project discovery.
+        model = report.open_model()
+        examples = [('plan', 'P01', {}), ('section', 'A–A′', dict(section=True)),
+                    ('planes/B01', 'B01', dict(plane=model.units[0])),
+                    ('detail/00-block-section', 'M00', dict(section=True, detail=True)),
+                    ('detail/01-block-plane', 'M01', dict(plane=15, detail=True))]
+        folder = self.work / self.project
+        prefix = Path(cad.L.GEO).parent
+        records = {}
+        for name, code, opts in examples:
+            path = folder / prefix / (name + '.svg')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            raw = report.geo.plot(model, code=code, **opts).encode('utf8')
+            path.write_bytes(raw)
+            records[path.relative_to(folder).as_posix()] = dict(bytes=len(raw), sha256=sha(raw))
+        baseline = json.dumps(dict(files=records)).encode('utf8')
+        (folder / cad.L.project_check.BASELINE).write_bytes(baseline)
+        pin = sha(baseline)
+        record = dict(ok=True, baseline_sha256=pin, status='study')
+        self.enterContext(patch.object(cad.L, '_source', return_value=(folder, record)))
+        source = dict(type='report', name=self.project, pin=pin)
+        style = dict(frame=dict(banner='New banner', reference='Ref B', color=RED),
+                     legend=dict(heading='Report key', items={'BOUNDARY': dict(sync=True, color=BLUE, label='图例')}))
+        args = self.args(source=source, styles={'PLAN': style})
+        originals = cad._load(self.host, dict(args, styles={}))[0]
+        sheets = cad._load(self.host, args)[0]
+        self.assertEqual(sheets[1:], originals[1:])
+        s = sheets[0]
+        self.assert_geometry(originals[0], s)
+        self.assertEqual(ops(originals[0], 'TITLE'), ops(s, 'TITLE'))
+        self.assertNotIn('New banner', texts(s))
+        self.assertTrue(ops(s, 'BOUNDARY'))
+        self.assertTrue(all(o['color'] == BLUE for o in ops(s, 'BOUNDARY')))
+        view = self.preview(args)
+        self.assertEqual(view['appearance']['family'], 'PLAN')
+        self.assertFalse(view['appearance']['framed'])
+        _, manifest = self.publish(args, view, ['P01'])
+        self.assertEqual(manifest['styled_families'], ['PLAN'])
+        for name, saved in records.items():
+            self.assertEqual(sha((folder / name).read_bytes()), saved['sha256'])
+        plan = folder / prefix / 'plan.svg'
+        plan.write_bytes(plan.read_bytes() + b' ')
+        with self.assertRaises(ValueError):
+            self.call(self.publish_args(args, view))
+        self.assertEqual(texts(s).count('Report key'), 1)
+        self.assertEqual(s['ops'][legend(originals[0], 'BOUNDARY')['text']]['value'], '图例')
 
 
 if __name__ == '__main__':

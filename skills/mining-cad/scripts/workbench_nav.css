@@ -1,0 +1,187 @@
+/* Keep model navigation separate from project selection and from local commands. */
+#app.projectMode #moduleBar{
+  display:grid;grid-template-rows:42px;grid-auto-rows:37px;flex:0 0 auto;width:100%;height:auto;min-height:0;
+  padding:0;gap:0;overflow:visible;background:var(--paper);border:0;box-shadow:0 1px 3px #172b3810
+}
+#moduleBar :is(.wn-main,.wn-sub,.wn-row,.wn-actions,.pc-tabs,.wn-compact){
+  display:flex;align-items:center;min-width:0;height:100%
+}
+#moduleBar :is(.wn-main,.wn-sub){padding-inline:var(--pad);width:100%;gap:8px;border-bottom:1px solid var(--border)}
+#moduleBar .wn-main{justify-content:start}
+#moduleBar .wn-row{gap:2px}
+#moduleBar .wn-row button.wn-chapter{
+  padding:0 clamp(9px,.95vw,19px);font-size:14px;font-weight:500;color:var(--muted);
+  border:0;border-radius:0;position:relative;gap:7px;background:none;flex-shrink:0
+}
+#moduleBar .wn-row button.wn-chapter svg{width:17px;height:17px}
+#moduleBar .wn-row button.wn-chapter:hover{background:var(--tint);color:var(--ink)}
+#moduleBar .wn-row button.chosen{font-weight:650;color:var(--brand);background:var(--sel)}
+#moduleBar .wn-row button.chosen::after{content:"";position:absolute;background:var(--accent);height:3px;inset:auto 0 -1px}
+#moduleBar .wn-actions{flex:none;gap:4px;margin-inline-start:auto}
+#moduleBar :is(.wn-actions,.wn-sub) button{
+  flex:none;height:29px;min-height:0;border:1px solid transparent;border-radius:5px;
+  color:var(--muted);font-size:13px;font-weight:500;padding-inline:9px;gap:6px;margin:0
+}
+#moduleBar :is(.wn-actions,.wn-sub) button:is(:hover,:focus-visible){
+  border-color:var(--border);background:var(--paper);color:var(--ink)
+}
+#moduleBar :is(.wn-actions,.wn-sub) button svg{height:16px;width:16px;display:inline-block}
+#moduleBar .wn-actions .wn-find{background:var(--tint);border-color:var(--border);font-size:12px}
+#moduleBar .wn-find kbd{font:11px "Segoe UI",sans-serif;border:1px solid var(--border);border-radius:4px;padding:0 4px;background:var(--paper);line-height:18px}
+#moduleBar .wn-actions .wn-config{padding-inline:6px}
+#moduleBar .wn-sub{gap:4px;background:var(--tint)}
+#moduleBar .wn-sub .pc-tabs{flex:1 1 auto;margin:0;gap:3px;overflow:hidden}
+#moduleBar .wn-sub .pc-tabs button{color:var(--ink);padding-inline:11px}
+#moduleBar .wn-sub .pc-tabs button.chosen{
+  color:var(--brand);background:var(--paper);border-color:var(--border);box-shadow:var(--elev);font-weight:650
+}
+#moduleBar .wn-sub .pc-tabs button.wn-q{position:relative;margin-inline-end:9px}
+#moduleBar .wn-sub .pc-tabs button.wn-q:not(:last-child)::after{
+  content:"";position:absolute;right:-7px;top:6px;height:15px;border-inline-end:1px solid var(--border)
+}
+#moduleBar .wn-compact{display:none}
+#moduleBar .wn-sub .wn-more{border:1px solid var(--border);padding-inline:7px;background:var(--paper)}
+#moduleBar .wn-compact{position:relative;color:var(--muted);font-size:12px;gap:6px}
+#moduleBar .wn-compact select{
+  display:block;appearance:none;border:1px solid var(--border);border-radius:5px;min-width:0;
+  color:var(--brand);padding:0 25px 0 9px;height:30px;background:var(--sel);font-size:13px;font-weight:650
+}
+#moduleBar .wn-compact option{background:var(--paper);color:var(--ink)}
+#moduleBar .wn-compact svg{display:block;position:absolute;width:14px;height:14px;right:6px;color:var(--brand);pointer-events:none}
+#wnContext{display:flex;align-items:center;margin-inline:5px;gap:5px;white-space:nowrap;max-width:145px;overflow:hidden;font-size:12px;color:var(--head-text)}
+#wnContext span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;min-width:0}
+#wnContext[hidden]{display:none}
+#wnContext::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none;opacity:.72}
+#wnMore{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:7px}
+#wnMore button{padding:12px;display:flex;align-items:flex-start;height:auto;justify-content:start;text-align:start;white-space:normal}
+#wnMore :is(b,small){display:block}
+#wnMore small{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5}
+#wnMore svg{flex:none;margin-block-start:3px}
+.wn-source{font-size:12px;color:var(--muted);line-height:1.5;margin:0 0 9px;overflow-wrap:anywhere}
+#qRoot .wn-draft{padding:.6em;margin-bottom:8px}
+@media(max-width:1350px){
+ #moduleBar .wn-row button.wn-chapter{font-size:13.5px;padding-inline:11px}
+ #moduleBar .wn-find kbd{display:none}
+ #app.projectMode #wnContext{display:none}
+}
+@media(max-width:1099px){
+ #moduleBar .wn-row button.wn-chapter{padding-inline:10px;font-size:13px}
+ #moduleBar .wn-row button.wn-chapter svg,#moduleBar .wn-actions .wn-find span{display:none}
+ #moduleBar .wn-actions .wn-find{padding-inline:6px}
+}
+@media(max-width:870px){
+ #app.projectMode #moduleBar{grid-template-rows:38px;grid-auto-rows:36px}
+ #moduleBar .wn-row{display:none}
+ #moduleBar .wn-compact{display:flex}
+ #moduleBar .wn-actions .wn-find span{display:inline}
+ #moduleBar :is(.wn-main,.wn-sub){padding-inline:10px}
+ #moduleBar .wn-sub .pc-tabs button{padding-inline:9px;font-size:13px}
+}
+@media(max-width:600px){
+ #moduleBar :is(.wn-main,.wn-sub){padding-inline:6px}
+ #moduleBar .wn-actions button,#moduleBar .wn-sub .pc-tabs button{padding-inline:6px;gap:4px}
+ #moduleBar .wn-actions .wn-find span{display:none}
+ #moduleBar .wn-sub .pc-tabs{gap:1px}
+}
+@media(max-width:400px){
+ #moduleBar .wn-compact span,#moduleBar .wn-sub .pc-tabs button svg{display:none}
+ #moduleBar .wn-sub .pc-tabs button{padding-inline:6px}
+ #moduleBar .wn-sub button.wn-more{padding-inline:4px;font-size:12px;gap:2px}
+}
+#moduleBar .wn-main:is(.is-tight) .wn-row{display:none}
+#moduleBar .wn-main.is-tight .wn-compact{display:flex}
+#moduleBar .wn-row{flex:0 1 auto;overflow:hidden}
+#moduleBar .wn-main button.wn-cad{font-size:14px;border:0;flex:none;gap:6px;padding:0 10px;color:var(--ink)}
+#moduleBar .wn-main button.wn-cad svg{width:17px;height:17px}
+#moduleBar .wn-main button.wn-add{
+  flex:none;width:29px;height:29px;min-width:29px;color:var(--ink);padding:0;
+  border-radius:6px;background:var(--paper);border:1px dashed var(--muted)
+}
+#moduleBar .wn-main button.wn-add svg{display:block;width:18px;height:18px}
+#moduleBar .wn-main button.wn-add:is(:focus-visible,:hover){color:var(--brand);border-color:var(--brand);background:var(--sel)}
+#app.projectMode #newBox #wnFull button{font-size:13px;gap:5px;height:31px;color:var(--head-text);padding-inline:9px;white-space:nowrap;background:var(--head-soft)}
+#app.projectMode #newBox #wnFull button.here{color:white;box-shadow:inset 0 -2px var(--ice)}
+#wnFull:empty{display:none}
+#wnMore button[aria-busy=true]{opacity:.75}
+#wnMore button b{font-size:14px}
+#wnMore button small{font-weight:400}
+@media(max-width:1099px){
+  #moduleBar .wn-main button.wn-cad{font-size:13px;padding-inline:8px}
+  #app.projectMode #newBox #wnFull button{font-size:12px;padding-inline:7px}
+}
+@media(max-width:650px){
+  #moduleBar .wn-main button.wn-cad svg,#app.projectMode #newBox #wnFull button svg{display:none}
+  #moduleBar .wn-main button.wn-cad{padding-inline:3px;font-size:13px}
+  #moduleBar .wn-main{gap:6px}
+  #app.projectMode #newBox #wnFull button{padding-inline:5px}
+}
+@media(max-width:420px){
+  #moduleBar .wn-main{gap:4px}
+  #moduleBar .wn-compact span{display:none}
+  #moduleBar .wn-actions{gap:1px}
+  #moduleBar .wn-compact select{font-size:12px;padding-left:6px;padding-right:21px}
+  #moduleBar .wn-main .wn-actions button{padding:0 5px}
+}
+
+/* The current design's tools sit beside the scheme when there is room. */
+#moduleBar .wn-main nav.wn-row{margin:0;padding:0;border-radius:0;background:transparent;width:auto;order:0}
+#moduleBar .wn-main nav.wn-row .wn-chapter{border-radius:0}
+#moduleBar .wn-sub .pc-tabs button.wn-q,#wnToolsSlot .pc-tabs button.wn-q{font-weight:600}
+#wnToolsSlot{flex:1 1 auto;min-width:0;display:flex;overflow:hidden}
+#wnToolsSlot:empty{display:none}
+#wnToolsSlot .wn-sub,#wnToolsSlot .pc-tabs{display:flex;align-items:center;min-width:0;gap:2px}
+#wnToolsSlot .wn-sub{border-left:1px solid var(--border);margin-left:7px;padding-left:9px;flex:1 1 auto}
+#wnToolsSlot .pc-tabs{overflow:hidden}
+#wnToolsSlot button{
+  flex:0 0 auto;border:1px solid transparent;background:none;border-radius:6px;
+  font-size:13px!important;padding-inline:9px;gap:6px;white-space:nowrap;color:var(--ink)
+}
+#wnToolsSlot button svg{height:16px;width:16px}
+#wnToolsSlot button:hover,#wnToolsSlot button.chosen,#wnToolsSlot button.wn-more{background:var(--paper);border-color:var(--border);color:var(--brand)}
+#wnToolsSlot button[hidden]{display:none!important}
+#bar:has(#wnStrip) :is(.spacer,#subtitle){display:none}
+#bar:has(#wnStrip) #picker{max-width:245px}
+#bar:has(#wnStrip) :is(#stateButtons,#cadModes){flex-shrink:0}
+#app.projectMode:has(#wnStrip [data-do=pc-history]:not([hidden])) #stateButtons [data-do=history]{display:none}
+#app.projectMode :is(.wn-picker,button).wn-added{outline:2px solid var(--accent);outline-offset:-2px}
+#app.projectMode #wnMore button>span{flex:1}
+#wnMore button[aria-busy=true]{background:var(--sel)}
+#app.projectMode #wnMore button>svg{color:var(--muted)}
+#app.projectMode #wnMore button:hover>svg{color:var(--brand)}
+#app.projectMode #wnMore button{min-width:0}
+#app.projectMode #wnMore button small{max-width:100%;overflow-wrap:anywhere}
+@media(min-width:1220px) and (max-width:1375px){
+ #wnToolsSlot button{font-size:12px!important;padding-inline:6px;gap:5px}
+ #wnToolsSlot .wn-sub{padding-inline-start:5px;margin-inline-start:3px}
+ #bar:has(#wnStrip) #picker{max-width:210px}
+}
+@media(max-width:700px){
+  #app.projectMode #newBox>[data-do=pc-new],#app.projectMode #bar #add{
+    width:auto;gap:0;padding:3px 6px;flex-shrink:0;height:30px;font-size:12px;white-space:nowrap
+  }
+  #app.projectMode #newBox>[data-do=pc-new] svg,#app.projectMode #bar #add svg{display:none}
+  #app.projectMode #newBox>[data-do=pc-new] span,#app.projectMode #bar #add span{display:inline}
+  #app.projectMode #newBox>[data-do=pc-new]{background:transparent}
+  #app.projectMode #bar #picker select{min-width:0}
+  #app.projectMode #bar #picker{flex:1 1 0;min-width:0}
+  #app.projectMode #wnFull button{min-height:30px}
+}
+@media(max-width:500px){
+  #app.projectMode .wn-compact{flex:1 1 auto;max-width:168px;min-width:0}
+  #app.projectMode .wn-compact select{flex:1 1 auto;min-width:0;width:100%}
+  #app.projectMode #newBox{gap:3px}
+}
+@media(max-width:440px){
+  #app.projectMode>header .brand{display:none}
+  #app.projectMode #bar #stateButtons button{padding-inline:5px}
+}
+@media(max-width:375px){
+  #app.projectMode>header>[data-do=help]{display:none}
+  #app.projectMode #bar #stateButtons button{font-size:11px;padding-inline:4px}
+  #app.projectMode #bar #stateButtons{gap:2px}
+}
+
+
+/* Project names can be up to 80 characters, including unbroken drawing identifiers. */
+#dialog .dhead h2,#dialog #dialogTitle{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+#dialog .dhead>button[data-do=close]{flex-shrink:0}

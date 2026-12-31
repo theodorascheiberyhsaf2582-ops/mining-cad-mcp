@@ -276,8 +276,8 @@ def start_guard(app, wait=False):
 
 def check_app(app):
     manifest = json.loads(read(app/'checksums.json', 8*1024**2))
-    require(manifest.get('version') == '2.9.16' and manifest.get('patch') == '2.9.16-r7',
-            '请先完成工作台 2.9.16-r7 更新。')
+    require(manifest.get('version') == '2.9.16' and manifest.get('patch') == '2.9.16-r8',
+            '请先完成工作台 2.9.16-r8 更新。')
     protected = ('sync_store.py', 'native_geometry.py', 'native_cab.py', 'view_dxf.py')
     for key in (PY, EXE, API+'/desk_api.py', API+'/project_shelf.py', API+'/project_modules.py',
                 'examples/dual/terrain.py', *('skills/3dmine-control/scripts/'+x for x in protected)):

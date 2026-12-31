@@ -128,6 +128,17 @@ def _face_names():
     return names
 
 
+def require_plot_glyphs(value, field):
+    """Catch missing custom lettering before a preview, library write or PDF export."""
+    from reportlab.pdfbase import pdfmetrics
+    with _LOCK:
+        maps=[pdfmetrics.getFont(name).face.charToGlyph for name in _face_names()]
+        missing=next((c for c in value if any(not m.get(ord(c)) for m in maps)),None)
+    if missing is not None:
+        hint='直径可用 Φ 表示。' if missing=='⌀' else '请改用其他文字。'
+        raise ValueError(f'{field}中的「{missing}」(U+{ord(missing):04X}) 无法用随附 PDF 字体打印。{hint}')
+
+
 def text_width(value,size,bold=False):
     from reportlab.pdfbase import pdfmetrics
     with _LOCK:
@@ -189,6 +200,7 @@ _PREVIEW_PATHS={
     'pit_cut':frozenset('PIT_SEC_TERRAIN PIT_SEC_SLOPE PIT_SEC_BENCH PIT_SEC_ROAD PIT_SEC_FLOOR'.split()),
     'mine':frozenset('LEVEL_AXIS RAMP_AXIS FOCUS_AXIS DRIFT_BOUNDARY FOCUS_BOUNDARY'.split()),
     'section':frozenset(['SECTION_PROFILE']),
+    'vent':frozenset(['VENT_AXIS','VENT_FOCUS']),
     'road':frozenset('TERRAIN_20M ALIGNMENT PAVEMENT_EDGE'.split()),
     'cross':frozenset(['DESIGN_LINE','EXISTING_GROUND']),
 }
@@ -197,6 +209,7 @@ _PREVIEW_CENTRES={
     'pit_cut':frozenset(),
     'mine':frozenset(['FOCUS_NODE','JUNCTION','VERTICAL']),
     'section':frozenset(['SECTION_POINT','SECTION_ORIGIN']),
+    'vent':frozenset(),
     'road':frozenset(['SELECTED','OPEN_END']),
     'cross':frozenset(['DESIGN_VERTEX','CENTER','ENDPOINT','GAP_POINT']),
 }
@@ -210,6 +223,7 @@ def _preview_measure(sheet,ops):
     elif code=='OP-02':kind='pit_cut'
     elif code in ('UG-01','UG-02'):kind='mine'
     elif code=='UG-03':kind='section'
+    elif code=='UG-04':kind='vent'
     elif code=='RD-01':kind='road'
     elif re.fullmatch(r'RD-02(?:-[0-9]{4,8})?',code):kind='cross'
     else:return None
@@ -238,7 +252,9 @@ def _preview_measure(sheet,ops):
         stamps=[o['value'] for o in ops if o['layer']=='PIT_SECTION_ID' and o['type']=='text']
         if not (isinstance(cut,dict) and cut.get('north')==1000 and stamps==['N=1000 m'] and
                 (l,t,r,b)==(34,42,305,144)):return None
-    for label,x,y in ((axes[1],14,39),(axes[0],r,b+12 if kind=='pit_cut' else 260)):
+    if kind=='vent' and (l,t,r,b)!=(34,44,305,168):return None
+    hpos=(280,39) if kind=='vent' else (r,b+12 if kind=='pit_cut' else 260)
+    for label,x,y in ((axes[1],14,39),(axes[0],*hpos)):
         if not any(o['value']==label+' / m' and abs(o['x']-x)<1e-6 and abs(o['y']-y)<1e-6
                    for o in grid):return None
     # Recompute the coordinates printed at the bottom and left of the model grid.
