@@ -8,6 +8,7 @@ module.exports=function intake(api,reader){
   const modal=$('openLocal'),input=$('kitFiles'),open=$('kitOpen'),button=$('kitChoose');
   const msg=$('kitMessage'),drop=$('kitDrop'),pin=$('kitPin'),cancel=$('kitCancel');
   const form=$('kitBody'),details=$('kitDetails');
+  const occupied=()=>$('notebook').open||$('diffDialog').open;
   let busy=false,urls=[];
   function status(message='',problem=false){
     msg.classList.toggle('issue',problem);msg.textContent=message;msg.hidden=!message;
@@ -17,7 +18,7 @@ module.exports=function intake(api,reader){
     form.setAttribute('aria-busy',String(value));
   }
   function show(){
-    if(busy||$('notebook').open||!current()||modal.open)return;
+    if(busy||occupied()||!current()||modal.open)return;
     files(false);rail(false);status();
     pin.value='';input.value='';
     const kit=current();
@@ -52,11 +53,11 @@ module.exports=function intake(api,reader){
     toast('已打开 '+kit.sheets.length+' 张 · '+(kit.pinned?'独立摘要一致':'文件与清单一致'));
   }
   async function accept(list){
-    if(busy||!list.length||$('notebook').open||current()&&!modal.open)return;
+    if(busy||!list.length||occupied()||current()&&!modal.open)return;
     lock(true);status('正在核对所选图册…');
     try{
       const kit=await loader.parseFiles(list,pin.value,t=>status(t));
-      if($('notebook').open||current()&&!modal.open)throw Error('打开方式已经改变，请重新选择图册。');
+      if(occupied()||current()&&!modal.open)throw Error('打开方式已经改变，请重新选择图册。');
       replace(kit);
     }catch(error){
       const why=String(error.message||'');
@@ -80,7 +81,7 @@ module.exports=function intake(api,reader){
       const transfer=e.dataTransfer;
       if(!transfer||(!transfer.types.includes('Files')&&kind!=='dragleave'))return;
       e.preventDefault();
-      if(busy||$('notebook').open){
+      if(busy||occupied()){
         if(kind==='dragover'||kind==='dragenter')transfer.dropEffect='none';
         depth=0;drop.classList.remove('over');return;
       }

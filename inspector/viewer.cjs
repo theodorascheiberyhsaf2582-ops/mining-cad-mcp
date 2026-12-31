@@ -10,7 +10,7 @@ function startViewer(c,connect,installReadings){
   const svg=(tag,data={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(data))attr(n,k,v);return n};
   const icon=id=>{const node=svg('svg',{class:'ic','aria-hidden':'true'});node.append(svg('use',{href:'#i-'+id}));return node};
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
-  const fixed=(n,dp=3)=>(Math.abs(n)<.5/10**dp?0:n).toFixed(dp);
+  const fixed=c.metres;
   const fmt=bytes=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.ceil(bytes/1024)+' KB';
   const openRail=matchMedia('(max-width:880px)');
   const board=$('board'),paper=$('paper'),art=$('art'),overlay=$('overlay');
@@ -353,7 +353,10 @@ function startViewer(c,connect,installReadings){
     $('desk').classList.toggle('inTool',measuring);
     $('strip').hidden=$('frameNote').hidden=!measuring;
     put('frameNote',s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
-    pressed('pan',!measuring);pressed('measure',measuring);overlayDraw();
+    pressed('pan',!measuring);pressed('measure',measuring);
+    // The mobile facts panel changes the board bounds before ResizeObserver runs.
+    if(board.clientWidth!==width||board.clientHeight!==height)resize();
+    else overlayDraw();
   }
   function renderHint(dist){
     if(!measuring)return;
@@ -539,7 +542,7 @@ function startViewer(c,connect,installReadings){
       if(e.key==='/'&&!document.fullscreenElement){e.preventDefault();rail(true,true);return}
       if($('rail').classList.contains('on')||!$('files').hidden)return;
       const k=e.key.toLowerCase();
-      const action={pageup:'previous',pagedown:'next',m:'measure',i:'inspect',r:'notes',h:'pan',l:'layerBtn',b:'mono',f:'whole',
+      const action={pageup:'previous',pagedown:'next',m:'measure',i:'inspect',r:'notes',d:'diffOpen',h:'pan',l:'layerBtn',b:'mono',f:'whole',
                    g:'map','+':'zoomIn','=':'zoomIn','-':'zoomOut','0':'whole'}[k];
       if(action){e.preventDefault();$(action).click();return}
       if(/^[1-9]$/.test(k)&&Number(k)<=sheets.length){e.preventDefault();if(Number(k)-1!==idx)select(Number(k)-1);return}
@@ -552,7 +555,7 @@ function startViewer(c,connect,installReadings){
   }
   try{
     c.check(globalThis.crypto?.subtle,'请使用近期版本的 Chrome 或 Edge 打开此文件。');
-    reviewer=installReadings?.({c,svg,icon,make,layerTitle,toast,mode,unmark,select,panel,applyLayers,files,
+    reviewer=installReadings?.({c,resize,svg,icon,make,fixed,rail,layerTitle,toast,mode,unmark,select,panel,applyLayers,files,
       get:()=>({doc,s,scale,measuring,measure}),
       fitObjects(points){
         if(!points.length)return;

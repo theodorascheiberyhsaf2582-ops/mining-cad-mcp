@@ -68,7 +68,7 @@
  .noteData b{font-size:14px}
 }
 @media(max-width:389px){
- #bar button{min-width:27px;width:clamp(27px,8.6vw,31px)}
+ #bar button{min-width:25px;width:clamp(25px,8.6vw,31px)}
  #bar{padding-inline:2px;gap:1px}
  #bar .cluster.zoom{margin-inline:0}
  .noteAction button:first-child svg,#csv svg{display:none}
@@ -83,3 +83,18 @@
 @media(max-width:680px) and (min-height:560px) and (max-aspect-ratio:4/5){
  #desk.inspecting #infoLine:after{content:"点选图线或轮廓"}
 }
+
+#loadNotes{border:1px solid #a7c9c6;color:#0b675f;min-height:36px}
+#notebook .recordActions{gap:6px;flex-wrap:wrap}
+#mergeNotes{margin-left:auto;background:#08756a;color:white;min-height:36px;padding-inline:13px}
+#bookStatus.checked{background:#e4f5ef;color:#095f56}
+#mergeNotes:hover:not(:disabled){background:#095f56}
+#notebook [hidden]{display:none!important}
+#noteList[inert]{opacity:.62}
+@media(max-width:445px){
+ #notebook .recordActions{padding:8px;gap:4px}
+ #notebook .recordActions button{font-size:12px;min-width:0;padding-inline:6px}
+ #notebook .recordActions #csv svg{display:none}
+ #bookStatus{padding:8px 12px;gap:5px}
+}
+@media(max-height:440px){#notebook .recordActions{padding-block:4px}}

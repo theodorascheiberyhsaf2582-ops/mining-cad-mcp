@@ -1,0 +1,114 @@
+#diffOpen{height:38px;color:#065d53;background:#e3f4ef}
+#diffOpen:hover{background:#ccefe4}
+#diffDialog{max-width:none;max-height:calc(100dvh - 24px);width:min(545px,100vw - 20px);border:0;padding:0;border-radius:14px;color:var(--ink);overscroll-behavior:contain;box-shadow:0 8px 42px #0c30354d}
+#diffDialog.wide{width:min(1470px,100vw - 44px);height:min(960px,100dvh - 44px);overflow:hidden}
+#diffDialog[open]{display:flex;flex-direction:column}
+.diffTop,.diffBottom,.diffLegend,.diffStep,.diffTools{display:flex;align-items:center;gap:8px}
+.diffTop,.diffBottom{background:white;padding:12px 17px;flex:none}
+.diffTop{border-bottom:1px solid var(--edge)}
+.diffTop h2{margin:0;font-size:17px;white-space:nowrap}
+#diffName{color:#52686f;flex:1;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:13px}
+#diffSheets{color:var(--ink);font:600 14px var(--mono);background:#f2f7f6;border:1px solid var(--edge);border-radius:7px;min-height:33px;padding:0 5px;max-width:35vw}
+#diffReplace,#diffBack{color:#00685d;border:1px solid #b2cfca}
+#diffStart{padding:16px 22px 18px;overflow:auto}
+#diffOriginal{font-weight:600;overflow-wrap:anywhere}
+#diffDrop{background:#f2faf7;border:1px dashed #9abeb7;border-radius:12px;display:grid;justify-items:center;text-align:center;padding:20px 15px;margin:16px auto}
+#diffDrop.over{border-color:#07736b;background:#d0f1e8}
+#diffDrop .ic{width:32px;height:32px;color:#08756a}
+#diffDrop strong{font-size:18px;margin:10px 0 3px}
+#diffGuide,.diffHint{font-size:13px;color:#516971;margin:5px 0;overflow-wrap:anywhere}
+#diffChoose,#diffCsv{color:white;background:#087469;min-height:37px;padding-inline:16px}
+#diffChoose{margin-top:12px}
+#diffCsv:hover,#diffChoose:hover{background:#075b53}
+#diffPin{width:100%;background:#fff;border:1px solid #c4d6d3;padding:10px;margin:7px 0 2px;font:13px var(--mono);border-radius:7px}
+#diffMsg,#diffState{color:#804119;background:#fff3e7;padding:10px;font-size:13px;overflow-wrap:anywhere;border-radius:7px;margin:8px 0}
+#diffResult{min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr) 326px;grid-template-rows:minmax(0,1fr) auto}
+.diffView{min-width:0;min-height:0;position:relative;background:#122e38}
+#diffCanvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+#diffCanvas:active{cursor:grabbing}
+.diffTools{position:absolute;right:15px;top:14px;gap:2px;padding:3px;border:1px solid #82b4b959;border-radius:9px;background:#08252de6;color:#e1eeee}
+.diffTools button:hover:not(:disabled){background:#214852}
+#diffFocus{color:#87f0dc}
+#diffPanel{padding:17px 18px;overflow:auto;font-size:13px;overscroll-behavior:contain}
+.diffLegend{gap:6px;margin-bottom:15px}
+.diffLegend button{border:1px solid #cbd9d7;flex:1;display:flex;flex-wrap:wrap;font-size:12px;padding:9px 3px;gap:4px;min-width:0;background:white;color:#31474c}
+.diffLegend button:not(:disabled)[aria-pressed=false]{background:#edf1f2;color:#66787d;text-decoration:line-through}
+.diffLegend button:disabled{opacity:1;background:#f2f5f6;border-color:#e5ebec;color:#637b82}
+.diffLegend button[aria-pressed=true]:hover{background:#f1f7f6}
+.diffLegend button b{font:600 20px var(--mono);width:100%;text-align:center}
+.diffLegend i{display:block;width:14px;border-top:3px solid #879a9e}
+#diffA i{border-color:#c56415}
+#diffB i{border-top:3px dashed #03867c}
+#diffA[aria-pressed=true]{background:#fff5e9;color:#98430b;border-color:#e3baa0}
+#diffB[aria-pressed=true]{background:#e2f7f2;color:#006152;border-color:#85c7be}
+.diffStep{justify-content:space-between;border-block:1px solid var(--edge);padding:5px 0}
+#diffIndex{font-size:13px;min-width:0}
+#diffInfo{padding:14px 0;line-height:1.75;overflow-wrap:anywhere;color:#405b61}
+#diffInfo strong{display:block;font-size:14px;color:#183e45}
+#diffInfo p,#diffDetails p{margin:3px 0}
+#diffSection table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right}
+#diffSection td,#diffSection th{padding:7px 4px;border-bottom:1px solid #e1ebeb;overflow-wrap:anywhere}
+#diffSection tr>*:first-child{text-align:left;color:#51686d}
+#diffSection tr>*:nth-child(2){color:#994915}
+#diffSection tr>*:nth-child(3){color:#006f66}
+#diffSection tr>*:last-child{font-weight:600}
+#diffSection small{display:block;color:#53686d;margin-top:8px;font-size:12px}
+#diffDetails{margin-top:14px;color:#536a70;overflow-wrap:anywhere}
+#diffDetails summary{color:#076b62;cursor:pointer;padding:4px 0}
+#diffDigests code{display:block;user-select:all;color:#26474b;margin:3px 0 7px;font:12px/1.5 var(--mono)}
+.diffBottom{grid-column:1/-1;border-top:1px solid var(--edge);padding:10px 18px;justify-content:space-between;color:#51666c;font-size:13px}
+@media(max-width:1030px){
+ #diffOpen{width:34px;min-width:34px;min-height:34px;height:34px;padding:0}
+ #diffOpen span{display:none}
+}
+@media(max-width:930px),(max-height:590px){
+ #diffDialog.wide{max-height:100dvh;width:100vw;height:100dvh;border-radius:0}
+ #diffResult{grid-template-columns:minmax(0,1fr) 280px}
+ #diffPanel{padding:10px}
+ #diffSection td,#diffSection th{font-size:12px;padding:4px 2px}
+ .diffTop,.diffBottom{padding:7px 12px}
+ .diffTools{top:6px;right:6px;gap:0;padding:1px;font-size:12px}
+ .diffTools button{min-height:31px;padding:0 6px}
+}
+@media(max-width:680px){
+ #diffName{font-size:12px}
+ .diffTop{gap:5px;padding:5px 8px}
+ .diffTop h2{font-size:15px}
+ #diffResult{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(102px,1.24fr) minmax(74px,1fr) auto}
+ #diffPanel{padding:8px 12px}
+ .diffLegend{margin-bottom:6px}
+ .diffLegend button{padding:4px 1px}
+ .diffLegend button b{font-size:16px}
+ .diffStep{padding:0}
+ #diffInfo{padding:6px 0}
+ .diffBottom{font-size:12px;padding:6px 10px}
+ #diffCsv,#diffReplace{padding:0 8px;font-size:12px}
+ #diffStart{padding:12px 15px}
+ #diffDrop{padding:12px 10px;margin:10px auto}
+}
+@media(max-width:500px){
+ #diffOpen{min-width:30px;width:30px}
+ #diffOpen svg{display:none}
+ #diffOpen span{display:inline;font-size:12px}
+ #diffSheets{font-size:11px;max-width:38vw}
+ #diffDialog.wide .diffTop:has(#diffSheets:not([hidden])){display:grid;grid-template-columns:1fr auto auto auto}
+ #diffDialog.wide .diffTop:has(#diffSheets:not([hidden])) #diffName{grid-row:2;grid-column:1/-1;line-height:1.15}
+ #diffDialog.wide .diffTop:has(#diffSheets:not([hidden])) #diffSheets{grid-column:2}
+ #diffDialog.wide .diffTop:has(#diffSheets:not([hidden])) #diffReplace{grid-column:3}
+ #diffDialog.wide .diffTop:has(#diffSheets:not([hidden])) #diffClose{grid-column:4}
+ #diffDialog.wide .diffTop h2{font-size:0}
+ #diffDialog.wide .diffTop h2:after{content:"比图";font-size:15px}
+ header #download{margin:0}
+}
+@media(max-width:360px){
+ header{gap:2px;padding-inline:4px}
+ #desk header #code{font-size:10px;padding:3px}
+ .diffLegend button i{width:11px}
+}
+@media(max-width:680px) and (max-height:400px){
+ .diffTop,.diffBottom{padding-block:3px}
+ #diffPanel{padding:6px}
+ .diffLegend button b{width:auto}
+ .diffLegend button{flex-wrap:nowrap;font-size:11px}
+ .diffLegend button i{display:none}
+}

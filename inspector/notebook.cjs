@@ -71,5 +71,5 @@ module.exports=function notes(){
     }
     return '\uFEFF'+lines.join('\r\n')+'\r\n';
   }
-  return {identity,csv};
+  return {identity,csv,decimal,text};
 };

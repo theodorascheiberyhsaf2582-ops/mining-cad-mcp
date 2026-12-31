@@ -14,6 +14,10 @@ test('the reader starts without documents and cannot connect or load embedded ex
  a.match(html,/<g id="art" class="art"><\/g>/);
  a.match(html,/<ol id="noteList"><\/ol>/);
  a.match(html,/<input id="kitFiles" type="file" multiple/);
+ a.match(html,/<canvas id="diffCanvas"[^>]*><\/canvas>/);
+ a.match(html,/<select hidden id="diffSheets"[^>]*><\/select>/);
+ a.match(html,/<input hidden id="diffFiles"[^>]* type="file" multiple/);
+ a.match(html,/<input type="file" id="csvFile" hidden/);
  a.doesNotMatch(html,/base64,|id="payload"|[A-Za-z0-9+/]{256,}|\.3dp\b|[a-f0-9]{64}/i);
  a.doesNotMatch(source,/atob\b|DecompressionStream|XMLHttpRequest|WebSocket|postMessage|fetch\s*\(|localStorage|sessionStorage|indexedDB|document\.cookie/);
  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
@@ -22,10 +26,10 @@ test('the reader starts without documents and cannot connect or load embedded ex
  new vm.Script(source);
 });
 test('reader does not accept a dropped document while the measurement dialog owns the page',()=>{
- const handlers={},book={open:true};
+ const handlers={},book={open:true},diff={open:false};
  let switches=0,reads=0,prevented=0;
  const stub={classList:{add(){},remove(){},toggle(){}},addEventListener(){},setAttribute(){}};
- const doc={getElementById:id=>id==='notebook'?book:stub,addEventListener:(kind,fn)=>{handlers[kind]=fn}};
+ const doc={getElementById:id=>id==='notebook'?book:id==='diffDialog'?diff:stub,addEventListener:(kind,fn)=>{handlers[kind]=fn}};
  const panel=vm.runInNewContext('('+String(require('./intake.cjs'))+')',{document:doc,addEventListener(){}});
  panel({current:()=>null,load:()=>switches++},()=>({parseFiles(){reads++;throw Error('unexpected read')}}));
  const transfer={types:['Files'],files:[{}],dropEffect:'copy'};
@@ -34,7 +38,12 @@ test('reader does not accept a dropped document while the measurement dialog own
  }
  a.equal(prevented,3);a.equal(transfer.dropEffect,'none');
  a.equal(reads,0);a.equal(switches,0);
- book.open=false;handlers.dragover({dataTransfer:transfer,preventDefault(){}});
+ book.open=false;diff.open=true;
+ for(const type of ['dragenter','dragover','drop']){
+   handlers[type]({dataTransfer:transfer,preventDefault(){prevented++}});
+ }
+ a.equal(prevented,6);a.equal(reads,0);a.equal(switches,0);
+ diff.open=false;handlers.dragover({dataTransfer:transfer,preventDefault(){}});
  a.equal(transfer.dropEffect,'copy');
 });
 

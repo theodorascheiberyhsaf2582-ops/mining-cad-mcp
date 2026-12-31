@@ -1,0 +1,55 @@
+<dialog id="diffDialog" aria-labelledby="diffHeading">
+ <div class="diffTop">
+  <h2 id="diffHeading">叠图对比</h2><span id="diffName"></span>
+  <select hidden id="diffSheets" aria-label="切换比对图号"></select>
+  <button id="diffReplace" hidden>换对照图</button>
+  <button id="diffClose" aria-label="关闭比图" class="icon"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+ </div>
+ <div id="diffStart">
+  <div id="diffOriginal"></div>
+  <div id="diffDrop">
+   <svg class="ic" aria-hidden="true"><use href="#i-diff"/></svg>
+   <strong>拖入另一版的整套文件</strong>
+   <p id="diffGuide"></p>
+   <button id="diffChoose">选择对照图册</button>
+   <input hidden id="diffFiles" aria-label="对照图册文件" type="file" multiple accept=".dxf,.dwg,.json,.pdf,.csv">
+  </div>
+  <label for="diffPin">对照图册的清单 SHA-256 <small>可选</small></label>
+  <input id="diffPin" autocomplete="off" spellcheck="false" maxlength="68" placeholder="另行保存的 64 位摘要">
+  <p id="diffMsg" role="status" hidden></p>
+  <p class="diffHint">在工作台的单次导出目录中全选，含清单、DXF、PDF 和附属文件。留空时仅核对文件与清单。请使用可信图纸。</p>
+  <button id="diffBack" hidden>返回上次比图</button>
+ </div>
+ <div id="diffResult" hidden>
+  <div class="diffView">
+   <canvas id="diffCanvas" tabindex="0" aria-label="二维叠图，可用方向键平移，加减号缩放"></canvas>
+   <div class="diffTools">
+    <button id="diffMinus" class="icon" aria-label="缩小"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
+    <button id="diffPlus" class="icon" aria-label="放大"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <button id="diffFull" title="显示全部图线（0）">全图</button>
+    <button id="diffFocus" title="将当前选择或全部差异放大到窗口">看差异</button>
+   </div>
+  </div>
+  <div id="diffPanel" aria-label="比图结果">
+   <div class="diffLegend">
+    <button id="diffA"><i></i>仅本图<b></b></button>
+    <button id="diffB"><i></i>仅对照<b></b></button>
+    <button id="diffCommon"><i></i>两图共有<b></b></button>
+   </div>
+   <div class="diffStep">
+    <button id="diffPrev" class="icon" aria-label="上一条差异" title="上一条差异（Page Up）"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button>
+    <button id="diffIndex" title="取消选择，显示全部差异"></button>
+    <button id="diffNext" class="icon" aria-label="下一条差异" title="下一条差异（Page Down）"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+   </div>
+   <div id="diffInfo" aria-live="polite"></div>
+   <div id="diffSection"></div>
+   <details id="diffDetails">
+    <summary>原图摘要与比对范围</summary>
+    <div id="diffDigests"></div>
+    <p>只比对米制主图中可量的二维图线，按图层、开闭状态和顶点序列配对。逐轴取整到 0.000001 m。忽略方向、闭合起点、标注和颜色。请另行核实坐标基准及工程含义。</p>
+   </details>
+   <p id="diffState" role="status" hidden></p>
+  </div>
+  <div class="diffBottom"><span id="diffSummary"></span><button id="diffCsv" title="导出本页全部未配对图线">导出差异 CSV</button></div>
+ </div>
+</dialog>

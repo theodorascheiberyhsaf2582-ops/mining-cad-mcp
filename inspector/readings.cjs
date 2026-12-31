@@ -1,17 +1,19 @@
 'use strict';
 // Standalone review tools. The notebook belongs to a single checked drawing set.
 // A download is created only when the user presses the CSV button.
-module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
+module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory,inputFactory,recordFactory,compareFactory){
   'use strict';
   const {c,svg,icon,make,layerTitle,toast,mode,unmark,select,panel,applyLayers,files,fitObjects,restorePair,get}=ctx;
   const $=id=>document.getElementById(id);
   const meters=inspectFactory(c),notes=notebookFactory();
-  // Keep only removed records of the current edit sequence, in memory only.
+  const reader=inputFactory(notes),records=recordFactory(c,meters,notes,layerTitle);
+  const diff=compareFactory(ctx,meters,notes);
+  let generation=0,loading=false,pending=null;
+  // Structural edits can be undone within this in-memory record list.
   const undo=new WeakMap();
   const ledger=new Map(),book=$('notebook'),list=$('noteList'),bar=$('objectBar');
   const art=$('objectHilite'),pick=$('inspect'),op=$('objectText');
-  const number=x=>Math.abs(x)>0&&Math.abs(x)<.0005?x.toPrecision(3):
-    new Intl.NumberFormat('en-US',{minimumFractionDigits:3,maximumFractionDigits:3}).format(x===0?0:x);
+  const number=x=>c.metres(x,true);
   const xy=(a,axes)=>axes[0]+' '+number(a[0])+'   '+axes[1]+' '+number(a[1]);
   let active=false,current=null,hits=[],which=0,catalog=[],page=null,doc=null;
   let rows=[],confirmClear=false,downloadUrl=null;
@@ -23,10 +25,11 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
     $('notes').setAttribute('aria-label','测量记录，共 '+rows.length+' 条');
   }
   function change(){
+    diff.change();
     const g=get();
     if(g.doc!==doc){
       // Reset confirmation synchronously, before installing another ledger.
-      if(book.open){arm(false);list.replaceChildren();book.close()}
+      if(book.open){cancelImport();arm(false);list.replaceChildren();book.close()}
       doc=g.doc;
       const id=doc.seal;
       if(!ledger.has(id))ledger.set(id,[]);
@@ -69,14 +72,7 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
     bar.hidden=false;
     $('frameNote').hidden=false;
     put($('frameNote'),page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
-    reset();$('board').focus({preventScroll:true});
-  }
-  function context(item){
-    if(item.layer==='ALIGNMENT')return '路线中线二维折线长，与首尾桩号差分开读取';
-    if(page.code.startsWith('RD-02'))return '偏距与高程断面内的二维读数';
-    if(page.code==='UG-03')return '巷道局部 U、V 坐标';
-    if(page.code.startsWith('UG-'))return '平面投影，不含高差';
-    return '平面投影';
+    reset();ctx.resize();$('board').focus({preventScroll:true});
   }
   function label(row){
     if(row.kind==='perimeter')return '周长';
@@ -85,20 +81,9 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
     if(row.code==='UG-03'||row.code.startsWith('RD-02'))return '断面线长';
     return '投影长度';
   }
-  function entity(item){
-    const a=meters.measure(page.model,item);
-    if(!a.start||!a.end||a.vertices<2||!Number.isFinite(a.length)||a.length<=0)return null;
-    const kind=a.closed?'perimeter':'line';
-    return {...base(),index:item.index,kind,layer:item.layer,
-      start:a.start,end:a.end,vertices:a.vertices,length:a.length,area:a.area,
-      reason:[context(item),a.closed&&a.area===null?a.reason:''].filter(Boolean).join(' · ')};
-  }
-  function base(){
-    return {project:page.project,code:page.code,title:page.title,axes:c.axes(page.code),sha256:page.files.dxf.digest};
-  }
   function show(){
     const item=hits[which];if(!item)return;
-    const row=entity(item);
+    const row=records.entity(page,item);
     if(!row){reset('图线过短或超出范围，请重新选择。');return}
     current={item,row};
     art.replaceChildren();
@@ -127,41 +112,106 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
     which=Math.max(0,hits.findIndex(h=>h.index===current.row.index));controls();
   }
   function add(row,marks){
-    const id=notes.identity(row);
-    if(rows.some(r=>notes.identity(r.row)===id)){toast('本册已记录这一项');return}
+    const id=records.id(row,marks);
+    if(rows.some(r=>records.id(r.row,r.marks)===id)){toast('本册已记录这一项');return}
     if(rows.length>=500){toast('已记录 500 条，请先导出 CSV 再清空本册。');return}
     undo.delete(rows);rows.push({row,marks});badge();toast('已加入本册记录 · 共 '+rows.length+' 条');
   }
   function savePair(){
     const {measuring,measure}=get();if(!measuring||measure.length!==2)return;
-    const [a,b]=measure;
-    const d=c.distance(page.model,a.p,b.p);if(!d)return;
-    const start=c.world(page.model,a.p),end=c.world(page.model,b.p);
-    const describe=r=>r.layer?'捕捉 '+layerTitle(r.layer):'自由选点';
-    const reason=[context({}),describe(a)+' 至 '+describe(b)].join(' · ');
-    add({...base(),kind:'pair',index:null,layer:'POINT_PAIR',start,end,length:d.length,area:null,vertices:2,reason},
-      measure.map(r=>({p:r.p.slice(),layer:r.layer})));
+    const rec=records.pair(page,...measure);
+    if(rec)add(rec.row,rec.marks);
   }
   function feedback(message=''){
-    const count=confirmClear?0:undo.get(rows)?.at(-1)?.removed.length||0;
-    put($('bookMsg'),message||(count?'已移除 '+count+' 条记录。':''));
-    $('bookStatus').hidden=!message&&!count;$('undoNotes').hidden=!count;
+    const last=confirmClear||loading||pending?null:undo.get(rows)?.at(-1);
+    const fallback=last?.added?'已导入 '+last.added+' 条记录。':
+      last?.removed?'已移除 '+last.removed.length+' 条记录。':'';
+    put($('bookMsg'),message||fallback);
+    $('bookStatus').hidden=!message&&!last;$('undoNotes').hidden=!last;
+    put($('undoNotes'),last?.added?'撤销导入':'撤销移除');
+    $('bookStatus').classList.toggle('checked',!!pending||!!last?.added&&!message);
+  }
+  function buttons(){
+    const taking=!!pending||loading;
+    list.inert=taking;
+    $('purge').hidden=$('csv').hidden=$('loadNotes').hidden=taking||confirmClear;
+    $('purgeNow').hidden=!confirmClear;
+    $('cancelPurge').hidden=!confirmClear&&!taking;
+    $('mergeNotes').hidden=!pending;
+    book.setAttribute('aria-busy',String(loading));
+  }
+  function cancelImport(){
+    generation++;pending=null;loading=false;
+    $('csvFile').value='';buttons();
   }
   function arm(enable){
-    confirmClear=enable;
-    $('purge').hidden=$('csv').hidden=enable;
-    $('purgeNow').hidden=$('cancelPurge').hidden=!enable;
+    confirmClear=enable;buttons();
     feedback(enable?'将移除本册全部 '+rows.length+' 条记录。需要留存时，请取消并导出 CSV。':'');
   }
+  async function readRecords(file){
+    if(!file||!book.open||loading||pending||confirmClear||doc!==get().doc)return;
+    const token=++generation,source=doc,original=rows;
+    const alive=()=>book.open&&generation===token&&source===doc&&source===get().doc&&original===rows;
+    loading=true;buttons();feedback('正在读取测量记录…');$('cancelPurge').focus();
+    try{
+      if(!/\.csv$/i.test(file.name)||!file.size||file.size>2*1024**2)throw new TypeError('请选择本工具导出的 CSV 原文件，大小不超过 2 MiB。');
+      const buf=await file.arrayBuffer();
+      if(!alive())return;
+      if(buf.byteLength!==file.size)throw new TypeError('文件已变化，请重新选择。');
+      let text;
+      try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(buf)}
+      catch{throw new TypeError('无法读取 UTF-8 文本，请使用原始 CSV。')}
+      const incoming=reader.parse(text);
+      const checked=await records.prepare(source,incoming,original,async(count,total)=>{
+        if(!alive())throw new TypeError('已取消。');
+        if(count===total)return;
+        feedback('核对原图与读数　'+count+' / '+total);
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(!alive())throw new TypeError('已取消。');
+      });
+      if(!alive())return;
+      loading=false;
+      const n=checked.fresh.length;
+      if(!n){
+        cancelImport();feedback('原图核对通过。这 '+checked.skipped+' 条记录均已在本册中。');
+        $('loadNotes').focus();return;
+      }
+      pending={...checked,source,original,size:rows.length};
+      buttons();put($('mergeNotes'),'导入 '+n+' 条');
+      feedback('原图核对通过。新增 '+n+' 条'+(checked.skipped?'，跳过重复 '+checked.skipped+' 条':'')+'，合并后共 '+(rows.length+n)+' 条。');
+      $('mergeNotes').focus();
+    }catch(e){
+      if(!alive())return;
+      cancelImport();feedback('未导入。'+(e instanceof TypeError?e.message:'文件读取失败，请检查原始 CSV。'));
+      $('loadNotes').focus();
+    }
+  }
+  $('loadNotes').onclick=()=>{
+    if(book.open&&!pending&&!loading&&!confirmClear){$('csvFile').value='';$('csvFile').click()}
+  };
+  $('csvFile').onchange=()=>{const f=$('csvFile').files?.[0];$('csvFile').value='';if(f)readRecords(f)};
+  $('mergeNotes').onclick=()=>{
+    const entry=pending;
+    if(!book.open||!entry||doc!==entry.source||get().doc!==doc||rows!==entry.original||rows.length!==entry.size)return;
+    const count=entry.fresh.length;
+    // Import is a single undo step. Never replace the user's existing rows.
+    const stack=undo.get(rows)||[];
+    stack.push({index:rows.length,added:count});undo.set(rows,stack);
+    rows.push(...entry.fresh);cancelImport();drawBook();
+    list.children[entry.size]?.scrollIntoView({block:'nearest'});
+    $('undoNotes').focus({preventScroll:true});
+  };
   function removeAt(index,count){
     const stack=undo.get(rows)||[];
     stack.push({index,removed:rows.splice(index,count)});undo.set(rows,stack);drawBook();
   }
   function undoRemove(){
-    if(!book.open||confirmClear||doc!==get().doc)return;
+    if(!book.open||confirmClear||pending||loading||doc!==get().doc)return;
     const edit=undo.get(rows)?.pop();if(!edit)return;
-    rows.splice(edit.index,0,...edit.removed);drawBook();
-    feedback('已恢复 '+edit.removed.length+' 条记录。');
+    if(edit.added)rows.splice(edit.index,edit.added);
+    else rows.splice(edit.index,0,...edit.removed);
+    drawBook();
+    feedback(edit.added?'已撤销本次导入的 '+edit.added+' 条记录。':'已恢复 '+edit.removed.length+' 条记录。');
     ($('undoNotes').hidden?$('closeBook'):$('undoNotes')).focus();
   }
   function restore(rec){
@@ -216,7 +266,7 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
     list.append(fragment);
   }
   function review(){
-    files(false);drawBook();book.showModal();book.querySelector('.bookMain').scrollTop=0;
+    files(false);cancelImport();drawBook();book.showModal();book.querySelector('.bookMain').scrollTop=0;
   }
   function revoke(){if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null}
   function exportCSV(){
@@ -249,9 +299,15 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory){
     removeAt(0,rows.length);$('closeBook').focus();
   };
   $('undoNotes').onclick=undoRemove;
-  $('cancelPurge').onclick=()=>{arm(false);$('purge').focus()};
+  $('cancelPurge').onclick=()=>{
+    if(loading||pending){cancelImport();feedback('已取消导入，原记录未变。');$('loadNotes').focus()}
+    else{arm(false);$('purge').focus()}
+  };
   $('csv').onclick=exportCSV;
-  book.addEventListener('close',()=>{if(!book.open){arm(false);list.replaceChildren()}});
+  book.addEventListener('cancel',e=>{
+    if(loading||pending||confirmClear){e.preventDefault();$('cancelPurge').click()}
+  });
+  book.addEventListener('close',()=>{if(!book.open){cancelImport();arm(false);list.replaceChildren()}});
   addEventListener('pagehide',()=>revoke());
   return {leave,change,at,syncHidden,pairReady,active:()=>active};
 };

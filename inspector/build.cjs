@@ -28,7 +28,8 @@ function library(){
 const icon=k=>'<svg class="ic" aria-hidden="true"><use href="#i-'+k+'"/></svg>';
 const button=(id,label,key,attrs='')=>'<button id="'+id+'" title="'+label+'" aria-label="'+label+'" '+attrs+'>'+icon(key)+'</button>';
 function controls(desk){
- const open='<button id="kitOpen" title="切换图册" aria-label="切换图册">'+icon('folder')+'<span>换图册</span></button>';
+ const diff='<button id="diffOpen" aria-label="叠图对比" aria-haspopup="dialog" aria-controls="diffDialog" title="叠图对比（D）">'+icon('diff')+'<span>比图</span></button>';
+ const open=diff+'<button id="kitOpen" title="切换图册" aria-label="切换图册">'+icon('folder')+'<span>换图册</span></button>';
  let body=one(desk,'<div id="download">',open+'<div id="download">');
  body=one(body,'CAD 图纸联查','CAD 图纸复核');
  body=one(body,'<button id="measure"', '<button id="inspect" aria-pressed="false" class="caption" aria-label="图元" title="点选主图图元（I）">'+icon('inspect')+'<span class="textSmall">图元</span></button><button id="measure"');
@@ -44,19 +45,22 @@ function controls(desk){
    button('kitCancel','保留当前图册','close','class="icon"')+'</div></dialog>';
  const notes='<dialog id="notebook" aria-labelledby="recordTitle"><div class="recordTop"><h2 id="recordTitle">测量记录 <span id="bookTotal"></span></h2>'+
    button('closeBook','关闭记录','close','class="icon"')+'</div><div class="bookMain"><p id="bookSource"></p>'+
-   '<div id="bookEmpty">'+icon('ruler')+'<strong>还没有测量记录</strong><p>按 I 点选图线，或用 M 量取两点距离。点「记录」加入清单。</p></div>'+
-   '<ol id="noteList"></ol><p class="tip">结果均为二维读数。每套图册单独保存在本页内存，关闭或刷新前请先导出 CSV。</p></div>'+
+   '<div id="bookEmpty">'+icon('ruler')+'<strong>还没有测量记录</strong><p>按 I 点选图线，或用 M 量取两点距离。点「记录」加入清单，也可导入本册的原始 CSV。</p></div>'+
+   '<ol id="noteList"></ol><p class="tip">读数为二维结果。关闭前请导出 CSV。下次打开同一套图纸后可导入原始记录，先核对原图，再合并。</p></div>'+
    '<div id="bookStatus" hidden><span id="bookMsg" role="status"></span><button id="undoNotes" hidden>撤销移除</button></div>'+
-   '<div class="recordActions"><button id="purge">清空本册</button><button id="cancelPurge" hidden>取消</button>'+
-   '<button id="purgeNow" hidden aria-describedby="bookMsg">确认清空</button><button id="csv">'+icon('save')+'导出 CSV</button></div></dialog>';
- return one(body,'<footer>',modal+notes+'<footer>');
+   '<div class="recordActions"><input type="file" id="csvFile" hidden accept=".csv,text/csv" aria-label="测量记录 CSV"><button id="loadNotes" title="导入本工具导出的原始 CSV">导入 CSV</button><button id="purge">清空本册</button><button id="cancelPurge" hidden>取消</button>'+
+   '<button id="mergeNotes" hidden aria-describedby="bookMsg">确认导入</button><button id="purgeNow" hidden aria-describedby="bookMsg">确认清空</button><button id="csv">'+icon('save')+'导出 CSV</button></div></dialog>';
+ return one(body,'<footer>',modal+notes+read('diff.html')+'<footer>');
 }
 function htmlFor(){
  const {style,symbols,desk}=library();
- const suffix='<symbol id="i-inspect" viewBox="0 0 24 24"><path d="m5 3 15 9-7 1 4 7-3 1-4-7-5 5Z"/><path d="M2 7v15h8"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 18V5h7l3 3h10v11H2zM2 10h20"/></symbol>';
- const css=style+'\n'+read('entry.css')+'\n'+read('tools.css');
- const script=lf('('+require('./viewer.cjs')+')(('+require('./core.cjs')+')(),api=>('+require('./intake.cjs')+')(api,'+
-    require('./review-loader.cjs')+'),api=>('+require('./readings.cjs')+')(api,'+require('./metrics.cjs')+','+require('./notebook.cjs')+'));');
+ const suffix='<symbol id="i-diff" viewBox="0 0 24 24"><rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2" stroke-dasharray="3 3"/></symbol><symbol id="i-inspect" viewBox="0 0 24 24"><path d="m5 3 15 9-7 1 4 7-3 1-4-7-5 5Z"/><path d="M2 7v15h8"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 18V5h7l3 3h10v11H2zM2 10h20"/></symbol>';
+ const css=style+'\n'+read('entry.css')+'\n'+read('tools.css')+'\n'+read('diff.css');
+ const script=lf('(loader=>('+require('./viewer.cjs')+')(('+require('./core.cjs')+')(),api=>('+require('./intake.cjs')+
+    ')(api,loader),api=>('+require('./readings.cjs')+')(api,'+require('./metrics.cjs')+','+require('./notebook.cjs')+','+
+    require('./csv-input.cjs')+','+require('./records.cjs')+',(ctx,m,n)=>('+require('./diff-ui.cjs')+
+    ')(ctx,loader,'+require('./compare.cjs')+','+require('./diff-data.cjs')+','+require('./diff-plot.cjs')+',m,n))))('+
+    require('./review-loader.cjs')+');');
  const ui=one(symbols,'</svg>',suffix+'</svg>')+read('welcome.html')+'\n'+controls(desk);
  strict.doesNotMatch(ui,/<script|<iframe|<image|<object|<embed|<link|\ssrc=|\son\w+=["']|__\w+__/i);
  strict.doesNotMatch(css,/@import|url\s*\(|<\/style/i);

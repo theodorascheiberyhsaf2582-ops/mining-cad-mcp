@@ -200,6 +200,14 @@ function drawingCore(){
   }
   function ratio(s){return s.ratio?'1 : '+s.ratio:'图面毫米'}
   function axes(code){return code==='UG-03'?['U','V']:code.startsWith('RD-02')?['偏距','高程']:['E','N']}
-  return {check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside};
+  const displays=[false,true].map(useGrouping=>new Intl.NumberFormat('en-US',
+    {useGrouping,minimumFractionDigits:3,maximumFractionDigits:3}));
+  function metres(value,group=false){
+    // Stabilize the final millimetre across click, CSV rounding and reprojection.
+    const n=Math.abs(value)<1e-6?value:Number(value.toFixed(9));
+    if(n!==0&&Math.abs(n)<.0005)return n.toPrecision(3);
+    return displays[Number(group)].format(n===0?0:n);
+  }
+  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside};
 }
 module.exports=drawingCore;
