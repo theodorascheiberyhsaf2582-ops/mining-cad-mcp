@@ -8,7 +8,13 @@ const length=p=>Math.hypot(...p), unit=p=>mul(p,1/(length(p)||1));
 const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
 const coord=(p,i)=>[p[i*3],p[i*3+1],p[i*3+2]];
 const number=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
-const station=v=>(v<0?'−':'')+'K'+Math.floor(Math.round(Math.abs(v)*1000)/1000000)+'+'+(Math.round(Math.abs(v)*1000)%1000000/1000).toFixed(3).padStart(7,'0');
+function station(v){
+  if(!Number.isFinite(v))return '—';
+  // Move the decimal point before rounding so a half millimetre matches the CSV.
+  const [part,exp]=String(Math.abs(v)).split('e');
+  const mm=Math.round(Number(part+'e'+(Number(exp||0)+3)));
+  return (v<0?'−':'')+'K'+Math.floor(mm/1000000)+'+'+(mm%1000000/1000).toFixed(3).padStart(7,'0');
+}
 const paint=g=>'#'+g.rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
 const shade=(hex,ratio)=>'#'+[1,3,5].map(i=>clamp(Math.floor(parseInt(hex.slice(i,i+2),16)*ratio),0,255).toString(16).padStart(2,'0')).join('');
 const flow=s=>Number.isFinite(s.saved_m3s)?s.saved_m3s:s.independent_m3s;
@@ -339,13 +345,15 @@ function profile(canvas,row){
   }
   path(row.ground,terrain,1.6,[4,3]);path(row.design,line,2.1);
   for(const [x,z] of row.design){g.beginPath();g.arc(X(x),Z(z),1.8,0,tau);g.fillStyle=line;g.fill();}
-  for(const [point,gap] of [[row.design[0],row.dl],[row.design.at(-1),row.dr]]){
-    if(Number.isFinite(gap)&&Math.abs(gap)>.01){
-      const [x,z]=point;
-      path([point,[x,z+gap]],hl,2.7,[3,2]);
-      g.textAlign=x>0?'right':'left';g.fillStyle=hl;
-      g.fillText('Δ '+number(gap,2),X(x)+(x>0?-5:5),clamp(Z(z+gap/2),top+10,bottom-5));
-    }
+  // Use the verified endpoint list, including missing ground, on every diagram.
+  for(const [point,gap,mask] of [[row.design[0],row.dl,1],[row.design.at(-1),row.dr,2]]){
+    if(!(row.endFlags&mask))continue;
+    const [x,z]=point,known=Number.isFinite(gap),rightEnd=mask===2;
+    if(known)path([point,[x,z+gap]],hl,2.7,[3,2]);
+    g.textAlign=rightEnd?'right':'left';g.fillStyle=hl;
+    const text=known?'Δ '+number(gap,3):'缺地面',width=g.measureText(text).width;
+    const tx=clamp(X(x)+(rightEnd?-5:5),rightEnd?left+width:left,rightEnd?right:right-width);
+    g.fillText(text,tx,clamp(Z(z+(known?gap/2:0)),top+10,bottom-5));
   }
 }
 // Clockwise angle in screen space. All projections use the same rotated basis.
@@ -728,6 +736,8 @@ class View{
       this.line(pts,'#a7c4ba',.21,'ground');
     }
     this.gapIndices=model.gaps.map(x=>nearest(model.sections,x[0]));
+    this.endFlags=new Uint8Array(model.sections.length);
+    model.gaps.forEach((gap,i)=>{this.endFlags[this.gapIndices[i]]|=gap[1]==='left'?1:2;});
     this.grid();this.select(index);this.orientation('iso');
   }
   select(id){
@@ -738,7 +748,10 @@ class View{
         p.mesh.material.color.set(p.color);
         p.mesh.material.emissive.set('#000000');
       }
-    }else this.section=getProfile(this.model,id);
+    }else{
+      this.section=getProfile(this.model,id);
+      this.section.endFlags=this.endFlags[id];
+    }
     this.draw();
   }
   bookmark(){
@@ -811,9 +824,10 @@ class View{
     const top=comparing&&this.w<540?83:this.h>300?62:44;
     const bottom=comparing&&this.w<=610?45:this.w<=427?102:116;
     const stage=this.el?.id==='stageV'||this.el?.id==='stagePeer'||this.el?.id==='stageOverlay';
-    const offset=stage?-3:thematic?(bottom-top)*.5:-6;
-    const w=Math.max(94,usable-(stage?(usable>440?134:50):usable>540?136:78));
-    const h=Math.max(comparing?54:86,this.h-(stage?86:thematic?top+bottom:this.h>300?124:87));
+    const cover=this.el?.id==='hpSurface';
+    const offset=cover?0:stage?-3:thematic?(bottom-top)*.5:-6;
+    const w=Math.max(cover?1:94,usable-(cover?(usable>440?112:74):stage?(usable>440?134:50):usable>540?136:78));
+    const h=Math.max(cover?1:comparing?54:86,this.h-(cover?Math.min(52,this.h*.18):stage?86:thematic?top+bottom:this.h>300?124:87));
     this.s=Math.max(1e-7,Math.min(w/Math.max(x1-x0,.5),h/Math.max(y1-y0,.5)));
     this.centre=add(add(mul(r,(x0+x1)*.5+(stage?0:8+inset*.5)/this.s),mul(u,(y0+y1)*.5+offset/this.s)),mul(this.eye,dot(this.bounds.mid,this.eye)));
     this.fitted=true;this.draw();
@@ -906,10 +920,10 @@ class View{
     const scope=this.el.getRootNode(),live=this.el.id==='rtView',stage=this.el.id==='stageV'||this.el.id==='stageOverlay';
     this.el.dataset.engine=this.gpu&&!this.lost?'webgl2':'canvas';
     if(this.el.id==='stagePeer')return;
-    const scale=scope.getElementById(stage?'stageScale':report?'reportScale':live?'rtScale':'scale'),v=nice((this.w>400?91:55)/this.s);
+    const scale=scope.getElementById(this.el.id==='hpSurface'?'hpSurfaceScale':stage?'stageScale':report?'reportScale':live?'rtScale':'scale'),v=nice((this.w>400?91:55)/this.s);
     if(!scale)return;
     scale.style.width=(v*this.s)+'px';scale.textContent=v>=1000?number(v/1000,1)+' km':v>=1?Math.round(v)+' m':number(v,3)+' m';
-    if(stage)return;
+    if(stage||this.el.id==='hpSurface')return;
     if(report)scope.querySelectorAll('[data-report-angle]').forEach(el=>el.classList.toggle('active',el.dataset.reportAngle===this.mode));
     else if(live)this.el.parentElement.querySelectorAll('.rt-nav [data-rt]').forEach(el=>{
       if(['iso','top','side','east'].includes(el.dataset.rt))el.setAttribute('aria-pressed',String(el.dataset.rt===this.mode));
@@ -1201,3 +1215,377 @@ class View{
 }
 window.MineView={View,ghostAxis,proposedAxis,visibleSection,frameAxes,segmentReading,sectionRing,sameProjection,airwayName,airwaySubtitle,airwayMatches,branchText,nodeText,secondaryBox,selectionHull,flowMarkers,flowSign,disjointArrows,normalTurn,mountTurn,station,nearest,profile,getProfile,tint,paint,number,flow};
 })();
+
+
+// Keep the gap table and controls mounted as the station changes. An individual row
+// represents a side, while navigation stops once for each distinct section.
+window.MineRoadReview=(()=>{
+'use strict';
+function rows(gaps,indices,filter){
+  const items=[];
+  for(let id=0;id<gaps.length;id++){
+    const [chain,side,delta]=gaps[id];
+    const sign=!Number.isFinite(delta)?'unknown':delta>0?'high':delta<0?'low':'zero';
+    if(filter.side!=='all'&&filter.side!==side||filter.sign!=='all'&&filter.sign!==sign)continue;
+    items.push({id,chain,side,delta,idx:indices[id]});
+  }
+  const seq=(a,b)=>a.chain-b.chain||a.id-b.id;
+  return items.sort(filter.order==='magnitude'?(a,b)=>{
+    const x=Number.isFinite(a.delta)?Math.abs(a.delta):-1,y=Number.isFinite(b.delta)?Math.abs(b.delta):-1;
+    return y-x||seq(a,b);
+  }:seq);
+}
+function adjacent(indices,selected,dir){
+  if(!indices.length)return null;
+  if(dir<0){
+    for(let i=indices.length-1;i>=0;i--)if(indices[i]<selected)return indices[i];
+    return indices.at(-1);
+  }
+  return indices.find(j=>j>selected)??indices[0];
+}
+function chainage(text){
+  // station() uses a true minus before K. Accept that exact output, as well as ASCII and full-width input.
+  const v=String(text).normalize('NFKC').trim().replace(/−/g,'-').replace(/\s+/g,'').toUpperCase();
+  const match=/^(-?)K?(-?)(\d+)\+(\d{1,3}(?:\.\d+)?)$/.exec(v);
+  if(match){
+    if(match[1]&&match[2]||Number(match[4])>=1000)return NaN;
+    return (Number(match[3])*1000+Number(match[4]))*(match[1]||match[2]?-1:1);
+  }
+  const plain=v.replace(/^K/,'');
+  return /^-?\d+(?:\.\d+)?$/.test(plain)?Number(plain):NaN;
+}
+function table(host,data,indices,{station,gapText,jump,btn,note,option,save}){
+  const list=data.gaps,covered=data.check.ground_checked;
+  if(!list.length){
+    const missing=covered&&data.sections.some(s=>![s[8],s[9]].every(Number.isFinite));
+    host.innerHTML=note(!covered?'原地面不足，未检查端点。':missing?'可对照的端点均在容差内，部分端点缺少原地面。':'未发现超出本次检查容差的端点。');
+    return {select(){},step(){},matched:()=>0};
+  }
+  const select=(name,label,items)=>'<select data-gap-filter="'+name+'" aria-label="'+label+'" title="'+label+'">'+
+    items.map(([v,t])=>option(v,t)).join('')+'</select>';
+  const unknown=list.some(row=>!Number.isFinite(row[2]));
+  const all=new Set(indices);
+  host.innerHTML='<div class="gap-tools">'+
+    '<div class="gap-field">'+select('side','筛选左右侧',[['all','两侧'],['left','左侧'],['right','右侧']])+
+    select('sign','原地面减设计高程',[['all','全部高差'],['high','正高差'],['low','负高差'],...(unknown?[['unknown','无数据']]:[])])+
+    select('order','清单排序',[['station','桩号顺序'],['magnitude','高差绝对值 ↓']])+'</div>'+
+    '<div class="gap-head"><span id="gapCount" aria-live="polite"></span><button id="gapReset" type="button" hidden>清除筛选</button></div>'+
+    '<div class="gap-steps"><button id="gapPrev" type="button" title="按桩号跳到上一个待核断面，快捷键 [">上一处</button>'+
+    '<button id="gapNext" type="button" title="按桩号跳到下一个待核断面，快捷键 ]">下一处</button>'+
+    (save?'<button type="button" id="gapSave" title="导出当前筛选结果为 CSV">导出清单</button>':'')+'</div></div>'+
+    '<div id="gaps" aria-label="未接合端点列表"></div><p class="muted gap-help">点选定位到原断面。上一处、下一处按桩号跳转，不改变设计端点。</p>';
+  const $=id=>host.querySelector('#'+id),pane=$('gaps');
+  const filters=Array.from(host.querySelectorAll('[data-gap-filter]'));
+  const controls=() => Object.fromEntries(filters.map(c=>[c.dataset.gapFilter,c.value]));
+  let pos=0,matches=[],stops=[],painted=new Map();
+  const empty=document.createElement('p');
+  empty.textContent='没有符合筛选条件的端点';empty.className='muted gap-empty';
+  function highlight(n,reveal=false){
+    for(const b of painted.get(pos)||[]){b.classList.remove('active');b.removeAttribute('aria-current');}
+    pos=n;
+    const hits=painted.get(pos)||[];
+    for(const b of hits){b.classList.add('active');b.setAttribute('aria-current','location');}
+    if(reveal&&hits.length){
+      const box=pane.getBoundingClientRect(),first=hits[0].getBoundingClientRect();
+      if(first.top<box.top||first.bottom>box.bottom)pane.scrollTop+=first.top-box.top-(box.height-first.height)/2;
+    }
+  }
+  function update(){
+    const filter=controls();
+    matches=rows(list,indices,filter);
+    stops=[...new Set(matches.map(x=>x.idx))].sort((a,b)=>a-b);
+    const reset=$('gapReset');
+    reset.hidden=filter.side==='all'&&filter.sign==='all'&&filter.order==='station';
+    const count=$('gapCount');
+    count.textContent=matches.length+' / '+list.length+' 端点 · '+stops.length+' 断面';
+    count.title='全部 '+all.size+' 个待核断面';
+    $('gapPrev').disabled=$('gapNext').disabled=!stops.length;
+    if(save)$('gapSave').disabled=!matches.length;
+    pane.innerHTML=matches.map(({chain,idx,side,delta})=>btn('gap',station(chain)+'<span>'+(side==='right'?'右':'左')+' '+gapText(delta)+'</span>',
+      '','gaprow','定位到该断面','data-idx="'+idx+'"')).join('');
+    if(!matches.length)pane.appendChild(empty);
+    painted=new Map();
+    for(const b of pane.querySelectorAll('[data-idx]')){
+      const i=Number(b.dataset.idx);
+      if(!painted.has(i))painted.set(i,[]);
+      painted.get(i).push(b);
+    }
+    pane.scrollTop=0;highlight(pos,true);
+  }
+  const step=dir=>{const j=adjacent(stops,pos,dir);if(j!==null)jump(j);};
+  filters.forEach(el=>el.onchange=update);
+  $('gapReset').onclick=()=>{filters.forEach(el=>el.selectedIndex=0);update();filters[0].focus({preventScroll:true});};
+  $('gapPrev').onclick=()=>step(-1);
+  $('gapNext').onclick=()=>step(1);
+  if(save)$('gapSave').onclick=()=>{if(matches.length)save({...controls(),count:matches.length});};
+  update();
+  return {select:highlight,step,matched:()=>matches.length};
+}
+return {rows,adjacent,chainage,table};
+})();
+
+// Longitudinal view of an immutable, unpacked mining-road-view/1 model.
+;(function (root) {
+  'use strict';
+  const models = new WeakMap(), frames = new WeakMap();
+  const finite = Number.isFinite;
+  const font = size => size + 'px "Segoe UI","Microsoft YaHei UI",sans-serif';
+  const light = {text:'#51666e', grid:'#d9e4e5', line:'#0c796c', fill:'16,145,126',
+    left:'#c35a35', right:'#ac7014', paper:'#f9fbfb', cursor:'#155ba9'};
+  const dark = {text:'#b1c6cc', grid:'#354550', line:'#6cddc9', fill:'59,192,173',
+    left:'#ff997c', right:'#f4c26b', paper:'#1b2127', cursor:'#8cc4ff'};
+
+  const label=window.MineView.station;
+
+  // The desk's nearest() chooses the higher station in a tie. At duplicate
+  // stations always select the first valid row, keeping all rows drawable.
+  function nearest(rows, x) {
+    let lo = 0, hi = rows.length - 1;
+    while (lo < hi) {
+      const k = Math.floor((lo + hi) / 2);
+      if (rows[k].x < x) lo = k + 1;
+      else hi = k;
+    }
+    if (lo && x - rows[lo - 1].x < rows[lo].x - x) lo--;
+    return rows[lo].first;
+  }
+
+  function read(data) {
+    if (!data || !Array.isArray(data.sections)) return null;
+    if (models.has(data)) return models.get(data);
+    const rows = [], byIndex = [];
+    let min = Infinity, max = -Infinity;
+    const base = data.origin?.[2];
+    if (!finite(base) || !data.points) return null;
+    data.sections.forEach((r, i) => {
+      const x = r?.[0], center = r?.[1];
+      if (!finite(x) || !Number.isSafeInteger(center) || center < 0) return;
+      const dz = data.points[center * 3 + 2];
+      if (!finite(dz) || !finite(base + dz)) return;
+      const z = base + dz;
+      min = Math.min(min, z);
+      max = Math.max(max, z);
+      rows.push(byIndex[i] = {x, z, i, first:0, sides:0});
+    });
+    if (!rows.length) return null;
+    rows.sort((a, b) => a.x - b.x || a.i - b.i);
+    rows.forEach((r, i) => {
+      r.first = i && rows[i-1].x === r.x ? rows[i-1].first : i;
+    });
+    let sides = 0;
+    // Use the checked list, which already incorporates the project's tolerance.
+    for (const entry of data.gaps || []) {
+      const bit = entry?.[1] === 'left' ? 1 : entry?.[1] === 'right' ? 2 : 0;
+      if (!bit || !finite(entry[0])) continue;
+      rows[nearest(rows, entry[0])].sides |= bit;
+      sides |= bit;
+    }
+    const start = rows[0].x, end = rows[rows.length - 1].x;
+    if (!finite(end - start) || !finite(max - min)) return null;
+    const model = {rows, byIndex, min, max, start, end, sides};
+    models.set(data, model);
+    return model;
+  }
+
+  // Include the real endpoints. Intermediate ticks use multiples of 1, 2, 5.
+  function ticks(a, b, count) {
+    if (a === b) return [{value:a, text:String(+a.toFixed(3))}];
+    const raw = (b - a) / Math.max(1, count);
+    const power = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 5, 10].find(n => n * power >= raw) * power;
+    const digits = Math.min(9, Math.max(3, 1 - Math.floor(Math.log10(raw))));
+    const values = [a], first = Math.ceil(a / step);
+    for (let i = 0; i <= count + 1; i++) {
+      const v = (first + i) * step;
+      if (v >= b) break;
+      if (v > a) values.push(v);
+    }
+    values.push(b);
+    return values.map(value => ({value, text:String(+value.toFixed(digits))}));
+  }
+
+  function layout(g, w, h, model) {
+    const {start, end, min, max, sides} = model;
+    const size = w < 420 || h < 130 ? 10 : 11;
+    g.font = font(size);
+    const width = s => g.measureText(s).width;
+    const top = size + 17, bottom = h - 22 - (sides ? 26 : 0);
+    const ys = ticks(min, max, Math.floor((bottom - top) / 24));
+    let gutter = sides ? width('左待核') : 0;
+    for (const t of ys) gutter = Math.max(gutter, width(t.text));
+    const left = Math.ceil(Math.min(w * .32, gutter + 16)), right = w - 14;
+    const X = x => start === end ? (left + right) / 2 :
+      left + (x - start) / (end - start) * (right - left);
+    const Y = z => min === max ? (top + bottom) / 2 :
+      bottom - (z - min) / (max - min) * (bottom - top);
+    let prev = Infinity;
+    const vertical = ys.filter((t, i) => {
+      t.y = Y(t.value);
+      if (i && i < ys.length - 1 && (prev - t.y < size + 8 || t.y - top < size + 8)) return false;
+      prev = t.y;
+      return true;
+    });
+    const xs = ticks(start, end, Math.floor((right - left) / 62));
+    for (const t of xs) {
+      t.x = X(t.value);
+      t.width = Math.min(width(t.text), (right - left) * .46);
+      t.tx = Math.max(left, Math.min(t.x - t.width / 2, right - t.width));
+    }
+    const last = xs[xs.length - 1];
+    prev = -Infinity;
+    const horizontal = xs.filter((t, i) => {
+      if (i && t !== last && (t.tx - prev < 14 || last.tx - t.tx - t.width < 14)) return false;
+      prev = t.tx + t.width;
+      return true;
+    });
+    return {w, h, model, size, top, bottom, left, right, X, Y, vertical, horizontal};
+  }
+
+  function frame(canvas, data) {
+    const w = canvas?.clientWidth, h = canvas?.clientHeight;
+    if (!(w >= 120 && h >= 86)) return null;
+    const model = read(data);
+    if (!model) return null;
+    let f = frames.get(canvas);
+    if (!f || f.w !== w || f.h !== h || f.model !== model) {
+      const g = canvas.getContext('2d');
+      g.save();
+      f = layout(g, w, h, model);
+      g.restore();
+      frames.set(canvas, f);
+    }
+    return f;
+  }
+
+  function hit(canvas, data, clientX) {
+    if (!finite(clientX)) return null;
+    const f = frame(canvas, data);
+    if (!f) return null;
+    const bounds = canvas.getBoundingClientRect();
+    if (!(bounds.width > 0) || !finite(bounds.left)) return null;
+    const {start, end, rows} = f.model;
+    const x = (clientX - bounds.left) / bounds.width * f.w;
+    const ratio = Math.min(1, Math.max(0, (x - f.left) / (f.right - f.left)));
+    return rows[nearest(rows, start + ratio * (end - start))].i;
+  }
+
+  function paint(g, f, c) {
+    const {model, size, h, left, right, top, bottom, X, Y} = f;
+    const {rows, sides} = model;
+    g.font = font(size);
+    g.textBaseline = 'middle';
+    g.fillStyle = c.text;
+    g.strokeStyle = c.grid;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.textAlign = 'right';
+    for (const t of f.vertical) {
+      g.moveTo(left, t.y); g.lineTo(right, t.y);
+      g.fillText(t.text, left - 8, t.y, left - 12);
+    }
+    g.textAlign = 'left';
+    for (const t of f.horizontal) {
+      g.moveTo(t.x, top); g.lineTo(t.x, bottom);
+      g.fillText(t.text, t.tx, h - 9, t.width);
+    }
+    g.stroke();
+    if (sides) {
+      g.textAlign = 'right';
+      for (const bit of [1, 2]) {
+        const y = bottom + (bit === 1 ? 12 : 25);
+        g.fillStyle = c.grid;
+        g.fillRect(left, y - .5, right - left, 1);
+        g.fillStyle = bit === 1 ? c.left : c.right;
+        g.fillText(bit === 1 ? '左待核' : '右待核', left - 8, y, left - 12);
+        for (const row of rows) {
+          if (row.sides & bit) g.fillRect(X(row.x) - 1, y - 3, 2, 6);
+        }
+      }
+    }
+    const gradient = g.createLinearGradient(0, top, 0, bottom + 5);
+    gradient.addColorStop(0, 'rgba(' + c.fill + ',.24)');
+    gradient.addColorStop(1, 'rgba(' + c.fill + ',.035)');
+    g.beginPath();
+    g.moveTo(X(rows[0].x), Y(rows[0].z));
+    for (let i = 1; i < rows.length; i++) g.lineTo(X(rows[i].x), Y(rows[i].z));
+    g.strokeStyle = c.line;
+    g.lineWidth = 2;
+    g.lineJoin = g.lineCap = 'round';
+    g.stroke();
+    g.lineTo(X(model.end), bottom + 5);
+    g.lineTo(X(model.start), bottom + 5);
+    g.closePath();
+    g.fillStyle = gradient;
+    g.fill();
+  }
+
+  function selection(g, f, c, index) {
+    const {model, size, w, top, bottom, X, Y} = f;
+    const row = model.byIndex[index] || model.rows[0];
+    const x = X(row.x), y = Y(row.z);
+    g.font = font(w < 390 ? 10 : size + 1);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.fillStyle = c.line;
+    const title = '中桩高程 (m)   /   桩号 (m)   ·   非等比';
+    const short = '中桩高程(m)  桩号(m)  非等比';
+    const chain = label(row.x), detail = chain + '    ' + row.z.toFixed(3) + ' m';
+    const width = s => g.measureText(s).width;
+    const name = width(title) + width(detail) < w - 36 ? title : short;
+    const info = width(name) + width(detail) < w - 36 ? detail : chain;
+    const space = Math.max(w * .38, w - 36 - width(info));
+    g.fillText(name, 10, 11, space);
+    g.textAlign = 'right';
+    g.fillStyle = c.cursor;
+    g.fillText(info, w - 10, 11, w - 36 - Math.min(space, width(name)));
+    g.strokeStyle = c.cursor;
+    g.lineWidth = 1.5;
+    g.setLineDash([4, 3]);
+    g.beginPath();
+    g.moveTo(x, top - 4); g.lineTo(x, bottom + 5);
+    g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    g.arc(x, y, 4, 0, 2 * Math.PI);
+    g.fill();
+    g.lineWidth = 1.8;
+    g.strokeStyle = c.paper;
+    g.stroke();
+  }
+
+  function draw(canvas, data, index) {
+    const w = canvas?.clientWidth, h = canvas?.clientHeight;
+    if (!w || !h) return;
+    const scale = Math.min(3, Math.max(1, root.devicePixelRatio || 1));
+    const pw = Math.round(w * scale), ph = Math.round(h * scale);
+    if (canvas.width !== pw) canvas.width = pw;
+    if (canvas.height !== ph) canvas.height = ph;
+    const g = canvas.getContext('2d'), f = frame(canvas, data);
+    const c = root.document?.documentElement.classList.contains('dark') ? dark : light;
+    g.save();
+    g.setTransform(pw / w, 0, 0, ph / h, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.setLineDash([]);
+    if (f) {
+      // Cache the static grid, all samples and both marker tracks while scrubbing.
+      if (root.OffscreenCanvas) {
+        if (!f.layer || f.layer.width !== pw || f.layer.height !== ph || f.colors !== c) {
+          f.layer = new root.OffscreenCanvas(pw, ph);
+          f.colors = c;
+          const layer = f.layer.getContext('2d');
+          layer.setTransform(pw / w, 0, 0, ph / h, 0, 0);
+          paint(layer, f, c);
+        }
+        g.drawImage(f.layer, 0, 0, w, h);
+      } else paint(g, f, c);
+      selection(g, f, c, index);
+    } else if (w >= 120 && h >= 86) {
+      g.fillStyle = c.text;
+      g.font = font(11);
+      g.textAlign = 'center';
+      g.fillText('暂无中桩高程数据', w / 2, h / 2);
+    }
+    g.restore();
+  }
+  root.MineRoadProfile = Object.freeze({draw, hit});
+})(window);

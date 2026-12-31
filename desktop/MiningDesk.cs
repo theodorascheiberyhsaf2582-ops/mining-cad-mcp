@@ -1,8 +1,11 @@
 // Local .NET Framework host. The WebView receives only bundled HTML on about:blank.
 using System;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Drawing;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -36,6 +39,7 @@ internal sealed class MiningDesk : Form {
     private readonly bool showLive,showFacilities;
     private readonly string exercise;
     private NotifyIcon tray;
+    private FormWindowState restoreState=FormWindowState.Normal;
     private readonly System.Windows.Forms.Timer trayCheck=new System.Windows.Forms.Timer { Interval=8000 };
     private bool Testing {get {return diagnosis!=null;}}
     protected override bool ShowWithoutActivation {get {return Testing;}}
@@ -77,7 +81,8 @@ internal sealed class MiningDesk : Form {
             tray.ContextMenuStrip=menu;
             trayCheck.Tick+=async (s,e)=>await CheckTray();
             Resize+=delegate{
-                if(ready && !closing && WindowState==FormWindowState.Minimized){
+                if(WindowState!=FormWindowState.Minimized)restoreState=WindowState;
+                else if(ready && !closing){
                     tray.Visible=true;
                     trayCheck.Start();
                     Hide();
@@ -96,9 +101,11 @@ internal sealed class MiningDesk : Form {
         FormClosing+=StopDesk;
     }
     private void RestoreDesk(){
-        if(closing)return;
+        if(closing||IsDisposed||Disposing)return;
         trayCheck.Stop();
-        Show();WindowState=FormWindowState.Normal;Activate();
+        if(WindowState==FormWindowState.Minimized)WindowState=restoreState;
+        if(!Visible)Show();
+        Activate();
         if(tray!=null)tray.Visible=false;
     }
 
@@ -247,16 +254,25 @@ internal sealed class MiningDesk : Form {
         }catch(Exception ex){Failure(ex);}
     }
     private async Task Inspect(CoreWebView2 core){
-        string js=@"(()=>({ready:document.documentElement.dataset.ready||'',engine:document.getElementById('render').dataset.engine,
+        string js=@"(()=>{
+            const visible=e=>!!(e&&e.clientWidth&&e.clientHeight&&getComputedStyle(e).visibility==='visible');
+            const q=selector=>document.querySelector(selector);
+            return {ready:document.documentElement.dataset.ready||'',engine:document.getElementById('render').dataset.engine,
                 painted:document.getElementById('render').dataset.painted,
                 section:document.getElementById('app').dataset.section||'',
                 surface:(()=>{
-                    const visible=e=>!!(e&&e.clientWidth&&e.clientHeight);
-                    const q=selector=>document.querySelector(selector);
                     const section=q('#app').dataset.section;
                     if(!visible(q('#tabs .active'))||!visible(q('#moduleBar button')))return false;
-                    if(['about','no-mine','report'].includes(section))
-                        return visible(q('#projectPage h1'))&&visible(q('#projectPage .pc-card'));
+                    if(['about','no-mine'].includes(section)){
+                        const home=q('#projectPage .hp-page');
+                        if(!visible(home)||!visible(home.querySelector('h1')))return false;
+                        if(home.classList.contains('hp-dashboard'))
+                            return visible(home.querySelector('#hpPreview canvas'))&&visible(home.querySelector('.hp-record .hp-activity'));
+                        return visible(home.querySelector('.hp-links button'))&&visible(home.querySelector('.hp-work h2'));
+                    }
+                    if(section==='report')
+                        return visible(q('#projectPage #rhStage h1'))&&visible(q('#rhStage .rh-act button'))&&
+                            visible(q('#rhStage .rh-empty h2,#rhResult .rh-title h2'));
                     if(section==='full'){
                         const cloud=q('#yxCase[open] #yxHost'), scene=q('#overlayCase[open] #overlayHost');
                         if(cloud)return visible(cloud)&&cloud.dataset.drawn==='true'&&!cloud.dataset.error;
@@ -271,7 +287,7 @@ internal sealed class MiningDesk : Form {
                 viewport:document.getElementById('render').clientWidth, error:document.getElementById('empty').innerText.slice(0,150),
                 rows:document.querySelectorAll('.treeItem').length, layers:document.querySelectorAll('#tree .check').length,
                 editable:document.getElementById('length_m')?.readOnly===false,
-                reports:!!document.querySelector('#dialog[open] .rp-intro'),
+                reports:visible(q('#dialog[open] .rp-intro h2'))&&visible(q('#dialog[open] .rp-intro button')),
                 yunxiu:document.getElementById('yxHost')?.dataset.ready||'',
                 exampleDrawn:document.getElementById('yxHost')?.dataset.drawn||'',
                 realtime:document.getElementById('rt')?.open&&document.getElementById('rtView')?.dataset.painted==='mine'?document.getElementById('rtBadge').textContent:'',
@@ -288,7 +304,8 @@ internal sealed class MiningDesk : Form {
                 edition:document.getElementById('yxHost')?.dataset.edition||'',
                 watcher:document.getElementById('yxHost')?.dataset.watcher||'',
                 exampleError:document.getElementById('yxHost')?.dataset.error||'',
-                dialogs:document.querySelectorAll('dialog[open]').length, cards:document.querySelectorAll('.detail .block').length}))()";
+                dialogs:document.querySelectorAll('dialog[open]').length, cards:document.querySelectorAll('.detail .block').length};
+            })()";
         bool switched=false;
         string result="";
         for(int i=0;i<400&&!closing;i++){
@@ -351,6 +368,61 @@ internal sealed class MiningDesk : Form {
         }catch(InvalidOperationException){}catch(IOException){}
         finally{canClose=true;Close();}
     }
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
+    private static string InstanceKey(string workspace){
+        // Match desk_api.DEFAULT, including installations where My Documents is redirected.
+        if(workspace==null)workspace=Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE")??
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Documents","3DMine项目");
+        using(var user=WindowsIdentity.GetCurrent())
+        using(var sha=System.Security.Cryptography.SHA256.Create()){
+            string scope=user.User.Value+"\n"+Path.GetFullPath(workspace).TrimEnd('\\').ToUpperInvariant();
+            return @"Local\MiningCAD.Desk."+BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(scope)));
+        }
+    }
+
+    private static void RunWorkspace(string workspace,Func<MiningDesk> create){
+        string key=InstanceKey(workspace);
+        using(var owner=new Mutex(false,key+".owner"))
+        using(var published=new EventWaitHandle(false,EventResetMode.ManualReset,key+".published"))
+        using(var activate=new EventWaitHandle(false,EventResetMode.AutoReset,key+".activate"))
+        using(var shared=MemoryMappedFile.CreateOrOpen(key+".pid",sizeof(int)))
+        using(var pid=shared.CreateViewAccessor(0,sizeof(int))){
+            // Either own the workspace or wait for the owner's activation channel.
+            // On shutdown publication ends first, ownership only after the worker drains.
+            int slot;
+            try{slot=WaitHandle.WaitAny(new WaitHandle[]{owner,published});}
+            catch(AbandonedMutexException){slot=0;}
+            if(slot==1){
+                int target=pid.ReadInt32(0);
+                if(target>0)AllowSetForegroundWindow(target);
+                activate.Set();
+                return;
+            }
+            RegisteredWaitHandle listener=null;
+            try{
+                using(var self=Process.GetCurrentProcess())pid.Write(0,self.Id);
+                // Auto-reset retains a click even before the form has a window handle.
+                published.Set();
+                using(var desk=create()){
+                    desk.FormClosing+=delegate{published.Reset();};
+                    desk.Shown+=delegate{
+                        listener=ThreadPool.RegisterWaitForSingleObject(activate,delegate{
+                            try{desk.BeginInvoke(new MethodInvoker(desk.RestoreDesk));}
+                            catch(InvalidOperationException){} // Window closed during dispatch.
+                        },null,Timeout.Infinite,false);
+                    };
+                    Application.Run(desk);
+                }
+            }finally{
+                published.Reset();
+                if(listener!=null)listener.Unregister(null);
+                owner.ReleaseMutex();
+            }
+        }
+    }
+
     [STAThread]
     private static int Main(string[] args){
         Application.EnableVisualStyles();
@@ -393,7 +465,9 @@ internal sealed class MiningDesk : Form {
             }
             if(work!=null&&(work.Length<3||work.Contains("\"")||work.StartsWith(@"\\")))return 2;
             if((road&&yunxiu)||(reports&&(road||yunxiu)))return 2;
-            Application.Run(new MiningDesk(work,report,road,yunxiu,reports,follow,axis,live,facilities,lesson));
+            Func<MiningDesk> create=()=>new MiningDesk(work,report,road,yunxiu,reports,follow,axis,live,facilities,lesson);
+            if(report==null&&!road&&!yunxiu&&!reports&&follow==null)RunWorkspace(work,create);
+            else Application.Run(create());
             return Environment.ExitCode;
         }catch(Exception ex){
             if(report==null)MessageBox.Show(ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);

@@ -1,4 +1,5 @@
 """Hidden Tk controls, real worker queue. No user dialogs or external processes."""
+import gc
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -19,13 +20,24 @@ import project_ui as ui
 class ReportWindowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # Finalize unreachable Tk variables on their owner thread before starting report jobs.
+        gc.collect()
         cls.root = ui.tk.Tk()
         cls.root.withdraw()
         cls.addClassCleanup(cls.root.destroy)
         if "clam" in ui.ttk.Style(cls.root).theme_names():
             ui.ttk.Style(cls.root).theme_use("clam")
 
+    def release_window(self):
+        # Runs last, after destroying hidden frames and removing per-test patches.
+        # A retained callback or mock would keep the old Tcl variables alive until
+        # the next worker happens to trigger cyclic collection.
+        self.root.__dict__.pop("report_callback_exception", None)
+        self.app = self.screen = None
+        gc.collect()
+
     def setUp(self):
+        self.addCleanup(self.release_window)
         self.errors = []
         self.root.report_callback_exception = lambda *args: self.errors.append(args)
         tmp = TemporaryDirectory()

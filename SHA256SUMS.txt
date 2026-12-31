@@ -2,3 +2,4 @@
 2962a3408507f5070dfdedb299c58c7dd8886852d579554c415532b292fc123c  mining-cad-mcp-2.9.16-Win64-Complete.zip
 88e752a7a0a4c349d64769ffd83c5e8173cbbb7b5dcb98b0d195a012e28aa60e  updates/mining-cad-mcp-2.9.16-r1-Win64-Update.zip
 23fdbcb07770f53402072729f9b2ada00cce40f2f2c4527df3009938ae7f20cc  updates/mining-cad-mcp-2.9.16-r2-Win64-Update.zip
+fc0dc3b006812abaa9f373f88123bb3f053f7c6c13b91a9a4c96b5593642d0ad  updates/mining-cad-mcp-2.9.16-r3-Win64-Update.zip

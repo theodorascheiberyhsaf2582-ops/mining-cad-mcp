@@ -316,7 +316,179 @@ def project_atlas(engine, args):
     return dict(workspace_id=body['workspace_id'], project=body['project'], items=result)
 
 
+def desk_theme(work):
+    path = location(work)
+    try:
+        pref = S.local(path.parent / 'Theme' / path.name)
+        if pref.exists():
+            value = json.loads(S.file(pref, 256).read_bytes())
+            if value == {'theme': 'dark'}:
+                return 'dark'
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return 'light'
+
+
+def _spot_path(base):
+    return S.local(base.parent/'Position'/base.name)
+
+
+def _spot_matches(view,value):
+    if (type(value) is not dict or not view.get('item') or type(value.get('pin')) is not str
+            or not re.fullmatch('[a-f0-9]{64}',value['pin'])):
+        return False
+    if view.get('page')=='mine':
+        return set(value)=={'pin','airway'} and type(value['airway']) is int and 0<value['airway']<2**53
+    if view.get('page')=='road':
+        return (set(value)=={'pin','index','profile'} and type(value['index']) is int and 0<=value['index']<2**31
+                and value['profile'] in ('cross','route'))
+    return False
+
+
+def _with_spot(base,record):
+    # Separate storage keeps the original navigation record readable by older clients.
+    # A stale position cannot change the page or identify a file by itself.
+    if record['view']['page'] not in ('mine','road'):
+        return record
+    try:
+        p=_spot_path(base)
+        if p.exists():
+            r=json.loads(S.file(p,1024).read_bytes())
+            if (type(r) is dict and set(r)=={'page_stamp','stamp','value'} and r['page_stamp']==record['stamp']
+                    and type(r['stamp']) is str and re.fullmatch('[a-f0-9]{32}',r['stamp'])
+                    and _spot_matches(record['view'],r['value'])):
+                return dict(record,position=r)
+    except (ValueError,TypeError,KeyError,OSError,RuntimeError):
+        pass
+    return record
+
+
+def _save_spot(engine,args):
+    need(set(args)=={'position','workspace_id'} and args['workspace_id']==workspace_id(engine.work),
+         '工作区已变化，请刷新后再定位。')
+    spec=args['position']
+    need(type(spec) is dict and set(spec)=={'page_stamp','value','view'} and valid(spec['view'])
+         and type(spec['page_stamp']) is str and re.fullmatch('[a-f0-9]{32}',spec['page_stamp'])
+         and _spot_matches(spec['view'],spec['value']), '仅可同步已打开的巷道或道路断面。')
+    work=engine.work
+    base=location(work)
+    def active():
+        r=request(engine,{})
+        return r.get('stamp')==spec['page_stamp'] and r.get('view')==spec['view'] and engine.work==work
+    if not active():return dict(stale=True)
+    view,value=spec['view'],spec['value']
+    h=engine.home()
+    g=next((v for v in h['projects'] if v['name']==view['project']),None)
+    if h.get('workspace_id')!=args['workspace_id'] or not g or view['page'] in g.get('tabs',{}).get('hide',[]):
+        return dict(stale=True)
+    if view['page']=='road':
+        road=next((r for r in h['roads'] if r['name']==view['item'] and r['name'] in g['roads']),None)
+        if not road or road['sha256']!=value['pin'] or value['index']>=road['stations']:return dict(stale=True)
+    else:
+        session=next((s for s in h['sessions'] if s['session']==view['item'] and s['session'] in g['sessions']),None)
+        if not session or session['revision']!=value['pin']:return dict(stale=True)
+        # The receiving client checks the airway against the loaded revision and layer visibility.
+        # Never load a working copy, apply geometry, or touch a monitor to move a highlight.
+    if not active():return dict(stale=True)
+    result=dict(page_stamp=spec['page_stamp'],stamp=uuid.uuid4().hex,value=value)
+    return _write(_spot_path(base),result,limit=1024)
+
+
+def _plan_summary(model,card,limit=720):
+    """Thin the verified centreline for a bounded plan preview. Indexes always address the source."""
+    import math
+    def finite(v):
+        return type(v) in (float,int) and abs(v)<1e12 and math.isfinite(v)
+    bad='道路视图断面或待核数据不一致，请重新核对道路文件。'
+    need(type(model) is dict and model.get('schema')=='mining-road-view/1',bad)
+    rows,pts,origin,gaps=(model.get(k) for k in ('sections','points','origin','gaps'))
+    need(type(origin) is list and len(origin)==3 and all(map(finite,origin)) and
+         type(rows) is list and 0<len(rows)<=250000 and len(rows)==card['station_count'] and
+         type(pts) is list and len(pts)%3==0 and type(gaps) is list and
+         len(gaps)==(card['open_ends'] or 0) and len(gaps)<=2*len(rows),bad)
+    centres=[]
+    for i,r in enumerate(rows):
+        need(type(r) is list and len(r)>=10 and finite(r[0]) and (not i or r[0]>rows[i-1][0]) and
+             type(r[1]) is int and 0<=r[1]<len(pts)//3,bad)
+        x,y,z=pts[3*r[1]:3*r[1]+3]
+        need(all(map(finite,(x,y,z))),bad)
+        centres.append([i,r[0],round(x,5),round(y,5),round(z+origin[2],6),0])
+    # Assign each marker to the exact section and side, including missing elevations.
+    by_chain={c[1]:c[0] for c in centres}
+    counts=[0,0]
+    alerts=set()
+    worst=None
+    unknown=0
+    for gap in gaps:
+        need(type(gap) is list and len(gap)==3 and finite(gap[0]) and gap[0] in by_chain and
+             gap[1] in ('left','right') and (gap[2] is None or finite(gap[2])),bad)
+        j=by_chain[gap[0]]
+        side=int(gap[1]=='right')
+        bit=1<<side
+        need(not centres[j][5]&bit and rows[j][8+side]==gap[2],bad)
+        centres[j][5]|=bit
+        counts[side]+=1
+        alerts.add(j)
+        if gap[2] is None:unknown+=1
+        elif not worst or abs(gap[2])>abs(worst[2]):worst=[j,gap[1],gap[2]]
+    first,last=0,len(centres)-1
+    low=min(centres,key=lambda c:c[4])[0]
+    high=max(centres,key=lambda c:c[4])[0]
+    selected={first,last,low,high}
+    if worst:selected.add(worst[0])
+    if alerts:selected.update((min(alerts),max(alerts)))
+    def spread(indices,n):
+        if n<=0:return
+        if len(indices)<=n:selected.update(indices)
+        else:selected.update(indices[round(k*(len(indices)-1)/max(1,n-1))] for k in range(n))
+    if len(centres)>limit:
+        spread(sorted(alerts-selected),limit//3)
+        spread(range(len(centres)),limit-len(selected))
+    else:
+        selected.update(range(len(centres)))
+    return dict(points=[centres[i] for i in sorted(selected)],low=low,high=high,
+                ground=bool(card['ground_checked']),sides=counts,unknown=unknown,
+                flagged=len(alerts),worst=worst,stations=len(centres),triangles=card['triangles'])
+
+
+def road_outline(engine,args):
+    import gzip,io,zlib
+    import sync_roads as roads
+    query=args.get('road_outline')
+    work=engine.work
+    changed='道路或工作区有变化，请刷新项目概况。'
+    need(set(args)=={'road_outline'} and type(query) is dict and
+         set(query)=={'project','name','sha256','workspace_id'} and
+         all(type(x) is str and 0<len(x)<=255 for x in query.values()) and
+         re.fullmatch('[0-9a-f]{64}',query['sha256']) and query['workspace_id']==workspace_id(work),changed)
+    h=engine.home()
+    group=next((g for g in h['projects'] if g['name']==query['project']),None)
+    need(work==engine.work and h.get('workspace_id')==query['workspace_id'] and group and
+         query['name'] in group['roads'] and 'road' not in group.get('tabs',{}).get('hide',[]) and
+         any(r['name']==query['name'] and r['sha256']==query['sha256'] for r in h['roads']),changed)
+    # A preview must not replace the bytes used by an in-flight 3D model request.
+    reader=roads.Road()
+    card=reader.open(work,query['name'],query['sha256'])['info']
+    cap=32*1024**2
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(reader.data)) as f:raw=f.read(cap+1)
+        need(len(raw)<=cap,'路线预览数据较大，请直接查看道路模型。')
+        summary=_plan_summary(json.loads(raw),card)
+    except (EOFError,OSError,zlib.error,UnicodeError,json.JSONDecodeError,RecursionError):
+        raise ValueError('读取道路预览失败，请核对道路文件。') from None
+    need(work==engine.work,changed)
+    return dict(**query,**summary)
+
+
 def request(engine, args):
+    if 'road_outline' in args:return road_outline(engine,args)
+    if 'position' in args:return _save_spot(engine,args)
+    if 'theme' in args:
+        need(set(args) == {'theme', 'workspace_id'} and
+             args['workspace_id'] == workspace_id(engine.work) and
+             args['theme'] in ('light', 'dark'), '主题或工作区已变更，请刷新后重试。')
+        base = location(engine.work)
+        return _write(S.local(base.parent / 'Theme' / base.name), {'theme': args['theme']}, limit=256)
     if 'stage_locate' in args:
         import project_shelf
         return project_shelf.stage_locate(engine, args)
@@ -342,7 +514,7 @@ def request(engine, args):
             if (type(record) is dict and set(record)=={'stamp','view'}
                     and type(record['stamp']) is str and len(record['stamp'])==32
                     and valid(record['view'])):
-                return record
+                return _with_spot(path,record)
         except (ValueError, UnicodeError):
             pass
         return {}

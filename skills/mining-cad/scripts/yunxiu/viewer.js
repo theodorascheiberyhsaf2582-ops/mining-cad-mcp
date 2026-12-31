@@ -304,7 +304,7 @@ function projectCase(code,payload=null,refresh=false){
     }
     updateAll(false);$('side').scrollTop=y;return true;
   }
-  st.id=activeId;st.right=true;st.solo=st.ghost=false;st.clip=false;
+  setObject(activeId);st.right=true;st.solo=st.ghost=false;st.clip=false;
   if(small())st.left=false;
   if(st.level&&meta(activeId)?.level!==st.level)st.level=0;
   if(activeId)st.filter.add(meta(activeId).group);
@@ -321,7 +321,7 @@ function studyFit(){
   const defaults=projected.code==='base'?['V084','V085','V088']:[];
   const ids=projected.edited.length?projected.edited:defaults.length?defaults:st.id?[st.id]:[];
   st.clip=st.solo=st.ghost=false;st.level=0;
-  if(st.id&&!ids.includes(st.id)&&ids.length)st.id=ids[0];
+  if(st.id&&!ids.includes(st.id)&&ids.length)setObject(ids[0]);
   for(const id of ids)st.filter.add(meta(id).group);
   updateAll();fit(ids.flatMap(id=>[meta(id),projected.entries.get(id).old]),1.28);
 }
@@ -473,7 +473,7 @@ function liveMode(joint,exact=null){
   st.mode=mode;resetPath();
   st.level=0;st.clip=st.ghost=st.solo=st.spin=st.reverse=st.frame=false;
   st.split=mode==='joint';st.alpha=mode==='road'?.82:1;
-  st.id=['joint','ug','air'].includes(mode)?p.lastAxis:null;
+  setObject(['joint','ug','air'].includes(mode)?p.lastAxis:null);
   st.filter=selectionDefaults(st.mode);st.right=true;
   if(st.id)st.filter.add(meta(st.id).group);
   if(small())st.left=false;
@@ -1263,6 +1263,7 @@ function pathMenu(){
   playerIcon();
 }
 function resetPath(){
+  if(st.path)$('coord').textContent='ENZ · 米';
   st.path=null;st.progress=0;st.playing=false;marker.visible=false;clearGroup(trail);
   pathMenu();
 }
@@ -1311,7 +1312,7 @@ function installPath(id,auto=false){
   pathMenu();
 }
 function track(id,auto=true){
-  if(!id){resetPath();if(st.mode==='road')st.id=null;updateAll();return;}
+  if(!id){resetPath();if(st.mode==='road')setObject(null);updateAll();return;}
   if(routeIndex.has(id)){
     const mode=id==='air'&&(!projected?.entry||projected.air)?'air':'ug';
     if(projected?.entry&&routeIndex.get(id).segments.some(i=>!projected.entries.has(axisID(i)))){
@@ -1321,7 +1322,7 @@ function track(id,auto=true){
     if(!timeReduced&&auto)toast(routeIndex.get(id).name+'　'+num(st.path.total,0)+' m');
   }else if(meta(id)?.profile){
     if(st.mode!=='road')navigate('road');
-    st.filter.add('road');st.id=id;st.right=true;st.solo=false;st.ghost=false;
+    st.filter.add('road');setObject(id);st.right=true;st.solo=false;st.ghost=false;
     if(small())st.left=false;
     installPath(id,auto);updateAll();fit([meta(id)],1.34);
   }
@@ -1330,11 +1331,14 @@ function updateAll(tree=true){
   if(st.id)cad?.selected(st.id);
   syncTools();if(tree)layerTree();refreshMeshes();showSide();tags();updateCam();
 }
+function setObject(id){
+  if(!id||id!==st.id)$('coord').textContent='ENZ · 米';
+  st.id=id;
+}
 function unselect(){
   comparison=null;
-  st.ghost=false;st.solo=false;st.id=null;st.frame=false;
+  st.ghost=false;st.solo=false;setObject(null);st.frame=false;
   if(st.path?.kind==='road')resetPath();
-  $('coord').textContent='ENZ · 米';
 }
 function enter(mode){
   if(!(mode in modes))return;
@@ -1362,7 +1366,7 @@ function select(id,focus=false){
     if(st.level&&m.level!==st.level)st.level=0;
     st.filter.add(m.group);st.clip=false;
   }
-  st.id=id;st.solo=false;st.ghost=false;st.right=true;st.frame=false;
+  setObject(id);st.solo=false;st.ghost=false;st.right=true;st.frame=false;
   if(small())st.left=false;
   updateAll();
   if(focus)frameSelected();
@@ -1468,15 +1472,49 @@ root.addEventListener('click',e=>{
     updateAll();if(st.solo)frameSelected();else fit();
   }
 });
-function results() {
-  const q=$('query').value.trim().toUpperCase().replace(/^V0*(\d{1,3})$/,(_,n)=>axisID(+n));
-  const hits=items.filter(m=>[m.id,m.name,m.caption,m.layer,m.level||'',m.state||'',groups[m.group],m.axis?'S'+String(m.axis).padStart(4,'0'):'',...(m.nodes||[])].join(' ').toUpperCase().includes(q));
-  hits.sort((a,b)=>(b.id===q)-(a.id===q)||Number(get(b.id).visible)-Number(get(a.id).visible));
-  $('options').innerHTML='<p>'+hits.length+' 个对象'+(hits.length>60?' · 显示前 60 个，输入更多文字可缩小范围':'')+'</p>'+hits.slice(0,60).map(m=>'<button class="link" data-find="'+m.id+'"><span><b>'+m.id+'</b>'+m.name+'</span><em>'+groups[m.group]+' ›</em></button>').join('');
+function setupLookup(){
+  const input=$('query'),list=$('options'),dialog=$('lookup');
+  const key=s=>s.normalize('NFKC').trim().toUpperCase();
+  const fields=items.map(m=>key([m.id,m.name,m.caption,m.layer,m.level||'',m.state||'',groups[m.group],m.axis?'S'+String(m.axis).padStart(4,'0'):'',...(m.nodes||[])].join(' ')));
+  let rows=[],at=-1;
+  input.setAttribute('role','combobox');
+  input.setAttribute('aria-controls','yxHits');
+  input.setAttribute('aria-autocomplete','list');
+  input.setAttribute('aria-expanded','true');
+  function point(next){
+    const prev=rows[at],row=rows[next];
+    if(prev){prev.classList.remove('active');prev.setAttribute('aria-selected','false');}
+    at=next;
+    if(!row){input.removeAttribute('aria-activedescendant');return;}
+    row.classList.add('active');row.setAttribute('aria-selected','true');
+    input.setAttribute('aria-activedescendant',row.id);
+    row.scrollIntoView({block:'nearest'});
+  }
+  function results(){
+    const q=key(input.value),terms=q.split(/\s+/);
+    const exact=/^V?\d{1,3}$/.test(q)?axisID(+q.replace('V','')):q;
+    const hits=items.filter((m,i)=>terms.every(t=>/^V\d+$/.test(t)?
+      m.id===axisID(+t.slice(1))||m.axis&&String(m.axis).startsWith(t.slice(1))||fields[i].includes(t):fields[i].includes(t)));
+    hits.sort((a,b)=>(b.id===exact)-(a.id===exact)||Number(get(b.id).visible)-Number(get(a.id).visible));
+    list.innerHTML='<p role="status">'+hits.length+' 个对象'+(hits.length>60?' · 显示前 60 个':'')+
+      (hits.length>1?' · ↑ ↓ 选择，Enter 定位':'')+'</p><div role="listbox" id="yxHits" aria-label="矿山对象">'+
+      hits.slice(0,60).map((m,i)=>'<button class="link" id="yxHit'+i+'" role="option" aria-selected="false" tabindex="-1" data-find="'+m.id+'"><span><b>'+m.id+'</b>'+m.name+'</span><em>'+groups[m.group]+' ›</em></button>').join('')+'</div>';
+    rows=all('[data-find]',list);at=-1;list.scrollTop=0;
+    point(q&&(hits.length===1||hits[0]?.id===exact)?0:-1);
+  }
+  input.oninput=e=>{if(!e.isComposing)results();};
+  input.oncompositionend=results;
+  input.onkeydown=e=>{
+    if(e.isComposing||e.keyCode===229||e.ctrlKey||e.altKey||e.metaKey)return;
+    const k=e.key,n=rows.length;
+    if(!['Enter','ArrowUp','ArrowDown'].includes(k))return;
+    e.preventDefault();e.stopPropagation();
+    if(k==='Enter'){if(!e.repeat)rows[at]?.click();return;}
+    if(n)point(k==='ArrowDown'?(at+1)%n:at<0?n-1:(at+n-1)%n);
+  };
+  $('search').onclick=()=>{input.value='';results();dialog.showModal();input.focus();};
 }
-$('query').oninput=results;
-$('query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('options').querySelector('button')?.click();};
-$('search').onclick=()=>{$('query').value='';results();$('lookup').showModal();$('query').focus();};
+setupLookup();
 if(!embedded)$('full').onclick=async()=>{
   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
   catch{toast('当前窗口未提供全屏，可试用浏览器的 F11。');}
@@ -1537,10 +1575,10 @@ cv.onpointerup=e=>{
   const h=hit(e),[x,y]=at(e);
   if(h){
     const m=h.object.userData,t=performance.now();
-    const again=t-lastTap.time<420&&Math.hypot(x-lastTap.x,y-lastTap.y)<13;
-    lastTap={time:t,x,y};
+    const again=m.id===lastTap.id&&m.id===st.id&&t-lastTap.time<420&&Math.hypot(x-lastTap.x,y-lastTap.y)<13;
+    lastTap={time:t,x,y,id:m.id};
     const a=unmapped(h.object.worldToLocal(h.point.clone()));
-    select(again&&st.id?st.id:m.id,again);
+    select(m.id,again);
     $('coord').textContent='E '+fixed(a[0],1)+'　N '+fixed(a[1],1)+'　Z '+fixed(a[2],1);
   }else if(st.id){unselect();updateAll();}
 };
@@ -1548,8 +1586,8 @@ cv.addEventListener('wheel',e=>{
   e.preventDefault();zoom(Math.exp(clamp(e.deltaY*(e.deltaMode?.045:.0014),-.4,.4)),...at(e));
 },{passive:false});
 root.addEventListener('keydown',e=>{
-  if(root.querySelector('dialog[open]')||e.target.matches('input,select')||e.ctrlKey||e.altKey||e.metaKey)return;
-  if(e.key==='/'){e.preventDefault();$('search').click();}
+  if(root.querySelector('dialog[open]')||e.target.matches('input,select')||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.keyCode===229)return;
+  if(e.key==='/'&&!e.repeat){e.preventDefault();$('search').click();}
   if(e.key==='Escape'){
     if(st.clip){e.preventDefault();$('slice').click();}else if(st.path){e.preventDefault();$('leave').click();}else if(st.id){e.preventDefault();unselect();updateAll();}
   }

@@ -101,6 +101,33 @@ def extract(stream, kit, pending, tmp):
     return staged
 
 
+def extract_r3_desktop(staged):
+    """The r3 patch supplies the new EXE only. The base kit still supplies runtime files."""
+    key = DESKTOP[0]
+    if key not in staged:
+        return
+    name = 'updates/mining-cad-mcp-2.9.16-r3-Win64-Update.zip'
+    records = (ROOT/'SHA256SUMS.txt').read_text('ascii').splitlines()
+    expected = [row[0] for line in records if len(row := line.split()) == 2 and row[1] == name]
+    path = ROOT / name
+    need(len(expected) == 1 and check_parents(path) and checked(path),
+         '缺少 r3 离线更新包或其唯一摘要。')
+    with path.open('rb') as stream:
+        need(hashlib.file_digest(stream, 'sha256').hexdigest() == expected[0],
+             'r3 更新包摘要不符。')
+        stream.seek(0)
+        with zipfile.ZipFile(stream) as archive:
+            member = 'ModuleUpdate-2.9.16-r3/payload/' + key
+            need(archive.namelist().count(member) == 1, '更新包缺少唯一的桌面程序。')
+            info = archive.getinfo(member)
+            need(0 < info.file_size <= 16*1024**2 and
+                 stat.S_IFMT(info.external_attr >> 16) in (0, stat.S_IFREG) and
+                 not info.external_attr & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                 '更新包的桌面程序无效。')
+            # Replace only the temporary copy, before the shared hash validation and publication.
+            staged[key].write_bytes(archive.read(info))
+
+
 def publish(part, path):
     # Both operations fail if another process has claimed this name.
     check_parents(path, create=True)
@@ -131,6 +158,8 @@ def restore(release):
             kit = f"mining-cad-mcp-{version}-Win64/"
             with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
                 staged = extract(stream, kit, pending, tmp)
+                if manifest.get('patch') == '2.9.16-r3':
+                    extract_r3_desktop(staged)
                 for key, part in staged.items():
                     need(checked(part) and sha(part) == entries[key], "文件校验失败。" + key)
                 need(missing(entries) == pending, "恢复期间文件已发生变化，请重新核对。")
@@ -145,7 +174,12 @@ def main():
     parser = argparse.ArgumentParser(description="从对应的发行包恢复 Python、工作台程序和桌面依赖。不覆盖已存在的文件。")
     parser.add_argument("release", type=Path, help="本地 Portable.zip 或 Complete.zip 文件")
     try:
-        restore(parser.parse_args().release)
+        args = parser.parse_args()
+        base = ROOT / 'checksums.json'
+        if (checked(ROOT / 'tools' / 'prepare_r3.py') and check_parents(base) and checked(base)
+                and sha(base) == '5af9399358f7a51561625538a90728230dfe3b79550080ec580d6706ab264adc'):
+            parser.error('当前是保留 r2 基线的源码目录。请运行 tools/prepare_r3.py 建立独立 r3 开发目录。')
+        restore(args.release)
     except (ValueError, OSError, KeyError, zipfile.BadZipFile) as error:
         parser.error(str(error))
 

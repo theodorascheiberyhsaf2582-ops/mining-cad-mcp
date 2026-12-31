@@ -357,6 +357,13 @@ def catalog(work,home,*,forks=None,report_preview=False):
                 if entry is not None and path.name!=CLOUD:
                     try:PM.overview(base,entry)
                     except ERR as exc:entry['moduleError']=str(exc)[:180]
+                    # Display metadata only. It grants no editing or clean-up privileges.
+                    if entry.get('created') and (base/'教学示例.json').is_file():
+                        marker=L.data(S.file(base/'教学示例.json',4096),4096)
+                        if (isinstance(marker,dict) and marker.get('fictional') is True and
+                            marker==dict(schema='desk-teaching/1',name=path.name,kind='pit',fictional=True)
+                            and any(m['id']=='pit' and m['count'] for m in entry.get('modules',[]))):
+                            entry['lesson']='pit'
             except ERR:continue
     try:
         import desk_studies as studies

@@ -1,0 +1,122 @@
+{
+  "schema": "desk-module/1",
+  "id": "geology",
+  "sources": [
+    {
+      "file": "青峰教学_地质.3dp",
+      "sha256": "071e3e3f3bf8870543e1a5bc13b48d313537dcaf115b9037456d4c09b9f8bacc",
+      "layers": [
+        {
+          "layer": "教学_缓坡草地",
+          "label": "缓坡草地",
+          "color": "#86A976",
+          "group": "外围地形",
+          "visible": true
+        },
+        {
+          "layer": "教学_山麓林地",
+          "label": "山麓林地",
+          "color": "#59927B",
+          "group": "外围地形",
+          "visible": true
+        },
+        {
+          "layer": "教学_山脊",
+          "label": "山脊",
+          "color": "#39736B",
+          "group": "外围地形",
+          "visible": true
+        },
+        {
+          "layer": "教学_地形等高线",
+          "label": "地形等高线",
+          "color": "#B6DAC1",
+          "group": "外围地形",
+          "visible": false
+        },
+        {
+          "layer": "教学_表土层",
+          "label": "表土层",
+          "color": "#987660",
+          "group": "地层剖面",
+          "visible": true
+        },
+        {
+          "layer": "教学_上部岩层",
+          "label": "上部岩层",
+          "color": "#6B6968",
+          "group": "地层剖面",
+          "visible": true
+        },
+        {
+          "layer": "教学_层间薄带",
+          "label": "层间薄带",
+          "color": "#C48C61",
+          "group": "地层剖面",
+          "visible": true
+        },
+        {
+          "layer": "教学_下部岩层",
+          "label": "下部岩层",
+          "color": "#4A5060",
+          "group": "地层剖面",
+          "visible": true
+        },
+        {
+          "layer": "教学_倾斜矿体",
+          "label": "倾斜矿体",
+          "color": "#43BDAD",
+          "group": "虚构矿体",
+          "visible": true
+        },
+        {
+          "layer": "教学_矿化带",
+          "label": "矿化带",
+          "color": "#D5A044",
+          "group": "虚构矿体",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "name": "默认显示",
+      "layers": [
+        "缓坡草地",
+        "山麓林地",
+        "山脊",
+        "表土层",
+        "上部岩层",
+        "层间薄带",
+        "下部岩层",
+        "倾斜矿体",
+        "矿化带"
+      ]
+    },
+    {
+      "name": "地表与等高线",
+      "layers": [
+        "缓坡草地",
+        "山麓林地",
+        "山脊",
+        "地形等高线"
+      ]
+    },
+    {
+      "name": "矿体位置",
+      "layers": [
+        "倾斜矿体"
+      ]
+    },
+    {
+      "name": "剖面地层",
+      "layers": [
+        "表土层",
+        "上部岩层",
+        "层间薄带",
+        "下部岩层"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 /* Report workflow in the desktop, Codex side panel and MCP App. */
 'use strict';
-window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,home,open,guard,fail,project,completed})=>{
+window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,tag,home,open,guard,fail,project,completed,printSheet})=>{
   const invoke=(task,args={})=>call('study',{task,args});
   const button=(name,text,icon='',cls='framed',attr='')=>btn('rep-'+name,text,icon,cls,text,attr);
   const back=()=>button('home','报告首页','left');
@@ -322,6 +322,7 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
     const headline='<div class="rp-summary"><div>'+tag(r.teaching?'虚构教学':'本机资料')+' '+tag(state)+
       '<h2>'+esc(data.project)+'</h2><small>'+esc([r.mode,
        n?n.scene_count+' 个原生场景':'',n?n.block_count+' 个原块':''].filter(Boolean).join('　·　'))+'</small></div>'+
+      (home()?.cad_sheets&&printSheet&&r.baseline_sha256&&['native_ready','native_pending'].includes(r.stage)?button('print','CAD 出图','doc'):'')+
       (n?action('scene','查看三维','cube'):'')+'</div>';
     const prior=r.urgent?' · 优先处理 '+r.urgent+' 项':'';
     const watch=r.tasks?'<div class="rp-job">'+esc('复核事项 '+r.tasks+' 项'+prior)+button('issues','逐项查看','search')+'</div>':'';
@@ -506,6 +507,10 @@ window.MineStudies=({$,btn,esc,field,note,option,pathRow,modal,call,run,native,t
       const offset=page+(k==='next'?12:-12),r=await invoke('review',{...pinned(),offset});
       showIssues(r.report,offset);
     });
+    if(k==='print'&&last&&printSheet){
+      const {project:name,baseline_sha256:pin}=pinned();
+      return printSheet({name,pin});
+    }
     if(k==='scene')return run('读取本轮原生场景',()=>readScene(last.report.native.block_count?'overlay':'overview'));
     if(k==='angle')return view.orientation(el.dataset.reportAngle);
     if(k==='fit')return view.fit();

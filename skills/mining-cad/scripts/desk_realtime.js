@@ -855,10 +855,12 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(!diff&&editPin&&editPin!==data.live_revision){fill();flash();return;}
     editPin=diff?(editPin||formPin):null;diagram();controls();if(had!==editing())guide();
   });
-  // Sandboxed MCP App iframes allow scripts but block native HTML form submission.
+  // Enter in a numeric field only shows a preview. Leave native button activation alone.
   form.addEventListener('keydown',e=>{
-    if(e.key!=='Enter'||e.isComposing||e.target.tagName!=='INPUT')return;
-    e.preventDefault();if(!$('rtApply').disabled)$('rtApply').click();
+    if(e.key!=='Enter'||e.defaultPrevented||e.isComposing||e.keyCode===229||!fields.includes(e.target.id))return;
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    e.preventDefault();
+    if(!e.repeat&&!trial?.show&&!$('rtPreview').disabled)$('rtPreview').click();
   });
   return {async open(source,axis,expected,facilities=false,exercise=null){
     if(box.open)return;

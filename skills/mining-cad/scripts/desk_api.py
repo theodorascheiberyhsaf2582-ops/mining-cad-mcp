@@ -40,7 +40,7 @@ def public_error(exc):
         return str(exc)[:410] or "输入不符合要求。"
     return "未完成。请检查资料是否齐全、版本和文件格式是否正确。"
 
-def _case_html(script):
+def _case_html(script,emit):
     """Build a fixed, read-only example. Never interpolate a workspace file into HTML."""
     root=HERE/"yunxiu"
     layout=(root/"viewer.html").read_text("utf8").split("<body>",1)[1].split("<noscript>",1)[0]
@@ -50,7 +50,7 @@ def _case_html(script):
             '<div id="yxWait"><span id="yxStatus">正在加载井上下教学模型…</span>'
             '<button type="button" data-do="yxBack">返回工作台</button></div><div id="yxHost" hidden></div></dialog>'
             '<template id="yxShell"><style>'+css+'</style>'+layout+'</template>'
-            '<script type="application/json" id="yxPacked"></script><script>'+app+'</script>')
+            '<script type="application/json" id="yxPacked"></script><script>'+emit(app)+'</script>')
 
 
 
@@ -95,16 +95,78 @@ def _pack_styles(page):
         parts.append(style)
         page=lead+sep+end+rest
     raw=encode(parts).encode('utf8')
-    value=base64.b64encode(gzip.compress(raw,compresslevel=6,mtime=0)).decode('ascii')
+    value=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode('ascii')
     return page.replace('</head>',
         '<style id="deskWait">html{visibility:hidden}</style>'
         '<script id="desktopCSS" type="application/octet-stream">'+value+'</script></head>',1)
+
+# Trusted classic scripts in desk.html order. The case and overlay each append
+# one script through their existing static asset builders. No DOM data, user
+# input, snapshot or IPC payload can reach this loader.
+_UI_SCRIPTS=(
+    "desk_share.js","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js",
+    "desk_plans.js","desk_classroom.js","desk_cut.js","desk_contour.js","desk_depth.js",
+    "desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js",
+    "desk_live.js","desk_live_profile.js","desk_station.js","desk_facility_map.js",
+    "desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js",
+)
+
+
+def _module_loader(parts):
+    """Restore one classic script per file inside the existing async startup."""
+    import gzip
+    need(len(parts)==len(_UI_SCRIPTS)+2 and all(parts),'工作台模块不完整。')
+    # Keep the view bookmarks source inspectable, at its original position.
+    index=_UI_SCRIPTS.index('desk_marks.js')
+    marks=parts[index]
+    literal=('String.raw`'+marks+'`' if '`' not in marks and '${' not in marks
+             and not marks.endswith('\\') else encode(marks))
+    raw=encode(parts[:index]+parts[index+1:]).encode('utf8')
+    value=base64.b64encode(gzip.compress(raw,compresslevel=6,mtime=0)).decode('ascii')
+    return r"""
+/* workbench modules */
+try{
+  const data=Uint8Array.from(atob('%s'),c=>c.charCodeAt(0));
+  const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const files=await new Response(stream).json();
+  if(!Array.isArray(files)||files.length!==%d||files.some(s=>typeof s!=='string'||!s))throw Error();
+  files.splice(%d,0,%s);
+  for(const code of files){
+    const node=document.createElement('script');
+    node.textContent=code+"\n;document.currentScript.dataset.loaded='1';";
+    const failed=event=>event.preventDefault();
+    window.addEventListener('error',failed);
+    try{
+      document.head.appendChild(node);
+      if(node.dataset.loaded!=='1')throw Error();
+    }finally{
+      window.removeEventListener('error',failed);
+      node.remove();
+    }
+  }
+}catch{
+  document.documentElement.dataset.ready='error';
+  document.body.textContent=typeof DecompressionStream==='undefined'?
+    '当前浏览器无法解压工作台模块，请更新 WebView2 或浏览器后重试。':
+    '工作台模块加载失败，请核对本机安装文件与浏览器运行库后重试。';
+  $('deskWait')?.remove();
+  return;
+}
+/* end workbench modules */
+""" % (value,len(parts)-1,index,literal)
+
 
 def html(*,snapshot=None,desktop=False):
     # Snapshots and MCP Apps are standalone. The desktop preloads the pinned graphics bundle.
     page=(HERE/"desk.html").read_text("utf8")
     def script(s):
         return s.replace("</script","<\\/script").replace("<!--","<\\!--")
+    modules={}
+    if snapshot is None:
+        tags=''.join('<script>{{'+name+'}}</script>\n' for name in _UI_SCRIPTS)
+        block='{{WIND_LAB}}\n'+tags+'{{YUNXIU}}\n<script>{{desk.js}}</script>'
+        need(page.count(block)==1,'工作台模块入口或顺序不完整。')
+        page=page.replace(block,block.replace(tags,''))
     for name in ["project_cover.js","project_report.js","project_atlas.js","project_segments.js","project_landing.js","cad_ui.css","cad_skin.css","cad_tools.js","desk_clearance.js","cad_move.js","desk.css","compare.css","quantity.css","quantity.js","route.css","route_graph.js","route_canvas.js","desk_route.js","route_lesson.js","vendor/three.min.js","desk_view.js","compare.js","desk_air.js","desk_f5.js","desk_share.js","desk_plans.js","desk_classroom.js","desk_live.js","realtime.html","realtime.css","desk_live_profile.js","desk_station.js","desk_facility_map.js","desk_controls.js","desk_saved_flows.js","desk_realtime.js","desk_examples.js","desk_studies.css","desk_cut.js","desk_contour.js","desk_depth.js","desk_lens.js","desk_marks.js","report_scene.js","desk_sections.js","desk_studies.js","desk.js"]:
         if desktop and name=="vendor/three.min.js" and snapshot is None:
             page=page.replace('<script>{{vendor/three.min.js}}</script>',
@@ -116,15 +178,27 @@ def html(*,snapshot=None,desktop=False):
             src='<style>'+src+'</style>'
         if name=="desk.js" and snapshot is None:
             src=src.replace("/*LOCAL_PROJECTS*/",(HERE/"project_shelf.js").read_text("utf8"))
+            src=src.replace("/*CAD_SHEETS*/",(HERE/"cad_sheet.js").read_text("utf8"))
         if snapshot is None and name.endswith(".js") and not name.startswith("vendor/"):
             src=_desktop_script(src)
+        if snapshot is None and name in _UI_SCRIPTS:
+            modules[name]=script(src)
+            continue
         page=page.replace("{{"+name+"}}",src if name.endswith(".css") else script(src))
     payload=encode(snapshot).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
-    case="" if snapshot is not None else _case_html(lambda src:script(_desktop_script(src)))
+    case=""
     import wind_lab
     if snapshot is None:
         import mine_scene
-        case+=mine_scene.shell(script)+'<style id="deskShelf">'+(HERE/'project_shelf.css').read_text('utf8')+'</style>'
+        parts=[modules[name] for name in _UI_SCRIPTS]
+        def emit(src):
+            parts.append(src)
+            return ""
+        case=_case_html(lambda src:script(_desktop_script(src)),emit)
+        case+=mine_scene.shell(lambda src:emit(script(src)))+'<style id="deskShelf">'+(HERE/'project_shelf.css').read_text('utf8')+'</style>'
+        entry="const sheet=$('desktopCSS');"
+        need(page.count(entry)==1,'工作台启动入口不完整。')
+        page=page.replace(entry,_module_loader(parts)+entry)
     design,lab=wind_lab.parts() if snapshot is None else ("","")
     if desktop and snapshot is None:
         need(design.startswith('<style>') and design.endswith('</style>'),'通风样式入口不完整。')
@@ -189,6 +263,59 @@ def viewport_frames(work,result):
         result['model']=dict(model,section_warning="未核对断面方向，已暂停移动。请刷新并核对来源。")
 
 
+def _export_road_ends(work,args):
+    """Rebuild a filtered CSV from a verified source. The UI supplies no coordinates or paths."""
+    import csv, io, uuid
+    from datetime import datetime
+    from decimal import Decimal, ROUND_HALF_UP
+    from desk_navigation import workspace_id
+    need(set(args)=={'kind','workspace_id','name','sha256','side','sign','order','count'} and
+         workspace_id(work)==args['workspace_id'] and type(args['count']) is int and args['count']>0 and
+         args['side'] in ('all','left','right') and args['sign'] in ('all','high','low','unknown') and
+         args['order'] in ('station','magnitude'),'请重新选择道路与待核范围。')
+    name=args['name']
+    need(type(name) is str and type(args['sha256']) is str and len(args['sha256'])==64,'请核对道路项目。')
+    R.verify(work,name,args['sha256'])
+    _,doc,pin=R.metadata(work,name)
+    need(pin==args['sha256'] and doc.get('ground_checked') is True,'道路成果已变化或没有原地面。')
+    need(type(doc.get('open_ends')) is list and len(doc['open_ends'])<=250000,'请核对待核端点表。')
+    def label(x):
+        mm=int((Decimal(str(abs(x)))*1000).to_integral_value(rounding=ROUND_HALF_UP))
+        km,rest=divmod(mm,1000000)
+        return ('−' if x<0 else '')+f'K{km}+{rest//1000:03d}.{rest%1000:03d}'
+    rows=[]
+    for i,item in enumerate(doc['open_ends']):
+        need(type(item) is dict and {'station','side','offset','design_z','ground_z','gap_m'}<=item.keys(),'待核端点数据不完整。')
+        chain,side,off,z,ground,gap=(item[k] for k in ('station','side','offset','design_z','ground_z','gap_m'))
+        need(side in ('left','right') and all(M.finite(v) for v in (chain,off,z)) and
+             (ground is None and gap is None or M.finite(ground) and M.finite(gap) and abs(ground-z-gap)<1e-5),
+             '待核端点与原地面高差不一致。')
+        if args['side'] not in ('all',side):continue
+        sign='unknown' if gap is None else 'high' if gap>0 else 'low' if gap<0 else 'zero'
+        if args['sign'] not in ('all',sign):continue
+        rows.append((chain,i,side,off,z,ground,gap))
+    need(len(rows)==args['count'],'道路待核数量已变化，请刷新项目。')
+    rows.sort(key=lambda row:row[:2] if args['order']=='station' else
+              (row[-1] is None,-abs(row[-1] or 0),*row[:2]))
+    sheet=io.StringIO(newline='')
+    writer=csv.writer(sheet)
+    # Text cells are fixed labels or a validated hash, never user-supplied formulas.
+    writer.writerow(['桩号','桩号值 (m)','侧别','横向偏距 (m)','设计端点高程 (m)','原地面高程 (m)','原地面减设计高程 (m)','来源 SHA-256'])
+    for chain,_,side,off,z,ground,gap in rows:
+        writer.writerow([label(chain),chain,'左' if side=='left' else '右',off,z,ground,gap,pin])
+    buf=sheet.getvalue().encode('utf-8-sig')
+    need(len(buf)<=64*1024**2,'待核端点过多，请缩小筛选范围。')
+    folder=S.local(work/'工作台导出')
+    folder.mkdir(exist_ok=True,parents=True)
+    side_label={'left':'左侧','right':'右侧','all':'两侧'}[args['side']]
+    gap_label={'high':'地面较高','low':'地面较低','unknown':'缺地面','all':'全部高差'}[args['sign']]
+    path=S.local(folder/('道路待核端点-'+side_label+'-'+gap_label+'-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8]+'.csv'))
+    with path.open('xb') as f:f.write(buf)
+    result=hashlib.sha256(buf).hexdigest()
+    need(L.sha(S.file(path,64*1024**2))==result,'待核端点清单写入后摘要不匹配。')
+    return dict(ok=True,file=str(path),sha256=result,count=len(rows),source=pin)
+
+
 class Desk:
     def __init__(self,work=DEFAULT,*,desktop=False,practice_root=None):
         self.practice_root=practice_root
@@ -219,6 +346,11 @@ class Desk:
         data['projects']=project_shelf.catalog(self.work,data,forks=forks,report_preview=report_preview)
         if not report_preview:
             data['project_bar']=desk_navigation.project_bar(self.work,data['projects'])
+            data['theme']=desk_navigation.desk_theme(self.work)
+            data['positions']=True
+            data['road_outline']=True
+            data['cad_sheets']=True
+            data['desk_patch']=VERSION+'-r3'
         return data
 
     def attach(self,result):
@@ -262,6 +394,13 @@ class Desk:
     def export(self,args):
         from datetime import datetime
         import uuid
+        if args.get('kind')=='cad_sheet':
+            import cad_sheet
+            answer=cad_sheet.request(self,args)
+            if self.desktop and args['task']=='publish':
+                self.cad_folder=(self.work,Path(answer['folder']),answer['manifest_sha256'])
+            return answer
+        if args.get('kind')=='road_ends':return _export_road_ends(self.work,args)
         if args.get('kind')=="road":
             page=offline_road(self.work,args["name"],args["sha256"])
             label="道路"
@@ -420,6 +559,13 @@ class Desk:
             elif target in ('working','folder'):
                 p=Path(S.status(self.work,args["session"],verify=True,include=False)[target])
             elif target=="export":p=S.local(self.work/"工作台导出")
+            elif target=="cad_output":
+                item=getattr(self,'cad_folder',None)
+                need(item and set(args)=={'target','digest'} and args['digest']==item[2] and item[0]==self.work,
+                     "请重新核对当前出图记录。")
+                p=S.local(item[1])
+                need(p.parent==self.work/'工作台导出' and
+                     L.sha(S.file(p/'图纸清单.json',64*1024**2))==item[2],"出图目录或清单有变化。")
             elif target=="workspace":
                 p=L.folder(self.work)
                 p.mkdir(exist_ok=True,parents=True)

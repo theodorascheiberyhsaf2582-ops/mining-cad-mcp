@@ -25,3 +25,8 @@ work/
 
 # Temporary copies created by the isolated MCP exercise tests.
 /tests/隔离-*/
+
+# Keep the local practice workspace and interrupted setup folders private.
+/双案例工作区/
+/.dual-*/
+/examples/dual/**/*.3dp

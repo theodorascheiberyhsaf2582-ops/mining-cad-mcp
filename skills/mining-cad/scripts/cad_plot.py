@@ -1,0 +1,501 @@
+"""Vector output for the workbench. A3, 420 x 297 mm, positive paper Y points down.
+
+All entities are built in memory from checked workbench data. No CAD files,
+object names, output paths or scripts are accepted from the front end.
+"""
+from __future__ import annotations
+from collections import Counter
+import base64
+import hashlib
+import io
+import math
+from pathlib import Path
+import re
+import sys
+from functools import lru_cache
+from threading import RLock
+
+
+HERE=Path(__file__).resolve().parent
+_LOCK=RLock()
+TEMPLATE='697a2d3e67589979e17479efb4d6403569eba7d6c30d0a36d4f6902aa8a31b49'
+WEIGHTS=(5,9,13,15,18,20,25,30,35,40,50,53,60,70,80,90,100,106,120,140,158,200,211)
+PAPER=(420.,297.)
+
+
+def require(ok,message):
+    if not ok:raise ValueError(message)
+
+
+def _valid(n):
+    return type(n) in (int,float) and abs(n)<1e12 and math.isfinite(n)
+
+
+def _fmt(n):
+    require(_valid(n),'出图数据含无效坐标。')
+    s=f'{n:.11f}'.rstrip('0').rstrip('.')
+    return '0' if s in ('-0','') else s
+
+
+def clean_text(value):
+    """Plain TEXT only. Suppress escape/control sequences interpreted by CAD."""
+    require(type(value) is str and len(value)<=300,'注记内容过长。')
+    value=''.join(c for c in value if c.isprintable() or c=='\u3000')
+    value=value.replace('\\','／').replace('%%','％％').replace('^','＾')
+    require(value and len(value.encode('utf-8'))<=720,'注记内容有误。')
+    return value
+
+
+def layer_name(s):
+    require(type(s) is str and re.fullmatch('[A-Z][A-Z0-9_-]{0,39}',s) and
+            s not in ('DEFPOINTS','VP-NOPLOT','SAMPLE-LAYER'),'图层名有误。')
+    return s
+
+
+def style_color(col,mono,layer,fill=False):
+    if col is None:return None
+    require(re.fullmatch(r'#[0-9a-fA-F]{6}',col),'图元颜色有误。')
+    col=col.lower()
+    if not mono or col=='#ffffff':return col
+    v=int(col[1:],16)
+    y=round(.2126*(v>>16)+.7152*(v>>8&255)+.0722*(v&255))
+    if fill:
+        y=255 if y==255 else min(249,max(20,y))
+    else:
+        y=171 if 'GRID' in layer or y>185 else 71 if y>115 else 22
+    return '#'+f'{y:02x}'*3
+
+
+def primitives(sheet,mono):
+    """Yield a small, checked set of drawing primitives for all three renderers."""
+    require(type(sheet) is dict and 0<len(sheet.get('ops',()))<=120000,'无可用图元或图元数量过多。')
+    total=0
+    def point(x,y):
+        require(_valid(x) and _valid(y) and -.05<=x<=420.05 and -.05<=y<=297.05,'图元坐标超出 A3 图幅。')
+    # The original report uses translucent polygons. Preserve crossing lines
+    # even in CAD readers that render all solid hatches as opaque.
+    under={'STOPE','ORE','WASTE'}
+    def ordered():
+        for o in sheet['ops']:
+            if o['layer'] in under and o['type']=='path' and o.get('fill'):yield dict(o,color=None)
+        for o in sheet['ops']:
+            yield dict(o,fill=None) if o['layer'] in under and o['type']=='path' and o.get('fill') else o
+    for raw in ordered():
+        o=dict(raw)
+        layer=layer_name(o['layer'])
+        kind=o['type']
+        if layer=='PAPER':continue
+        o['color']=style_color(o['color'],mono,layer)
+        if kind=='text':
+            point(o['x'],o['y'])
+            require(o['color'] and o['align'] in ('start','middle','end') and _valid(o['size']) and
+                    0<o['size']<=25,'图纸文字样式有误。')
+            o['value']=clean_text(o['value'])
+        else:
+            o['fill']=style_color(o.get('fill'),mono,layer,True)
+            if not o['color'] and not o['fill']:continue
+            if o['color']:
+                require(_valid(o['width']) and 0<o['width']<=4,'线宽数值有误。')
+            if kind=='path':
+                require(2<=len(o['xy'])<=300000,'图形顶点数量异常。')
+                total+=len(o['xy'])
+                for x,y in o['xy']:point(x,y)
+                require(len(o['dash'])<=12 and all(_valid(v) and v>0 for v in o['dash']),'虚线样式有误。')
+                require(not o['fill'] or len(o['xy'])>2,'填充区域有误。')
+            elif kind=='circle':
+                point(o['x'],o['y'])
+                require(_valid(o['radius']) and 0<o['radius']<=160,'图纸圆半径超出范围。')
+            else:raise ValueError('图纸含未知对象。')
+        require(total<=600000,'图形顶点过多，请缩小出图范围。')
+        yield o
+
+
+def _fonts():
+    folders=[HERE.parents[1]/'3dmine-control'/'runtime'/'fonts',Path(sys.executable).resolve().parent/'fonts']
+    for f in folders:
+        family=[f/('MinePracticeSC-'+weight+'.ttf') for weight in ('Regular','Bold')]
+        if all(x.is_file() for x in family):return family
+    raise ValueError('缺少工作台随附的中文字体，请修复程序。')
+
+
+@lru_cache(maxsize=1)
+def _face_names():
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    names=('WorkbenchRegular','WorkbenchBold')
+    for name,f in zip(names,_fonts()):
+        pdfmetrics.registerFont(TTFont(name,str(f)))
+    return names
+
+
+def text_width(value,size,bold=False):
+    from reportlab.pdfbase import pdfmetrics
+    with _LOCK:
+        return pdfmetrics.stringWidth(value,_face_names()[bool(bold)],size)
+
+
+def pdf(sheets,mono=False):
+    """One PDF page per model sheet. The TrueType fonts travel with the file."""
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.lib.units import mm
+    from reportlab.lib.colors import HexColor
+    with _LOCK:
+        fonts=_face_names()
+        buf=io.BytesIO()
+        c=Canvas(buf,pagesize=(420*mm,297*mm),invariant=True,pageCompression=1)
+        c.setTitle('矿山工作台 - A3 图纸复核')
+        c.setAuthor('矿山工作台')
+        for i,sheet in enumerate(sheets):
+            c.bookmarkPage('S'+str(i))
+            c.addOutlineEntry(clean_text(sheet['code']+'  '+sheet['title']),'S'+str(i))
+            c.saveState();c.scale(mm,mm)
+            c.setLineCap(1);c.setLineJoin(1)
+            for o in primitives(sheet,mono):
+                if o['type']=='text':
+                    c.setFont(fonts[bool(o['bold'])],o['size'])
+                    c.setFillColor(HexColor(o['color']))
+                    draw={'middle':c.drawCentredString,'end':c.drawRightString,'start':c.drawString}[o['align']]
+                    draw(o['x'],297-o['y'],o['value'])
+                    continue
+                fill=int(bool(o.get('fill')))
+                stroke=int(bool(o.get('color')))
+                if fill:c.setFillColor(HexColor(o['fill']))
+                if stroke:
+                    c.setStrokeColor(HexColor(o['color']));c.setLineWidth(o['width'])
+                    c.setDash(o.get('dash',[]))
+                if o['type']=='circle':
+                    c.circle(o['x'],297-o['y'],o['radius'],fill=fill,stroke=stroke)
+                else:
+                    p=c.beginPath()
+                    x,y=o['xy'][0];p.moveTo(x,297-y)
+                    for x,y in o['xy'][1:]:p.lineTo(x,297-y)
+                    if o['closed']:p.close()
+                    c.drawPath(p,stroke=stroke,fill=fill)
+            c.restoreState();c.showPage()
+        c.save()
+        data=buf.getvalue()
+        require(data.startswith(b'%PDF') and data.rstrip().endswith(b'%%EOF') and len(data)<128*1024**2,'图册写入失败或数据量过大。')
+        return data
+
+
+def thumbnail(sheet,mono=False):
+    """Produce a bounded inline preview from the same strokes as the vector output."""
+    from PIL import Image,ImageDraw,ImageFont
+    scale=5
+    image=Image.new('RGB',(420*scale,297*scale),'white')
+    pen=ImageDraw.Draw(image)
+    fonts=_fonts()
+    @lru_cache(maxsize=64)
+    def font(bold,height):
+        return ImageFont.truetype(str(fonts[bold]),height)
+    for o in primitives(sheet,mono):
+        kind=o['type']
+        if kind=='text':
+            align={'start':'ls','end':'rs','middle':'ms'}[o['align']]
+            pen.text((o['x']*scale,o['y']*scale),o['value'],anchor=align,fill=o['color'],
+                     font=font(bool(o['bold']),max(1,round(o['size']*scale))))
+        else:
+            w=max(1,round(o.get('width',0)*scale)) if o['color'] else 0
+            if kind=='circle':
+                x,y,r=o['x']*scale,o['y']*scale,o['radius']*scale
+                pen.ellipse((x-r,y-r,x+r,y+r),fill=o.get('fill'),outline=o['color'],width=w)
+                continue
+            pts=[(x*scale,y*scale) for x,y in o['xy']]
+            if o.get('fill'):pen.polygon(pts,fill=o['fill'])
+            if not o['color']:continue
+            if o['closed']:pts.append(pts[0])
+            dash=[max(1,v*scale) for v in o.get('dash',[])]
+            if not dash:
+                pen.line(pts,fill=o['color'],width=w,joint='curve')
+                continue
+            idx=0;left=dash[0]
+            for (x,y),(u,v) in zip(pts,pts[1:]):
+                dist=math.hypot(u-x,v-y)
+                if dist<1e-6:continue
+                dx,dy=(u-x)/dist,(v-y)/dist
+                pos=0.
+                while pos<dist-1e-6:
+                    step=min(left,dist-pos)
+                    if idx%2==0:
+                        pen.line([(x+dx*pos,y+dy*pos),(x+dx*(pos+step),y+dy*(pos+step))],
+                                 fill=o['color'],width=w)
+                    pos+=step;left-=step
+                    if left<1e-6:idx+=1;left=dash[idx%len(dash)]
+    for width in (1176,960,756,588):
+        preview=image.resize((width,round(width*297/420)),Image.Resampling.LANCZOS)
+        preview=preview.quantize(colors=64,method=Image.Quantize.FASTOCTREE,dither=Image.Dither.NONE)
+        buf=io.BytesIO();preview.save(buf,'PNG')
+        if len(buf.getvalue())<=130000:return base64.b64encode(buf.getvalue()).decode('ascii')
+    raise ValueError('当前图纸预览内容过多，请选择较小图幅。')
+
+def _palette(value,fill=False):
+    # Preserve ink and line hierarchy on the white paper in both CAD themes.
+    return (7,int(value[1:],16))
+
+
+def _appearance(o,fill=False):
+    ink=o['fill'] if fill else o['color']
+    rgb=_palette(ink,fill)
+    weight=min(WEIGHTS,key=lambda v:abs(v-100*o.get('width',.18)))
+    dash=o.get('dash') or ()
+    ltype=('Continuous' if fill or not dash else
+           'MIN-AXIS' if len(dash)>=4 else 'MIN-DOTS' if dash[0]<1 else 'MIN-DASH')
+    return rgb,weight,ltype
+
+
+def _tagged(*items):
+    return ''.join(f'{k:3d}\n{v}\n' for k,v in zip(items[::2],items[1::2]))
+
+
+@lru_cache(maxsize=1)
+def _template():
+    data=(HERE/'cad_template.dxf').read_bytes().replace(b'\r\n',b'\n')
+    require(hashlib.sha256(data).hexdigest()==TEMPLATE,'CAD 图幅模板不完整，请修复工作台。')
+    return data.decode('utf-8')
+
+
+def _header(sheet,layers,entities,seed):
+    """Fill a blank R2013 A3 drawing. The sole non-plotting viewport is locked to paper."""
+    x0,y0,u=sheet.get('world',(0.,297.,1.))
+    require(all(_valid(n) for n in (x0,y0,u)) and 0<u<1e7,'图幅比例未定义。')
+    cx,cy=x0+210*u,y0-148.5*u
+    t=_template()
+    def variable(name,*pairs):
+        nonlocal t
+        start=t.index(_tagged(9,'$'+name))
+        end=t.index('  9\n$',start+10)
+        t=t[:start]+_tagged(9,'$'+name,*pairs)+t[end:]
+    variable('HANDSEED',5,f'{seed+1:X}')
+    variable('INSUNITS',70,6 if 'world' in sheet else 4)
+    variable('LTSCALE',40,_fmt(u))
+    variable('TEXTSIZE',40,_fmt(2.75*u))
+    variable('EXTMIN',10,_fmt(x0),20,_fmt(y0-297*u),30,0.)
+    variable('EXTMAX',10,_fmt(x0+420*u),20,_fmt(y0),30,0.)
+    variable('LIMMIN',10,_fmt(x0),20,_fmt(y0-297*u))
+    variable('LIMMAX',10,_fmt(x0+420*u),20,_fmt(y0))
+    for value,rep in [('210.000011',cx),('148.500011',cy),('333.333311',332*u),('297.000011',297*u)]:
+        t=t.replace('\n'+value+'\n','\n'+_fmt(rep)+'\n')
+    row_start=t.index(_tagged(0,'LAYER',5,'35'))
+    row_end=t.index(_tagged(0,'ENDTAB'),row_start)
+    t=t[:row_start]+''.join(layers)+t[row_end:]
+    anchor=_tagged(0,'TABLE',2,'LAYER',5,'1',330,0,100,'AcDbSymbolTable',70,4)
+    require(t.count(anchor)==1,'CAD 图层表入口有误。')
+    t=t.replace(anchor,anchor[:-2]+str(3+len(layers))+'\n')
+    section=_tagged(0,'SECTION',2,'ENTITIES')
+    require(t.count(section)==1,'CAD 模型空间入口有误。')
+    t=t.replace(section,section+''.join(entities))
+    buf=t.replace('\n','\r\n').encode('utf-8')
+    require(len(buf)<=96*1024**2,'单张图纸过大，请缩小出图范围。')
+    return buf
+
+
+def dxf(sheet,mono=False):
+    """Generate native 2D entities. Plan sheets keep original horizontal coordinates."""
+    ops=list(primitives(sheet,mono))
+    # A non-plotting backdrop keeps model-space text legible on black backgrounds.
+    ops.insert(0,dict(type='path',layer='PAPER',xy=[(0,0),(420,0),(420,297),(0,297)],
+                      closed=True,width=.13,dash=[],color=None,fill='#ffffff'))
+    x0,y0,u=sheet.get('world',(0.,297.,1.))
+    require(all(_valid(v) for v in (x0,y0,u)) and 0<u<1e7,'比例不正确。')
+    def xy(x,y):
+        return _fmt(x0+x*u),_fmt(y0-y*u)
+    def color_tags(col):
+        aci,rgb=col
+        return [62,aci,420,rgb] if rgb is not None else [62,aci]
+    def hkey(k):
+        return f'{k:X}'
+    sequence=4096
+    def take():
+        nonlocal sequence
+        sequence+=1
+        return hkey(sequence)
+    appearances={}
+    for o in ops:
+        for fill in (True,False):
+            if o.get('fill' if fill else 'color'):
+                name='FILL_'+o['layer'] if fill else o['layer']
+                appearances.setdefault(name,Counter())[_appearance(o,fill)]+=1
+    defaults={k:v.most_common(1)[0][0] for k,v in appearances.items()}
+    require(0<len(defaults)<=512,'图层数量不符合出图要求。')
+    layers=[]
+    for name,(col,weight,ltype) in sorted(defaults.items()):
+        layers.append(_tagged(0,'LAYER',5,take(),330,1,100,'AcDbSymbolTableRecord',100,'AcDbLayerTableRecord',
+                              2,name,70,0,*color_tags(col),6,ltype,290,int(name!='FILL_PAPER'),370,weight,390,13,347,21))
+    entities=[]
+    def emit(kind,o,*tags,fill=False):
+        name=('FILL_' if fill else '')+o['layer']
+        col,weight,ltype=_appearance(o,fill)
+        dc,dw,dt=defaults[name]
+        sty=[]
+        if col!=dc:sty+=color_tags(col)
+        if weight!=dw:sty.extend((370,weight))
+        if ltype!=dt:sty.extend((6,ltype))
+        entities.append(_tagged(0,kind,5,take(),330,17,100,'AcDbEntity',8,name,*sty,*tags))
+    def hatch(o,points):
+        if len(points)<3:return
+        tags=[100,'AcDbHatch',10,0,20,0,30,0,210,0,220,0,230,1,2,'SOLID',70,1,71,0,
+              91,1,92,3,72,0,73,1,93,len(points)]
+        for x,y in points:tags.extend((10,x,20,y))
+        tags.extend((97,0,75,0,76,1,98,0))
+        emit('HATCH',o,*tags,fill=True)
+    for o in ops:
+        kind=o['type']
+        if kind=='text':
+            a={'start':0,'middle':1,'end':2}[o['align']]
+            x,y=xy(o['x'],o['y'])
+            # CAD text height is measured on the capital letters, not the font em box.
+            emit('TEXT',o,100,'AcDbText',10,x,20,y,30,0,40,_fmt(o['size']*.73*u),1,o['value'],
+                 7,'CN-B' if o['bold'] else 'CN',41,.97,72,a,11,x,21,y,31,0,100,'AcDbText',73,0)
+            continue
+        if kind=='circle':
+            x,y=xy(o['x'],o['y'])
+            if o['fill']:
+                hatch(o,[xy(o['x']+o['radius']*math.cos(t*math.pi/12),o['y']+o['radius']*math.sin(t*math.pi/12)) for t in range(24)])
+            if o['color']:emit('CIRCLE',o,100,'AcDbCircle',10,x,20,y,30,0,40,_fmt(o['radius']*u))
+            continue
+        points=[]
+        for a,b in o['xy']:
+            pt=xy(a,b)
+            if not points or points[-1]!=pt:points.append(pt)
+        closed=bool(o['closed'])
+        if len(points)>2 and points[-1]==points[0]:
+            points.pop();closed=True
+        if o['fill']:hatch(o,points)
+        if not o['color'] or len(points)<2:continue
+        if len(points)==2:
+            a,b=points
+            emit('LINE',o,100,'AcDbLine',10,a[0],20,a[1],30,0,11,b[0],21,b[1],31,0)
+        else:
+            tags=[100,'AcDbPolyline',90,len(points),70,129 if closed else 128]
+            for x,y in points:tags.extend((10,x,20,y))
+            emit('LWPOLYLINE',o,*tags)
+    result=_header(sheet,layers,entities,sequence)
+    return result
+
+
+
+def _records(buf):
+    """Conservative reader for our own DXF and the fixed AutoCAD round trip."""
+    require(isinstance(buf,bytes) and len(buf)<128*1024**2 and
+            buf.rstrip().endswith(b'EOF'),'DXF 数据不完整。')
+    stream=io.TextIOWrapper(io.BytesIO(buf),encoding='utf-8-sig',newline=None)
+    features={};layers={};view=None;unit=None;scale=None;layout=False;styles={}
+    group={};area='';header=''
+    def cols(c):
+        return tuple(float(n) for n in group.get(c,()))
+    def val(c,fallback=None):
+        return group.get(c,[fallback])[0]
+    def test(kind):
+        nonlocal area,view,layout
+        if kind=='SECTION':area=val(2);return
+        if kind=='ENDSEC':area='';return
+        if area=='TABLES':
+            if kind=='LAYER':
+                layers[val(2)]=(int(val(370,-3)),val(6,'CONTINUOUS').upper(),int(val(420,-1)),int(val(290,1)))
+            if kind=='STYLE':
+                # AutoCAD keeps bold TrueType by family + weight, and may omit the file field.
+                styles[val(2)]=(str(val(3,'')).lower(),val(1000),int(val(1071,0)))
+            return
+        if area=='OBJECTS' and kind=='LAYOUT':
+            if 'A3' in group.get(1,[]) and 44 in group and 45 in group:
+                layout=abs(float(val(44))-420)<.001 and abs(float(val(45))-297)<.001
+            return
+        if area!='ENTITIES':return
+        if kind=='VIEWPORT' and val(8)=='VP-NOPLOT':
+            require(int(val(90,0))&16384,'图纸视口没有锁定比例。')
+            view=tuple(float(val(k)) for k in (10,20,40,41,12,22,45))
+            return
+        if kind=='VIEWPORT':return
+        require(kind in ('TEXT','LINE','LWPOLYLINE','CIRCLE','HATCH') and
+                int(val(67,0))==0,'返回了非预期的图纸实体。')
+        name=val(8)
+        require(name in layers and 5 in group and val(5) not in features,'缺失图层或实体编号重复。')
+        color=int(val(420,layers[name][2]))
+        style=(int(val(370,layers[name][0])),val(6,layers[name][1]).upper(),color)
+        require(float(val(30,0))==0 and float(val(31,0))==0 and
+                float(val(210,0))==0 and float(val(220,0))==0 and float(val(230,1))==1,'图纸出现非平面实体。')
+        tags=(name,kind,style)
+        if kind=='TEXT':
+            align=int(val(72,0))
+            tags+=(val(1),val(7),align,int(val(73,0)))
+            # AutoCAD updates the insertion point of justified text. Its anchor is group 11/21.
+            n=11 if align else 10
+            positions=(float(val(n)),float(val(n+10)),float(val(40)),float(val(41,1)),float(val(50,0)))
+        elif kind=='LINE':
+            positions=tuple(float(val(k)) for k in (10,20,11,21))
+        elif kind=='CIRCLE':
+            positions=tuple(float(val(k)) for k in (10,20,40))
+        else:
+            xx,yy=cols(10),cols(20)
+            require(len(xx)==len(yy),'二维路径顶点坐标不完整。')
+            if kind=='HATCH':
+                require(val(2)=='SOLID' and int(val(91))==1 and int(val(93))==len(xx)-1 and
+                        int(val(73))==1 and int(val(72))==0,'图纸填充边界有变化。')
+            else:
+                require(int(val(90))==len(xx) and not any(cols(42)),'多段线顶点有变化。')
+                tags+=(int(val(70,0))&1,)
+            positions=xx+yy
+        require(all(_valid(v) for v in positions),'图纸回读含无效数字。')
+        features[val(5)]=(tags,positions)
+    for line in stream:
+        code=int(line.strip())
+        value=stream.readline().rstrip('\r\n')
+        if code!=1:value=value.strip()
+        if code==0:
+            if 0 in group:test(val(0))
+            group={}
+        if code==9:header=value
+        if header=='$INSUNITS' and code==70:unit=int(value);header=''
+        if header=='$LTSCALE' and code==40:scale=float(value);header=''
+        group.setdefault(code,[]).append(value)
+    require(features and layout and view and unit in (4,6) and _valid(scale) and scale>0 and
+            styles.get('CN')==('simhei.ttf','SimHei',34) and
+            styles.get('CN-B') in (('simhei.ttf','SimHei',33554466),('','SimHei',33554466)) and
+            abs(view[6]/297-scale)<1e-7 and abs(view[2]-420)<1e-7 and abs(view[3]-297)<1e-7,
+            '图纸的字体、单位、A3 图框或视口比例不一致。')
+    return features,{v[0][0]:layers[v[0][0]] for v in features.values()},unit,view
+
+
+def compare(source,back=None):
+    first,lookup,unit,v=_records(source)
+    output=dict(entities=len(first),layers=len(lookup),units='m' if unit==6 else 'mm',
+                types=dict(Counter(t[1] for t,_ in first.values())),view_height=v[6])
+    if back is None:return output
+    second,other,units,w=_records(back)
+    require(first.keys()==second.keys() and lookup==other and unit==units,'CAD 回读实体、图层属性或图纸单位变化。')
+    delta=0.
+    def check(a,b):
+        nonlocal delta
+        require(len(a)==len(b),'CAD 回读坐标数不一致。')
+        for x,y in zip(a,b):
+            err=abs(x-y)
+            require(err<=max(1.e-7,16*math.ulp(x)),'CAD 回读坐标偏差超过容差。')
+            delta=max(delta,err)
+    check(v,w)
+    for key,(style,coords) in first.items():
+        t,c=second[key]
+        require(style==t,'回读的文字、线型、线宽、颜色或填充有变化。')
+        check(coords,c)
+    output['max_delta']=delta
+    return output
+
+
+def dwg(sheet,raw):
+    """Only newly generated, verified content can reach the fixed local converter."""
+    from tempfile import TemporaryDirectory
+    import mine_link as L
+    cad=L.mod('mine_cad')
+    exe=cad.engine()
+    require(raw==dxf(sheet,sheet.get('mono',False)),'待转换内容已变化。')
+    compare(raw)
+    with TemporaryDirectory(prefix="MineSheet-") as tmp:
+        folder=Path(tmp)
+        cad._write(folder/'input.dxf',raw)
+        cad._run(exe,folder,'input.dxf',"_.ZOOM\n_E\n_.SAVEAS\n_2018\nmodelout.dwg\n_.QUIT\n_Y\n","write.scr")
+        value=cad._result(folder,'modelout.dwg')
+        require(value.startswith(b'AC1032'),'未生成有效的 DWG 文件。')
+        cad._run(exe,folder,'modelout.dwg',"_.DXFOUT\nback.dxf\n16\n_.QUIT\n_Y\n","check.scr")
+        back=cad._result(folder,'back.dxf')
+        verified=compare(raw,back)
+        require(cad._result(folder,'modelout.dwg')==value,'重开后 DWG 内容有变化。')
+        return value,verified

@@ -2,3 +2,9 @@
 *.zip binary
 *.pdf binary
 *.docx binary
+
+*.dxf binary
+*.png binary
+*.cmd whitespace=cr-at-eol
+examples/dual/**/*.json whitespace=cr-at-eol
+examples/dual/**/*.txt whitespace=cr-at-eol

@@ -1,0 +1,120 @@
+{
+  "release": "2.9.16-r3",
+  "date": "2026-12-31",
+  "platform": "Windows x64",
+  "base_commit": "0eac12948046bc767c83b22893e0f72615a1870b",
+  "update": {
+    "path": "updates/mining-cad-mcp-2.9.16-r3-Win64-Update.zip",
+    "sha256": "fc0dc3b006812abaa9f373f88123bb3f053f7c6c13b91a9a4c96b5593642d0ad",
+    "bytes": 389748,
+    "members": 38,
+    "payload": {
+      "added": 17,
+      "modified": 14
+    },
+    "tested_installations": [
+      "2.9.16-r2 Portable",
+      "2.9.16-r2 Complete"
+    ],
+    "checks": [
+      "preflight",
+      "apply",
+      "verify 6 skill groups",
+      "restore preflight",
+      "restore",
+      "compare to starting version"
+    ]
+  },
+  "tests": {
+    "python": {
+      "discovered": 722,
+      "first_run_passed": 716,
+      "skipped": 6,
+      "failed": 0,
+      "host_rerun_passed": 7,
+      "host_rerun_scope": "All six skipped cases and a separate native example check."
+    },
+    "javascript": {
+      "node_test_passed": 369,
+      "follow_smoke_passed": true
+    },
+    "developer_copy": {
+      "base": "Portable",
+      "support_files_restored": 782,
+      "nonroad_python_passed": 689,
+      "skipped": 0,
+      "failures": 0,
+      "overlap": "The developer test run includes cases from the Python suite above."
+    }
+  },
+  "workbench": {
+    "teaching_projects": 2,
+    "layers_open_pit": 35,
+    "initial_underground_sessions": 3,
+    "underground_example": "V088",
+    "same_window": {
+      "scope": "Same Windows login session and workspace, standard launch and dual-example launch tested separately.",
+      "launches_per_case": 20,
+      "states": [
+        "normal",
+        "minimized",
+        "maximized"
+      ],
+      "verified": [
+        "window handle",
+        "worker",
+        "WebView2",
+        "unsent draft"
+      ]
+    },
+    "surface_parity": {
+      "front_ends": [
+        "desktop RPC",
+        "MCP stdio with sandboxed iframe"
+      ],
+      "viewports": [
+        "1440x900",
+        "360x750"
+      ],
+      "report_preview_pages": 10,
+      "first_page_image_matched": true,
+      "horizontal_overflow_px": 0,
+      "scope": "Offline Chrome with both host interfaces. No claim of a click-through in the installed Codex sidebar."
+    }
+  },
+  "cad": {
+    "sheet_size": "A3",
+    "public_examples": [
+      {
+        "code": "OP-01",
+        "stem": "qa/workbench-r3/pit",
+        "entities": 870
+      },
+      {
+        "code": "UG-02",
+        "stem": "qa/workbench-r3/mine",
+        "entities": 240
+      },
+      {
+        "code": "UG-03",
+        "stem": "qa/workbench-r3/normal",
+        "entities": 159,
+        "width_m": 5.6,
+        "height_m": 4.7
+      }
+    ],
+    "native_reopen": {
+      "application": "AutoCAD 2026 Core Console",
+      "format": "AC1032",
+      "single_sheet_exports": 7,
+      "entities": 2843,
+      "checked": "Export through the installed workbench, reopen each DWG, compare geometry after DXFOUT."
+    },
+    "usage": "Teaching and review only. No construction or operational approval."
+  },
+  "limits": [
+    "The ZIP updates a matching r2 installation. It is not a standalone installer.",
+    "Independent skill copies and existing MCP processes require synchronization and reconnection.",
+    "No separate physical PC acceptance test."
+  ]
+}

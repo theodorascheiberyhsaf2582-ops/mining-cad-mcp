@@ -1,0 +1,82 @@
+{
+  "schema": "desk-module/1",
+  "id": "road",
+  "sources": [
+    {
+      "file": "青峰教学_道路.3dp",
+      "sha256": "342d954ddd8dc13fa62222edca78fcf9ebf7ba0d69be0c83be6c82fae6a6c10b",
+      "layers": [
+        {
+          "layer": "教学_环坑路面",
+          "label": "环坑路面",
+          "color": "#455771",
+          "group": "环坑运输",
+          "visible": true
+        },
+        {
+          "layer": "教学_两侧路缘",
+          "label": "两侧路缘",
+          "color": "#FBDC8B",
+          "group": "环坑运输",
+          "visible": true
+        },
+        {
+          "layer": "教学_连续中线  600～502 m",
+          "label": "连续中线  600～502 m",
+          "color": "#FFD057",
+          "group": "环坑运输",
+          "visible": true
+        },
+        {
+          "layer": "教学_场区连接道",
+          "label": "场区连接道",
+          "color": "#455771",
+          "group": "场区连接",
+          "visible": true
+        },
+        {
+          "layer": "教学_连接道中线",
+          "label": "连接道中线",
+          "color": "#FFD057",
+          "group": "场区连接",
+          "visible": true
+        },
+        {
+          "layer": "教学_坑底回车场",
+          "label": "坑底回车场",
+          "color": "#667789",
+          "group": "环坑运输",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "name": "默认显示",
+      "layers": [
+        "环坑路面",
+        "两侧路缘",
+        "连续中线  600～502 m",
+        "场区连接道",
+        "连接道中线",
+        "坑底回车场"
+      ]
+    },
+    {
+      "name": "连续中线",
+      "layers": [
+        "连续中线  600～502 m",
+        "连接道中线"
+      ]
+    },
+    {
+      "name": "环坑路面",
+      "layers": [
+        "环坑路面",
+        "两侧路缘",
+        "连续中线  600～502 m"
+      ]
+    }
+  ]
+}

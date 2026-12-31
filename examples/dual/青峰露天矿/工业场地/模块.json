@@ -1,0 +1,76 @@
+{
+  "schema": "desk-module/1",
+  "id": "industrial",
+  "sources": [
+    {
+      "file": "青峰教学_工业场地.3dp",
+      "sha256": "4011767866577d5e14c8fdc349ce1f791dffb836b5f6a92cab75150f1b870c46",
+      "layers": [
+        {
+          "layer": "教学_东侧台坪",
+          "label": "东侧台坪",
+          "color": "#A4AFAC",
+          "group": "工业场地",
+          "visible": true
+        },
+        {
+          "layer": "教学_厂房与转运站",
+          "label": "厂房与转运站",
+          "color": "#D9DBD1",
+          "group": "破碎转运",
+          "visible": true
+        },
+        {
+          "layer": "教学_厂房屋面",
+          "label": "厂房屋面",
+          "color": "#538BAB",
+          "group": "破碎转运",
+          "visible": true
+        },
+        {
+          "layer": "教学_双仓",
+          "label": "双仓",
+          "color": "#F0AB4E",
+          "group": "破碎转运",
+          "visible": true
+        },
+        {
+          "layer": "教学_连廊",
+          "label": "连廊",
+          "color": "#405565",
+          "group": "破碎转运",
+          "visible": true
+        },
+        {
+          "layer": "教学_露天料堆",
+          "label": "露天料堆",
+          "color": "#C58C63",
+          "group": "堆料区",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "name": "默认显示",
+      "layers": [
+        "东侧台坪",
+        "厂房与转运站",
+        "厂房屋面",
+        "双仓",
+        "连廊",
+        "露天料堆"
+      ]
+    },
+    {
+      "name": "厂房与料仓",
+      "layers": [
+        "厂房屋面",
+        "厂房与转运站",
+        "双仓",
+        "连廊"
+      ]
+    }
+  ]
+}

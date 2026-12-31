@@ -80,14 +80,27 @@ function render(canvas,info,azimuth,lift=0,zoom=1,pan=[0,0],chosen=null,comparis
   const stroke=(a,b,width,col)=>{
     g.beginPath();g.moveTo(...a);g.lineTo(...b);g.lineWidth=width;g.strokeStyle=col;g.stroke();
   };
-  const grid=(dx,dy)=>{
-    const m=Math.ceil(Math.hypot(w,h)/28);
-    for(let k=-m;k<=m;k++){
-      const px=w*.5+k*28*dy,py=h*.67+k*28*dx;
-      stroke([px-1100*dx,py+1100*dy],[px+1100*dx,py-1100*dy],.72,k%5?'#a1d2e20c':'#a1d2e219');
+  // Ground lines share the camera orientation; the ruler uses the view plane.
+  const span=Math.hypot(w,h);
+  const grid=v=>{
+    const [u,t]=direction(v),len=Math.hypot(u,t);
+    if(len<.01)return;
+    const dx=u/len,dy=t/len;
+    for(let k=-Math.ceil(span/52);k<=span/52;k++){
+      const px=w*.5-k*26*dy,py=h*.5+k*26*dx;
+      stroke([px-span*dx,py-span*dy],[px+span*dx,py+span*dy],.75,k%5?'#89cfe315':'#89cfe32a');
     }
   };
-  grid(.88,.48);grid(-.88,.48);
+  grid([1,0,0]);grid([0,1,0]);
+  if(!comparison&&!detail&&w>435&&h>178){
+    const step=10**Math.floor(Math.log10(94/ratio)),m=[5,2,1].find(n=>n*step*ratio<=94)*step;
+    const a=22,b=a+m*ratio,y=h-15;
+    g.save();g.font='12px Consolas, monospace';g.fillStyle='#c1d9e4';
+    g.fillText(Number(m.toPrecision(2))+' m',a,y-8);
+    for(const x of [a,b])stroke([x,y-4],[x,y+1],1.2,'#c1d9e4');
+    stroke([a,y],[b,y],1,'#c1d9e4');
+    g.restore();
+  }
   const dense=lines.length>50;
   if(comparison){g.save();g.globalAlpha=.46;}
   paths.sort((a,b)=>a.a[2]+a.b[2]-b.a[2]-b.b[2]);
@@ -409,13 +422,21 @@ function layerNames(rows,session){
 }
 function layerSearch(query){
   const parts=fold(query).split(/\s+/).filter(Boolean);
-  return (module,category,row)=>!parts.length||parts.every(term=>
-    row.searchText.includes(term)||fold(module).includes(term)||fold(category).includes(term));
+  // Only layers linked to a scheme have authoritative V numbers.
+  return (module,category,row)=>parts.every(term=>{
+    if(row.airwayIds?.length&&/^v\d+$/.test(term))return row.airwayIds.includes(Number(term.slice(1)));
+    return row.searchText.includes(term)||fold(module).includes(term)||fold(category).includes(term);
+  });
+}
+function segmentChoices(ids,query){
+  const numbers=new Set(fold(query).split(/\s+/).filter(s=>/^v\d+$/.test(s)).map(s=>Number(s.slice(1))));
+  if(!numbers.size)return ids;
+  const matches=ids.filter(n=>numbers.has(n));
+  return matches.length===numbers.size?matches:[];
 }
 function segmentHint(ids,query){
-  if(ids.length===1)return ids[0];
-  const numbers=new Set(fold(query).split(/\s+/).filter(s=>/^v\d+$/.test(s)).map(s=>Number(s.slice(1))));
-  return numbers.size===1?ids.find(n=>numbers.has(n))||null:null;
+  const matches=segmentChoices(ids,query);
+  return matches.length===1?matches[0]:null;
 }
 // Grouping a report and a design on one tab does not prove that the axes
 // coincide. Only the server can bind an issued physical layer to a session.
@@ -478,5 +499,5 @@ function geologyMask(layers){
   const ids=new Set(layers.filter(l=>l.module==='geology'&&l.solids?.length).map(l=>l.layer));
   return ids.size?ids:null;
 }
-window.MineCover={hitPreview,previewId,geologyMask,revisit,layerNames,layerSearch,segmentHint,layerTarget,verifyLayer,sessionLink,preview,indexProjects,findProjects,verifyResult,projectBar,editBar};
+window.MineCover={hitPreview,previewId,geologyMask,revisit,layerNames,layerSearch,segmentHint,segmentChoices,layerTarget,verifyLayer,sessionLink,preview,indexProjects,findProjects,verifyResult,projectBar,editBar};
 })();

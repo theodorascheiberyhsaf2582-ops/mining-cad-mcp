@@ -15,6 +15,16 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_FILES = {"test_hint_road"}
 SKIP_METHODS = {
+    "test_cad_desk_extension": {
+        "test_export_reads_sealed_rows_only_after_checking_bounds_and_revision",
+        "test_plan_samples_match_exact_indices_and_keep_alert_bounds",
+        "test_plan_only_reads_the_verified_road_in_the_selected_project",
+    },
+    "test_cad_sheets": {
+        "test_road_profile_indices", "test_road_book", "test_road_review_book_has_one_row_per_station",
+        "test_partial_or_unverified_road_output_is_not_published",
+        "test_unavailable_road_dwg_leaves_checked_dxf_and_pdf_only",
+    },
     "test_yunxiu": {"test_road_connectors_and_elevation"},
     "test_link_services": {"test_hint_compare_distinguishes_changes"},
     "test_mining_desk": {"test_road_from_files_through_server",
