@@ -4,6 +4,8 @@
 
 另有独立的[现状图清单](register/README.md)，可[下载单文件网页](register/offline.html)清点图件，或直接读取[图件分组及依据](register/basis.json)。这项工具有单独的虚构练习和校验程序，不需要准备开发目录。
 
+用独立的 [A3 试笔工具](proof/README.md)核对彩色、黑白和 CAD 档位，或只选择两支笔复制给 AI。[试笔目录](proof/index.json)按图种链接回本仓库的实际规则和字段，附有[风向笔样](proof/example-brief.json)。该工具使用完整源码树运行，单独分发的制图参考包不含窗口程序。
+
 ## 怎么用
 
 打开 `制图标准速查.html`，左侧选择图种。小屏幕在顶部选择。

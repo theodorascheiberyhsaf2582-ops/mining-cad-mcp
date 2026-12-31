@@ -1,0 +1,106 @@
+{
+  "schema": "mining-cad-pen-brief/1",
+  "version": "2027.01.01.4",
+  "sheet": "UG-04",
+  "label": "局部通风复核",
+  "filter": "selected",
+  "units": {
+    "width_mm": "纸面 mm",
+    "cad_mm": "DXF 线宽档 mm",
+    "width": "0.01 mm"
+  },
+  "count": 2,
+  "samples": [
+    {
+      "key": "VENT_FORWARD",
+      "label": "正向风量",
+      "gray": "#161616",
+      "color": "#00665a",
+      "width_mm": 0.72,
+      "cad_mm": 0.7,
+      "dash_mm": [],
+      "same_gray_cad": "B",
+      "layers_fields": [
+        "color",
+        "dash",
+        "width"
+      ],
+      "legend_bindings": [
+        {
+          "key": "VENT_FORWARD",
+          "fields": [
+            "color",
+            "dash",
+            "width"
+          ],
+          "sync_supported": true,
+          "sync": null,
+          "explicit": [],
+          "applies": {}
+        }
+      ]
+    },
+    {
+      "key": "VENT_REVERSE",
+      "label": "反向风量",
+      "gray": "#161616",
+      "color": "#a03863",
+      "width_mm": 0.67,
+      "cad_mm": 0.7,
+      "dash_mm": [],
+      "same_gray_cad": "B",
+      "layers_fields": [
+        "color",
+        "dash",
+        "width"
+      ],
+      "legend_bindings": [
+        {
+          "key": "VENT_REVERSE",
+          "fields": [
+            "color",
+            "dash",
+            "width"
+          ],
+          "sync_supported": true,
+          "sync": null,
+          "explicit": [],
+          "applies": {}
+        }
+      ]
+    }
+  ],
+  "preset": {
+    "schema": "mining-cad-preset/1",
+    "widths": [
+      9,
+      13,
+      15,
+      18,
+      20,
+      25,
+      30,
+      35,
+      40,
+      50,
+      53,
+      60,
+      70,
+      80,
+      90,
+      100,
+      106,
+      120
+    ],
+    "layers": "data.<图层键>.width",
+    "legend": "data.items.<图例键>.width",
+    "hint": "一次仅提一个 scope。仅在明确要求开启联动且可用时设 sync 为 true。省略时保留原设置。"
+  },
+  "notes": [
+    "同字母仅表示不同原笔在本页黑白 CAD 笔样相同。选取后组员可能不全。箭头、完整图符和工程含义需另查。",
+    "layers_fields 是图层可选画笔。legend_bindings 对应本页图例。sync 为 null 表示未指定。",
+    "explicit 列出图例已设字段。applies 按字段显示主图接管范围，all 为该字段全覆盖，partial 为部分覆盖。",
+    "同一字段可受多个图例联合接管。图例可能对应多个图层，请在整页核对表试用。",
+    "只供选笔。未列出多值或无法单独试印的图层。先核对差异，不自动写入项目或样式库。"
+  ]
+}

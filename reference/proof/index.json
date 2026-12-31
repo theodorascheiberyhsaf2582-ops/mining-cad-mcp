@@ -1,0 +1,512 @@
+{
+  "schema": "mining-cad-pen-index/1",
+  "version": "2027.01.01.4",
+  "synthetic": true,
+  "workbench": "2.9.16-r14",
+  "example": "example-brief.json",
+  "preset": "wind-widths.json",
+  "docs": "README.md",
+  "brief_schema": "mining-cad-pen-brief/1",
+  "notes": [
+    "所有文件相对本目录。按图种读 rules，再看 check 中允许调整的字段。",
+    "p_page 是默认试笔册的页号。换档比较 PDF 纸面与 DXF 线宽档，单位 mm。",
+    "组内笔样来自虚构样页，不能推断实际图纸或相邻图层是否难以辨认。"
+  ],
+  "sheets": {
+    "OP-01": {
+      "label": "露天采场平面",
+      "p_page": 3,
+      "check": "../ai/checks/OP-01.json",
+      "rules": "../ai/rules/OP-01.json",
+      "schemas": {
+        "frame": "../ai/schemas/OP-01-frame.schema.json",
+        "layers": "../ai/schemas/OP-01-layers.schema.json",
+        "legend": "../ai/schemas/OP-01-legend.schema.json"
+      },
+      "samples": 16,
+      "focus": 11,
+      "shifted": [
+        {
+          "key": "BENCH_TOE",
+          "width_mm": 0.23,
+          "cad_mm": 0.25
+        },
+        {
+          "key": "MINERAL_BAND",
+          "width_mm": 0.34,
+          "cad_mm": 0.35
+        },
+        {
+          "key": "PIT_RIM",
+          "width_mm": 0.48,
+          "cad_mm": 0.5
+        },
+        {
+          "key": "ROAD_AXIS",
+          "width_mm": 0.43,
+          "cad_mm": 0.4
+        },
+        {
+          "key": "GRID_BORDER",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        }
+      ],
+      "same_gray_cad": [
+        {
+          "tag": "A",
+          "keys": [
+            "BENCH_CREST",
+            "BUILDING",
+            "MINERAL_BAND",
+            "SILO"
+          ]
+        },
+        {
+          "tag": "B",
+          "keys": [
+            "PLANT_YARD",
+            "STOCKPILE"
+          ]
+        }
+      ]
+    },
+    "OP-02": {
+      "label": "露天采场剖面",
+      "p_page": 4,
+      "check": "../ai/checks/OP-02.json",
+      "rules": "../ai/rules/OP-02.json",
+      "schemas": {
+        "frame": "../ai/schemas/OP-02-frame.schema.json",
+        "layers": "../ai/schemas/OP-02-layers.schema.json",
+        "legend": "../ai/schemas/OP-02-legend.schema.json"
+      },
+      "samples": 10,
+      "focus": 4,
+      "shifted": [
+        {
+          "key": "GRID_BORDER",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        }
+      ],
+      "same_gray_cad": [
+        {
+          "tag": "A",
+          "keys": [
+            "PIT_SEC_FLOOR",
+            "PIT_SEC_SLOPE"
+          ]
+        }
+      ]
+    },
+    "UG-01": {
+      "label": "井巷总平面",
+      "p_page": 5,
+      "check": "../ai/checks/UG-01.json",
+      "rules": "../ai/rules/UG-01.json",
+      "schemas": {
+        "frame": "../ai/schemas/UG-01-frame.schema.json",
+        "layers": "../ai/schemas/UG-01-layers.schema.json",
+        "legend": "../ai/schemas/UG-01-legend.schema.json"
+      },
+      "samples": 12,
+      "focus": 7,
+      "shifted": [
+        {
+          "key": "DRIFT_BOUNDARY",
+          "width_mm": 0.19,
+          "cad_mm": 0.18
+        },
+        {
+          "key": "FOCUS_AXIS",
+          "width_mm": 0.68,
+          "cad_mm": 0.7
+        },
+        {
+          "key": "FOCUS_BOUNDARY",
+          "width_mm": 0.36,
+          "cad_mm": 0.35
+        },
+        {
+          "key": "LEVEL_AXIS",
+          "width_mm": 0.27,
+          "cad_mm": 0.25
+        },
+        {
+          "key": "SECTION_EDGE",
+          "width_mm": 0.42,
+          "cad_mm": 0.4
+        },
+        {
+          "key": "GRID_BORDER",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        }
+      ],
+      "same_gray_cad": []
+    },
+    "UG-02": {
+      "label": "井巷局部平面",
+      "p_page": 6,
+      "check": "../ai/checks/UG-02.json",
+      "rules": "../ai/rules/UG-02.json",
+      "schemas": {
+        "frame": "../ai/schemas/UG-02-frame.schema.json",
+        "layers": "../ai/schemas/UG-02-layers.schema.json",
+        "legend": "../ai/schemas/UG-02-legend.schema.json"
+      },
+      "samples": 12,
+      "focus": 7,
+      "shifted": [
+        {
+          "key": "DRIFT_BOUNDARY",
+          "width_mm": 0.19,
+          "cad_mm": 0.18
+        },
+        {
+          "key": "FOCUS_AXIS",
+          "width_mm": 0.68,
+          "cad_mm": 0.7
+        },
+        {
+          "key": "FOCUS_BOUNDARY",
+          "width_mm": 0.36,
+          "cad_mm": 0.35
+        },
+        {
+          "key": "LEVEL_AXIS",
+          "width_mm": 0.32,
+          "cad_mm": 0.3
+        },
+        {
+          "key": "SECTION_EDGE",
+          "width_mm": 0.42,
+          "cad_mm": 0.4
+        },
+        {
+          "key": "GRID_BORDER",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        }
+      ],
+      "same_gray_cad": []
+    },
+    "UG-03": {
+      "label": "巷道法向断面",
+      "p_page": 7,
+      "check": "../ai/checks/UG-03.json",
+      "rules": "../ai/rules/UG-03.json",
+      "schemas": {
+        "frame": "../ai/schemas/UG-03-frame.schema.json",
+        "layers": "../ai/schemas/UG-03-layers.schema.json"
+      },
+      "samples": 11,
+      "focus": 6,
+      "shifted": [
+        {
+          "key": "DIM_ARROW",
+          "width_mm": 0.14,
+          "cad_mm": 0.13
+        },
+        {
+          "key": "SECTION_CENTER",
+          "width_mm": 0.19,
+          "cad_mm": 0.18
+        },
+        {
+          "key": "SECTION_PROFILE",
+          "width_mm": 0.54,
+          "cad_mm": 0.53
+        },
+        {
+          "key": "GRID_BORDER",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "TABLE_LINE",
+          "width_mm": 0.16,
+          "cad_mm": 0.15
+        }
+      ],
+      "same_gray_cad": []
+    },
+    "UG-04": {
+      "label": "局部通风复核",
+      "p_page": 8,
+      "check": "../ai/checks/UG-04.json",
+      "rules": "../ai/rules/UG-04.json",
+      "schemas": {
+        "frame": "../ai/schemas/UG-04-frame.schema.json",
+        "layers": "../ai/schemas/UG-04-layers.schema.json",
+        "legend": "../ai/schemas/UG-04-legend.schema.json"
+      },
+      "samples": 14,
+      "focus": 14,
+      "shifted": [
+        {
+          "key": "VENT_AXIS",
+          "width_mm": 0.42,
+          "cad_mm": 0.4
+        },
+        {
+          "key": "VENT_CURTAIN",
+          "width_mm": 0.48,
+          "cad_mm": 0.5
+        },
+        {
+          "key": "VENT_DOOR",
+          "width_mm": 0.48,
+          "cad_mm": 0.5
+        },
+        {
+          "key": "VENT_FOCUS",
+          "width_mm": 0.86,
+          "cad_mm": 0.9
+        },
+        {
+          "key": "VENT_FORWARD",
+          "width_mm": 0.72,
+          "cad_mm": 0.7
+        },
+        {
+          "key": "VENT_MISSING",
+          "width_mm": 0.52,
+          "cad_mm": 0.53
+        },
+        {
+          "key": "VENT_REGULATOR",
+          "width_mm": 0.46,
+          "cad_mm": 0.5
+        },
+        {
+          "key": "VENT_REVERSE",
+          "width_mm": 0.67,
+          "cad_mm": 0.7
+        },
+        {
+          "key": "VENT_ZERO",
+          "width_mm": 0.47,
+          "cad_mm": 0.5
+        },
+        {
+          "key": "GRID_BORDER",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.22,
+          "cad_mm": 0.2
+        },
+        {
+          "key": "TABLE_LINE",
+          "width_mm": 0.14,
+          "cad_mm": 0.13
+        }
+      ],
+      "same_gray_cad": [
+        {
+          "tag": "A",
+          "keys": [
+            "VENT_CURTAIN",
+            "VENT_DOOR",
+            "VENT_REGULATOR",
+            "VENT_STOPPING",
+            "VENT_ZERO"
+          ]
+        },
+        {
+          "tag": "B",
+          "keys": [
+            "VENT_FORWARD",
+            "VENT_REVERSE"
+          ]
+        },
+        {
+          "tag": "C",
+          "keys": [
+            "GRID",
+            "TABLE_LINE"
+          ]
+        }
+      ]
+    },
+    "RD-01": {
+      "label": "道路平面",
+      "p_page": 9,
+      "check": "../ai/checks/RD-01.json",
+      "rules": "../ai/rules/RD-01.json",
+      "schemas": {
+        "frame": "../ai/schemas/RD-01-frame.schema.json",
+        "layers": "../ai/schemas/RD-01-layers.schema.json",
+        "legend": "../ai/schemas/RD-01-legend.schema.json"
+      },
+      "samples": 12,
+      "focus": 7,
+      "shifted": [],
+      "same_gray_cad": [
+        {
+          "tag": "A",
+          "keys": [
+            "PAVEMENT_EDGE",
+            "SCALE"
+          ]
+        },
+        {
+          "tag": "B",
+          "keys": [
+            "PROFILE_GRID",
+            "STATION_RULE",
+            "GRID",
+            "GRID_BORDER",
+            "TABLE"
+          ]
+        }
+      ]
+    },
+    "RD-02": {
+      "label": "道路横断面",
+      "p_page": 10,
+      "check": "../ai/checks/RD-02.json",
+      "rules": "../ai/rules/RD-02.json",
+      "schemas": {
+        "frame": "../ai/schemas/RD-02-frame.schema.json",
+        "layers": "../ai/schemas/RD-02-layers.schema.json",
+        "legend": "../ai/schemas/RD-02-legend.schema.json"
+      },
+      "samples": 13,
+      "focus": 7,
+      "shifted": [],
+      "same_gray_cad": [
+        {
+          "tag": "A",
+          "keys": [
+            "CENTER",
+            "CENTER_GROUND"
+          ]
+        },
+        {
+          "tag": "B",
+          "keys": [
+            "EXISTING_GROUND",
+            "SCALE"
+          ]
+        },
+        {
+          "tag": "C",
+          "keys": [
+            "GRID",
+            "GRID_BORDER",
+            "TABLE"
+          ]
+        }
+      ]
+    },
+    "RD-03": {
+      "label": "道路纵断面",
+      "p_page": 11,
+      "check": "../ai/checks/RD-03.json",
+      "rules": "../ai/rules/RD-03.json",
+      "schemas": {
+        "frame": "../ai/schemas/RD-03-frame.schema.json",
+        "layers": "../ai/schemas/RD-03-layers.schema.json",
+        "legend": "../ai/schemas/RD-03-legend.schema.json"
+      },
+      "samples": 3,
+      "focus": 0,
+      "shifted": [],
+      "same_gray_cad": []
+    },
+    "REPORT": {
+      "label": "封存报告图",
+      "p_page": 12,
+      "check": "../ai/checks/REPORT.json",
+      "rules": "../ai/rules/REPORT.json",
+      "schemas": {
+        "frame": "../ai/schemas/REPORT-frame.schema.json",
+        "layers": "../ai/schemas/REPORT-layers.schema.json",
+        "legend": "../ai/schemas/REPORT-legend.schema.json"
+      },
+      "samples": 8,
+      "focus": 8,
+      "shifted": [
+        {
+          "key": "ACCESS",
+          "width_mm": 1.020833,
+          "cad_mm": 1.0
+        },
+        {
+          "key": "BOUNDARY",
+          "width_mm": 0.583333,
+          "cad_mm": 0.6
+        },
+        {
+          "key": "DRIFT",
+          "width_mm": 0.933333,
+          "cad_mm": 0.9
+        },
+        {
+          "key": "SECTION_AXIS",
+          "width_mm": 0.554167,
+          "cad_mm": 0.53
+        },
+        {
+          "key": "STOPE",
+          "width_mm": 0.729167,
+          "cad_mm": 0.7
+        },
+        {
+          "key": "SUMMARY",
+          "width_mm": 0.291667,
+          "cad_mm": 0.3
+        },
+        {
+          "key": "GRID",
+          "width_mm": 0.291667,
+          "cad_mm": 0.3
+        },
+        {
+          "key": "SCALE",
+          "width_mm": 0.233333,
+          "cad_mm": 0.25
+        }
+      ],
+      "same_gray_cad": [
+        {
+          "tag": "A",
+          "keys": [
+            "SUMMARY",
+            "GRID"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -9,6 +9,11 @@
 - [规则原始索引](skills/mining-cad/scripts/cad_standards.json) 收录标准编号、适用范围、核对深度、条款摘要和资料链接。
 - [制图核对指南](docs/drawing-review.md) 说明工作台交互、专业限制和工具参数。
 
+## 纸面试笔
+
+- [试笔目录](reference/proof/index.json)按图种列出虚构样页的 PDF 与 DXF 笔宽差别、黑白同笔组和对应结构。
+- 收到[笔样摘要](reference/proof/example-brief.json)时请区分图例已设字段 explicit 和主图接管范围 applies。宽度预设为 0.01 mm 整数档。空同步值表示未指定。单看同组无法判断完整图符和工程合规。参考[试用示例](reference/proof/wind-widths.json)和[试印说明](reference/proof/README.md)。
+
 ## 现状图盘点
 
 - [现状图依据](reference/register/basis.json)按金属非金属露天和地下矿山分组，列出图上标注、全矿通风图要素和阶段提示。用 refs 到 sources 核条款，与样式目录的图号分开。

@@ -1,0 +1,17 @@
+{
+  "schema": "mining-cad-preset/1",
+  "scope": "legend",
+  "name": "黑白风向笔宽",
+  "data": {
+    "items": {
+      "VENT_FORWARD": {
+        "width": 80,
+        "sync": true
+      },
+      "VENT_REVERSE": {
+        "width": 60,
+        "sync": true
+      }
+    }
+  }
+}
