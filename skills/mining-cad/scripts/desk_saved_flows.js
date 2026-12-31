@@ -10,7 +10,8 @@ window.MineSavedFlows=function({$,call,el,tag,pin,choose,showMap}){
   const lesson=$('rtSaveLesson'),grade=$('rtGradeFlow'),score=$('rtSaveGrade');
   const number=v=>v===0?'0.000000':Math.abs(v)<1e-6||Math.abs(v)>=10000?v.toExponential(3):v.toFixed(6);
   const delta=v=>v===0?'0':v.toExponential(2);
-  const names={door:'风门',stopping:'密闭',regulator:'调节风窗',curtain:'风帘'};
+  const names={stopping:'密闭',regulator:'调节风窗',curtain:'风帘'};
+  const door=v=>window.MineView?.doorName?.(v)||'风门（门型待核）';
   let files,axis,shown,request=0,exportId=0,mark='',automatic=0,locked=true,receipt='';
   const toggle=$('rtMapEnabled'),output=$('rtMapExport'),mapNote=$('rtMapState');
   let mapVisible=true,mapKey='',readingMap=0,busyExport=false;
@@ -95,6 +96,8 @@ window.MineSavedFlows=function({$,call,el,tag,pin,choose,showMap}){
     ref.append(el('b','参照 · 第 '+b.version+' 组 · 累计接收 '+b.received+' 次时'));
     if(c&&a){
       const same=a.kind&&a.kind===a.reference_kind;
+      if(same&&a.kind==='door'&&a.door_type!==a.reference_door_type)
+        ref.append(el('span','门型 '+door(a.reference_door_type)+' → '+door(a.door_type)));
       if(same&&a.resistance_ns2_m8!==a.reference_resistance_ns2_m8&&a.state!=='sealed'&&a.reference_state!=='sealed')
         ref.append(el('span','附加风阻 '+a.reference_resistance_ns2_m8+' → '+a.resistance_ns2_m8+' N·s²/m⁸'));
       const signed=v=>(v>0?'+':'')+number(v);
@@ -124,7 +127,7 @@ window.MineSavedFlows=function({$,call,el,tag,pin,choose,showMap}){
     if(v.west_practice&&!v.reference)score.append(el('span','记下参照后可核对。'));
     const warn=v.status==='difference';
     title.textContent='存档 '+tag(axis)+' · '+number(a.saved_m3s)+' m³/s'+(warn?' · 有差异':'');
-    const info=a.state==='sealed'?'完全密闭':names[a.kind]||'';
+    const info=a.state==='sealed'?'完全密闭':a.kind==='door'?door(a.door_type):names[a.kind]||'';
     const ends=a.start+' → '+a.end;
     const source=a.file_axis_reversed?'文件反向记录，原值 '+number(a.file_quantity_m3s)+' m³/s。':'';
     const direction=a.saved_m3s<0?'实际流向 '+a.end+' → '+a.start+'。':'';

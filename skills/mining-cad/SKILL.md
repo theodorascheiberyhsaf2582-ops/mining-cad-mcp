@@ -10,6 +10,7 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 需要查制图标准、选图式、改画笔或另存模板时，先用 `cad_standards` 无参数看目录，再传具体 `sheet`，如 `RD-02`。核对适用范围、版本、具体条款、来源和人工项目。露天选 OP，地下选 UG，厂矿道路选 RD，报告原图按 REPORT 核实专业。金属非金属矿山图不得自动套用煤矿标准。UG-04 只作局部复核。不得代填签字、实测值或审批结论。
 
 - 查单项可用 `cad_standards` 的 `query`，如 `{"sheet":"RD-02","query":"图线净距"}`。标准号、条款号和关键词可用空格组合。只匹配内置索引。看 `evidence` 确认核对深度，目录定位和标准题录只提供线索。未命中不说明没有规定。
+- 要生成可导入的样式时，`cad_standards` 传 `sheet` 和 `schema_scope`（`layers`、`frame` 或 `legend`）返回单组 JSON Schema。图层或图例可用 `object_key` 指定一项。已有本页核对表时加 `check_json` 收窄到本页字段。条款 `query` 分开查。先核对结构，再用 `cad_style_assess` 检查联动和适用性。
 - 从图面「点选样式 → AI 提问」收到单项提问时，以用户实际改动为准。末行是空结构参考，只填开放且确实要改的字段。无要求时先问清用途。不要整行回填近似值。需要程序核对时请使用「整页 JSON」的完整核对表。
 - 复核时分开看 `paper` 和 `dxf` 的毫米值。道路线宽的 `width_check.listed` 只查 GB 50162-92 第 2.4.1 条的系列，`reference` 比较工作台预设，`effective_reference` 表明图例联动后的可知画笔。以上不能替代打印检查。道路图 `road_metrics.clearance` 只初筛部分平行实线，空值或未覆盖区域需人工核实。
 - 图例的 `sync` 省略时保留本页状态。查看 `legend_effects` 中接管、改值和释放的图层与属性。关闭同步也可能改变主图。若用户只改图例，遇到既有同步关系时务必说明影响，未经确认不解除联动。
@@ -25,6 +26,8 @@ description: "矿山设计、矿业软件联用和 Mining CAD MCP 的统一入�
 使用 2.9.16 工作台时，先查[项目和视角操作](references/workbench.md)。核对桌面与侧栏显示的工作区和同一会话的发布版。新项目只在明确创建时写入。含未提交内容的窗口先保留输入，检查变更提示。全矿图层和井巷版本分别核对。窗口视角、鼠标选择、监听开关及厂商窗口中的未保存编辑各自独立。
 
 ## 原生副本同步与通风设施
+
+- 在风图和 UG-04 上先把门型、开闭状态和实测依据分开核对。用 `cad_standards` 查 `{"sheet":"UG-04","query":"门型"}`。局部核对表的 `vent_metrics.door_types` 只覆盖本页。普通、自动、调节风门在 `sync_live_controls` 中分别用 `door_type` 的 `ordinary`、`automatic`、`regulating`。旧门省略会保留门型，明确清除才用 `unknown`。门型待核时不要按开闭或风阻推断。调节风窗另用 `kind=regulator`，不带门型。视觉样式只改画法。
 
 - 移动已有设施的位置时先读[后台同步](references/background.md)。用 `sync_live_files` 的 `start_sites` 专组和当前摘要。只修改 Sites 的 POS 第 2 点或 Icons 的同风路图标位置，保留首点、AX、风阻和 Notes。看当前批号、设计方向、图层和高程。风量存档要查实际保存组号。
 

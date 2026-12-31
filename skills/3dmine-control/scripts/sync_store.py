@@ -369,6 +369,26 @@ def catalog(work, *, forks=None):
             except (ValueError,OSError,KeyError,IndexError,TypeError,RuntimeError):continue
     return sorted(result,key=lambda x:x["at"],reverse=True)
 
+def display_segments(rows):
+    """Refresh derived captions without mutating a signed model or its controls."""
+    caption=None
+    visible=[]
+    for row in rows:
+        item=row.get("control")
+        if item and item.get("kind")=="door":
+            if caption is None:
+                caption=L.mod("vent_bridge").VC.caption
+            row=dict(row,control=dict(item,label=caption(item)))
+        visible.append(row)
+    return visible
+
+
+def _display_model(doc):
+    model={k:v for k,v in doc.items() if k!='spec'}
+    model["segments"]=display_segments(doc["segments"])
+    return model
+
+
 def _describe(root,h,last,now,include=True):
     top=h['history'][-1];path,doc=last
     changed=[k for k,x in now.items() if x!=h['copies'][k]]
@@ -385,7 +405,7 @@ def _describe(root,h,last,now,include=True):
         report=doc["report_air"]
         result.update(air_family=report["family_sha256"],air_variant=report["variant"],
                       report_air=report if include else {k:v for k,v in report.items() if k not in ("original","fixed")})
-    if include:result['model']={k:v for k,v in doc.items() if k!='spec'}
+    if include:result['model']=_display_model(doc)
     return result
 
 def _finish(root,txn,label):
@@ -828,7 +848,7 @@ def status(work,session,*,verify=False,inspect=False,include=True,revision_no=No
     if revision_no is not None:
         path,doc=last
         return dict(ok=True,session=session,no=revision_no,revision=h["history"][revision_no-1]["sha256"],
-                    folder=str(path),historical=True,model={k:v for k,v in doc.items() if k!='spec'})
+                    folder=str(path),historical=True,model=_display_model(doc))
     result=_describe(root,h,last,scan(root,h),include)
     if verify or inspect and result["pending"]:
         seed,base=source(root,h)

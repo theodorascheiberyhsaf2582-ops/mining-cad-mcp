@@ -68,7 +68,7 @@ class Assessment(unittest.TestCase):
         expected = [
             ('GB 50162-92 2.4.1', None, 'road-pens', 'GB 50162-92'),
             ('净距', 'RD-02', 'road-clear', 'GB 50162-92'),
-            ('风门', 'UG-04', 'vent-facility', 'KA 30-2026'),
+            ('风门', 'UG-04', ('vent-facility','vent-door-type'), ('KA 30-2026','GB/T 50564-2010')),
             ('煤矿', None, None, 'GB/T 50593-2010'),
         ]
         self.assertEqual(len(requests), len(expected))
@@ -77,8 +77,9 @@ class Assessment(unittest.TestCase):
                 self.assertEqual(request['arguments']['query'], query)
                 result = cad_ai.process(**request)
                 self.assertEqual(result['sheet'], code)
-                self.assertEqual([r['id'] for r in result['rules']], [rule] if rule else [])
-                self.assertEqual(list(result['sources']), [standard])
+                ids = list(rule) if isinstance(rule, tuple) else ([rule] if rule else [])
+                self.assertEqual([r['id'] for r in result['rules']], ids)
+                self.assertEqual(set(result['sources']), set(standard) if isinstance(standard, tuple) else {standard})
 
     def test_drawing_review_documented_previews_import_and_apply_to_their_pages(self):
         requests = self.documented_requests('cad_style_preview')

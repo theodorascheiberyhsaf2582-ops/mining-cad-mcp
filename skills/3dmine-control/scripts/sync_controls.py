@@ -15,6 +15,9 @@ LIMIT = 48
 def schemas(a,pin,sha,axis):
     fields = dict(airway_id=axis,kind=a.string("设施类型或拆除",12,
         enum=["door","stopping","regulator","curtain","remove"]),
+        door_type=a.string("仅风门可填。ordinary 普通风门、automatic 自动风门、regulating 调节风门。"
+                           "省略保留原门型，unknown 清除记录。门型不参与求解。",10,
+                           enum=["ordinary","automatic","regulating","unknown"]),
         state=a.string("与类型对应的通风状态",12,enum=[
             "open","closed","sealed","leaky","throttled","raised","lowered"]),
         position=dict(type="number",exclusiveMinimum=0,exclusiveMaximum=1,
@@ -28,7 +31,8 @@ def schemas(a,pin,sha,axis):
         "先用 preview 试算一批设施，全网按同一边界对照。apply 须带同一组 changes 和返回的 preview_sha256。"
         "每条实际风路一处。风门 door 用 open/closed，密闭 stopping 用 sealed/leaky，"
         "调节风窗 regulator 用 open/throttled，风帘 curtain 用 raised/lowered。"
-        "设置时给齐六个字段，拆除只给 airway_id 和 kind=remove。仅修改草稿，不控制现场设备或执行 F5。"
+        "设置时给齐六个必填字段。风门可另记 door_type，未记录时门型待核，不能由开关或风阻推断。"
+        "拆除只给 airway_id 和 kind=remove。仅修改草稿，不控制现场设备或执行 F5。"
         "西翼教学练习用 mode=lesson 和 lesson=V01、V02 或 V03，只读核对当前草稿，省略 changes 与预览摘要。",
         dict(pin,mode=a.string("核对练习或先预览再写入",7,enum=["lesson","preview","apply"]),
              lesson=a.string("西翼设施练习",3,enum=["V01","V02","V03"]),
@@ -60,12 +64,20 @@ def _preview(room,spec,changes):
              f"V{i:03d} 为计算边界，不能设置通风设施。")
         ids.add(i)
         item={k:v for k,v in c.items() if k!="airway_id"}
+        previous=edges[i].get("control")
         if item.get("kind")=="remove":
             need(item.keys()=={"kind"} and "control" in edges[i],f"V{i:03d} 无设施可拆或携带多余字段。")
             item=None
         else:
+            if item.get("kind")=="door":
+                # Keep old clients lossless. The explicit clear token belongs
+                # only to changes, never the model, summaries or undo history.
+                if item.get("door_type")=="unknown":
+                    del item["door_type"]
+                elif "door_type" not in item and previous and previous["kind"]=="door" and "door_type" in previous:
+                    item["door_type"]=previous["door_type"]
             vc.validate(item)
-        if not M.same(edges[i].get("control"),item):
+        if not M.same(previous,item):
             patch[f"edge:{i}:control"]=item
     need(patch,"设施与当前草稿完全相同。")
     updated=room.patch(spec,patch)
@@ -87,7 +99,7 @@ def _preview(room,spec,changes):
                       airways=len(edges),control_count=sum("control" in e for e in new.values()),
                       before_check=check0,after_check=check1,flow_source="independent",
                       basis="两次独立试算均采用当前风网边界。正负号按设计方向，完全密闭无通流。"
-                            "风窗仅计等效附加风阻。实施与实际选型须另行复核。")
+                            "门型仅作记录，不改变试算。风窗仅计等效附加风阻。实施与实际选型须另行复核。")
     # Carry the full signed solution to the viewport. The ranking is intentionally
     # partial and cannot be used to infer unchanged flows on unlisted branches.
     trial=dict(rates=[[i,q1[i]] for i in sorted(q1)],baseline=[[i,q0[i]] for i in sorted(q0)],

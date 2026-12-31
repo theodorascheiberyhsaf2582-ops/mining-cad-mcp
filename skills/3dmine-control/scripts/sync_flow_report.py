@@ -66,8 +66,15 @@ def _cell(value):
     return clean
 
 
-def _caption(kind,state):
-    return " · ".join(x for x in [NAMES.get(kind),STATES.get(state)] if x)
+def facility_name(kind,door_type=None):
+    if kind != "door":
+        return NAMES.get(kind)
+    names=L.mod("vent_bridge").VC.DOOR_TYPES
+    return names.get(door_type,"风门（门型待核）") if type(door_type) is str else "风门（门型待核）"
+
+
+def _caption(kind,state,door_type=None):
+    return " · ".join(x for x in [facility_name(kind,door_type),STATES.get(state)] if x)
 
 
 def table(data):
@@ -78,11 +85,11 @@ def table(data):
                   "独立试算 m³/s","存档减试算 m³/s","参照设施","参照附加风阻 N·s²/m⁸","设计方向参照 m³/s",
                   "按设计方向增减 m³/s","按风量大小增减 m³/s","VSM SHA256","参照 VSM SHA256","核对摘要"])
     for r in data["rows"]:
-        values=[r["id"],r["name"],r["start"],r["end"],_caption(r["kind"],r["state"]),r["position"],
+        values=[r["id"],r["name"],r["start"],r["end"],_caption(r["kind"],r["state"],r.get("door_type")),r["position"],
                 None if r["state"]=="sealed" else r["resistance_ns2_m8"],r["basis"],r["fixed_m3s"],
                 r["recorded_from"],r["recorded_to"],"是" if r["file_axis_reversed"] else "否",
                 r["file_quantity_m3s"],r["saved_m3s"],r["trial_m3s"],r["delta_m3s"],
-                _caption(r.get("reference_kind"),r.get("reference_state")),
+                _caption(r.get("reference_kind"),r.get("reference_state"),r.get("reference_door_type")),
                 None if r.get("reference_state")=="sealed" else r.get("reference_resistance_ns2_m8"),
                 r.get("reference_m3s"),r.get("change_m3s"),r.get("magnitude_change_m3s"),data["sha256"],
                 (data.get("reference") or {}).get("sha256"),data["flow_sha256"]]
@@ -115,7 +122,7 @@ def render(data):
         if change and min(abs(r["reference_m3s"]),abs(r["saved_m3s"]))>change["threshold_m3s"] and (
                 r["reference_m3s"]*r["saved_m3s"]<0):classes.append("reversed")
         direction=escape(f'{r["start"]} → {r["end"]}')
-        kind=_caption(r["kind"],r["state"]) or ("定风量" if "fixed" in classes else "")
+        kind=_caption(r["kind"],r["state"],r.get("door_type")) or ("定风量" if "fixed" in classes else "")
         raw=num(r["file_quantity_m3s"])+(" ↶" if "flipped" in classes else "")
         values=[raw,num(r["saved_m3s"]),num(r["trial_m3s"]),num(r["delta_m3s"],True)]
         if change:values.extend(num(r[key]) for key in ("reference_m3s","change_m3s","magnitude_change_m3s"))
@@ -139,7 +146,7 @@ def render(data):
             def text(v):
                 if type(v) is dict:
                     resistance="" if v["state"]=="sealed" else f'　R {v["resistance_ns2_m8"]:g} N·s²/m⁸'
-                    return _caption(v["kind"],v["state"])+resistance+f'　位置 {v["position"]:.2%}　'+escape(v["basis"])
+                    return _caption(v["kind"],v["state"],v.get("door_type"))+resistance+f'　位置 {v["position"]:.2%}　'+escape(v["basis"])
                 return "无" if v is None else escape(str(v))
             rows=''.join('<li>'+escape(r["field"])+'　'+text(r["before"])+' → '+text(r["after"])+'</li>'
                          for r in data["input_changes"])

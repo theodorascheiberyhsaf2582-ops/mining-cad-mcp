@@ -239,7 +239,7 @@ test('zoom controls retain keyboard navigation without intercepting selects or t
   assert.equal(n.csPage.selectedIndex,0);
 });
 
-const reader={sha256:'67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4',
+const reader={sha256:'58e12c6ad8686f159a605d00edc259f556b7baef2f100f6fc1a266a513b99324',
   path:'盘符\\安装目录 & <示例>\\cad_review.html'};
 test('A native review click only reveals the fixed offline reader for this export and workspace',async()=>{
   const app=setup({native:true,result:{inspector:reader}});await app.publish();

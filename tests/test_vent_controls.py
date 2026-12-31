@@ -59,6 +59,43 @@ class Balance(unittest.TestCase):
         self.assertIsNone(a[1]["control"]["total_resistance_ns2_m8"])
         self.assertAlmostEqual(abs(a[1]["node_delta_pa"]),1440)
 
+    def test_door_type_labels_are_independent_of_state_and_loss(self):
+        for state,value in (("open",0),("closed",30)):
+            original=control(state=state,value=value)
+            baseline=self.solve(original)
+            self.assertNotIn("door_type",baseline[1]["control"])
+            self.assertIn("门型待核",baseline[1]["control"]["label"])
+            for code,name in (("ordinary","普通风门"),("automatic","自动风门"),("regulating","调节风门")):
+                with self.subTest(state=state,door_type=code):
+                    item=dict(original,door_type=code)
+                    a=self.solve(item)
+                    details=a[1]["control"]
+                    self.assertEqual(details.pop("door_type"),code)
+                    self.assertIn(name,details["label"])
+                    details["label"]=baseline[1]["control"]["label"]
+                    self.assertEqual(a,baseline)
+                    edge=dict(branches()["airways"][1],control=item)
+                    self.assertEqual(VC.native_name(edge),"Door002")
+                    self.assertEqual(VC.note(edge),VC.note(dict(edge,control=original)))
+        self.assertNotIn("门型",VC.caption(control("regulator","throttled",.5)))
+
+    def test_door_type_validation_and_copy_recovery(self):
+        for value in ("unknown","",True,None,[],{},"Automatic","regulator"):
+            self.assertFalse(VC.valid(dict(control(),door_type=value)))
+        for kind,state in (("stopping","leaky"),("curtain","lowered"),("regulator","throttled")):
+            self.assertFalse(VC.valid(dict(control(kind,state),door_type="ordinary")))
+        original=dict(control(),door_type="automatic")
+        bare=control()
+        for current,issued in ((original,bare),(bare,original),(original,dict(bare,door_type="ordinary"))):
+            with self.subTest(current=current,issued=issued):
+                edge=dict(branches()["airways"][1],control=dict(current,resistance_ns2_m8=.22))
+                row={"Resistance Type":"3","Notes":VC.note(edge)}
+                info={"control_presets":{3:dict(name="Door002",resistance_ns2_m8=.06)}}
+                with self.assertRaisesRegex(ValueError,"门型"):
+                    VC.saved_control(edge,info,row,issued=issued)
+                with self.assertRaisesRegex(ValueError,"门型"):
+                    VC.at_position(current,issued,.71,"V002")
+
     def test_bad_properties_and_ambiguous_units(self):
         for item in [None,[],{},dict(control(),foo=0),control(value=True),control(value=-1),
                      control("stopping","sealed",1),control("door","open",.5),control("unknown"),
@@ -146,6 +183,69 @@ class Draft(unittest.TestCase):
         if not apply:return p
         return self.call("controls",mode="apply",preview_sha256=p["preview_sha256"],**args)
 
+    def test_annotation_only_preview_ticket_undo_and_legacy_update(self):
+        legacy=dict(airway_id=3,**control())
+        initial=self.batch([legacy])
+        pin=initial["live_revision"]
+        self.assertNotIn("door_type",initial["controls"][0])
+        proposal=dict(legacy,door_type="automatic")
+        args=dict(self.ref,live_revision=pin,changes=[proposal])
+        p=self.hub.request("live_controls",dict(args,mode="preview"))
+        self.assertEqual(p["trial_map"]["baseline"],p["trial_map"]["rates"])
+        self.assertEqual(p["preview"]["affected_elsewhere"],0)
+        row,=p["preview"]["rows"]
+        self.assertIn("门型待核",row["before"]["label"])
+        self.assertIn("自动风门",row["after"]["label"])
+        self.assertEqual(row["after"],p["trial_map"]["controls"][0])
+        with self.assertRaisesRegex(ValueError,"预览"):
+            self.call("controls",changes=[dict(legacy,door_type="ordinary")],mode="apply",
+                      preview_sha256=p["preview_sha256"],live_revision=pin)
+        self.assertEqual(self.call("state")["live_revision"],pin)
+        out=self.call("controls",changes=[proposal],mode="apply",
+                      preview_sha256=p["preview_sha256"],live_revision=pin)
+        self.assertEqual(out["controls"],p["trial_map"]["controls"])
+        self.assertEqual(out["events"][-1]["values"][0]["after"]["door_type"],"automatic")
+        old_client=dict(legacy,state="open",resistance_ns2_m8=0)
+        opened=self.batch([old_client],out["live_revision"])
+        self.assertNotIn("door_type",old_client)
+        self.assertEqual(opened["controls"][0]["door_type"],"automatic")
+        clear=dict(old_client,door_type="unknown")
+        cleared=self.batch([clear],opened["live_revision"])
+        self.assertEqual(clear["door_type"],"unknown")
+        self.assertNotIn("door_type",cleared["controls"][0])
+        self.assertNotIn("door_type",cleared["events"][-1]["values"][0]["after"])
+        self.assertIn("门型待核",cleared["controls"][0]["label"])
+        reopened=R.Room(self.root,**self.ref)
+        self.assertEqual(reopened.describe()["controls"],cleared["controls"])
+        undone=self.call("undo",live_revision=cleared["live_revision"])
+        self.assertEqual(undone["controls"],opened["controls"])
+        replacement=dict(airway_id=3,**control("regulator","open",0))
+        swapped=self.batch([replacement],undone["live_revision"])
+        self.assertNotIn("door_type",swapped["controls"][0])
+        restored=self.batch([old_client],swapped["live_revision"])
+        self.assertNotIn("door_type",restored["controls"][0])
+
+    def test_annotation_is_optional_and_only_doors_accept_the_clear_token(self):
+        import mine_mcp
+        import sync_controls
+        tool=sync_controls.schemas(mine_mcp,{}, {}, {})["sync_live_controls"]
+        item=tool["inputSchema"]["properties"]["changes"]["items"]
+        self.assertNotIn("door_type",item["required"])
+        self.assertEqual(set(item["properties"]["door_type"]["enum"]),set(VC.DOOR_TYPES)|{"unknown"})
+        door=dict(airway_id=3,**control())
+        first=self.batch([dict(door,door_type="unknown")])
+        self.assertNotIn("door_type",first["controls"][0])
+        pin=first["live_revision"]
+        for other in (dict(kind="remove"),control("stopping","leaky"),
+                      control("curtain","lowered"),control("regulator","throttled")):
+            for value in ("ordinary","unknown"):
+                with self.subTest(other=other,door_type=value),self.assertRaises(ValueError):
+                    self.batch([dict(other,airway_id=3,door_type=value)],pin)
+        for value in ("",None,[],True,"regulator","AUTOMATIC"):
+            with self.subTest(value=value),self.assertRaises(ValueError):
+                self.batch([dict(door,door_type=value)],pin)
+        self.assertEqual(self.call("state")["live_revision"],pin)
+
     def test_preview_read_only_apply_persists_then_undo(self):
         c=[dict(airway_id=3,**control()),dict(airway_id=5,**control("curtain","lowered",.12))]
         p=self.batch(c,apply=False)
@@ -221,16 +321,52 @@ class Draft(unittest.TestCase):
                 self.room.edit(self.zero,actor="ventsim",native={"edge:3:control":control()})
 
     def test_position_tracks_geometry_and_fork_keeps_original(self):
-        out=self.batch([dict(airway_id=3,**control())])
+        out=self.batch([dict(airway_id=3,**control(),door_type="regulating")])
         after=self.edit([8,24,9],field="end_m",pin=out["live_revision"])
         self.assertNotEqual(out["controls"][0]["point_m"],after["controls"][0]["point_m"])
         self.assertEqual(after["controls"][0]["position"],.35)
         self.call("publish",live_revision=after["live_revision"],new_session="设施方案")
         alt=S.status(self.root,"设施方案",verify=True,inspect=True)["model"]
         self.assertEqual(alt["segments"][2]["control"]["kind"],"door")
+        self.assertEqual(alt["segments"][2]["control"]["door_type"],"regulating")
+        self.assertIn("调节风门",alt["segments"][2]["control"]["label"])
         self.assertEqual(alt["metrics"]["controls"],1)
         self.assertNotIn("control",self.room.doc["segments"][2])
         self.assertTrue(S.audit(self.root,"设施方案")["clean"])
+
+    def test_legacy_receipt_and_model_stay_sealed_when_displaying_unverified_door(self):
+        name="旧版设施"
+        old_label="风门（关闭有漏风）"
+        # Generate a genuine signed record through the normal offline branch
+        # path, with only the derived wording from the earlier build.
+        with patch.object(VC,"caption",return_value=old_label):
+            out=self.batch([dict(airway_id=3,**control())])
+            self.call("publish",live_revision=out["live_revision"],new_session=name)
+            before=S.status(self.root,name,verify=True)
+            self.assertEqual(before["model"]["segments"][2]["control"]["label"],old_label)
+        folder=S.directory(self.root,S.ROOT,name)
+        hashes=S.tree(folder)
+        current=S.status(self.root,name,verify=True,inspect=True)
+        history=S.status(self.root,name,revision_no=before["no"],verify=True)
+        self.assertEqual(current["ticket"],before["ticket"])
+        self.assertEqual(current["history"],before["history"])
+        self.assertEqual(history["revision"],before["revision"])
+        self.assertEqual(current["revision"],before["revision"])
+        room=R.Room(self.root,name,before["revision"])
+        initial=room.snapshot(verify=True)[0]["live_revision"]
+        live=room.describe(airway_id=3,include=True)
+        self.assertEqual(live["live_revision"],initial)
+        self.assertFalse(live["dirty"])
+        for view in (current,history,live):
+            item=view["model"]["segments"][2]["control"]
+            self.assertIn("门型待核",item["label"])
+            self.assertNotIn("door_type",item)
+            self.assertEqual(item,live["segment"]["control"])
+            self.assertEqual(item,live["controls"][0])
+        self.assertEqual(room.doc["segments"][2]["control"]["label"],old_label)
+        self.assertNotIn("door_type",M.ways(room.spec)[3]["control"])
+        self.assertTrue(S.audit(self.root,name)["clean"])
+        self.assertEqual(S.tree(folder),hashes)
 
     def test_old_geometry_edit_preserves_control_but_same_field_conflicts(self):
         orig=self.room.spec
@@ -336,8 +472,8 @@ class ControlFiles(unittest.TestCase):
     tick=files.LocalTemplate.tick
     batch=Draft.batch
 
-    def first(self):
-        c=[dict(airway_id=3,**control()),dict(airway_id=6,**control("stopping","sealed",0))]
+    def first(self,**door):
+        c=[dict(airway_id=3,**control(),**door),dict(airway_id=6,**control("stopping","sealed",0))]
         draft=self.batch(c)
         self.p=files.B.Pair(self.room,draft["live_revision"])
         result=self.tick()
@@ -420,6 +556,13 @@ class ControlFiles(unittest.TestCase):
             text[i]="\t".join(r)
         m=next(i for i,x in enumerate(text) if x.startswith("MAIN\t"))
         keys=text[m].split("\t")
+        # The minimal offline writer lacks the optional editor-only shock
+        # selector. Model the numbered editor save, keeping real rows strict.
+        if "shock Type" not in keys and text[a+1].startswith("2\ttest\t"):
+            keys.insert(-1,"shock Type")
+            text[m]="\t".join(keys)
+            for i in range(m+1,m+13):
+                text[i]+="\t1"
         for i in range(m+1,m+13):
             r=text[i].split("\t")
             self.assertEqual(r[keys.index("shock Type")],"1")
@@ -434,7 +577,7 @@ class ControlFiles(unittest.TestCase):
         v.path.write_bytes(gzip.compress(("\r\n".join(text)+"\r\n").encode(),mtime=0))
 
     def test_saved_editor_grid_changed_and_returned_to_issued_basis(self):
-        self.first()
+        self.first(door_type="regulating")
         issued=self.room.snapshot()[1]
         self.edited_grid(.12)
         out=self.tick()
@@ -443,6 +586,7 @@ class ControlFiles(unittest.TestCase):
         item=M.ways(self.room.snapshot()[1])[3]["control"]
         self.assertEqual(item["resistance_ns2_m8"],.12)
         self.assertIn("待复核",item["basis"])
+        self.assertEqual(item["door_type"],"regulating")
         self.edited_grid(.06)
         self.assertEqual(self.tick()["latest"]["version"],3)
         self.assertEqual(issued,self.room.snapshot()[1])

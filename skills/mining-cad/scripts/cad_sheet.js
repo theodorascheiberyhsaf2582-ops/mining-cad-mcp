@@ -59,7 +59,7 @@ if(!snapshot)cadSheets=(()=>{
       (r.dwg_verified?' · DWG 已重开核验':'')+(r.csv?' · CSV 索引':'')+(r.zip?' · ZIP':'');
     const hint=native?'打开目录可查看本次全部文件。':'将目录路径粘贴到文件资源管理器地址栏，按 Enter 打开。';
     const link=r.inspector;
-    const offered=link?.sha256==='67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4'&&
+    const offered=link?.sha256==='58e12c6ad8686f159a605d00edc259f556b7baef2f100f6fc1a266a513b99324'&&
       typeof link.path==='string'&&/(?:^|[\\/])(?:cad_review|mining-cad-inspector-zip)\.html$/.test(link.path)&&
       !/[\r\n\0]/.test(link.path)&&!/^[a-z][\w+.-]+:/i.test(link.path);
     const review=r.review_oversize?note('超出离线复核容量。可直接查看 PDF 或 DXF。多页时可分册，单张过大时请缩小出图范围。','warnbox'):

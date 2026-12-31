@@ -381,6 +381,60 @@ class Flow(unittest.TestCase):
         self.wait(self.svc,"following",2)
         self.assertEqual(self.flows()["status"],"inputs_changed")
 
+    def test_door_annotation_only_changes_labels_and_reference_not_flow_or_axis(self):
+        import csv, io, json
+        from copy import deepcopy
+        import sync_flow_report as report
+        import sync_flow_map as chart
+        self.save()
+        data = self.flows(airway_id=3)
+        pair = self.svc.pair
+        current = deepcopy(self.room.spec)
+        previous = deepcopy(current)
+        def annotate(spec, name):
+            control = dict(kind="door", state="open", position=.27,
+                           resistance_ns2_m8=0, basis="虚构风门样例")
+            if name is not None:
+                control["door_type"] = name
+            Q.M.ways(spec)[3]["control"] = control
+        annotate(previous,"ordinary")
+        values = {row["id"]:row["saved_m3s"] for row in data["rows"]}
+        receipt = {k:data[k] for k in ("version","token","received","sha256")}
+        editor = pair.copies[1]
+        result = self.vent.editor_values(self.room.spec, editor.path, digest=editor.sha,
+                                         tables=editor.tables, identity=editor.identity)
+        for key,label in [(None,"风门（门型待核）"), ("ordinary","普通风门"),
+                          ("automatic","自动风门"), ("regulating","调节风门")]:
+            with self.subTest(door_type=key):
+                annotate(current,key)
+                # Reuse the synthetic checked readings. The open door adds no loss.
+                with patch.object(self.vent,"editor_values",return_value=deepcopy(result)):
+                    saved=Q._diagnostic(current,editor)
+                self.assertEqual(saved["status"],"compared")
+                row=next(item for item in saved["rows"] if item["id"]==3)
+                self.assertEqual(row.get("door_type"),key)
+                self.assertEqual(row["saved_m3s"],values[3])
+                out=dict(deepcopy(data),**saved,selected=deepcopy(row))
+                with patch.object(pair,"flow_cache",(None,saved)), patch.object(
+                        pair,"flow_reference",(receipt,previous,values)):
+                    Q.reference(pair,current,out,"flows",None)
+                    self.assertEqual(out["selected"]["reference_door_type"],"ordinary")
+                    self.assertEqual(out["change"]["count"],0)
+                    full=report.report(pair,current,out)
+                csv_rows=list(csv.reader(io.StringIO(report.table(full).decode("utf-8-sig"))))
+                self.assertEqual(csv_rows[3][4],label+" · 开启")
+                self.assertEqual(csv_rows[3][16],"普通风门 · 开启")
+                self.assertIn(label+" · 开启",report.render(full).decode())
+                files,book=chart.drawing(pair,current,out)
+                idx=list(csv.reader(io.StringIO(files["流向索引.csv"].decode("utf-8-sig"))))
+                self.assertEqual(idx[3][10:12],[label,"开启"])
+                self.assertEqual(book["records"][2]["control"].get("door_type"),key)
+                self.assertEqual(json.loads(files["流向索引.json"])["records"][2],book["records"][2])
+                mismatch=deepcopy(out)
+                mismatch["rows"][2]["door_type"]="ordinary" if key!="ordinary" else "automatic"
+                with self.assertRaises(L.LinkError):
+                    chart.overlay(pair,current,mismatch)
+
     def test_plain_export_quotes_cells_and_escapes_model_names(self):
         import csv
         import io

@@ -14,6 +14,10 @@ _CONTROLS = {
     'stopping': ('密闭', {'sealed': '完全密闭', 'leaky': '有漏风'}),
     'curtain': ('风帘', {'raised': '掀起', 'lowered': '放下'}),
 }
+# Door type is a recorded attribute. Keep the existing VENT_DOOR pen and
+# symbol for every subtype, independent of position, state and flow.
+_DOORS = {'ordinary': '普通风门', 'automatic': '自动风门',
+          'regulating': '调节风门', 'unknown': '风门（门型待核）'}
 _SOURCE = {'saved': 'VSM 存档', 'independent': '独立试算', 'none': '无风量来源'}
 _EPS = 1.e-7  # desk_view.flowSign and sync_flow_map._symbol
 _LIMIT = 7
@@ -103,9 +107,13 @@ def _sample(row, source):
         direction = 'near'
     else:
         direction = 'forward' if q > 0 else 'reverse'
-    return dict(id=i, control=control is not None, kind=kind, state=state,
-                position=ratio if point else None, point_m=point, q=q,
-                direction=direction, arrow=False)
+    sample = dict(id=i, control=control is not None, kind=kind, state=state,
+                  position=ratio if point else None, point_m=point, q=q,
+                  direction=direction, arrow=False)
+    if kind == 'door':
+        value = c.get('door_type')
+        sample['door_type'] = value if type(value) is str and value in _DOORS else 'unknown'
+    return sample
 
 
 def _physical(status, model, focus_id):
@@ -166,12 +174,15 @@ def _local(rows, focus_id):
             break
     return shown
 
+
 def _facility(sample):
     if not sample['control']:
         return '无设施记录'
     if not sample['kind']:
         return '类型待核'
     name, states = _CONTROLS[sample['kind']]
+    if sample['kind'] == 'door':
+        name = _DOORS[sample['door_type']]
     return name+' · '+states.get(sample['state'], '状态待核')
 
 
@@ -240,17 +251,26 @@ def _marker(h, sample, axes, anchors):
         return
 
 
-def _callout(h, row, sample, anchor, focus):
+def _callout(h, row, sample, anchor, focus, gaps):
     """Attach a label to a known facility or identify the airway alone."""
     key = 'VENT_'+sample['kind'].upper() if sample['point_m'] else None
     color = LEGEND[key][1] if key else cad.INK
     tag = cad._air(row)
-    caption = tag+'   '+_facility(sample) if key else tag
+    titles = []
+    if key:
+        titles.append((tag+'   '+_facility(sample), 3.25))
+        if key == 'VENT_DOOR':
+            # Keep the full register and detail even where the plan can fit
+            # only a compact label, or just the ID of the corresponding row.
+            name = '门型待核' if sample['door_type'] == 'unknown' else _DOORS[sample['door_type']]
+            state = _CONTROLS['door'][1].get(sample['state'], '状态待核')
+            titles.extend(((tag+' '+name+'·'+state, 2.95), (tag+' '+name, 2.95)))
+    titles.append((tag, 3.25))
     x, y = anchor
     l, t, r, b = h.extent
-    for title in dict.fromkeys((caption, tag)):
-        w = cad.plot.text_width(title, 3.25, True) + (14 if key else 5)
-        for gap in (8, 14, 21, 29, 39, 51):
+    for title, size in titles:
+        w = cad.plot.text_width(title, size, True) + (14 if key else 5)
+        for gap in gaps:
             for dx, dy in ((1, -1), (-1, 1), (1, 1), (-1, -1), (0, -1), (0, 1), (1, 0), (-1, 0),
                            (1, -.5), (-1, .5), (1, .5), (-1, -.5),
                            (.5, -1), (-.5, 1), (.5, 1), (-.5, -1),
@@ -266,8 +286,10 @@ def _callout(h, row, sample, anchor, focus):
                        for x1, y1, x2, y2 in h.blocked):
                     continue
                 end = (u, v if dx else v-dy*4.6)
-                if any(x1 <= x+(end[0]-x)*s/20 <= x2 and y1 <= y+(end[1]-y)*s/20 <= y2
-                       for x1, y1, x2, y2 in h.blocked for s in range(1, 20)):
+                # Preserve the original sampling density for longer leaders.
+                steps = max(20, math.ceil(20*gap/51))
+                if any(x1 <= x+(end[0]-x)*s/steps <= x2 and y1 <= y+(end[1]-y)*s/steps <= y2
+                       for x1, y1, x2, y2 in h.blocked for s in range(1, steps)):
                     continue
                 h.blocked.append((a, top, a+w, bottom))
                 h.line(anchor, end, 'LEADER', color, .22)
@@ -276,7 +298,7 @@ def _callout(h, row, sample, anchor, focus):
                        .4 if focus else .2, cad.WHITE)
                 if key:
                     _symbol(h, key, (a+6, v))
-                h.text(a+(11 if key else 2.5), v+1.1, title, 3.25, 'VENT_LABEL', color, True)
+                h.text(a+(11 if key else 2.5), v+1.1, title, size, 'VENT_LABEL', color, True)
                 return True
     return False
 
@@ -314,10 +336,15 @@ def _plan(h, rows, samples):
             anchors.append(tuple((u+v)/2 for u, v in zip(a, b)))
     for s in samples:
         _marker(h, s, axes, anchors)
+    # A longer door description can occupy the last nearby spot for a neighbour.
+    # Keep the original positions first, then allow two more leader lengths.
+    gaps = (8, 14, 21, 29, 39, 51)
+    if any(s['kind'] == 'door' and s['point_m'] for s in samples):
+        gaps += (68, 87)
     for s in samples:
         a, b = axes[s['id']]
         anchor = h.xy(s['point_m']) if s['point_m'] else tuple((u+v)/2 for u, v in zip(a, b))
-        s['labelled'] = _callout(h, rows[s['id']], s, anchor, s['id'] == focus)
+        s['labelled'] = _callout(h, rows[s['id']], s, anchor, s['id'] == focus, gaps)
     for s in reversed(samples):
         if s['point_m']:
             key = 'VENT_'+s['kind'].upper()
@@ -351,7 +378,10 @@ def _register(h, rows, samples):
             if j >= 4:
                 ink = {'forward': cad.TEAL, 'reverse': '#a03863', 'conflict': cad.RUST,
                        'missing': cad.WARM}.get(s['direction'], cad.GRAY)
-            h.text(x, y, text, 3.36, 'VENT_REGISTER', ink, not n or j in (2, 5),
+            # The full unknown-door notice, including the leakage state, must
+            # fit the 45 mm remaining after the symbol without ellipses.
+            size = 3.05 if j == 2 and s.get('door_type') == 'unknown' else 3.36
+            h.text(x, y, text, size, 'VENT_REGISTER', ink, not n or j in (2, 5),
                    'end' if j == 4 else 'start', w)
 
 
@@ -408,7 +438,12 @@ def vent_sheet(status, focus_id):
     if not any(s['control'] or s['q'] is not None for s in samples):
         return None
     n = sum(r.get('control') is not None for r in rows.values())
-    info = dict(source=source, physical_count=len(rows), control_count=n,
+    # Count register rows, including unlocated doors, only in the local selection.
+    door_types = dict.fromkeys(_DOORS, 0)
+    for sample in samples:
+        if sample['kind'] == 'door':
+            door_types[sample['door_type']] += 1
+    info = dict(source=source, physical_count=len(rows), control_count=n, door_types=door_types,
                 excluded=len(model['segments'])-len(rows), rows=samples)
     selected = cad._air(rows[focus_id])
     title = '通风设施与风向复核图'

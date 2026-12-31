@@ -72,8 +72,8 @@ class Sites(unittest.TestCase):
     tick=files.LocalTemplate.tick
     batch=controls.Draft.batch
 
-    def prepare(self):
-        pair=[dict(airway_id=3,**controls.control()),dict(airway_id=6,**controls.control("stopping","sealed",0))]
+    def prepare(self,**door):
+        pair=[dict(airway_id=3,**controls.control(),**door),dict(airway_id=6,**controls.control("stopping","sealed",0))]
         draft=self.batch(pair)
         self.initial=self.room.snapshot()[1]
         self.p=B.Pair(self.room,draft["live_revision"],sites=True)
@@ -158,12 +158,13 @@ class Sites(unittest.TestCase):
         self.assertEqual(self.tick()["editions"],3)
 
     def test_reversal_uses_design_origin_and_keeps_issued_note(self):
-        _,b=self.prepare()
+        _,b=self.prepare(door_type="ordinary")
         original=b.path.read_bytes()
         save_icon(b.path,3,.38,reverse=True)
         out=self.tick()
         self.assertEqual(out["phase"],"following",out.get("message"))
         self.assertEqual(self.positions(),[.62,.35])
+        self.assertEqual(M.ways(self.room.snapshot()[1])[3]["control"]["door_type"],"ordinary")
         b.path.write_bytes(original)
         save_icon(b.path,3,.35)
         self.assertEqual(self.tick()["phase"],"following")
@@ -187,10 +188,33 @@ class Sites(unittest.TestCase):
         edit=a.read(self.room,a.digest())
         for target in (self.room.patch(a.spec,{"node:D":[8,24,113]}),
                        self.room.patch(a.spec,{"edge:3:control":None}),
+                       self.room.patch(a.spec,{"edge:3:control":dict(controls.control(),door_type="ordinary")}),
                        self.room.patch(a.spec,{"edge:3:control":controls.control(value=.25)})):
             with self.assertRaisesRegex(L.LinkError,"已经变化"):
                 B._merge(target,[(a,a.digest(),edit)])
         self.assertEqual(self.positions(),[.35,.35])
+
+    def test_position_copy_cannot_restore_cleared_or_replaced_door_type(self):
+        a,b=self.prepare(door_type="automatic")
+        save_tip(a,3,.64)
+        save_icon(b.path,3,.54)
+        for c in (a,b):
+            incoming=c.read(self.room,c.digest())
+            self.assertEqual(M.ways(incoming)[3]["control"]["door_type"],"automatic")
+            for item in (controls.control(),dict(controls.control(),door_type="regulating")):
+                target=self.room.patch(c.spec,{"edge:3:control":item})
+                with self.subTest(app=c.app,item=item), self.assertRaisesRegex(L.LinkError,"已经变化"):
+                    B._merge(target,[(c,c.digest(),incoming)],policy=c.app)
+            # Even an intact native file cannot supply an annotation missing
+            # from its issuance record. The original station remains intact.
+            with self.subTest(app=c.app), self.assertRaises(ValueError):
+                original=c.issued_controls
+                try:
+                    c.issued_controls={**original,3:controls.control()}
+                    c.read(self.room,c.digest())
+                finally:
+                    c.issued_controls=original
+        self.assertEqual(self.room.snapshot()[1],self.initial)
 
     def test_disabled_by_default(self):
         a,b=self.prepare()

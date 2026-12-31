@@ -11,6 +11,9 @@ const kinds={
 const esc=x=>String(x??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
 const code=id=>'V'+String(id).padStart(3,'0');
 const known=c=>!!c&&Object.hasOwn(kinds,c.kind);
+const doors={ordinary:'普通风门',automatic:'自动风门',regulating:'调节风门'};
+const name=(kind,t)=>kind!=='door'?kinds[kind][1]:window.MineView?.doorName?.(t)||
+  (Object.hasOwn(doors,t)?doors[t]:'风门 · 门型待核');
 const state=c=>known(c)&&Object.hasOwn(kinds[c.kind][2],c.state)?kinds[c.kind][2][c.state]:'状态待核对';
 const icon=kind=>'<span aria-hidden="true" class="wc-icon wc-'+kind+'">'+kinds[kind][0]+'</span>';
 function index(model){
@@ -56,7 +59,7 @@ function facility(row){
     (c.position>.99999999?'<100':parseFloat((100*c.position).toPrecision(8)))+'%':'待核对';
   const loss=c.blocked===true||c.state==='sealed'?'完全密闭 · 零通流':
     Number.isFinite(c.resistance_ns2_m8)?c.resistance_ns2_m8+' N·s²/m⁸':'待核对';
-  return '<div class="wc-current">'+icon(c.kind)+'<b>'+kinds[c.kind][1]+'</b><span>'+state(c)+'</span></div>'+
+  return '<div class="wc-current">'+icon(c.kind)+'<b>'+name(c.kind,c.door_type)+'</b><span>'+state(c)+'</span></div>'+
     '<div class="wc-line"><span>距设计起点</span><b>'+esc(at)+'</b></div>'+
     '<div class="wc-line"><span>附加风阻</span><b>'+loss+'</b></div>'+
     '<details class="wc-basis"><summary>取值依据</summary>'+esc(c.basis||'未提供')+'</details>';
@@ -79,7 +82,7 @@ function entries(rows,row){
     const title=window.MineView.airwayName(s,true);
     return '<button type="button" data-wc="locate" data-wc-id="'+s.airway_id+'" title="定位 '+esc(title)+'"'+
       (current?' aria-current="true"':'')+'>'+(known(c)?icon(c.kind):'<span>？</span>')+
-      '<span><b>'+code(s.airway_id)+'</b>　'+(known(c)?kinds[c.kind][1]+' · '+state(c):'设施类型待核对')+
+      '<span><b>'+code(s.airway_id)+'</b>　'+(known(c)?name(c.kind,c.door_type)+' · '+state(c):'设施类型待核对')+
       '<small>'+esc(info.source?info.wind:info.axis+' · 风向待核对')+'</small></span><span aria-hidden="true">'+
       (current?'当前':'定位')+'</span></button>';
   }).join('')+'</div>';
@@ -228,7 +231,7 @@ function editor($){
       marker.textContent=kinds[key][0];marker.style.left=value+'%';
     }
     const tag=trial?'试算':editing?(row.control?'拟改':'拟设'):row.control?'原稿':'待设置';
-    const text=note||tag+' · '+kinds[key][1]+' · '+state({kind:key,state:mode.value})+
+    const text=note||tag+' · '+name(key,$('vcDoorType').value)+' · '+state({kind:key,state:mode.value})+
       (valid?' · '+value+'%':' · 位置无效');
     caption.textContent=text;
     chart.dataset.invalid=String(!valid&&!note);

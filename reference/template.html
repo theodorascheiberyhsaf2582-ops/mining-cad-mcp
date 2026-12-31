@@ -79,6 +79,9 @@ textarea{display:block;width:100%;max-width:100%;font:13px/1.65 Consolas,"Micros
 .lab-card .actions,.lab-card .l-head,.lab-card .l-bottom{flex-wrap:wrap}
 .lab-card .actions button{white-space:normal;max-width:100%}
 @media(max-width:460px){.l-value input[type=color]{width:31px;min-width:31px}.l-color input[type=text]{font-size:12px}.l-value .l-color{gap:4px}}
+.schema-card .schema-top{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-bottom:8px}
+.schema-top h2{margin:0}.schema-top label{display:flex;align-items:center;gap:8px;font-size:14px}
+.schema-card code{display:block;margin-top:8px;overflow-wrap:anywhere;color:var(--main)}
 </style></head>
 <body>
 <header><div class="shell bar"><span class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 22 17 6l9 11 3-3 5 8-16 9Z"/><path d="m3 22 15-6 8 1m-8-1v15M8 17l10-5 5 2"/></svg>矿山工作台</span><b>制图参考</b><span class="local">离线查阅</span></div></header>
@@ -192,10 +195,13 @@ function showSource([id,s]){
 function goToControls(){document.querySelector('.controls').scrollIntoView({block:'start'});document.querySelector('[data-mode][aria-pressed=true]').focus({preventScroll:true})}
 function dataBox(title,note,payload,filename){
  const el=add(feed,'article');add(el,'h2',title);add(el,'p',note,'desc');
+ return payloadBox(el,title,payload,filename);
+}
+function payloadBox(el,title,payload,filename,copyLabel='复制'){
  const value=typeof payload==='string'?payload:JSON.stringify(payload,null,2);
  const input=add(el,'textarea');input.rows=Math.min(9,Math.max(3,value.split('\n').length));input.value=value;input.readOnly=true;input.spellcheck=false;input.setAttribute('aria-label',title);
  const row=add(el,'div',undefined,'actions');const mark=revision;
- button(row,'复制',async()=>{
+ button(row,copyLabel,async()=>{
   input.focus({preventScroll:true});input.select();
   try{await navigator.clipboard.writeText(value);if(revision===mark)tip.textContent='已复制。'}
   catch{if(revision===mark)tip.textContent='已选择文本，请按 Ctrl+C。'}
@@ -205,6 +211,7 @@ function dataBox(title,note,payload,filename){
   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
  });
  const tip=add(row,'span','','tip');tip.setAttribute('role','status');
+ return row;
 }
 
 // The data source is always either the built-in virtual page or a local, explicitly
@@ -690,11 +697,39 @@ function practicePanel(d){
  return 1;
 }
 
+function schemaBox(d,actions){
+ const code=d.sheet,schemas=pack.schemas?.[code];
+ const scopes=Object.keys(GROUPS).filter(scope=>
+  (scope!=='legend'||d.legend_keys.length)&&owns(schemas,scope)&&schemas[scope]?.properties?.scope?.const===scope);
+ if(!scopes.length)return 0;
+ const card=add(feed,'article',undefined,'schema-card');
+ const top=add(card,'div',undefined,'schema-top');
+ add(top,'h2','样式结构 · '+code);
+ const picker=add(add(top,'label','分组'),'select');picker.id='schemaScope';picker.setAttribute('aria-label','样式结构分组');
+ for(const scope of scopes)add(picker,'option',GROUPS[scope]).value=scope;
+ button(actions,'查看样式结构',()=>{picker.scrollIntoView({block:'center'});picker.focus({preventScroll:true})});
+ add(card,'p','把所选分组的 JSON Schema（Draft 2020-12）交给离线助手，校验一份 mining-cad-preset/1 样式 JSON。请勿将结构本身作为样式导入。');
+ add(card,'p','这是图种通用结构。实际图页可能缺少部分对象或字段，请用本页核对表和图面确认差异。','desc');
+ const output=add(card,'div');
+ function render(){
+  output.replaceChildren();
+  const scope=picker.value;
+  if(!scopes.includes(scope))return;
+  payloadBox(output,code+' '+GROUPS[scope]+'样式结构',schemas[scope],code+'-'+scope+'.schema.json','复制样式结构');
+  const focus=scope==='frame'?'':'也可用 object_key 限定单个'+GROUPS[scope]+'对象。';
+  add(output,'p','通过 MCP 或 CLI 调用 cad_standards 时，可在 arguments 中加入 check_json，按本页可调字段收窄范围。'+focus,'desc');
+  add(output,'code',JSON.stringify({tool:'cad_standards',arguments:{sheet:code,schema_scope:scope}}));
+ }
+ picker.value=scopes[0];picker.onchange=render;render();
+ return 1;
+}
 function snippets(d){
  const code=d?.sheet;
  const task='请按'+(d?code+' '+d.label:'所选图种')+'核对制图要求。先读适用范围、来源和缺失资料，再按本页 editable 中已有的图层、图例和字段提出最少改动。保留未点名字段。有 MCP 时用 cad_style_assess 核对本页覆盖、混合值、灰度和相关依据。明确标出参考值、差异和人工待核项。无依据不要补数，不能替代工程审批。先给我看预览和一条可导入的样式 JSON，未经我确认不另存。';
- dataBox('发给助手的要求','仅在确认接收方和内容后复制。此页不含你的工程，也不会自动发送资料。',task,key+'-给助手的要求.txt');
+ const actions=dataBox('发给助手的要求','仅在确认接收方和内容后复制。此页不含你的工程，也不会自动发送资料。',task,key+'-给助手的要求.txt');
  dataBox(d?'本图种规则和字段':'全部图种规则和字段','可保存给离线 AI 使用。具体图纸还需从工作台复制本页核对表。不要把这份索引当成样式导入。',d||{index,by_sheet:bySheet},key+'-制图参考.json');
+ const structures=d?schemaBox(d,actions):0;
+ if(!d)add(actions,'span','选择具体图种后，可按分组复制样式结构。','tip');
  const read={tool:'cad_standards',arguments:code?{sheet:code}:{}};
  dataBox('查询制图参考','命令行每次接收一份 UTF-8 请求。使用 MCP 时把 arguments 中的参数传给对应工具。',read,key+'-查询.json');
  if(!d)return 3;
@@ -712,7 +747,7 @@ function snippets(d){
   dataBox('可直接试用 · '+v.name,'只包含一组需要改动的字段。可粘贴至工作台「试用样式」。',v,key+'-'+v.scope+'-样式.json');
   dataBox('按虚构样页核对 · '+v.name,'cad_style_assess 只读取两个 JSON 字符串。结果查看 applicable、changes 和 warnings。此示例使用内置虚构数据。',{tool:'cad_style_assess',arguments:{check_json:JSON.stringify(source),preset_json:JSON.stringify(v)}},key+'-'+v.scope+'-核对请求.json');
  }
- return list.length+4+targets.length*2;
+ return list.length+4+targets.length*2+structures;
 }
 function draw(){
  revision++;feed.replaceChildren();let n=0;

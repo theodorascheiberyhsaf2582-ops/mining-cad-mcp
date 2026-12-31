@@ -37,7 +37,7 @@ function airwaySubtitle(row){
     (simple===lookupWord(row.route)||simple===lookupWord(row.source_route));
   const repeated=primary===lookupWord(name)||/^v\d+$/.test(simple)&&Number(simple.slice(1))===row.airway_id;
   const text=generated||repeated?'':name;
-  return [row.control?.label,text].filter(Boolean).join(' · ');
+  return [facilityCaption(row.control),text].filter(Boolean).join(' · ');
 }
 function airwayMatches(rows,query){
   const tokens=lookupWord(query).replace(/(?:->|→|←)/g,' ').split(/\s+/).filter(Boolean);
@@ -48,7 +48,7 @@ function airwayMatches(rows,query){
     if(ids.some(id=>s.airway_id!==id))return false;
     const role=s.role==='external'?'外部 边界':s.role==='added'?'新增 补充':s.role==='retained'?'源井巷':'';
     const text=lookupWord([s.route,s.display_route,s.airway_name,s.start_node,s.end_node,s.body,s.source_route,
-      s.source_segment,s.profile,s.axis_layer,s.mesh_layer,s.section_layer,s.control?.label,s.control?'设施':'',role,
+      s.source_segment,s.profile,s.axis_layer,s.mesh_layer,s.section_layer,facilityCaption(s.control),s.control?'设施':'',role,
       s.length_editable?'自由端':'连接段','V'+s.airway_id,'V'+String(s.airway_id).padStart(3,'0')].join(' '));
     return words.every(k=>text.includes(k));
   });
@@ -459,6 +459,20 @@ const facilityKinds={
   stopping:['密','#f35e5c','密闭',{sealed:'完全密闭',leaky:'有漏风'}],
   curtain:['帘','#b595ff','风帘',{lowered:'放下',raised:'掀起'}]
 };
+// Door type is independent of the current state and resistance.
+const doors={ordinary:'普通',automatic:'自动',regulating:'调节'};
+const doorPrefix=t=>typeof t==='string'&&Object.hasOwn(doors,t)?doors[t]:'';
+function doorName(t,status=''){
+  const prefix=doorPrefix(t);
+  return prefix+'风门'+status+(prefix?'':' · 门型待核');
+}
+function facilityCaption(c){
+  if(!c||!Object.hasOwn(facilityKinds,c.kind))return c?.label||'';
+  const [,,name,states]=facilityKinds[c.kind];
+  const status=typeof c.state==='string'&&Object.hasOwn(states,c.state)?'（'+states[c.state]+'）':'';
+  if(c.kind==='door')return doorName(c.door_type,status);
+  return Object.hasOwn(c,'door_type')?name+status:c.label||name+status;
+}
 function stationVisible(v,row){
   const k='v'+row.airway_id,p=row.control?.point_m;
   return Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)&&
@@ -498,13 +512,16 @@ function facilitySymbol(g,item){
     g.strokeStyle=staged?'#ffdb80':'#fff';g.lineWidth=2.4;g.stroke();
   }
   g.fillStyle='#091d2c';g.font='bold '+font(13);g.textAlign='center';g.textBaseline='middle';
-  g.fillText(glyph,x,y+.5);g.restore();
+  const type=c.kind==='door'&&doorPrefix(c.door_type);
+  if(type){
+    g.font='bold '+font(10);g.fillText(type,x,y+.5,17);
+  }else g.fillText(glyph,x,y+.5);
+  g.restore();
 }
 function facilityText(v,item){
   const {row,active,staged,locked}=item,c=row.control;
-  const [,,name,states]=facilityKinds[c.kind];
-  const title=c.label||(Object.hasOwn(states,c.state)?name+'（'+states[c.state]+'）':'');
-  if(!title)return null;
+  if(!c.label&&!c.state&&!c.door_type)return null;
+  const title=facilityCaption(c);
   const tag='V'+String(row.airway_id).padStart(3,'0');
   const header=(staged?'预览 ':'')+(locked?'锁定 ':'')+tag+'  '+title;
   if(!active||!v.layers.flow)return [header];
@@ -614,6 +631,7 @@ function facilityCards(view,g,items,blocked){
       const size=active&&view.w>390?13:12;
       g.font='bold '+font(size);
       const widths=text.map(s=>Math.ceil(g.measureText(s).width)+20);
+      if(row.control.kind==='door'&&widths[0]<=(view.w-12)*1.25)widths[0]=Math.min(widths[0],view.w-12);
       let pos=facilityPlace(view,item,Math.max(...widths),text.length===2?42:24,blocked,leaders);
       if(!pos&&text.length===2){
         text.pop();pos=facilityPlace(view,item,widths[0],24,blocked,leaders);
@@ -633,7 +651,7 @@ function facilityCards(view,g,items,blocked){
         g.lineWidth=1.7;g.strokeStyle=staged?'#ffce6a':ink;g.stroke();
         if(staged)g.setLineDash([]);
       }
-      g.fillStyle=active?'#122435':muted?'#bcccd6':'#f6fcff';g.fillText(text[0],(l+r)/2,t+12);
+      g.fillStyle=active?'#122435':muted?'#bcccd6':'#f6fcff';g.fillText(text[0],(l+r)/2,t+12,r-l-20);
       if(text[1]){
         g.font=font(12);g.fillStyle='#0b5569';g.fillText(text[1],(l+r)/2,t+30);
       }
@@ -1438,7 +1456,7 @@ class View{
     });
   }
 }
-window.MineView={View,ghostAxis,proposedAxis,visibleSection,frameAxes,segmentReading,sectionRing,sameProjection,airwayName,airwaySubtitle,airwayMatches,branchText,nodeText,secondaryBox,selectionHull,flowMarkers,flowSign,disjointArrows,normalTurn,mountTurn,station,nearest,profile,getProfile,tint,paint,number,flow};
+window.MineView={View,doorName,facilityCaption,ghostAxis,proposedAxis,visibleSection,frameAxes,segmentReading,sectionRing,sameProjection,airwayName,airwaySubtitle,airwayMatches,branchText,nodeText,secondaryBox,selectionHull,flowMarkers,flowSign,disjointArrows,normalTurn,mountTurn,station,nearest,profile,getProfile,tint,paint,number,flow};
 })();
 
 

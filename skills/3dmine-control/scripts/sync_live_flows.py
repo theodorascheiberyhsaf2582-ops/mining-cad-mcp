@@ -58,6 +58,7 @@ def _diagnostic(spec, editor):
         need(math.isfinite(delta), "试算差值无效。")
         rows.append(dict(id=i, start=edge["from"], end=edge["to"],
                          kind=item.get("kind"), state=item.get("state"),
+                         **({"door_type":item["door_type"]} if "door_type" in item else {}),
                          resistance_ns2_m8=item.get("resistance_ns2_m8"),
                          saved_m3s=saved[i], trial_m3s=trial[i], delta_m3s=delta,
                          file_quantity_m3s=r["file_quantity_m3s"],
@@ -144,6 +145,7 @@ def reference(pair, spec, out, mode, ticket):
         previous=prior[i].get("control") or {}
         row.update(reference_m3s=values[i],change_m3s=difference[i],magnitude_change_m3s=magnitude[i],
                    reference_kind=previous.get("kind"),reference_state=previous.get("state"),
+                   **({"reference_door_type":previous["door_type"]} if "door_type" in previous else {}),
                    reference_resistance_ns2_m8=previous.get("resistance_ns2_m8"))
     changes = M.diff(old,spec)
     out["change"] = dict(threshold_m3s=CHANGE_EPS,

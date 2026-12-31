@@ -17,9 +17,9 @@ import zipfile
 
 
 HERE = Path(__file__).resolve().parent
-VERSION = "2.9.16-r12"
-RULES = "2027.01.01.3"
-MANIFEST = "7edab2c2b08cc852f3889c725aae34f4be943dbd9f0a40e652a83c9cb7d85a83"
+VERSION = "2.9.16-r13"
+RULES = "2027.01.01.4"
+MANIFEST = "e5c1c785cdd5fba9c0c90c1a5eed9cb8c35b0bf7f0a5dde9d716387dcb7b4db0"
 TITLE = "制图标准速查.html"
 ARCHIVE = "矿山工作台-制图参考-AI资料包.zip"
 TAG = "cad_standards.json"
@@ -113,7 +113,7 @@ def build_data(kit, node, guide):
     sys.path[:0] = [str(kit / "tests"), str(scripts), str(kit / "skills/3dmine-control/scripts")]
     import cad_ai
     index = cad_ai.process("cad_standards", {})
-    require((index["version"], index["rule_count"], len(index["sources"])) == (RULES, 43, 19),
+    require((index["version"], index["rule_count"], len(index["sources"])) == (RULES, 44, 19),
             "请核对内置制图索引。")
     by_sheet = {row["sheet"]: cad_ai.process("cad_standards", {"sheet": row["sheet"]})
                 for row in index["sheets"]}
@@ -141,11 +141,22 @@ def build_data(kit, node, guide):
         presets[leaf] = dict(sheet=code, data=item)
         results[leaf] = result
     require(len(presets) == 4, "缺少指南中的样式示例。")
-    return dict(index=index, by_sheet=by_sheet, examples=examples, checks=docs, presets=presets, results=results)
+    schemas = {}
+    for code, row in by_sheet.items():
+        schemas[code] = {}
+        for scope in GROUP:
+            if scope == "legend" and not row["legend_keys"]:
+                continue
+            structure = cad_ai.process("cad_standards", dict(sheet=code, schema_scope=scope))
+            require(structure["properties"]["scope"] == {"const": scope}, "分组不符。" + code)
+            schemas[code][scope] = structure
+    require(sum(map(len, schemas.values())) == 29 and "legend" not in schemas["UG-03"], "缺少样式结构。")
+    return dict(index=index, by_sheet=by_sheet, examples=examples, checks=docs, presets=presets,
+                schemas=schemas, results=results)
 
 
 START = """矿山工作台　制图参考资料
-资料版本 2027.01.01.3　　工作台 2.9.16-r12
+资料版本 2027.01.01.4　　工作台 2.9.16-r13
 
 1　打开《制图标准速查.html》。按图号看条款、来源和适用范围。点击外部来源才会访问对应网站。
 2　选择「配样式」。用虚构样页练习，或者粘贴同图种的本版核对表。线色和填充色各自勾选。
@@ -153,7 +164,8 @@ START = """矿山工作台　制图参考资料
 4　打开工作台「CAD 出图 → 出图核对 → 试用样式」。将结果粘贴到输入框后点「对照图面」。核对图例同步和灰度后再决定是否采用。
 5　给 AI 使用时可先读 manifest.json 和《制图与AI调用指南.md》。「按图号」保存实际查询结果，「虚构样页」可供离线复核。
 6　「可导入样式」收录四份单独的样式。「复核示例」给出相应预期结果。「请求示例.jsonl」每行是一条独立的只读请求。
-7　没有 MCP 也可以按指南调用 cad_ai.py。工作台不会自动发送资料。实际核对表仅交给已获准的接收方。
+7　「样式结构」含 29 份 JSON Schema。按 manifest.json 的 sheets → 图号 → schemas 选择分组，导入前校验交换格式。
+8　没有 MCP 也可以按指南调用 cad_ai.py。工作台不会自动发送资料。实际核对表仅交给已获准的接收方。
 
 OP 代表露天，UG 代表地下，RD 代表厂矿道路，REPORT 代表封存报告图。
 本资料只作复核。部分标准仅核到题录和状态。全矿通风、实测、施工及签字等须核对原始资料和正式要求。
@@ -162,11 +174,11 @@ OP 代表露天，UG 代表地下，RD 代表厂矿道路，REPORT 代表封存�
 
 def files(dataset, catalog, guide):
     guide = guide.replace("../skills/mining-cad/scripts/cad_standards.json", TAG)
-    guide = guide.replace("[返回 r12 上手指南](r12.md)　·　[查样式交换方法](r9.md)",
+    guide = guide.replace("[返回 r13 上手指南](r13.md)　·　[查样式交换方法](r9.md)",
                           "[打开离线速查页](制图标准速查.html)")
     guide = guide.replace("在「CAD 出图」打开一张图",
                           "[打开离线速查页](制图标准速查.html)，可直接查阅或选择「配样式」。\n\n在「CAD 出图」打开一张图", 1)
-    require("../skills/" not in guide and "(r12.md)" not in guide, "指南含失效的相对地址。")
+    require("../skills/" not in guide and "(r13.md)" not in guide, "指南含失效的相对地址。")
     out = {
         "从这里开始.txt": START.replace("\n", "\r\n").encode("utf-8-sig"),
         "制图与AI调用指南.md": guide.encode(), TAG: catalog, TITLE: render(dataset),
@@ -180,7 +192,11 @@ def files(dataset, catalog, guide):
         rule, trial = "按图号/" + code + ".json", "虚构样页/" + code + "-核对表.json"
         out[rule] = raw(row)
         out[trial] = raw(dataset["checks"][code])
-        manifest["sheets"][code] = dict(label=row["label"], rules=rule, synthetic_check=trial)
+        schemas = {}
+        for scope, structure in dataset["schemas"][code].items():
+            schemas[scope] = "样式结构/" + code + "-" + scope + ".schema.json"
+            out[schemas[scope]] = raw(structure)
+        manifest["sheets"][code] = dict(label=row["label"], rules=rule, synthetic_check=trial, schemas=schemas)
     requests = list(dataset["examples"])
     for leaf, row in dataset["presets"].items():
         code, item = row["sheet"], row["data"]
@@ -195,6 +211,10 @@ def files(dataset, catalog, guide):
                if line.startswith('{"tool":"cad_standards"') and '"query"' in line]
     require(len(lookups) == 4, "须保留四个检索示例。")
     requests.extend(lookups)
+    examples = [json.loads(line) for line in guide.splitlines()
+                if line.startswith('{"tool":"cad_standards"') and '"schema_scope"' in line]
+    require(len(examples) == 1, "须保留一条结构查询示例。")
+    requests.extend(examples)
     out["请求示例.jsonl"] = "".join(compact(q)+"\n" for q in requests).encode()
     out["manifest.json"] = raw(manifest)
     for name, body in out.items():
@@ -224,7 +244,7 @@ def generate(kit, dest):
     node = shutil.which("node")
     require(node is not None, "请将 Node.js 加到 PATH。")
     require(kit.resolve() == kit and digest((kit / "checksums.json").read_bytes()) == MANIFEST,
-            "需要受信任的原版 r12 开发目录。")
+            "需要受信任的原版 r13 开发目录。")
     require(Path(sys.executable).resolve() == kit / "skills/3dmine-control/runtime/python.exe",
             "请使用独立开发目录内的 Python。")
     require(not os.path.lexists(dest) and dest.resolve() == dest and not dest.is_relative_to(kit),
@@ -259,7 +279,7 @@ def generate(kit, dest):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kit", type=Path, default=HERE.parent / "dist/workbench-r12")
+    parser.add_argument("--kit", type=Path, default=HERE.parent / "dist/workbench-r13")
     parser.add_argument("--output", type=Path, default=HERE.parent / "dist/drawing-reference")
     args = parser.parse_args()
     try:

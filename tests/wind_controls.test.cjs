@@ -50,6 +50,21 @@ test('symbols, per-state counts, no-control selection and original editor button
   choose(4);assert.match(host.html,/完全密闭 · 零通流/);
   assert.doesNotMatch(host.html,/0 N·s²\/m⁸/);
 });
+test('the selected summary and filtered list use door annotations without inferring from state',()=>{
+  const {opts,host,choose,click}=setup();
+  choose(2);assert.match(host.html,/wc-current[^]*?门型待核<\/b><span>关闭有漏风/);
+  assert.match(host.html,/V006<\/b>[^<]*门型待核 · 开启/);
+  opts.model.segments[1].control.door_type='automatic';
+  opts.model.segments[5].control.door_type='regulating';
+  click('door');assert.match(host.html,/自动风门<\/b><span>关闭有漏风/);
+  assert.match(host.html,/V006<\/b>　调节风门 · 开启/);
+  assert.doesNotMatch(host.html,/V003<\/b>　调节风窗/);
+  assert.match(host.html,/关闭有漏风 1 · 开启 1/);
+  opts.model.segments[1].control.door_type='ordinary';choose(2);
+  assert.match(host.html,/普通风门<\/b><span>关闭有漏风/);
+  opts.model.segments[1].control.door_type='<img src=x>';choose(2);
+  assert.doesNotMatch(host.html,/<img/);assert.match(host.html,/门型待核/);
+});
 test('design axis remains fixed when a saved value reverses the arrow or is exactly zero',()=>{
   const {host,opts,render}=setup();
   assert.match(host.html,/工作台独立试算/);assert.match(host.html,/aria-label="风向 A1 → B1"/);

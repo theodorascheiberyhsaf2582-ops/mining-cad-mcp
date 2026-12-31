@@ -16,6 +16,8 @@ LABELS = {
     "regulator": ("调节风窗", "Reg", {"open": "全开", "throttled": "调节中"}),
     "curtain": ("风帘", "Curt", {"raised": "掀起", "lowered": "放下"}),
 }
+# Descriptive metadata only. Absence means unverified, never an inferred type.
+DOOR_TYPES = {"ordinary": "普通风门", "automatic": "自动风门", "regulating": "调节风门"}
 RESISTIVE = frozenset(("closed", "leaky", "throttled", "lowered"))
 PROPERTIES = frozenset(("kind", "state", "position", "resistance_ns2_m8", "basis"))
 # Input marker in the pinned template. DESIGN 6 writes 1000 after solving
@@ -37,10 +39,15 @@ def _number(x):
 
 
 def validate(item):
-    _need(type(item) is dict and item.keys() == PROPERTIES, "设施需给出类型、状态、位置、附加风阻和依据。")
+    _need(type(item) is dict and PROPERTIES <= item.keys() <= PROPERTIES | {"door_type"},
+          "设施需给出类型、状态、位置、附加风阻和依据。")
     kind, state = item["kind"], item["state"]
     _need(type(kind) is str and kind in LABELS and type(state) is str and state in LABELS[kind][2],
           "设施与状态不匹配。")
+    if "door_type" in item:
+        _need(kind == "door", "只有风门可以记录门型。")
+        _need(type(item["door_type"]) is str and item["door_type"] in DOOR_TYPES,
+              "门型须为普通风门、自动风门或调节风门，待核时省略门型。")
     basis = item["basis"]
     _need(type(basis) is str and 0 < len(basis) <= 96 and basis == basis.strip() and
           all(ch.isprintable() or ch == "\u3000" for ch in basis), "请填 1～96 字的设施取值依据。")
@@ -69,6 +76,10 @@ def caption(item):
     if item is None:
         return "无设施"
     name, _, states = LABELS[item["kind"]]
+    if item["kind"] == "door":
+        if "door_type" not in item:
+            return f"风门（门型待核，{states[item['state']]}）"
+        name = DOOR_TYPES[item["door_type"]]
     return f"{name}（{states[item['state']]}）"
 
 
@@ -190,12 +201,16 @@ def note(edge):
     return f"MC {native_name(edge)} {item['state']} at {item['position']:.8g} from {edge['from']}"
 
 
+def same_device(item, issued):
+    """Position-only copies must match every other field in both directions."""
+    return (item is not None and issued is not None and valid(item) and valid(issued)
+            and dict(item, position=issued["position"]) == issued)
+
+
 def at_position(item, issued, ratio, tag):
     """Keep both reviewed inputs and exact undo values across display rounding."""
     _need(_number(ratio) and 0 < ratio < 1, tag+" 设施位置必须在风路两端之间。")
-    _need(valid(item) and item and valid(issued) and issued and
-          all(item[k] == issued[k] for k in PROPERTIES if k != "position"),
-          tag+" 设施类型、状态或取值与定位副本不符。")
+    _need(same_device(item, issued), tag+" 设施类型、门型、状态或取值与定位副本不符。")
     for candidate in (item,issued):
         if math.isclose(ratio,candidate["position"],rel_tol=1.e-6,abs_tol=1.e-7):
             return dict(candidate)
@@ -229,6 +244,9 @@ def saved_control(edge, info, row, *, issued=None):
         return None
     key=int(row.get("Resistance Type","0"))
     tag=f"V{edge['id']:03d}"
+    # A resistance-only edit cannot add, remove or restore a door annotation.
+    _need(issued is None or (valid(issued) and issued.get("door_type") == item.get("door_type")),
+          tag+" 门型与本轮副本不符，请重新核对设施。")
     _need(row.get("Notes")==note(edge),tag+" 设施标记与本轮副本不符。")
     if blocked(edge) or not extra(edge):
         return item

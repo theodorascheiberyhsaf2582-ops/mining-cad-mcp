@@ -173,7 +173,7 @@ def _check(doc):
     spec = standards.catalog(doc['sheet'])
     report = spec['sheet'] == 'REPORT'
     _need(doc['page_family'] in spec['appearance_families'] or report and doc['page_family'] == 'OTHER')
-    _need(doc['version'] in (spec['version'], '2027.01.01.2', '2027.01.01.1'))
+    _need(doc['version'] in (spec['version'], '2027.01.01.3', '2027.01.01.2', '2027.01.01.1'))
     if 'page' in doc:
         page = doc['page']
         _need(all(type(page[k]) is int and 1 <= page[k] <= page['total']

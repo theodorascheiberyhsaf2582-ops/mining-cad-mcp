@@ -1,5 +1,7 @@
 """UG-04 tests using synthetic design axes, never a live working copy."""
 from copy import deepcopy
+from importlib.util import find_spec
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -18,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import cad_plot as plot
 import cad_vent as vent
+import cad_appearance as ink
+import cad_keys as keys
 
 
 def example():
@@ -49,6 +53,133 @@ def read(sheet, i=1):
 
 
 class VentSheet(unittest.TestCase):
+    def test_recorded_door_types_are_independent_of_state_flow_and_window(self):
+        status = example()
+        row, window = status['model']['segments'][:2]
+        window['control']['door_type'] = 'regulating'
+        for kind, name in [('ordinary', '普通风门'), ('automatic', '自动风门'), ('regulating', '调节风门')]:
+            for state, text, flow in [('closed', '关闭有漏风', -3.0), ('open', '开启', 0.0),
+                                      ('throttled', '状态待核', None)]:
+                with self.subTest(door=kind, state=state):
+                    row['control'].update(door_type=kind, state=state)
+                    row['saved_m3s'] = flow
+                    before = deepcopy(status)
+                    sheet = vent.vent_sheet(status, 1)
+                    self.assertEqual(status, before)
+                    expected = dict(ordinary=0, automatic=0, regulating=0, unknown=0)
+                    expected[kind] = 1
+                    self.assertEqual(sheet['vent']['door_types'], expected)
+                    self.assertEqual(read(sheet)['door_type'], kind)
+                    self.assertEqual(read(sheet)['q'], flow)
+                    self.assertNotIn('door_type', read(sheet, 2))
+                    facility = name+' · '+text
+                    self.assertEqual(ops(sheet, 'VENT_REGISTER')[2]['value'], facility)
+                    self.assertEqual(ops(sheet, 'VENT_DETAIL')[0]['value'], facility)
+                    self.assertEqual(ops(sheet, 'VENT_LABEL')[0]['value'], 'V001   '+facility)
+                    self.assertEqual(ops(sheet, 'VENT_REGISTER')[8]['value'], '调节风窗 · 调节中')
+                    self.assertTrue(ops(sheet, 'VENT_REGULATOR'))
+                    self.check_bounds(sheet)
+
+    def test_unknown_type_never_guessed_or_copied_and_register_stays_legible(self):
+        status = example()
+        control = status['model']['segments'][0]['control']
+        control.update(label='自动风门', memo='调节风门', resistance=42)
+        for value in [None, 'automatic ', 'AUTO', 'regulator', '普通风门', True, 7, [], {'key': 'automatic'}]:
+            with self.subTest(value=value):
+                if value is not None:
+                    control['door_type'] = value
+                sheet = vent.vent_sheet(status, 1)
+                self.assertEqual(read(sheet)['door_type'], 'unknown')
+                self.assertEqual(sheet['vent']['door_types'], dict(ordinary=0, automatic=0, regulating=0, unknown=1))
+                expected = '风门（门型待核） · 关闭有漏风'
+                cell = ops(sheet, 'VENT_REGISTER')[2]
+                self.assertEqual((cell['x'], cell['y'], cell['value']), (116, 196.8, expected))
+                self.assertGreaterEqual(cell['size'], 3)
+                self.assertLessEqual(plot.text_width(expected, cell['size'], cell['bold']), 45)
+                self.assertEqual(ops(sheet, 'VENT_DETAIL')[0]['value'], expected)
+                self.assertEqual(ops(sheet, 'VENT_LABEL')[0]['value'], 'V001   '+expected)
+                self.assertNotIn('自动风门', str(sheet))
+                self.assertNotIn('调节风门', str(sheet))
+                self.check_bounds(sheet)
+
+    def test_door_counts_are_for_the_local_register_even_when_position_is_unknown(self):
+        status = example()
+        rows = status['model']['segments']
+        for row, kind in zip(rows, ('ordinary', 'automatic', 'regulating', None, 'automatic', 'ordinary', 'ordinary')):
+            row['control'] = dict(kind='door', state='open', position=.5, door_type=kind)
+        rows[0]['control']['position'] = None
+        rows[4]['role'] = 'external'
+        rows[5].update(start_node='unlinked-a', end_node='unlinked-b')
+        status['report_air'] = dict(external_ids=[7])
+        sheet = vent.vent_sheet(status, 1)
+        self.assertEqual(sheet['shown'], [1, 2, 3, 4])
+        self.assertEqual(sheet['vent']['control_count'], 5)
+        self.assertEqual(sheet['vent']['excluded'], 2)
+        self.assertEqual(sheet['vent']['door_types'], dict(ordinary=1, automatic=1, regulating=1, unknown=1))
+        self.assertEqual(len(ops(sheet, 'VENT_ANCHOR')), 3)
+        self.assertEqual(ops(sheet, 'VENT_LABEL')[0]['value'], 'V001')
+        self.assertEqual(ops(sheet, 'VENT_REGISTER')[3]['value'], '位置待核')
+        self.assertEqual(ops(sheet, 'VENT_DETAIL')[0]['value'], '普通风门 · 开启')
+        self.assertIn('平面未定位', ops(sheet, 'VENT_DETAIL')[3]['value'])
+        for row in rows:
+            row.pop('control')
+        empty = vent.vent_sheet(status, 1)['vent']
+        self.assertEqual(empty['door_types'], dict(ordinary=0, automatic=0, regulating=0, unknown=0))
+        self.assertFalse(any('door_type' in r for r in empty['rows']))
+
+    def test_superposed_doors_keep_full_register_and_no_guessed_direction_arrows(self):
+        status = example()
+        for row in status['model']['segments']:
+            row.update(start_m=[0, 0, 11], end_m=[0, 0, 19], start_node='A', end_node='B',
+                       control=dict(kind='door', state='closed', position=.5))
+        sheet = vent.vent_sheet(status, 1)
+        self.assertFalse(any(s['arrow'] for s in sheet['vent']['rows']))
+        self.assertEqual(sheet['vent']['door_types']['unknown'], 7)
+        self.assertEqual([r['value'].split()[0] for r in ops(sheet, 'VENT_LABEL')],
+                         ['V%03d' % i for i in sheet['shown']])
+        self.assertEqual([r['value'] for r in ops(sheet, 'VENT_REGISTER')[2::6]], ['风门（门型待核） · 关闭有漏风']*7)
+        self.check_bounds(sheet)
+
+    def test_existing_door_style_stays_linked_and_does_not_restyle_regulator(self):
+        status = example()
+        status['model']['segments'][0]['control']['door_type'] = 'regulating'
+        page = vent.vent_sheet(status, 1)
+        entry, = [e for e in keys.entries(page) if e['key'] == 'VENT_DOOR']
+        self.assertEqual(entry['label'], '风门')
+        self.assertEqual(len(entry['mark']), 2)
+        edited = ink.apply(page, dict(legend=dict(items=dict(VENT_DOOR=dict(sync=True, width=70, color='#441155')))))
+        self.assertEqual(ops(page, 'VENT_REGULATOR'), ops(edited, 'VENT_REGULATOR'))
+        self.assertEqual(ops(page, 'VENT_REGISTER'), ops(edited, 'VENT_REGISTER'))
+        self.assertEqual(ops(page, 'VENT_LABEL'), ops(edited, 'VENT_LABEL'))
+        self.assertEqual(page['vent'], edited['vent'])
+        self.assertEqual(ops(edited, 'VENT_ANCHOR')[-1]['color'], '#441155')
+        self.assertEqual(ops(page, 'VENT_ANCHOR')[:-1], ops(edited, 'VENT_ANCHOR')[:-1])
+        for stroke in ops(edited, 'VENT_DOOR') + [edited['ops'][i] for i in entry['mark']]:
+            self.assertEqual((stroke['width'], stroke['color']), (.7, '#441155'))
+        for mono in (False, True):
+            view = plot.preview_vectors(edited, mono)
+            self.assertEqual(view['measure'], plot.preview_vectors(page, mono)['measure'])
+            raw = plot.dxf(edited, mono)
+            for text in ('调节风门 · 关闭有漏风', '调节风窗 · 调节中'):
+                self.assertIn(text, view['svg'])
+                self.assertIn(text.encode('utf8'), raw)
+            self.assertEqual(plot.compare(raw, raw)['max_delta'], 0)
+
+    @unittest.skipUnless(find_spec('pypdf'), 'PDF text reader unavailable')
+    def test_colour_and_gray_pdf_preserve_all_three_door_descriptions(self):
+        from pypdf import PdfReader
+        for value, name in [('ordinary', '普通风门'), ('automatic', '自动风门'),
+                            ('regulating', '调节风门'), (None, '风门（门型待核）')]:
+            status = example()
+            status['model']['segments'][0]['control']['door_type'] = value
+            sheet = vent.vent_sheet(status, 1)
+            for mono in (False, True):
+                with self.subTest(door=value, mono=mono):
+                    page, = PdfReader(BytesIO(plot.pdf([sheet], mono))).pages
+                    text = page.extract_text()
+                    self.assertEqual(text.count(name+' · 关闭有漏风'), 3)
+                    self.assertIn('调节风窗 · 调节中', text)
+
     def test_design_geometry_and_source_are_unchanged(self):
         status = example()
         before = deepcopy(status)
@@ -118,7 +249,8 @@ class VentSheet(unittest.TestCase):
             for state, title in states.items():
                 row['control'] = dict(kind=kind, state=state, position=.375, label='不得复制', flow_m3s=500)
                 sheet = vent.vent_sheet(status, 1)
-                self.assertIn(name+' · '+title, [o['value'] for o in ops(sheet, 'VENT_REGISTER')])
+                caption = '风门（门型待核）' if kind == 'door' else name
+                self.assertIn(caption+' · '+title, [o['value'] for o in ops(sheet, 'VENT_REGISTER')])
                 self.assertNotIn('不得复制', str(sheet))
                 self.assertEqual(read(sheet)['point_m'], [46.875, 7.5, 116.125])
                 if state == 'sealed':

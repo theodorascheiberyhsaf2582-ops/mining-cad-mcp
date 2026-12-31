@@ -42,6 +42,14 @@
 - **核对数值**　`paper` 列预览和 PDF 标称值，`dxf` 为按锁定视口输出的 DXF 线宽和线型节距，后缀 `_mm` 表示毫米。OP-01 道路中线的默认笔宽为 0.43 mm，CAD 取最近可用档 0.40 mm。两者不同时查 `dxf_delta`。有多种画法时用 `mixed` 与 `dxf_mixed` 判断范围，样本不能按位置一一配对。另核绘图仪的打印样式。
 - **图例接管**　条目未指定 `sync` 时沿用当前状态。开启时会把指定画笔同步到主图，关闭时主图恢复图层画笔或原始画笔。试用前先核对当前关系。图例同步开启时，改色或取消勾选都可能影响主图。
 
+### 核对风门类别
+
+选 UG-04 后搜“门型”，或调用 `cad_standards`，参数为 `{"sheet":"UG-04","query":"门型"}`。门型依据来自[兰陵县应急管理局公开执法案例](https://www.lanling.gov.cn/info/1085/1405922.htm)，涉及 GB/T 50564-2010 第 4.0.6 条。具体符号须查正式版本和项目约定。当前图只用注记区别门型。
+
+- 解读 `vent_metrics` 时先看 `scope=local`。本页选列的风门数量是 `door_count`，四项明细在 `door_types`。未定位的入表风门仍在统计内。调节风窗单列。全矿数量、风机与漏风情况需从其他依据核实。
+- `ordinary`、`automatic`、`regulating` 分别表示普通、自动和调节风门。`unknown` 表示门型待核。老核对表没有这项统计，不能推定门型。
+- 样式用 `VENT_DOOR` 控制所有门的画笔。样式不能添加或更改门型，不能把开闭、漏风或通风结论写进图例冒充实测。要更新实际记录，请核对具体风路及依据，另走通风设施试算与草稿确认流程。
+
 ### 读懂道路图线核对
 
 | 核对项 | 读取方法 |
@@ -64,7 +72,7 @@
 |---|---|
 | `mining-cad-check/1` | 本页核对表。读 `sheet`、`page_family`、`facts`、`rules`、`sources` 和 `editable`。用 `editable.example` 看单条结构，先核对本页支持哪些字段。 |
 | `mining-cad-preset/1` | 可在对应样式库导入的单条 JSON。用 `scope` 选择图层、图框或图例。原本未同步且本次不开启同步的条目只改图例。 |
-| [内置索引](../skills/mining-cad/scripts/cad_standards.json) | 可离线查看 10 类图、43 项规则及 19 项来源。在线查阅对应版本仍需访问来源，外部网站可能要求授权。 |
+| [内置索引](../skills/mining-cad/scripts/cad_standards.json) | 可离线查看 10 类图、44 项规则及 19 项来源。在线查阅对应版本仍需访问来源，外部网站可能要求授权。 |
 
 ### 用关键词查内置规则
 
@@ -78,6 +86,18 @@
 ```
 
 最后一例只指出煤炭专业范围，当前没有适用于煤矿项目的规则集。无命中时请换检索词或按来源查原文。
+
+### 先拿到可以校验的样式结构
+
+`cad_standards` 同时传 `sheet` 和 `schema_scope`，直接返回 JSON Schema Draft 2020-12。可用它约束一份 `mining-cad-preset/1` 的完整结构。图框用 `frame`，图层用 `layers`，图例用 `legend`。UG-03 没有独立图例。各图种的结构文件已收入离线资料包的「样式结构」目录，按图种查 `manifest.json` 中的 `sheets[图号].schemas`。
+
+```json
+{"tool":"cad_standards","arguments":{"sheet":"UG-03","schema_scope":"layers","object_key":"SECTION_POINT"}}
+```
+
+- 省略 `object_key` 查询整个分组。指定图层键时，只能修改该图层。指定图例键时，只能改 `data.items` 中该条目。图框不接受对象键。条款检索 `query` 单独调用。
+- 已有本页核对表时，同一请求再传单行字符串 `check_json`，将字段限定在本页实际可调范围。查不到对象就停止，重新核对图号和对象键。只使用工作台导出的核对表。样式结构中的名称及枚举取自本机规则库。
+- 颜色使用小写六位十六进制，线宽和尺寸填整数。校验器按文档内部的 `$defs` 解析，无需下载其他定义。结构校验不检查字库、全部字符限制、重名、同步接管、图面或合规性。仍需调用 `cad_style_assess`，并在工作台试图。
 
 ### 有 MCP 的助手
 
@@ -159,7 +179,7 @@ reply.check_returncode()
 
 ## 条款索引
 
-资料核对日 2027-01-01，目录版本 2027.01.01.3。表内 OP、UG、RD 分别表示该类全部图纸，REPORT 表示封存报告图。按来源核查时先看最后一列的适用条件。
+资料核对日 2027-01-01，目录版本 2027.01.01.4。表内 OP、UG、RD 分别表示该类全部图纸，REPORT 表示封存报告图。按来源核查时先看最后一列的适用条件。
 
 | 图种 | 事项 | 依据 | 核对深度 | 核对方法 |
 |---|---|---|---|---|
@@ -188,6 +208,7 @@ reply.check_returncode()
 | UG-04 | 全矿通风图更新 | KA 30-2026 7.4 | 官方正文 | 按现场和生产变化及时修图。全矿图需反映实际风网、设备、风量及流向、构筑物、隔离范围。基建矿山至少每月更新一次，生产矿山至少每三个月一次，由主要负责人签字确认。 |
 | UG-04 | 风网覆盖 | KA 30-2026 1、4.1.13 | 官方正文 | 先按矿种和阶段核适用范围。对照全部开拓井巷核查网络和相关风路。局部邻接图选列的实体风路与全矿风网存在范围差异。 |
 | UG-04 | 设施类别 | KA 30-2026 3.17、4.5、7.7 | 官方正文 | 按记录核实风门、风桥、风窗和挡风墙等构筑物及状态。工作台的风帘标记不能直接认定为空气幕，教学符号不能证明现场配置。 |
+| UG-04 | 风门分类标注 | GB/T 50564-2010 4.0.6（执法公示引条，原表待核） | 政府公示案例 | 按记录区分普通风门、自动风门和调节风门。类别缺失时标为门型待核，不得由开闭状态或风阻推断。调节风窗另列。工作台共用风门示意符号，以文字区分，正式符号应对照原表。 |
 | UG-04 | 测点资料 | KA 30-2026 6.2.1、6.3.1 | 官方正文 | 对照系统图核实测风位置、阻力测线和测点。区分实测记录、独立试算、软件存档及其方向基准。缺测不能当作零风量。 |
 | RD | 装订和图签 | GB 50162-92 2.1.1、2.2.1～2.2.4 | 条文选读 | A3 横向图框核对 30 mm 装订边和其余 10 mm 留边。右下图标（标题栏）和会签栏另有格式和线宽。复核模板未含完整签署栏。 |
 | RD | 文字字高 | GB 50162-92 2.3.1～2.3.3、2.3.11 | 条文选读 | 核实打印件中文字、数字和符号字高。实际字高取决于字形，图面标称字号不等同于字高。缩小复制时另查适用条件。 |
@@ -209,7 +230,7 @@ reply.check_returncode()
 
 ## 来源和核对深度
 
-- **[GB/T 50564-2010 金属非金属矿山采矿制图标准](https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56862)**　采矿和井建的设计图、通用图。跨专业时另查相应标准。已核目录、范围及部分公开条文。图例和尺寸表须查正式版本。
+- **[GB/T 50564-2010 金属非金属矿山采矿制图标准](https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56862)**　采矿和井建的设计图、通用图。跨专业时另查相应标准。已核目录、范围及部分公开条文。风门分类另参考执法公示，未核 4.0.6 原表。图例和尺寸表须查正式版本。
   - [范围](https://www.ndls.org.cn/standard/detail/4979aa32d18c05a05b441546474e0947)　·　[部分条文预览，使用时请核正式文本](https://www.bzxz.net/bzxz/152224.html)
 - **[GB 50162-92 道路工程制图标准](https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=60860&isEnterprise=Y)**　厂矿道路等道路工程的设计和竣工图。已核目录及部分公开条文，按图种选用
   - [1.0.2](https://gf.cabr-fire.com/m/article-10953.htm)　·　[2.1](https://gf.cabr-fire.com/article-10955.htm)　·　[2.2](https://gf.cabr-fire.com/m/article-11497.htm)　·　[2.3](https://gf.cabr-fire.com/m/article-11504.htm)　·　[2.4 图线](https://gf.cabr-fire.com/m/article-11510.htm)　·　[表 2.4.2](https://www.cctedu.net/lustersoft_file/source_file/70c67fa9-4e50-4a08-a96b-a8c5f51f2419/1518fb93-f967-438a-883a-ca34e6d912b8/63424d5a-62d2-446f-b8e7-0836a44718b8.pdf#page=13)　·　[3.1](https://gf.cabr-fire.com/m/article-12161.htm)　·　[3.2](https://gf.cabr-fire.com/m/article-12186.htm)　·　[3.3](https://gf.cabr-fire.com/m/article-12188.htm)　·　[2.5 坐标](https://gf.cabr-fire.com/m/article-11512.htm)　·　[2.6 比例](https://gf.cabr-fire.com/m/article-11515.htm)　·　[2.7 尺寸标注](https://gf.cabr-fire.com/m/article-12073.htm)　·　[2.9 计量单位](https://gf.cabr-fire.com/m/article-12147.htm)　·　[2.10 图纸编排](https://gf.cabr-fire.com/m/article-12148.htm)
@@ -235,4 +256,4 @@ reply.check_returncode()
 
 标准修订后先核查适用日期、代替关系、条款和页码，再由维护者更新目录版本、来源、摘要和测试。项目画法用单独的样式调整。直接修改安装目录中的规则库会触发完整性检查。
 
-[返回 r12 上手指南](r12.md)　·　[查样式交换方法](r9.md)
+[返回 r13 上手指南](r13.md)　·　[查样式交换方法](r9.md)

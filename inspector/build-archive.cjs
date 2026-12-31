@@ -15,7 +15,7 @@ function one(source,pattern,next){
 }
 function zipHTML(){
   const base=htmlFor();
-  assert.equal(sha(base),'96a33134af68a758a534a775d07da4b8d15b857835aaa2b20ca296de5e7befa7');
+  assert.equal(sha(base),'f39f0c4b952482b969ed5e5a14e6111b7c7f736440fd47237ca35e79e33ec081');
   const style=base.match(/<style>([\s\S]+?)<\/style>/)[1];
   const source=base.match(/<script>([\s\S]+?)<\/script>/)[1];
   const card=read('archive.html'),css=style+'\n'+read('archive.css');

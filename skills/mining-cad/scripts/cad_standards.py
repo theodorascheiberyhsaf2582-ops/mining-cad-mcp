@@ -15,7 +15,7 @@ import cad_appearance as ink
 import cad_keys as keys
 
 SCHEMA = 'mining-cad-standards/1'
-PIN = '48610c4f1820bccc07759937321a65295135b02df74ba4c5ea523aaeefcfa012'
+PIN = '355f942106ab49aa6e1c477d9d67b1d23f060047d7ae669a331cae6839d0b3e1'
 FAMILIES = ('OP-01','OP-02','UG-01','UG-02','UG-03','UG-04','RD-01','RD-02','RD-03','REPORT')
 VENT_KEYS = ('VENT_DOOR','VENT_REGULATOR','VENT_STOPPING','VENT_CURTAIN','VENT_FOCUS',
              'VENT_FORWARD','VENT_REVERSE','VENT_ZERO','VENT_MISSING')
@@ -335,9 +335,28 @@ def _vent_facts(add, info):
         'attention' if count('missing')+count('conflict') else 'observed')
     if absent:
         add('vent','设施位置',f'{absent} 处未定位，请对照设施表逐项核实。','attention')
+    # Describe only the selected portion. Do not infer a door class from
+    # pressure, state, a label, or records outside this local sheet.
+    types = dict(ordinary=0,automatic=0,regulating=0,unknown=0)
+    for row in controls:
+        if row.get('kind') == 'door':
+            key = row.get('door_type')
+            types[key if type(key) is str and key in types else 'unknown'] += 1
+    stated = info.get('door_types')
+    if stated is not None:
+        ink.need(type(stated) is dict and stated == types and
+                 all(type(n) is int for n in stated.values()), '本页门型汇总与通风明细不一致。')
+    if sum(types.values()):
+        add('vent-door-type','本页风门',
+            '普通 {ordinary}，自动 {automatic}，调节 {regulating}，门型待核 {unknown}。'
+            '按选列表统计，调节风窗另列。'.format(**types),
+            'attention' if types['unknown'] else 'observed')
+    else:
+        add('vent-door-type','本页风门','本页无风门记录，不能推断全矿没有风门。','manual')
     missing = sum(not r.get('arrow') and r['direction'] in ('forward','reverse') for r in rows)
     if missing:
         add('vent','图面标记',f'{missing} 条有方向的风路未绘箭头，请对照风路表。','attention')
+    return dict(scope='local',door_types=types,door_count=sum(types.values()),airways=len(rows))
 
 
 def _collect(samples, field, value):
@@ -587,8 +606,9 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
             status = sheet['cross']['status']
             add('road-earth','断面端点',f'左侧{status[0]}，右侧{status[1]}。高差不代表工程量。',
                 'attention' if any(s!='已对照' for s in status) else 'observed')
+    vent_metrics = None
     if fam=='UG-04':
-        _vent_facts(add, sheet['vent'])
+        vent_metrics = _vent_facts(add, sheet['vent'])
         add('vent-current','图纸更新','本页无全矿图更新台账或签字。按实际矿山阶段核实最近修订。','manual')
     if fam=='UG-03':
         add('mine-view','断面标注','尺寸标注为毫米，局部 U、V 坐标及模型单位为米。核实断面基准与视向。','manual')
@@ -606,4 +626,5 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
                                                    config or {}, original or sheet, sheet, mono),
                 version=spec['version'],verified_on=spec['verified_on'],scope=spec['scope'],limits=spec['limits'],
                 facts=facts,rules=spec['rules'],sources=spec['sources'],style_reviews=spec['style_reviews'],
-                reference=spec['recommended_layers'],width_unit=spec['width_unit'],road_metrics=road_metrics)
+                reference=spec['recommended_layers'],width_unit=spec['width_unit'],road_metrics=road_metrics,
+                **({'vent_metrics':vent_metrics} if vent_metrics else {}))

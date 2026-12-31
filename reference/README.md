@@ -1,6 +1,6 @@
 # 离线制图参考资料
 
-适合查制图依据、试配一个对象的样式，或给离线助手提供可解析的示例。资料包使用 10 个虚构样页，包含 19 项来源和 43 项核对规则。每项来源标明核对深度和适用条件。查正式条文和原图表时应核实版本。
+适合查制图依据、试配一个对象的样式，或给离线助手提供可解析的示例。资料包使用 10 个虚构样页，包含 19 项来源和 44 项核对规则。每项来源标明核对深度和适用条件。查正式条文和原图表时应核实版本。
 
 ## 怎么用
 
@@ -15,6 +15,8 @@
 
 解压后先读 `manifest.json`。其中 `sheets` 关联图种目录与虚构核对表，`styles` 关联单组样式、预期复核结果和 `请求示例.jsonl` 的行号。每行都是独立的只读请求。工作台的 `cad_ai.py` 从标准输入接收一个请求，详细参数见[制图核对指南](../docs/drawing-review.md)。
 
+`sheets[图号].schemas` 指向「样式结构」中的 29 份 JSON Schema，可离线校验图层、图框和图例的交换格式。UG-03 无独立图例。要收窄到本页实际可调字段，用 `cad_standards` 传 `sheet`、`schema_scope` 和 `check_json`。图层或图例可加 `object_key` 指向一项。之后调用 `cad_style_assess`，在工作台对照实际图面。
+
 | 工具 | 可执行的工作 |
 |---|---|
 | `cad_standards` | 查专业范围、规则、来源、参考值和可选字段 |
@@ -28,9 +30,9 @@
 
 ```powershell
 $release = '.\mining-cad-mcp-2.9.16-Win64-Portable.zip'
-python -I -B -X utf8 .\tools\prepare_r12.py $release
+python -I -B -X utf8 .\tools\prepare_r13.py $release
 if ($LASTEXITCODE) { throw '请先检查开发目录' }
-$py = '.\dist\workbench-r12\skills\3dmine-control\runtime\python.exe'
+$py = '.\dist\workbench-r13\skills\3dmine-control\runtime\python.exe'
 & $py -I -B -X utf8 .\reference\build.py
 ```
 
@@ -38,4 +40,4 @@ $py = '.\dist\workbench-r12\skills\3dmine-control\runtime\python.exe'
 
 如需离线交互测试，请在配置了 Node.js、Playwright 和本机 Chrome 的开发环境中设置 `CHROME` 为可执行程序路径。执行 `node .\reference\check.cjs`。可在命令后按顺序指定资料目录和开发目录。它检查五种视口、筛选、导出、粘贴本页、字段覆盖，并将生成的候选样式交还本地评估器核对。测试输出写入资料目录旁的新文件夹。
 
-[返回仓库](../README.md)　·　[工作台用法](../docs/r12.md)
+[返回仓库](../README.md)　·　[工作台用法](../docs/r13.md)

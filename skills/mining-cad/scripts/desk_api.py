@@ -323,7 +323,7 @@ def _export_road_ends(work,args):
     return dict(ok=True,file=str(path),sha256=result,count=len(rows),source=pin)
 
 
-_INSPECTOR_SHA = '67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4'
+_INSPECTOR_SHA = '58e12c6ad8686f159a605d00edc259f556b7baef2f100f6fc1a266a513b99324'
 
 
 def _inspector():
@@ -387,7 +387,7 @@ class Desk:
             data['cad_trial']=True
             data['cad_vent']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r12'
+            data['desk_patch']=VERSION+'-r13'
         return data
 
     def attach(self,result):

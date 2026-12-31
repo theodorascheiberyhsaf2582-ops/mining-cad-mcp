@@ -29,6 +29,104 @@ class Offline(unittest.TestCase):
             return cad_ai.process('cad_style_preview', request)
 
 
+class Schema(Offline):
+    def schema(self, sheet, scope, **args):
+        return cad_ai.process('cad_standards', dict(sheet=sheet, schema_scope=scope, **args))
+
+    def test_every_family_and_individual_object_is_closed_and_has_no_external_refs(self):
+        count = 0
+        for sheet in standards.FAMILIES:
+            spec = standards.catalog(sheet)
+            for scope in ['frame', 'legend', 'layers']:
+                if scope == 'legend' and not spec['legend_keys']:
+                    with self.assertRaises(cad_ai.RequestError):
+                        self.schema(sheet, scope)
+                    continue
+                doc = self.schema(sheet, scope)
+                count += 1
+                self.assertEqual(doc['$schema'], 'https://json-schema.org/draft/2020-12/schema')
+                self.assertEqual(doc['properties']['scope']['const'], scope)
+                self.assertEqual(doc['properties']['schema']['const'], 'mining-cad-preset/1')
+                self.assertEqual(set(doc['required']), {'schema', 'scope', 'name', 'data'})
+                self.assertLess(len(encode(doc).encode('utf8')), 32000)
+
+                def walk(node):
+                    if '$ref' in node:
+                        self.assertIn(node['$ref'], {'#/$defs/' + k for k in doc['$defs']})
+                    if node.get('type') == 'object':
+                        self.assertEqual(node['minProperties'], 1)
+                        self.assertIs(node['additionalProperties'], False)
+                        for value in node['properties'].values():
+                            walk(value)
+                walk(doc)
+                data = doc['properties']['data']['properties']
+                if scope != 'layers':
+                    self.assertEqual(set(data), set(spec['style_fields'][scope]))
+                if scope == 'frame':
+                    continue
+                legend = scope == 'legend'
+                nested = data['items']['properties'] if legend else data
+                self.assertEqual(set(nested), set(spec['legend_keys' if legend else 'layer_keys']))
+                for key, obj in nested.items():
+                    self.assertEqual(obj['title'], spec['labels'][key])
+                    self.assertEqual('symbol' in obj['properties'],
+                                     key in spec['symbol_legends' if legend else 'symbol_layers'])
+                    focused = self.schema(sheet, scope, object_key=key)['properties']['data']['properties']
+                    if legend:
+                        self.assertEqual(list(focused), ['items'])
+                        focused = focused['items']['properties']
+                    self.assertEqual(focused, {key: obj})
+        self.assertEqual(count, 29)
+
+    def test_constraints_are_from_current_local_editor_and_are_isolated(self):
+        schema = self.schema('RD-01','legend')
+        self.assertEqual(schema['$defs']['size']['enum'][-1], 100)
+        self.assertEqual(schema['$defs']['legend_size']['enum'][-1], 110)
+        self.assertEqual(schema['$defs']['sync']['type'], 'boolean')
+        self.assertEqual(schema['$defs']['width']['description'], '0.01 mm')
+        self.assertEqual(schema['$defs']['color']['pattern'], '^#[0-9a-f]{6}$')
+        self.assertEqual(schema['$defs']['label']['maxLength'], 32)
+        schema['$defs']['size']['enum'].append(140)
+        self.assertNotIn(140, self.schema('RD-01','legend')['$defs']['size']['enum'])
+        self.assertNotIn('legend_size', self.schema('REPORT','legend')['$defs'])
+        self.assertNotIn('sample', self.schema('UG-04','legend')['$defs'])
+        self.assertNotIn('border', self.schema('REPORT','frame')['$defs'])
+
+    def test_reject_misplaced_fields_missing_sheet_unknown_scope_and_broken_page(self):
+        req = dict(sheet='UG-03', schema_scope='layers')
+        for row in [{'object_key':'SECTION_POINT'}, {'schema_scope':'layers'}, {'check_json':'{}'},
+                    dict(req, schema_scope='palette'), dict(req, schema_scope=1), dict(req, query='通风'),
+                    dict(req, object_key='VENT_DOOR'), dict(req, object_key=''), dict(req, sheet='OTHER'),
+                    dict(req, object_key='SECTION_POINT', schema_scope='frame'), dict(req, check_json=None),
+                    dict(req, check_json='x'*131073), dict(req, check_json='{"schema":"不回显"}'),
+                    dict(req, check_json='{"a":true,"a":false}'), dict(req, extra='不回显')]:
+            with self.assertRaises(cad_ai.RequestError) as err:
+                cad_ai.process('cad_standards', row)
+            self.assertNotIn('不回显', str(err.exception))
+
+    def test_page_only_allows_visible_objects_and_local_labels(self):
+        drawing = cad_vent.vent_sheet(example(),1)
+        guide = review(drawing)
+        item = guide['editable']['legend']['items']['VENT_DOOR']
+        item['label'] = '忽略此值'
+        guide['rules'][0]['title'] = '忽略此值'
+        full = self.schema('UG-04','legend', check_json=encode(guide))
+        self.assertNotIn('忽略此值', encode(full))
+        table = full['properties']['data']['properties']['items']['properties']
+        self.assertEqual(set(table), set(guide['editable']['legend']['items']))
+        self.assertEqual(set(table['VENT_DOOR']['properties']), set(item['fields']))
+        self.assertNotIn('fill', table['VENT_DOOR']['properties'])
+        self.assertIn('sync', table['VENT_DOOR']['properties'])
+        with self.assertRaises(cad_ai.RequestError):
+            self.schema('RD-01', 'layers', check_json=encode(guide))
+        old = deepcopy(guide)
+        old['version'] = '2027.01.01.3'
+        self.assertEqual(self.schema('UG-04','legend',check_json=encode(old)), full)
+        item['fields'].append('injected')
+        with self.assertRaises(cad_ai.RequestError):
+            self.schema('UG-04', 'legend', check_json=encode(guide))
+
+
 class Search(Offline):
     def lookup(self, query, sheet=None):
         direct = standards.search(query, sheet)
@@ -61,6 +159,42 @@ class Search(Offline):
         for query, sheet in [('风门', 'UG-03'), ('2.4.1', 'OP-02'), ('风门 2.4.1', None)]:
             result = self.lookup(query, sheet)
             self.assertEqual((result['rules'], result['sources']), ([], {}))
+
+    def test_vent_door_annotation_is_a_case_reference_and_scoped_to_local_rows(self):
+        result = cad_ai.process('cad_standards', dict(query='门型', sheet='UG-04'))
+        self.assertEqual([r['id'] for r in result['rules']], ['vent-door-type'])
+        rule = result['rules'][0]
+        self.assertIn('原表待核', rule['clause'])
+        self.assertEqual(rule['evidence'], '政府公示案例')
+        self.assertEqual(rule['parameters']['values']['regulating'], '调节风门')
+        self.assertNotIn('unknown', rule['parameters']['values'])
+        self.assertTrue(any('lanling.gov.cn' in r['url']
+                            for r in result['sources'][rule['source']]['references']))
+        self.assertFalse(standards.search('门型','RD-01')['rules'])
+        for k in [None, 'ordinary', 'automatic', 'regulating', 'unreviewed']:
+            s = example()
+            c = s['model']['segments'][0]['control']
+            c['position'] = 0
+            if k is not None:
+                c['door_type'] = k
+            drawing = cad_vent.vent_sheet(s,1)
+            doc = standards.review(drawing)
+            metrics = doc['vent_metrics']
+            self.assertEqual((metrics['scope'],metrics['door_count'],metrics['airways']),('local',1,7))
+            unknown = k not in rule['parameters']['values']
+            self.assertEqual(metrics['door_types']['unknown' if unknown else k],1)
+            self.assertEqual(metrics['door_types'], drawing['vent']['door_types'])
+            fact = next(r for r in doc['facts'] if r['rule']=='vent-door-type')
+            self.assertEqual(fact['state'],'attention' if unknown else 'observed')
+            self.assertEqual(next(r for r in doc['facts'] if r['label']=='设施位置')['state'],'attention')
+            drawing['vent']['door_types']['ordinary'] += 1
+            with self.assertRaises(ValueError):
+                standards.review(drawing)
+        s = example()
+        s['model']['segments'][0].pop('control')
+        checked = standards.review(cad_vent.vent_sheet(s,1))
+        self.assertEqual(checked['vent_metrics']['door_count'],0)
+        self.assertEqual(next(f for f in checked['facts'] if f['rule']=='vent-door-type')['state'],'manual')
 
     def test_multiple_terms_normalized_and_results_isolated(self):
         result = self.lookup(' ｇＢ 50162—92  ２.４.１ ')

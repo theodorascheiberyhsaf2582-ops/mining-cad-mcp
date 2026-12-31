@@ -2,15 +2,24 @@
 // Passive controls use the same revision, stale-write guard and undo stack as geometry.
 window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   const panel=box.querySelector('.rt-panel');
+  const door=el('select',''),doorLabel=el('label','门型（仅标注，不改变风阻）');
+  const types={unknown:'门型待核',ordinary:'普通风门',automatic:'自动风门',regulating:'调节风门'};
+  door.id='vcDoorType';
+  for(const [k,t] of Object.entries(types))door.append(new Option(t,k));
+  doorLabel.style.gridColumn='1 / -1';doorLabel.append(door);
+  const anchor=$('vcState').parentElement;
+  if(anchor)anchor.after(doorLabel);else $('vcForm').append(doorLabel);
   const paintControls=window.MineWindControls?.editor?.($);
   const names={door:'风门',stopping:'密闭',regulator:'调节风窗',curtain:'风帘'};
+  const name=c=>c.kind!=='door'?names[c.kind]:window.MineView?.doorName?.(c.door_type)||
+    (Object.hasOwn(types,c.door_type)?types[c.door_type]:'风门 · 门型待核');
   const state={door:{closed:'关闭有漏风',open:'开启'},stopping:{sealed:'完全密闭',leaky:'有漏风'},
     regulator:{throttled:'调节中',open:'全开'},curtain:{lowered:'放下',raised:'掀起'}};
   const mark={door:['门','#fbb13f'],stopping:['密','#f35e5c'],regulator:['窗','#35b5fc'],curtain:['帘','#b595ff']};
   const enabled=s=>['closed','leaky','throttled','lowered'].includes(s);
   const num=x=>Number.isFinite(x)?Number(x.toFixed(5)).toString():'待算';
   function caption(c){
-    return c?(names[c.kind]+'（'+state[c.kind][c.state]+'） · '+num(c.position*100)+'%'+
+    return c?(name(c)+'（'+state[c.kind][c.state]+'） · '+num(c.position*100)+'%'+
               (enabled(c.state)?' · R '+c.resistance_ns2_m8:'')+' · '+c.basis):'无设施';
   }
   let on=false,row,model,head,editing,preview,locked=false,kept='';
@@ -27,7 +36,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
       return f.validity?.badInput?'invalid':f.value===''?'':f.valueAsNumber;
     };
     return JSON.stringify([$('vcKind').value,$('vcState').value,scalar('vcPosition'),
-      scalar('vcLoss'),$('vcBasis').value.trim()]);
+      scalar('vcLoss'),$('vcBasis').value.trim(),formKind==='door'?door.value:null]);
   }
   let lesson=null,graded=null;
   function lessonBox(){
@@ -91,6 +100,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     for(const b of [$('vcV01'),$('vcV02'),$('vcV03'),$('vcGrade'),$('vcExample'),...$('vcGoals').children])
       b.disabled=locked||!!editing;
     $('vcForm').inert=locked||!!editing&&editing!==head;
+    door.disabled=doorLabel.hidden||$('vcForm').inert;
     if(on&&has())paintControls?.(row,!!editing,!!editing&&editing!==head,preview?.changes);
     $('vcCancel').textContent=cancel;
     const title=$('vcList').children[0];
@@ -119,6 +129,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
   }
   function states(value){
     const opts=state[$('vcKind').value];
+    doorLabel.hidden=$('vcKind').value!=='door';
     $('vcState').replaceChildren(...Object.entries(opts).map(([k,t])=>new Option(t,k)));
     $('vcState').value=value||Object.keys(opts)[0];resistance();
   }
@@ -126,12 +137,14 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     const next=$('vcKind').value;
     if(!on||locked||!has()||editing&&editing!==head||next===formKind||!Object.hasOwn(state,next))return;
     const loss=$('vcLoss'),basis=$('vcBasis'),saved=alternatives.get(next);
-    alternatives.set(formKind,{state:$('vcState').value,loss:loss.disabled?kept:loss.value,basis:basis.value});
+    alternatives.set(formKind,{state:$('vcState').value,loss:loss.disabled?kept:loss.value,basis:basis.value,type:door.value});
     formKind=next;kept='';loss.disabled=false;
+    door.value=saved?.type||'unknown';
     loss.value=saved?.loss??'';basis.value=saved?.basis??'';
     states(saved?.state);change();
   });
   $('vcState').addEventListener('change',()=>{resistance();change();});
+  door.addEventListener('change',change);
   for(const k of ['vcPosition','vcLoss','vcBasis'])$(k).addEventListener('input',change);
   function display(){
     $('rtVent').hidden=!on;$('rtForm').hidden=on;
@@ -159,7 +172,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
         badge.style.backgroundColor=color;
         b.type='button';b.title=caption(c);
         b.setAttribute('aria-current',String(v.airway_id===row.airway_id));
-        b.append(badge,el('span',tag(v.airway_id)+' · '+state[c.kind][c.state]),el('small',num(c.flow_m3s)+' m³/s'));
+        b.append(badge,el('span',tag(v.airway_id)+' · '+(c.kind==='door'?name(c)+' · ':'')+state[c.kind][c.state]),el('small',num(c.flow_m3s)+' m³/s'));
         b.addEventListener('click',()=>{if(!locked&&!editing){select(v.airway_id);focus();}});
         dest.append(b);
       }
@@ -167,6 +180,7 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     if(!editing){
       const c=row.control;
       $('vcKind').value=c?.kind||'door';
+      door.value=c?.door_type||'unknown';
       $('vcPosition').value=c?String(Number((100*c.position).toPrecision(15))):'50';
       kept='';$('vcLoss').disabled=false;
       $('vcLoss').value=c&&enabled(c.state)?String(c.resistance_ns2_m8):'';
@@ -186,7 +200,8 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     for(const v of summary.rows){
       const x=el('div','');x.className='vc-row';
       const c=v.after;
-      x.append(el('span',tag(v.airway_id)+'　'+(c?c.label:'拆除'+v.before.label)+
+      const item=c||v.before;
+      x.append(el('span',tag(v.airway_id)+'　'+(c?'':'拆除')+(item.kind==='door'?name(item)+' · '+state.door[item.state]:item.label)+
         (c?' · '+num(100*c.position)+'%':'')+(c?.resistance_ns2_m8?' · R '+c.resistance_ns2_m8:'')),
         el('strong',v.before_m3s.toFixed(6)+' → '+v.after_m3s.toFixed(6)+(v.direction_changed?'　反向':'')));
       dst.append(x);
@@ -216,7 +231,12 @@ window.MineFacilities=function({$,box,call,el,tag,select,focus,onChange}){
     if(!(position>0&&position<1))throw Error('距设计起点应大于 0%、小于 100%。');
     if(enabled(state)&&!(Number.isFinite(resistance_ns2_m8)&&resistance_ns2_m8>0))throw Error('请填写有依据的正附加风阻。');
     if(!basis)throw Error('请注明取值依据或教学假设。');
-    return [{airway_id,kind,state,position,resistance_ns2_m8,basis}];
+    const item={airway_id,kind,state,position,resistance_ns2_m8,basis};
+    if(kind==='door'){
+      if(!Object.hasOwn(types,door.value))throw Error('请核对门型。');
+      if(door.value!=='unknown'||row.control?.door_type)item.door_type=door.value;
+    }
+    return [item];
   }
   async function send(act,pin){
     if(act==='vent_toggle'&&!editing){

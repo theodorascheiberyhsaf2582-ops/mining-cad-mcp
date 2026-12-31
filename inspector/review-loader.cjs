@@ -136,6 +136,7 @@ function localReview(c){
     door:['风门',{open:'开启',closed:'关闭有漏风'}],regulator:['调节风窗',{open:'全开',throttled:'调节中'}],
     stopping:['密闭',{sealed:'完全密闭',leaky:'有漏风'}],curtain:['风帘',{raised:'掀起',lowered:'放下'}]
   };
+  const doors={ordinary:'普通风门',automatic:'自动风门',regulating:'调节风门',unknown:'风门（门型待核）'};
   function ventRows(row,source){
     const v=row.vent,invalid='通风复核表的范围、来源或选中风路不符。';
     check(obj(v)&&typeof v.source==='string'&&own(flowSource,v.source)&&row.coordinate_basis==='平面坐标 / m'&&
@@ -143,6 +144,11 @@ function localReview(c){
       (source.airway===null||source.airway===row.airway)&&integer(v.physical_count,1,6000)&&
       integer(v.control_count,0,v.physical_count)&&integer(v.excluded,0,6000-v.physical_count)&&
       Array.isArray(v.rows)&&integer(v.rows.length,1,Math.min(7,v.physical_count))&&v.rows[0]?.id===row.airway,invalid);
+    // Older sheets have neither a histogram nor per-door fields. The histogram
+    // describes this register only, including doors whose location is unknown.
+    const typed=own(v,'door_types'),counts=Object.fromEntries(Object.keys(doors).map(k=>[k,0]));
+    const mismatch='通风复核表的风门类型或选列数量不符。';
+    check(!own(v,'door_type')&&(!typed||obj(v.door_types)&&Object.keys(v.door_types).length===Object.keys(doors).length),mismatch);
     const ids=new Set(),number=n=>Number.isFinite(n)&&Math.abs(n)<=1e9;
     let count=0;
     for(const r of v.rows){
@@ -153,6 +159,11 @@ function localReview(c){
         (r.position===null?r.point_m===null:r.kind&&number(r.position)&&r.position>0&&r.position<1&&
           Array.isArray(r.point_m)&&r.point_m.length===3&&r.point_m.every(number))&&
         (r.q===null||v.source!=='none'&&number(r.q)),invalid);
+      check(!own(r,'door_types')&&own(r,'door_type')===(typed&&r.kind==='door'),mismatch);
+      if(typed&&r.kind==='door'){
+        check(typeof r.door_type==='string'&&own(doors,r.door_type),mismatch);
+        counts[r.door_type]++;
+      }
       ids.add(r.id);if(r.control)count++;
       const q=r.q,dir=q===null?'missing':r.state==='sealed'&&Math.abs(q)>1e-9?'conflict':
         !q?'zero':Math.abs(q)<=1e-7?'near':q>0?'forward':'reverse';
@@ -160,6 +171,7 @@ function localReview(c){
     }
     check(count<=v.control_count&&v.control_count-count<=v.physical_count-v.rows.length&&
       (count||v.rows.some(r=>r.q!==null)),invalid);
+    if(typed)check(Object.keys(doors).every(k=>own(v.door_types,k)&&v.door_types[k]===counts[k]),mismatch);
   }
   function ventPosition(r){
     if(r.position===null)return r.control?'位置待核':'—';
@@ -186,13 +198,29 @@ function localReview(c){
     const table=texts(model,'VENT_REGISTER').sort((a,b)=>a.points[0][1]-b.points[0][1]||a.points[0][0]-b.points[0][0]);
     const directions={forward:'正向',reverse:'反向',zero:'零风量',near:'近零',missing:'缺测',conflict:'密闭读数冲突'};
     check(table.length===v.rows.length*6,bad);
+    const labels=new Map();
     for(const [i,r] of v.rows.entries()){
       const cells=table.slice(i*6,i*6+6),xs=[18,44,r.kind?116:105,163,246,254];
       const q=r.q,amount=q!==null&&q!==0&&Math.abs(q)<.0005?
         (q>0?'+':'')+q.toExponential(3).replace(/e-(\d)$/,'e-0$1'):reading(q,true);
       const direction=cells[5].value,word=directions[r.direction];
-      const facility=r.kind?controls[r.kind][0]+' · '+(controls[r.kind][1][r.state]||'状态待核'):
+      const typed=own(r,'door_type'),name=typed?doors[r.door_type]:controls[r.kind]?.[0];
+      const state=controls[r.kind]?.[1][r.state]||'状态待核';
+      const facility=r.kind?name+' · '+state:
         r.control?'类型待核':'无设施记录';
+      if(r.labelled){
+        // The plan can abbreviate a located door to fit. The register and
+        // selected detail always retain the complete type and state.
+        const id=ventID(r.id),allowed=[id];
+        if(r.point_m){
+          allowed.push(id+'   '+facility);
+          if(typed){
+            const short=id+' '+(r.door_type==='unknown'?'门型待核':name);
+            allowed.push(short,short+'·'+state);
+          }
+        }
+        labels.set(id,allowed);
+      }
       check(cells.every((t,j)=>near(t.points[0][0],xs[j])&&near(t.points[0][1],196.8+10*i))&&
         cells[0].value===ventID(r.id)&&cells[2].value===facility&&cells[3].value===ventPosition(r)&&cells[4].value===amount&&
         (direction===word||(['forward','reverse'].includes(r.direction)&&[word+' · 上行',word+' · 下行'].includes(direction))),
@@ -203,9 +231,12 @@ function localReview(c){
           '选中风路详情与复核表不符。');
       }
     }
-    const labels=texts(model,'VENT_LABEL').map(t=>t.value.split(/\s/)[0]).sort();
-    const expected=v.rows.filter(r=>r.labelled).map(r=>ventID(r.id)).sort();
-    check(labels.length===expected.length&&labels.every((value,i)=>value===expected[i]),bad);
+    for(const {value} of texts(model,'VENT_LABEL')){
+      const id=value.split(' ',1)[0];
+      check(labels.get(id)?.includes(value),bad);
+      labels.delete(id);
+    }
+    check(!labels.size,bad);
   }
   function checkPit(m,q){
     check(c.pitFrame(m),'采场剖面的坐标框、E/Z 轴或剖切位置不一致。');

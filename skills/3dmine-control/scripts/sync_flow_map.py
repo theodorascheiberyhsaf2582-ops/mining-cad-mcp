@@ -33,6 +33,9 @@ def overlay(pair,spec,data):
     for row in data["rows"]:
         i=row["id"]
         edge=net[i]
+        control=edge.get("control") or {}
+        need(all(row.get(k)==control.get(k) for k in ("kind","state","door_type")),
+             "存档设施、门型或开闭状态与本版风路不符。")
         q=row["saved_m3s"]
         base=row.get("reference_m3s")
         need(type(i) is int and edge["from"]==row["start"] and edge["to"]==row["end"]
@@ -130,7 +133,7 @@ def drawing(pair,spec,data):
         records.append(record)
         out.writerow([report._cell(value) for value in (
             f"V{i:03}",u,v,"是" if layer else "仅计算边界",layer,d,color,q,prev,r.get("magnitude_change_m3s"),
-            report.NAMES.get(r["kind"]),report.STATES.get(r["state"]),c.get("position"),fraction)])
+            report.facility_name(r["kind"],c.get("door_type")),report.STATES.get(r["state"]),c.get("position"),fraction)])
     total=len(net)-len(external)
     need(len(layers)==total+controls,"风量图层不完整。")
     export=G._render(G.Model(lines,[],layers,[]))

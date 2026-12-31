@@ -579,7 +579,7 @@ window.MineRealtime=function({$,call,View,flow,child,native,onBranch}){
     if(airState)$('rtSource').textContent=airModel?'设施试算 · 待应用':
       (airState==='stale'?'输入已过期 · 原稿':'原稿 · 未应用设施');
     else if(shown)$('rtSource').textContent='预览 · '+$('rtSource').textContent;
-    if(r.control)$('rtSource').textContent+=' · '+r.control.label;
+    if(r.control)$('rtSource').textContent+=' · '+(window.MineView?.facilityCaption?.(r.control)||r.control.label);
     const dir=!Number.isFinite(q)||Math.abs(q)<=1e-7?'':q<0?r.end_node+' → '+r.start_node:r.start_node+' → '+r.end_node;
     const direction=$('rtDirection');
     direction.textContent=dir||(r.control?.blocked?'完全密闭':q===0?'零风量':'');

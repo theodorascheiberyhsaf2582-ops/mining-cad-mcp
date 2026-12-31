@@ -278,3 +278,104 @@ test('UG-04 accepts vertical dots and near-zero scientific notation without meas
   const {doc}=await kit(p),model=doc.sheets[0].model;
   a.deepEqual(meters.paths(model),[]);a.deepEqual(c.references(model),[]);
 });
+
+const none={ordinary:0,automatic:0,regulating:0,unknown:0};
+function typedDoor(type='ordinary',state='open',facility='普通风门 · 开启'){
+  const p=ventilation(),v=p.row.vent;
+  v.door_types={...none,[type]:1};
+  Object.assign(v.rows[0],{door_type:type,state});
+  for(const t of p.items)if(t.value==='风门 · 开启')t.value=facility;
+  p.items.find(t=>t.layer==='VENT_LABEL').value='V012   '+facility;
+  return p;
+}
+function twoDoors(){
+  const p=typedDoor(),v=p.row.vent;
+  // One more control lies outside the local register. V021 is unlocated.
+  v.control_count=3;v.door_types.automatic++;
+  Object.assign(v.rows[1],{control:true,kind:'door',door_type:'automatic',state:'closed',labelled:true});
+  const row=p.items.find(t=>t.value==='无设施记录');
+  row.points[0][0]=116;row.value='自动风门 · 关闭有漏风';
+  p.items.find(t=>t.value==='—').value='位置待核';
+  p.items.push(text('VENT_LABEL','V021',130,116));
+  return p;
+}
+
+test('UG-04 accepts the old generic door and the complete, compact and ID-only plan labels for each door type',async()=>{
+  const old=ventilation();
+  old.items.find(t=>t.layer==='VENT_LABEL').value='V012';
+  await kit(old);
+  for(const [type,state,full,short] of [
+    ['ordinary','open','普通风门 · 开启','普通风门·开启'],
+    ['automatic','closed','自动风门 · 关闭有漏风','自动风门·关闭有漏风'],
+    ['regulating',null,'调节风门 · 状态待核','调节风门·状态待核'],
+    ['unknown','open','风门（门型待核） · 开启','门型待核·开启'],
+    ['unknown','closed','风门（门型待核） · 关闭有漏风','门型待核·关闭有漏风']
+  ]){
+    for(const label of ['V012   '+full,'V012 '+short,'V012 '+short.split('·')[0],'V012']){
+      const p=typedDoor(type,state,full);
+      p.items.find(t=>t.layer==='VENT_LABEL').value=label;
+      p.items.reverse();
+      const {doc}=await kit(p);
+      a.deepEqual(meters.paths(doc.sheets[0].model).map(t=>t.layer).sort(),['VENT_AXIS','VENT_FOCUS']);
+    }
+  }
+});
+
+test('UG-04 only counts local doors, including unlocated ones, and keeps a regulator distinct from a regulating door',async()=>{
+  await kit(twoDoors());
+  const p=ventilation(),v=p.row.vent;
+  Object.assign(v.rows[0],{kind:'regulator',state:'throttled'});
+  for(const t of p.items){
+    if(t.layer==='VENT_DOOR')t.layer='VENT_REGULATOR';
+    if(t.value)t.value=t.value.replace('风门 · 开启','调节风窗 · 调节中');
+  }
+  await kit(p); // A non-door-only register is valid in both editions.
+  v.door_types={...none};await kit(p);
+  v.door_types.regulating=1;await a.rejects(kit(p));
+  v.door_types.regulating=0;v.rows[0].door_type='regulating';await a.rejects(kit(p));
+});
+
+test('UG-04 requires an exact four-key histogram and exactly one explicit type per door in the new edition',async()=>{
+  const {m}=await kit(twoDoors());
+  for(const corrupt of [
+    v=>delete v.door_types,v=>delete v.rows[0].door_type,v=>delete v.rows[1].door_type,
+    v=>v.door_types=null,v=>v.door_types=[1,1,0,0],v=>v.door_types='ordinary',
+    v=>delete v.door_types.unknown,v=>v.door_types.other=0,v=>v.door_types.unknown=false,
+    v=>v.door_types.ordinary=true,v=>v.door_types.automatic='1',v=>v.door_types.unknown=-1,
+    v=>v.door_types.regulating=.5,v=>v.door_types.ordinary=2,
+    v=>v.door_types={...none,ordinary:1,unknown:1},
+    v=>v.door_type='ordinary',v=>v.rows[1].door_types={...none},
+    ...[null,1,true,['ordinary'],'','other','constructor','__proto__'].map(x=>v=>v.rows[0].door_type=x)
+  ]){
+    const copy=structuredClone(m);corrupt(copy.sheets[0].vent);
+    a.throws(()=>loader.manifest(copy),/风门/,String(corrupt));
+  }
+  for(const p of [ventilation(),typedDoor()]){
+    p.row.vent.rows[1].door_type=null;
+    await a.rejects(kit(p));
+  }
+});
+
+test('UG-04 rejects mixed editions, swapped types, state conflicts and false local labels even with fresh DXF digests',async()=>{
+  for(const corrupt of [
+    p=>{delete p.row.vent.door_types;for(const r of p.row.vent.rows)delete r.door_type;},
+    p=>{const [a,b]=p.row.vent.rows;a.door_type='automatic';b.door_type='ordinary';},
+    p=>p.items.find(t=>t.layer==='VENT_DETAIL').value='风门 · 开启',
+    p=>p.items.find(t=>t.value==='自动风门 · 关闭有漏风').value='普通风门 · 关闭有漏风',
+    p=>p.items.find(t=>t.layer==='VENT_REGISTER'&&t.value==='普通风门 · 开启').value='普通风门 · 关闭有漏风',
+    p=>p.items.find(t=>t.value==='V021'&&t.layer==='VENT_LABEL').value='V021 自动风门',
+    p=>p.items.find(t=>t.layer==='VENT_LABEL').value='V012   风门 · 开启',
+    p=>p.items.find(t=>t.layer==='VENT_LABEL').value='V012 自动风门',
+    p=>p.items.find(t=>t.layer==='VENT_LABEL').value='V012 普通风门·状态待核',
+    p=>p.items.find(t=>t.layer==='VENT_LABEL').value='V021',
+    p=>p.items.pop()
+  ]){
+    const p=twoDoors();corrupt(p);await a.rejects(kit(p));
+  }
+  const old=ventilation();
+  old.items.find(t=>t.layer==='VENT_LABEL').value='V012 普通风门';
+  await a.rejects(kit(old));
+  const mislabeled=ventilation(),v=mislabeled.row.vent;
+  v.door_types={...none,unknown:1};v.rows[0].door_type='unknown';
+  await a.rejects(kit(mislabeled));
+});

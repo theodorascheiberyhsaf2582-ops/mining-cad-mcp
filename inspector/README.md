@@ -14,7 +14,7 @@
 
 支持普通 ZIP32 存储和 Deflate 压缩，文件名使用 UTF-8 或纯 ASCII。压缩包最多 64 MiB，全部声明展开量合计最多 128 MiB，目录最多 3 层、1,024 个条目、32 套图册。只使用清单目录里的图纸文件，不打开目录外的 HTML 或 TXT 说明。带密码、分卷、ZIP64、注释、扩展字段、数据描述符或其他编码的文件，请先用可信解压工具解压，再选择所需图册的整套文件。
 
-两种 r10 页面共用读图、记录和叠图功能，仍可打开旧版图册。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
+两种 r13 页面共用读图、记录和叠图功能，仍可打开旧版图册。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
 
 ## 从工作台出图
 
@@ -92,12 +92,18 @@
 
 图纸和读数供学习与专业复核，未经审核不得用于施工。
 
+## 风门类型
+
+从 r13 起，UG-04 分列普通风门、自动风门、调节风门和门型待核，旧图仍可按旧文字核验。复核会对照图面和清单，逐行检查门型、计数和焦点详情。局部图不代表全矿，未标明类别的门不能据开闭或漏风状态推断类型。调节风窗单列。
+
 ## 构建与核对
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `mining-cad-inspector-zip.html`（r10 ZIP 与目录） | `67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4` |
-| `mining-cad-inspector.html`（r10 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `96a33134af68a758a534a775d07da4b8d15b857835aaa2b20ca296de5e7befa7` |
+| `mining-cad-inspector-zip.html`（r13 ZIP 与目录） | `58e12c6ad8686f159a605d00edc259f556b7baef2f100f6fc1a266a513b99324` |
+| `mining-cad-inspector.html`（r13 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `f39f0c4b952482b969ed5e5a14e6111b7c7f736440fd47237ca35e79e33ec081` |
+| r10 至 r12 ZIP 与目录版 | `67a139cc7fe2086316436667610753dec56cf91cdb2b5772bff1babfe99a8bf4` |
+| r10 至 r12 整套文件版 | `96a33134af68a758a534a775d07da4b8d15b857835aaa2b20ca296de5e7befa7` |
 | r9 ZIP 与目录版 | `47493ab8707a6deadb33dbdc607c0ce7d27e6eb1e696c493cb16142173070730` |
 | r9 整套文件版 | `382a9a584aedc9273ba6341a45047ae30bfa85a128ddfe6af75d7f6e70a71ab8` |
 | r8 ZIP 与目录版 | `9ccac3abb05665b738f70f4a8df9ebbfaa2136904c347b71c79d863aa6863f2f` |
@@ -126,4 +132,4 @@ try {
 }
 ```
 
-脚本仅在输出文件尚不存在时创建文件。`build-archive.cjs` 生成支持 ZIP 的 HTML。`package.py` 只将当前整套文件版 HTML 打包，包内不含图纸。核对文件时请按表中对应的 HTML 名称和版本检查摘要。
+仓库中的旧版 `mining-cad-inspector.zip` 仅作历史留档。取用当前版本请直接打开上述 HTML，或用以下构建步骤的输出。脚本仅在输出文件尚不存在时创建文件。`build-archive.cjs` 生成支持 ZIP 的 HTML。`package.py` 只将当前整套文件版 HTML 打包，包内不含图纸。核对文件时请按表中对应的 HTML 名称和版本检查摘要。

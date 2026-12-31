@@ -286,7 +286,7 @@ class Room:
         """No CAD I/O. Keep published flow only if every original input is restored."""
         doc = self.doc
         if not dirty:
-            rows,flow = doc["segments"],doc["flow_source"]
+            rows,flow = S.display_segments(doc["segments"]),doc["flow_source"]
             check = None
         else:
             vent = L.mod("vent_bridge")

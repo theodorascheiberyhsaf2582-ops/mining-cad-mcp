@@ -44,7 +44,7 @@ class DualLesson(unittest.TestCase):
             manifest.write_text(json.dumps(dict(doc, patch=tag)),encoding='utf-8')
             with self.subTest(tag=tag), self.assertRaises(dual.LessonError):
                 dual.check_app(self.app)
-        manifest.write_text(json.dumps(dict(doc, patch='2.9.16-r12')), encoding='utf-8')
+        manifest.write_text(json.dumps(dict(doc, patch='2.9.16-r13')), encoding='utf-8')
         dual.check_app(self.app)
         (self.app/dual.EXE).write_bytes(b'other')
         with self.assertRaises(dual.LessonError):

@@ -11,18 +11,23 @@ window.MineLive=(()=>{
     regulator:['调节风窗','#35b5fc',{throttled:'调节中',open:'全开'}],
     curtain:['风帘','#b595ff',{lowered:'放下',raised:'掀起'}]
   };
+  // The standalone handoff accepts a missing legacy type, never the UI sentinel.
+  const doors={ordinary:'普通风门',automatic:'自动风门',regulating:'调节风门'};
   function facility(x,air){
     const c=x.control;
     if(c==null)return null;
-    const {kind,state,position,resistance_ns2_m8:r,basis}=c;
+    const {kind,state,position,resistance_ns2_m8:r,basis,door_type}=c;
+    const typed=Object.hasOwn(c,'door_type');
     const f=typeof kind==='string'&&Object.hasOwn(facilities,kind)&&facilities[kind];
     const extra=['closed','leaky','throttled','lowered'].includes(state);
     if(!air||!f||typeof state!=='string'||!Object.hasOwn(f[2],state)||
+       typed&&(kind!=='door'||typeof door_type!=='string'||!Object.hasOwn(doors,door_type))||
        !Number.isFinite(position)||position<=0||position>=1||!Number.isFinite(r)||
        (extra?r<=0||r>=1e9:r!==0)||typeof basis!=='string'||!basis.trim()||[...basis].length>96||
        state==='sealed'&&[x.independent_m3s,x.saved_m3s].some(q=>q!=null&&Math.abs(q)>1e-9))
       throw Error('设施参数或密闭风量异常，请在工作台复核。');
-    return {kind,state,position,resistance_ns2_m8:r,basis,label:f[0]+' · '+f[2][state],color:f[1]};
+    const name=typed?doors[door_type]:kind==='door'?'风门 · 门型待核':f[0];
+    return {kind,...(typed?{door_type}:{}),state,position,resistance_ns2_m8:r,basis,label:name+' · '+f[2][state],color:f[1]};
   }
   function key(s){
     if(!s||!Object.prototype.hasOwnProperty.call(cases,s.example)||s.kind!=='network'||s.teaching!==true||
@@ -112,7 +117,7 @@ window.MineLive=(()=>{
       }
       if(altered)geometry.push(label(r.id));
       if(r.k!==before.k)materials++;
-      if(['kind','state','position','resistance_ns2_m8','basis'].some(k=>r.control?.[k]!==before.control?.[k]))controls++;
+      if(['kind','door_type','state','position','resistance_ns2_m8','basis'].some(k=>r.control?.[k]!==before.control?.[k]))controls++;
       if(Number.isFinite(r.independent)&&Number.isFinite(before.independent)&&Math.abs(r.independent-before.independent)>1e-7)q++;
       if(Number.isFinite(before.saved)&&!Number.isFinite(r.saved))reset++;
       if(!Number.isFinite(before.saved)&&Number.isFinite(r.saved))accepted++;
@@ -166,6 +171,7 @@ window.MineLive=(()=>{
     }
     const segments=model.segments.map(x=>{
       const item=values.get(x.airway_id);
+      if(x.control&&Object.hasOwn(x.control,'door_type'))facility(x,x.role!=='external');
       if(!item||item[1]!==x.start_node||item[2]!==x.end_node||
          !Number.isFinite(x.independent_m3s)||x.control?.state==='sealed'&&item[3]!==0)
         throw Error('风路端点或密闭值不一致，已撤下流向图。');

@@ -19,8 +19,10 @@ window.MineFacilityMap=function({$,view,read}){
     if(pin.hasPointerCapture?.(d.pointer))pin.releasePointerCapture(d.pointer);
     view.draw();
   }
+  const doorType=()=>$('vcKind').value==='door'?$('vcDoorType').value:'';
   function good(d,s){
-    return !!s?.enabled&&d.head===s.head&&d.id===s.row.airway_id&&d.before===field.value&&d.kind===$('vcKind').value;
+    return !!s?.enabled&&d.head===s.head&&d.id===s.row.airway_id&&d.before===field.value&&
+      d.kind===$('vcKind').value&&d.type===doorType();
   }
   function axes(row){
     return [row.start_m,row.end_m].map(x=>view.at(x.map((v,i)=>v-view.origin[i])).slice(0,2));
@@ -35,7 +37,9 @@ window.MineFacilityMap=function({$,view,read}){
     const r=s.row,id='v'+r.airway_id,[a,b]=axes(r);
     const value=drag?.value??field.valueAsNumber,xyz=point(r,value);
     const dist=Math.hypot(...r.end_m.map((x,i)=>x-r.start_m[i]));
-    const [label,symbol,color]=kinds[$('vcKind').value]||kinds.door;
+    const kind=$('vcKind').value,type=doorType();
+    const [name,symbol,color]=kinds[kind]||kinds.door;
+    const label=kind==='door'?window.MineView.doorName(type):name;
     const update=value=>put($('vcMapTip'),value);
     $('vcStation').dataset.note=String(!!drag);
     const unavailable=msg=>{hide();$('vcStation').dataset.note='true';update(msg);return [];};
@@ -57,7 +61,8 @@ window.MineFacilityMap=function({$,view,read}){
     const rect=[x-15,y-15,x+15,y+15];
     if(!drag&&(x<15||y<15||x>view.w-15||y>view.h-15||blocked.some(b=>overlaps(rect,b))))
       return unavailable('标记在视野外或被遮挡，点「定位」或平移视图。');
-    const existing=r.control?.kind===$('vcKind').value&&Math.abs(r.control.position*100-value)<1e-9;
+    const existing=r.control?.kind===kind&&Math.abs(r.control.position*100-value)<1e-9&&
+      (kind!=='door'||(r.control.door_type??'unknown')===type);
     const prefix=s.trial?'试算':existing?'现有':r.control?'拟改':'拟设';
     const title=prefix+label+' · '+Number(value.toFixed(4))+'%';
     update(drag?'松开确认位置，Esc 取消拖动。':'可拖动图上标记或滑块。试算后再应用到草稿。');
@@ -70,7 +75,8 @@ window.MineFacilityMap=function({$,view,read}){
     pin.dataset.path=JSON.stringify([a,b]);
     put(text,title);text.hidden=false;
     const w=text.offsetWidth,h=text.offsetHeight;
-    const candidates=[[x-w/2,y+21],[x-w/2,y-h-21],[x+23,y-h/2],[x-w-23,y-h/2]];
+    const left=Math.max(5,Math.min(view.w-w-5,x-w/2));
+    const candidates=[[left,y+21],[left,y-h-21],[x+23,y-h/2],[x-w-23,y-h/2]];
     for(const [left,top] of candidates){
       const badge=[left-3,top-3,left+w+3,top+h+3];
       if(left<5||top<5||left+w>view.w-5||top+h>view.h-5||blocked.some(c=>overlaps(c,badge)))continue;
@@ -104,7 +110,7 @@ window.MineFacilityMap=function({$,view,read}){
     const [a,b]=axes(s.row);
     e.preventDefault();e.stopPropagation();pin.focus({preventScroll:true});
     try{pin.setPointerCapture(e.pointerId);}catch{return;}
-    drag={pointer:e.pointerId,head:s.head,id:s.row.airway_id,before:field.value,kind:$('vcKind').value,
+    drag={pointer:e.pointerId,head:s.head,id:s.row.airway_id,before:field.value,kind:$('vcKind').value,type:doorType(),
       a,b,pos:a.map((v,i)=>v+(b[i]-v)*field.valueAsNumber/100),x:e.clientX,y:e.clientY};
     pin.dataset.drag='true';
   });

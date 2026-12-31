@@ -203,3 +203,72 @@ test('no control never draws a phantom symbol',()=>{
   assert.doesNotMatch(render(v).text,/风门|风帘|密闭|风窗|风机/);
   assert.equal(v.facilityHits.length,0);
 });
+
+test('typed doors keep actual position, state and signed reading in a narrow view',()=>{
+  const {airwaySubtitle,airwayMatches}=window.MineView;
+  const p=piece(1,115,125),v=make(p);
+  v.w=230;v.h=250;
+  for(const [type,name] of [['ordinary','普通'],['automatic','自动'],['regulating','调节']]){
+    for(const [state,status] of [['open','开启'],['closed','关闭有漏风']]){
+      Object.assign(p.row.control,{door_type:type,state,label:'旧标签'});
+      const before=structuredClone(p),s=render(v);
+      const title=name+'风门（'+status+'）';
+      assert.ok(s.text.includes(title));
+      assert.equal(airwaySubtitle(p.row),title);
+      assert.equal(airwayMatches([p.row],name+'风门 V001').length,1);
+      assert.ok(s.queue.some(([op,text,x,y])=>op==='fillText'&&text===name&&x===115&&y===125.5));
+      assert.match(s.text,/T1 → S1.*试算 -1\.250 m³\/s/);
+      assert.deepEqual(hit(v,centre(s.cards[0].box)),[1]);
+      assert.deepEqual(hit(v,[115,125]),[1]);
+      assert.deepEqual(p,before);
+    }
+  }
+});
+test('unknown door types never use state, stale labels or loss to guess a type',()=>{
+  const {facilityCaption}=window.MineView,p=piece(1,115,130),v=make(p);
+  v.w=230;v.h=260;
+  for(const t of [undefined,'unknown',null,'toString','__proto__',{},['automatic']]){
+    p.row.control.door_type=t;
+    p.row.control.label='自动风门';
+    p.row.control.resistance_ns2_m8=0.08;
+    const {text}=render(v);
+    assert.match(text,/风门.*关闭有漏风.*门型待核/);
+    assert.doesNotMatch(text,/普通风门|自动风门|调节风门/);
+  }
+  assert.equal(facilityCaption({kind:'regulator',state:'open',door_type:'automatic',label:'自动风门'}),
+    '调节风窗（全开）');
+});
+test('the position handle tracks proposed type, does not shift, and cancels a stale drag',()=>{
+  window.addEventListener=()=>{};
+  window.MineStation={point:(r,v)=>[v,0,0]};
+  vm.runInNewContext(fs.readFileSync(path.join(path.dirname(src),'desk_facility_map.js'),'utf8'),{window});
+  const fields={};
+  const $=k=>fields[k]??={dataset:{},style:{setProperty(){}},offsetWidth:175,offsetHeight:24,
+    matches:()=>false,events:{},focus(){},setPointerCapture(){},
+    addEventListener(e,f){this.events[e]=f;},setAttribute(k,v){this[k]=v;}};
+  const row={airway_id:1,start_node:'A',end_node:'B',start_m:[0,100,0],end_m:[150,100,0],
+    control:{kind:'door',door_type:'ordinary',position:.25}};
+  const v={at:p=>p,origin:[0,0,0],w:202,h:210,draw(){}};
+  $('vcKind').value='door';$('vcDoorType').value='ordinary';
+  Object.assign($('vcPosition'),{value:'25',valueAsNumber:25});
+  const m=window.MineFacilityMap({$,view:v,read:()=>({row,enabled:true})});
+  const pin=$('vcPin'),label=$('vcPinText');
+  assert.equal(m.reserve([]).length,2);
+  assert.match(label.textContent,/现有普通风门.*25%/);
+  pin.events.pointerdown({button:0,pointerId:3,preventDefault(){},stopPropagation(){}});
+  assert.equal(m.dragging(),true);
+  $('vcDoorType').value='automatic';
+  m.reserve([]);
+  assert.equal(m.dragging(),false);
+  assert.match(label.textContent,/拟改自动风门.*25%/);
+  assert.equal(label.style.left,'5px');
+  assert.equal(pin.style.left,'37.5px');
+  assert.equal(row.control.door_type,'ordinary');
+  $('vcDoorType').value='unknown';
+  m.reserve([]);
+  assert.match(pin['aria-valuetext'],/风门.*门型待核/);
+  $('vcKind').value='regulator';
+  m.reserve([]);
+  assert.match(label.textContent,/调节风窗/);
+  assert.doesNotMatch(label.textContent,/风门|门型/);
+});

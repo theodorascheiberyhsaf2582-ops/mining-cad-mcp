@@ -127,6 +127,48 @@ test('never merge partial rankings, repeated IDs, wrong rates or misplaced marke
   }
 });
 
+test('trial door types are bound to the request, saved baseline and summary, independent of flow',()=>{
+  const {model,p}=demoTrial();
+  const gate=p.trial_map.controls[0],detail=p.preview.rows[0];
+  detail.before_m3s=7.5;
+  const run=input=>window.MineStation.trialModel(model,p,[input]);
+  const omitted={...gate};
+  model.segments[0].control=detail.before={...gate,door_type:'automatic'};
+  assert.throws(()=>run(omitted),/不匹配/);
+  gate.door_type=detail.after.door_type='automatic';
+  assert.equal(run(omitted).segments[0].control.door_type,'automatic');
+  const clear={...omitted,door_type:'unknown'};
+  assert.throws(()=>run(clear),/不匹配/);
+  const replacement={...omitted,door_type:'regulating'};
+  assert.throws(()=>run(replacement),/不匹配/);
+  gate.door_type='regulating';assert.throws(()=>run(replacement),/不匹配/);
+  detail.after.door_type='regulating';
+  assert.equal(run(replacement).segments[0].control.door_type,'regulating');
+  delete gate.door_type;delete detail.after.door_type;
+  assert.ok(!('door_type' in run(clear).segments[0].control));
+  assert.equal(model.segments[0].control.door_type,'automatic');
+  detail.before={...detail.before,door_type:'ordinary'};
+  assert.throws(()=>run(clear),/不匹配/);
+});
+test('a new door cannot acquire a type from its state, and no clear token can enter the model',()=>{
+  for(const [kind,type] of [['door','automatic'],['door','unknown'],['door','other'],['regulator','ordinary']]){
+    const {model,p}=demoTrial();
+    const gate=p.trial_map.controls[0],detail=p.preview.rows[0];
+    const request={...gate,kind};detail.before_m3s=7.5;
+    Object.assign(gate,{kind,door_type:type});detail.after={...gate};
+    assert.throws(()=>window.MineStation.trialModel(model,p,[request]),/不匹配/);
+    if(type!=='automatic')assert.throws(()=>window.MineStation.trialModel(model,p),/不匹配/);
+  }
+});
+test('an unrelated removal cannot change the annotation of an untouched door',()=>{
+  const {model,p}=demoTrial();
+  model.segments[0].control={...p.trial_map.controls[0],door_type:'ordinary'};
+  p.preview.rows=[{airway_id:3,before_m3s:0,after:null,after_m3s:0}];
+  const run=()=>window.MineStation.trialModel(model,p,[{airway_id:3,kind:'remove'}]);
+  assert.throws(run,/不匹配/);
+  p.trial_map.controls[0].door_type='ordinary';
+  assert.equal(run().segments[0].control.door_type,'ordinary');
+});
 test('reordered facility batches are bound to the request, including removals and untouched controls',()=>{
   const {model,p}=demoTrial();
   const door=p.trial_map.controls[0];

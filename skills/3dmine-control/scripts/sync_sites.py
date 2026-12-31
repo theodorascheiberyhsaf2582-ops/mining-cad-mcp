@@ -73,7 +73,7 @@ def changed(spec, token, marks, issued):
         need(math.dist(tip,vc.point(a,b,along))<=ON_AXIS, tag+" 定位末点偏离原风路，请核对东、北和高程。")
         item = edge["control"]
         original = issued.get(uid)
-        need(original and original["kind"]==item["kind"] and original["state"]==item["state"],
+        need(vc.same_device(item, original),
              tag+" 设施与首次发出的定位副本不符。")
         unchanged = vc.point(a,b,item["position"])
         if math.dist(tip,unchanged)<=ON_AXIS:
@@ -93,13 +93,12 @@ def check_target(copy, current, patch):
         return
     old,new = M.ways(copy.spec), M.ways(current)
     a,b = M.xyz(copy.spec), M.xyz(current)
+    vc = L.mod("vent_bridge").VC
     for key,value in patch.items():
         need(key.endswith(":control") and isinstance(value,dict),
              "本组仅接收设施位置，编辑轴线、断面或风阻请另开普通组。")
         uid = int(key.split(":")[1])
         source,target = old[uid],new[uid]
-        same_device = target.get("control") and all(
-            target["control"][k] == value[k] for k in value if k != "position")
-        need(same_device and all(source[k]==target[k] and M.same(a[source[k]], b[target[k]])
-                                 for k in ("from","to")),
+        need(vc.same_device(target.get("control"), value) and
+             all(source[k]==target[k] and M.same(a[source[k]], b[target[k]]) for k in ("from","to")),
              f"V{uid:03d} 设施、取值或轴线已经变化。请恢复旧件并从最新定位组操作。")

@@ -49,11 +49,12 @@ function trialModel(model,response,changes){
   if(!rows?.length||s?.flow_source!=='independent'||s.airways!==rows.length||
      !Array.isArray(m.rates)||m.rates.length!==rows.length||
      !Array.isArray(m.controls)||m.controls.length!==s.control_count||!Array.isArray(s.rows))fail();
-  const fields=['airway_id','kind','state','position','resistance_ns2_m8','basis'];
+  const fields=['airway_id','kind','state','position','resistance_ns2_m8','basis','door_type'];
   const sameSetting=(a,b)=>!a&&!b||!!a&&!!b&&fields.every(k=>a[k]===b[k]);
   // A second simulation can finish against the same draft revision. Match the
   // request by airway, including removals, even if the server sorted its rows.
   const wanted=changes&&new Map(changes.map(c=>[c.airway_id,c]));
+  const prior=wanted&&new Map(rows.map(r=>[r.airway_id,r.control]));
   if(wanted&&(wanted.size!==changes.length||s.rows.length!==wanted.size||!wanted.size))fail();
   const q=new Map(),controls=new Map(),ids=new Set();
   for(const entry of m.rates){
@@ -77,6 +78,7 @@ function trialModel(model,response,changes){
   for(const c of m.controls){
     const i=c?.airway_id;
     if(!q.has(i)||controls.has(i)||!['door','stopping','regulator','curtain'].includes(c?.kind)||
+       ('door_type' in c&&(c.kind!=='door'||!['ordinary','automatic','regulating'].includes(c.door_type)))||
        !valid(c.point_m)||c.point_m.length!==3||c.flow_m3s!==q.get(i))fail();
     controls.set(i,c);
   }
@@ -87,7 +89,13 @@ function trialModel(model,response,changes){
     const c=controls.get(id);
     if(!sameSetting(c,change.after))fail();
     if(wanted){
-      const input=wanted.get(id);
+      let input=wanted.get(id);
+      const old=prior.get(id)?.door_type;
+      if('before' in change&&change.before?.door_type!==old)fail();
+      if(input?.kind==='door'){
+        const t=input.door_type??old;
+        input={...input,door_type:t==='unknown'?undefined:t};
+      }else if(input&&'door_type' in input)fail();
       if(!input||!Number.isFinite(change.before_m3s)||
          (input.kind==='remove'?change.after!==null:!sameSetting(input,c)))fail();
     }

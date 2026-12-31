@@ -4,7 +4,63 @@ const {chromium}=require('playwright'),{pathToFileURL}=require('node:url');
 const d=path.resolve(process.argv[2]||path.join(__dirname,'../dist/drawing-reference'));
 const out=fs.mkdtempSync(path.join(path.dirname(d),'reference-test-'));console.log(out);
 const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
+function checkPack(files){
+ const {createHash}=require('node:crypto');
+ assert.equal(files.size,64);
+ const names=[...files.keys()].filter(x=>x!=='SHA256SUMS.txt').sort();
+ const checksums=names.map(name=>createHash('sha256').update(files.get(name)).digest('hex')+'  '+name+'\n').join('');
+ assert.equal(files.get('SHA256SUMS.txt').toString('utf8'),checksums);
+ const read=part=>JSON.parse(files.get(part).toString('utf8'));
+ const manifest=read('manifest.json');
+ const pack={by_sheet:{},index:read('cad_standards.json'),checks:{},schemas:{}};
+ assert.equal(manifest.workbench,'2.9.16-r13');
+ assert.equal(manifest.version,pack.index.version);
+ assert.equal(pack.index.rules.length,44);
+ assert.equal(Object.keys(pack.index.sources).length,19);
+ assert.equal(Object.keys(manifest.sheets).length,10);
+ let count=0;
+ for(const [id,row] of Object.entries(manifest.sheets)){
+  const spec=pack.by_sheet[id]=read(row.rules);
+  pack.checks[id]=read(row.synthetic_check);
+  assert.equal(spec.sheet,id);assert.equal(pack.checks[id].sheet,id);
+  const scopes=id==='UG-03'?['layers','frame']:['layers','frame','legend'];
+  assert.deepEqual(Object.keys(row.schemas).sort(),[...scopes].sort());
+  pack.schemas[id]={};
+  for(const scope of scopes){
+   const name=id+'-'+scope+'.schema.json';
+   assert.equal(row.schemas[scope],'样式结构/'+name);
+   const schema=pack.schemas[id][scope]=read(row.schemas[scope]);count++;
+   assert.equal(schema.$schema,'https://json-schema.org/draft/2020-12/schema');
+   assert.equal(schema.properties.scope.const,scope);
+   assert.equal(schema.properties.schema.const,'mining-cad-preset/1');
+  }
+ }
+ assert.equal(count,29);
+ const requests=files.get(manifest.examples).toString('utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
+ assert.equal(requests.length,14);
+ assert.equal(manifest.styles.length,4);
+ for(const {request_line,preset} of manifest.styles){
+  const request=requests[request_line-1];
+  assert.equal(request.tool,'cad_style_assess');
+  assert.deepEqual(JSON.parse(request.arguments.preset_json),read(preset));
+ }
+ pack.focus=requests[13];
+ assert.deepEqual(pack.focus,{tool:'cad_standards',arguments:{sheet:'UG-03',schema_scope:'layers',object_key:'SECTION_POINT'}});
+ return pack;
+}
+function readPack(){
+ const files=new Map();
+ for(const part of fs.readdirSync(d,{recursive:true})){
+  if(part==='矿山工作台-制图参考-AI资料包.zip')continue;
+  const file=path.join(d,part),stat=fs.lstatSync(file);
+  if(stat.isDirectory())continue;
+  assert.ok(stat.isFile(),part);
+  files.set(part.split(path.sep).join('/'),fs.readFileSync(file));
+ }
+ return checkPack(files);
+}
 (async()=>{
+ const pack=readPack();
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME,args:['--no-first-run','--disable-background-networking','--disable-default-apps','--disable-component-update','--host-resolver-rules=MAP * ~NOTFOUND','--disable-gpu']});
  try{
   const ctx=await browser.newContext({offline:true,serviceWorkers:'block',locale:'zh-CN',acceptDownloads:true}),p=await ctx.newPage(),errors=[];
@@ -12,18 +68,55 @@ const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
   p.on('request',r=>{if(!/^(file:|blob:|data:)/.test(r.url()))errors.push('external request')});
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,190))});
+  await p.addInitScript(()=>{
+   Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{
+    if(window.denyCopy)throw Error('Test clipboard unavailable');
+    window.copied=value;
+   }}});
+  });
   async function shot(name){await p.screenshot({path:path.join(out,name+'.png'),animations:'disabled',fullPage:false})}
 
-  const read=part=>JSON.parse(fs.readFileSync(path.join(d,part),'utf8'));
-  const manifest=read('manifest.json');
-  const pack={by_sheet:{},index:read('cad_standards.json'),checks:{}};
-  for(const [id,row] of Object.entries(manifest.sheets)){
-    pack.by_sheet[id]=read(row.rules);
-    pack.checks[id]=read(row.synthetic_check);
-  }
-  assert.equal(Object.keys(pack.by_sheet).length,10);
   const keys=['ALL',...Object.keys(pack.by_sheet)];
-  let checked=0,refs=0,clicks=0;
+  let checked=0,refs=0,clicks=0,structures=0;
+  async function checkStructures(k,w){
+   const card=p.locator('.schema-card'),picker=card.locator('#schemaScope');
+   const jump=p.getByRole('button',{name:'查看样式结构',exact:true});
+   if(k==='ALL'){
+    assert.equal(await card.count(),0);assert.equal(await jump.count(),0);return;
+   }
+   const scopes=Object.keys(pack.schemas[k]);
+   assert.deepEqual(await picker.locator('option').evaluateAll(options=>options.map(x=>x.value)),scopes);
+   assert.equal(await picker.inputValue(),'layers');
+   if(w!==320&&w!==1440)return;
+   await jump.click();assert.ok(await picker.evaluate(el=>document.activeElement===el));
+   for(const scope of scopes){
+    await picker.selectOption(scope);
+    const input=card.locator('textarea'),raw=await input.inputValue();
+    assert.ok(await input.evaluate(el=>el.readOnly));
+    assert.deepEqual(JSON.parse(raw),pack.schemas[k][scope]);
+    assert.deepEqual(JSON.parse(await card.locator('code').innerText()),{tool:'cad_standards',arguments:{sheet:k,schema_scope:scope}});
+    const info=await card.innerText();
+    assert.ok(info.includes('图种通用结构')&&info.includes('check_json'));
+    assert.equal(info.includes('object_key'),scope!=='frame');
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await p.evaluate(()=>{window.copied=null});
+    const copy=card.getByRole('button',{name:'复制样式结构',exact:true});
+    await copy.click();
+    assert.equal(await p.evaluate(()=>window.copied),raw);structures++;
+    if(k==='UG-03'&&scope==='layers'&&w===320){
+     await p.evaluate(()=>{window.denyCopy=true});
+     await copy.click();
+     assert.match(await card.getByRole('status').innerText(),/Ctrl\+C/);
+     assert.ok(await input.evaluate(t=>t.selectionStart===0&&t.selectionEnd===t.value.length));
+     await p.evaluate(()=>{window.denyCopy=false});
+     const download=p.waitForEvent('download');
+     await card.getByText('保存到本机',{exact:true}).click();
+     const file=await download;
+     assert.equal(file.suggestedFilename(),'UG-03-layers.schema.json');
+     assert.equal(fs.readFileSync(await file.path(),'utf8'),raw+'\n');
+    }
+   }
+  }
   await p.goto(url);await p.waitForSelector('#feed article');assert.equal(await p.locator('#picker').inputValue(),'RD-02');
   for(let w of [1440,1024,760,420,320]){
     await p.setViewportSize({width:w,height:w<800?812:960});
@@ -52,6 +145,7 @@ const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
         if(part==='ai'){
           const raw=await p.locator('textarea').nth(1).inputValue();
           const choice=JSON.parse(raw);if(d)assert.deepEqual(choice,d);else assert.deepEqual(choice.by_sheet,pack.by_sheet)
+          await checkStructures(k,w);
         }
         if([1440,320].includes(w)&&['RD-02','UG-04'].includes(k)&&['rules','ai'].includes(part)){
           await p.evaluate(()=>scrollTo(0,0));await shot(k+'-'+part+'-'+w)
@@ -206,13 +300,19 @@ const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
   assert.equal(await p.locator('.l-result textarea').count(),0);
   fs.writeFileSync(path.join(out,'proposals.json'),JSON.stringify(proposals));
   console.log('objects',proposals.length);
-  assert.deepEqual(errors,[]);console.log('PASS',checked,refs,clicks);
-  const kit=path.resolve(process.argv[3]||path.join(__dirname,'../dist/workbench-r12'));
+  assert.equal(structures,58);
+  assert.deepEqual(errors,[]);console.log('PASS',checked,refs,clicks,structures);
+  const kit=path.resolve(process.argv[3]||path.join(__dirname,'../dist/workbench-r13'));
   const py=path.join(kit,'skills','3dmine-control','runtime','python.exe');
   const confirm=[
    "import sys,json,pathlib", "p=pathlib.Path(sys.argv[1])",
    "sys.path[:0]=[str(p/'skills/mining-cad/scripts'),str(p/'skills/3dmine-control/scripts')]",
-   "import cad_assess", "d=json.load(sys.stdin.buffer)",
+   "import cad_ai,cad_assess", "d=json.load(sys.stdin.buffer)",
+   "for sheet, groups in d['schemas'].items():",
+   "    for scope, schema in groups.items():",
+   "        assert cad_ai.process('cad_standards',dict(sheet=sheet,schema_scope=scope))==schema,(sheet,scope)",
+   "focused=cad_ai.process(d['focus']['tool'],d['focus']['arguments'])",
+   "assert list(focused['properties']['data']['properties'])==['SECTION_POINT']",
    "compact=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))","count=0",
    "for row in d['requests']:",
    "    r=cad_assess.assess(compact(d['checks'][row['sheet']]),compact(row['preset']))",
@@ -220,7 +320,7 @@ const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
    "    count+=len(r['changes'])", "print('Verified properties',count)"
   ].join('\n');
   const verified=require('node:child_process').execFileSync(py,['-I','-B','-X','utf8','-c',confirm,kit],{
-   windowsHide:true,input:JSON.stringify({checks:pack.checks,requests:proposals})});
+   windowsHide:true,input:JSON.stringify({checks:pack.checks,requests:proposals,schemas:pack.schemas,focus:pack.focus})});
   console.log(verified.toString('utf8').trim());
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -25,7 +25,7 @@ function exchange(doc,compact=false){
   return JSON.stringify({schema:doc.schema,sheet:doc.sheet,label:doc.label,version:doc.version,mono:doc.mono,
     verified_on:doc.verified_on,scope:doc.scope,page_family:doc.page_family,page:scopeInfo(doc),
     limits:doc.limits,reference:doc.reference,width_unit:doc.width_unit,
-    facts:doc.facts,rules:doc.rules,sources:doc.sources,editable:doc.editable,road_metrics:doc.road_metrics,
+    facts:doc.facts,rules:doc.rules,sources:doc.sources,editable:doc.editable,road_metrics:doc.road_metrics,vent_metrics:doc.vent_metrics,
     lookup:{tool:'cad_standards',arguments:{sheet:doc.sheet}},preview_tool:'cad_style_preview',
     assess_tool:'cad_style_assess',
     instructions:'核对本页可调项、原笔画及同步覆盖。按 editable.example 提交单组 JSON，只写拟改字段。请说明影响的同类图页、未解决的人工待核项。可调用 cad_style_assess，最终效果在工作台试用。未经确认不保存。'},null,compact?0:2);

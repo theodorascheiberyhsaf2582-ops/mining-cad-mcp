@@ -1331,7 +1331,7 @@ function segmentList(reuse=false){
   $('segments').innerHTML=list.map(x=>{
     const title=window.MineView.airwayName(x,true)+(x.segment>1?' / '+x.segment:'')+(x.role?' · '+airRole(x):'');
     const sub=window.MineView.airwaySubtitle(x);
-    const tip=[title,x.airway_name,x.start_node+' → '+x.end_node,x.control?.label].filter(Boolean).join('  /  ');
+    const tip=[title,x.airway_name,x.start_node+' → '+x.end_node,window.MineView.facilityCaption(x.control)].filter(Boolean).join('  /  ');
     return btn('segment',sw(tint(x))+'<span class="seg-name">'+esc(title)+'</span>'+
       '<small>'+number(x.length_m,3)+' m</small>'+(sub?'<span class="seg-sub">'+esc(sub)+'</span>':''),
       '','treeItem '+(selected===x.airway_id?'active':''),tip,'data-segment="'+x.airway_id+'" aria-pressed="'+(selected===x.airway_id)+'"');

@@ -54,7 +54,13 @@ def schemas(a):
     return {
         'cad_standards': a.tool('查制图参考', '只读内置目录。指定图种返回规则、来源、图层、图例和可调字段。'
                                 '可按标准号、关键词或条款检索。无需工程或个人样式库。',
-                                dict(sheet=sheet,query=a.string('可选，最多八个关键词，用空格隔开。例如 净距、图框、风门 或 GB 50162-92 2.4.1。',64))),
+                                dict(sheet=sheet,
+                                     query=a.string('可选，最多八个词，用空格隔开。例如 风门 或 GB 50162-92 2.4.1。',64),
+                                     schema_scope=a.string('指定 sheet 后可查单组样式的 JSON Schema。不可同时传 query。',
+                                                           6, enum=['frame','layers','legend']),
+                                     object_key=a.string('仅查一个图层或图例键，须提供 schema_scope。',40,
+                                                         pattern='^[A-Z][A-Z0-9_-]{0,39}$'),
+                                     check_json=a.string('查样式结构时可附本页单行核对 JSON，按本页可调字段收窄。',128*1024))),
         'cad_style_assess': a.tool('核对本图拟改样式', '读取工作台复制的本页参数，检查单组样式是否适用。'
                                    '不读样式库或项目。先看 applicable，再看逐项提示。主图与同步图例以工作台试图为准。'
                                    '传入单行 JSON 字符串，不要附图纸、路径或多余文字。',
@@ -78,6 +84,97 @@ def _catalog(sheet):
     _need(isinstance(result, dict) and (result.get('sheet') == sheet if sheet else 'sheets' in result),
           '制图目录与图种不匹配。')
     return result
+
+
+def _preset_schema(params):
+    """Build a standalone schema. Every key, label and constraint comes from the local catalog."""
+    import cad_appearance as ink
+    import cad_style_transfer as transfer
+    import cad_styles_store as store
+
+    _need({'sheet', 'schema_scope'} <= params.keys() <=
+          {'sheet', 'schema_scope', 'object_key', 'check_json'},
+          '查询样式结构须指定图种和分组，不能同时检索条款。')
+    sheet, scope = params['sheet'], params['schema_scope']
+    _need(type(sheet) is str and type(scope) is str and scope in ink.SCOPES)
+    focus = params.get('object_key', '')
+    if 'object_key' in params:
+        _need(type(focus) is str and focus and scope != 'frame',
+              '单项查询只适用于图层或图例，请指定本图种的对象键。')
+    spec = _catalog(sheet)
+    edit = None
+    if 'check_json' in params:
+        import cad_assess as assess
+        try:
+            doc = assess._decode(params['check_json'], assess.CHECK_LIMIT)
+            _, edit = assess._check(doc)
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError, RecursionError, IndexError):
+            raise RequestError(assess._CHECK) from None
+        _need(doc['sheet'] == sheet, '核对表与查询的图种不一致，请按本页图号查询。')
+    fields = spec['style_fields']
+    defs = {}
+
+    def prop(key, item=False):
+        enlarged = key == 'size' and item and sheet != 'REPORT'
+        ref = 'legend_size' if enlarged else key
+        if ref not in defs:
+            if key in ink.INK:
+                rule = dict(type='string', minLength=7, maxLength=7, pattern='^#[0-9a-f]{6}$',
+                            description='小写 #rrggbb')
+            elif key == 'sync':
+                rule = dict(type='boolean', description='同步时，显式指定的图例画笔优先于关联的主图画笔。')
+            elif key in fields['text_limits']:
+                rule = dict(type='string', minLength=1, maxLength=fields['text_limits'][key],
+                            pattern=r'^[^<>\s\x00-\x1f\x7f](?:[^<>\x00-\x1f\x7f]*[^<>\s\x00-\x1f\x7f])?$')
+            else:
+                choices = fields['values'][key]
+                if key == 'size':
+                    limit = fields['size_max']['native_legend_item' if enlarged else 'default']
+                    choices = [x for x in choices if x <= limit]
+                rule = dict(type='integer' if type(choices[0]) is int else 'string', enum=choices)
+                if key in ('point', 'size', 'width'):
+                    rule['description'] = fields['width_unit'] if key == 'width' else fields['point_and_size_unit']
+            defs[ref] = rule
+        return {'$ref': '#/$defs/' + ref}
+
+    def group(props, **extra):
+        _need(props, '本页缺少此组可调字段。')
+        return dict(type='object', minProperties=1, properties=props, additionalProperties=False, **extra)
+
+    def entries(legend):
+        names = spec['legend_keys' if legend else 'layer_keys']
+        symbols = spec['symbol_legends' if legend else 'symbol_layers']
+        default = set(fields['legend_item'] if legend else fields['pen'] + fields['typography'])
+        table = (edit['legend']['items'] if legend else edit['layers']) if edit else None
+        choices = {}
+        for key in names:
+            if (focus and key != focus) or (table is not None and key not in table):
+                continue
+            enabled = default if table is None else set(table[key]['fields' if legend else 'base'])
+            props = {k: prop(k, legend) for k in sorted(enabled) if k != 'symbol' or key in symbols}
+            choices[key] = group(props, title=spec['labels'][key])
+        _need(choices, '当前图种或核对表缺少这一项，请核对对象键或选择其他分组。')
+        return group(choices, maxProperties=64 if legend else 192)
+
+    if scope == 'layers':
+        data = entries(False)
+    else:
+        allowed = edit[scope]['fields'] if edit else fields[scope]
+        if focus:
+            allowed = ['items']
+        data = group({k: entries(True) if k == 'items' else prop(k) for k in sorted(allowed)})
+    label = {'frame': '图框', 'legend': '图例', 'layers': '图层'}[scope]
+    name = dict(type='string', minLength=1, maxLength=40,
+                pattern=r'^[^.\s<>:"/\\|?*\x00-\x1f\x7f](?:[^<>:"/\\|?*\x00-\x1f\x7f]*[^.\s<>:"/\\|?*\x00-\x1f\x7f])?$',
+                **{'not': {'enum': list(store.RESERVED)}})
+    props = {'schema': {'const': transfer.SCHEMA}, 'scope': {'const': scope}, 'name': name, 'data': data}
+    note = ('已按核对表可调字段收窄。' if edit else '仅限定图种，实际图页可能缺少部分对象或字段。')
+    return {'$schema': 'https://json-schema.org/draft/2020-12/schema',
+            'title': ' '.join(x for x in (sheet, spec['label'], label, focus) if x),
+            'description': '参考索引 ' + spec['version'] + '。' + note +
+                           '只传要修改的字段。单组单行 JSON，整数不用小数点。'
+                           '实际字形、字符、字节数、图例接管和本页适用性须经 cad_style_assess 和图面复核。',
+            '$defs': defs, **group(props, required=list(props))}
 
 
 def _merge(base, patch):
@@ -253,6 +350,8 @@ def process(tool, arguments, *, allow_save=False):
     try:
         _need(type(arguments) is dict)
         if tool == 'cad_standards':
+            if 'schema_scope' in arguments:
+                return _preset_schema(arguments)
             _need(arguments.keys() <= {'sheet','query'})
             if 'sheet' in arguments:
                 _need(type(arguments['sheet']) is str)

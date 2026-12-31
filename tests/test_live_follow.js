@@ -70,7 +70,27 @@ const equipped=sample(3),leg=equipped.model.segments[87];
 const gate={kind:'door',state:'closed',position:.31,resistance_ns2_m8:.08,basis:'<QA>教学',label:'untrusted'};
 leg.control={...gate,point_m:[0,0,0]};
 const withDoor=entry(equipped,88,true);
-assert.equal(withDoor.rows[87].control.label,'风门 · 关闭有漏风');
+assert.equal(withDoor.rows[87].control.label,'风门 · 门型待核 · 关闭有漏风');
+assert.ok(!Object.hasOwn(withDoor.rows[87].control,'door_type'));
+let last=withDoor;
+for(const [door_type,title] of [['ordinary','普通风门'],['automatic','自动风门'],['regulating','调节风门']]){
+  leg.control={...gate,door_type};
+  const projected=entry(equipped,88,true),c=projected.rows[87].control;
+  assert.equal(c.label,title+' · 关闭有漏风');
+  assert.equal(c.door_type,door_type);
+  assert.deepEqual(delta(last,projected),{from:3,to:3,controls:1,nodes:0,geometry:[],materials:0,q:0,reset:0,accepted:0,peak:0});
+  assert.equal(delta(projected,entry(equipped,88,true)).controls,undefined);
+  last=projected;
+}
+for(const door_type of [undefined,null,false,{},['ordinary'],'unknown','toString','__proto__','automatic ']){
+  leg.control={...gate,door_type};
+  assert.throws(()=>entry(equipped,88,true),/设施/);
+}
+for(const [kind,state] of [['regulator','throttled'],['stopping','leaky'],['curtain','lowered']]){
+  leg.control={...gate,kind,state,door_type:'ordinary'};
+  assert.throws(()=>entry(equipped,88,true),/设施/);
+}
+leg.control={...gate};
 assert.equal(delta(prev,withDoor).controls,1);
 assert.equal(delta(withDoor,prev).controls,1);
 leg.start_m=[88,0,11.5];

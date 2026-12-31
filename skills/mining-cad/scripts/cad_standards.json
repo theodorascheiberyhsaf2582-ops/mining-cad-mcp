@@ -1,6 +1,6 @@
 {
   "schema": "mining-cad-standards/1",
-  "version": "2027.01.01.3",
+  "version": "2027.01.01.4",
   "verified_on": "2027-01-01",
   "scope": "中国金属非金属矿山专业设计示例及厂矿道路复核图。煤矿按专业另选标准。",
   "limits": "仅为标准索引、条文摘要和工作台检查项。未核对标准原表的数值不设为法定限制。资料、现场、签字和适用版本由专业人员复核。参考笔宽组属于程序预设。",
@@ -8,7 +8,7 @@
     "GB/T 50564-2010": {
       "label": "金属非金属矿山采矿制图标准",
       "scope": "采矿和井建的设计图、通用图。跨专业时另查相应标准。",
-      "level": "已核目录、范围及部分公开条文。图例和尺寸表须查正式版本。",
+      "level": "已核目录、范围及部分公开条文。风门分类另参考执法公示，未核 4.0.6 原表。图例和尺寸表须查正式版本。",
       "url": "https://ebook.chinabuilding.com.cn/zbooklib/book/detail/show?SiteID=1&bookID=56862",
       "references": [
         {
@@ -18,6 +18,10 @@
         {
           "clause": "部分条文预览，使用时请核正式文本",
           "url": "https://www.bzxz.net/bzxz/152224.html"
+        },
+        {
+          "clause": "4.0.6 引用案例，兰陵县应急管理局 2025 年一季度行政执法结果公示",
+          "url": "https://www.lanling.gov.cn/info/1085/1405922.htm"
         }
       ]
     },
@@ -404,7 +408,7 @@
         "VENT_ZERO"
       ],
       "recommended_layers": {},
-      "scope": "金属非金属地下矿山局部风网复核。本页不表示全矿通风系统。"
+      "scope": "金属非金属地下矿山局部风网复核。本页不表示全矿通风系统。按记录区分门型，未标注时请回通风设施核实。"
     },
     "RD-01": {
       "label": "道路平面",
@@ -1024,6 +1028,44 @@
       ]
     },
     {
+      "id": "vent-door-type",
+      "title": "风门分类标注",
+      "families": [
+        "UG-04"
+      ],
+      "source": "GB/T 50564-2010",
+      "clause": "4.0.6（执法公示引条，原表待核）",
+      "text": "按记录区分普通风门、自动风门和调节风门。类别缺失时标为门型待核，不得由开闭状态或风阻推断。调节风窗另列。工作台共用风门示意符号，以文字区分，正式符号应对照原表。",
+      "mode": "inspect",
+      "evidence": "政府公示案例",
+      "keywords": [
+        "风门",
+        "门型",
+        "通风图",
+        "风图",
+        "自动门",
+        "普通门",
+        "调节门",
+        "图例",
+        "门型待核",
+        "door_type",
+        "VENT_DOOR"
+      ],
+      "parameters": {
+        "kind": "door",
+        "field": "door_type",
+        "values": {
+          "ordinary": "普通风门",
+          "automatic": "自动风门",
+          "regulating": "调节风门"
+        },
+        "unclassified": "unknown",
+        "scope": "仅本图选列风路。未知值仅用于摘要。模型未标注时省略门型。",
+        "effect": "标注分类，不改变风阻和运行状态。",
+        "style": "VENT_DOOR 同类风门共用，不用于修改门型。"
+      }
+    },
+    {
       "id": "vent-points",
       "clause": "6.2.1、6.3.1",
       "title": "测点资料",
@@ -1522,7 +1564,8 @@
       ],
       "UG-04": [
         "vent",
-        "vent-facility"
+        "vent-facility",
+        "vent-door-type"
       ],
       "UG-03": [
         "cut-view",
