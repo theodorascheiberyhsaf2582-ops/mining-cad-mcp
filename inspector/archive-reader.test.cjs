@@ -8,8 +8,8 @@ const {safe}=require('./review-loader.cjs')(require('./core.cjs')());
 
 test('ZIP edition is a separate empty page with its own script and stylesheet hashes',()=>{
   const html=zipHTML(),original=htmlFor();
-  assert.equal(sha(original),'2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772');
-  assert.ok(Buffer.byteLength(html)<220000);
+  assert.equal(sha(original),'5884735d1ef089c92f4098eda4060d944ce5f3c3aa1cacb3653e8ce43d16da6d');
+  assert.ok(Buffer.byteLength(html)<242000);
   const script=html.match(/<script>([\s\S]+?)<\/script>/)[1],style=html.match(/<style>([\s\S]+?)<\/style>/)[1];
   new vm.Script(script);
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);

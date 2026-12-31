@@ -13,8 +13,10 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP_FILES = {"test_hint_road"}
+SKIP_FILES = {"test_hint_road", "test_cad_longitudinal"}
 SKIP_METHODS = {
+    "test_cad_zip": {"test_trusted_members_only_in_single_colour_and_grayscale_books",
+                     "test_station_book_includes_its_csv_and_no_other_sheets"},
     "test_cad_preview_vectors": {"test_misaligned_axis_declarations_and_origin_markers",
                                  "test_synthetic_main_views"},
     "test_cad_review_flow": {"test_vector_preview_uses_the_same_seal_and_writes_nothing"},

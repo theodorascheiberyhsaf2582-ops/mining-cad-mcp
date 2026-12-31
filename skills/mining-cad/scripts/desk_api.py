@@ -316,7 +316,7 @@ def _export_road_ends(work,args):
     return dict(ok=True,file=str(path),sha256=result,count=len(rows),source=pin)
 
 
-_INSPECTOR_SHA = '2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772'
+_INSPECTOR_SHA = 'c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658'
 
 
 def _inspector():
@@ -324,7 +324,7 @@ def _inspector():
     reader=HERE/'cad_review.html'
     # A source checkout keeps one copy, while a deployed skill is self-contained.
     if not os.path.lexists(reader):
-        reader=HERE.parents[2]/'inspector'/'mining-cad-inspector.html'
+        reader=HERE.parents[2]/'inspector'/'mining-cad-inspector-zip.html'
     path=S.file(reader,256*1024)
     need(path==reader and L.sha(path)==_INSPECTOR_SHA,'离线复核工具不完整，请核对安装文件。')
     return path
@@ -373,7 +373,9 @@ class Desk:
             data['road_outline']=True
             data['cad_sheets']=True
             data['cad_vectors']=True
-            data['desk_patch']=VERSION+'-r5'
+            data['cad_profiles']=True
+            data['cad_zip']=True
+            data['desk_patch']=VERSION+'-r6'
         return data
 
     def attach(self,result):
@@ -594,12 +596,14 @@ class Desk:
                 need(item and set(args)=={'target','digest'} and args['digest']==item[2] and item[0]==self.work,
                      "请重新核对当前出图记录。")
                 p=S.local(item[1])
-                need(p.parent==self.work/'工作台导出' and
+                output=p.parent if p.name=='图纸' and p.parent.name.startswith('CAD-') else p
+                need(output.parent==self.work/'工作台导出' and
                      L.sha(S.file(p/'图纸清单.json',64*1024**2))==item[2],"出图目录或清单有变化。")
                 if target=="cad_inspector":
                     # Explicit native click. Never open a path or URL supplied by the caller.
                     os.startfile(_inspector(),"open")
                     return dict(ok=True)
+                p=output
             elif target=="workspace":
                 p=L.folder(self.work)
                 p.mkdir(exist_ok=True,parents=True)

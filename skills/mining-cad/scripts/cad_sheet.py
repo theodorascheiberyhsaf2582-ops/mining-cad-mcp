@@ -1007,6 +1007,13 @@ def _road_drawings(data,summary,ref,pin):
     if 'batch' not in ref:
         idx=ref['index']
         result=[road_sheet(data,summary,name,pin,idx),cross_sheet(data,name,pin,idx)]
+        # Keep the plan and selected cross section in their original positions.
+        # Unavailable profiles must not be replaced by geometry from another station.
+        from cad_longitudinal import longitudinal_sheet
+        profile=longitudinal_sheet(data,summary,name,pin,idx)
+        if profile is not None:
+            result.append(profile)
+        meta['longitudinal']=profile is not None
     else:
         begin=ref['batch']*BATCH_SIZE
         need(0<=begin<total,'当前没有这一册待核断面，请重新读取道路。')
@@ -1048,6 +1055,7 @@ def _request_check(work,args):
     common={'kind','task','workspace_id','project','source','page','mono'}
     export=args.get('task')=='publish'
     if not export and args.get('vectors') is True:common.add('vectors')
+    if export and args.get('zip') is True:common.add('zip')
     need(args.get('task') in ('preview','publish') and args.get('kind')=='cad_sheet' and
          set(args)==(common|{'ticket','book','dwg'} if export else common) and
          args['workspace_id']==Nav.workspace_id(work) and type(args['mono']) is bool and
@@ -1153,6 +1161,10 @@ def _load(engine,args):
             model=engine.request('project_model',dict(project=name,session=None))
             pin=_digest(_doc(model))
             sheets=[pit_sheet(model,name,pin)]
+            from cad_pit_section import pit_section_sheet
+            cut=pit_section_sheet(model,name,pin)
+            if cut is not None:
+                sheets.append(cut)
         elif kind=='mine':
             need(name in g['sessions'] and any(r['session']==name and r['revision']==pin for r in h['sessions']),changed)
             state=S.status(work,name,verify=True)
@@ -1169,6 +1181,8 @@ def _load(engine,args):
             need(name in g['roads'] and any(r['name']==name and r['sha256']==pin for r in h['roads']),changed)
             data,summary=_road_model(work,name,pin)
             sheets=_road_drawings(data,summary,ref,pin)
+    if kind=='road' and 'batch' not in ref and args['page']==2 and len(sheets)==2:
+        need(False,'未取得可用的纵断面。请先核对中桩顺序和高程，也可改看路线平面。')
     need(work==engine.work and len(sheets)>args['page'],changed)
     # Bind colour mode and page, not an output path. The server recomputes all geometry at publication.
     seal={k:args[k] for k in ('project','workspace_id','source','mono','page')}
@@ -1178,6 +1192,27 @@ def _load(engine,args):
     seal['drawings']=[_digest(_doc(s)) for s in sheets]
     ticket=_digest(json.dumps(seal,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
     return sheets,pin,ticket
+
+
+_ZIP_LIMIT=64*1024**2
+
+
+def _review_archive(folder,names,dest):
+    """Include only the in-memory allowlist for this publication, with no source files."""
+    import zipfile
+    with dest.open('xb') as raw,zipfile.ZipFile(raw,'w',compression=zipfile.ZIP_DEFLATED,allowZip64=False) as z:
+        for name,digest in sorted(names.items()):
+            need(Path(name).name==name and name not in ('.','..') and '/' not in name and
+                 '\\' not in name and ':' not in name,'出图包文件名无效。')
+            body=S.file(folder/name,64*1024**2).read_bytes()
+            need(_digest(body)==digest,'图纸打包前已变化，请重新出图。')
+            z.writestr(name,body)
+    if dest.stat().st_size>_ZIP_LIMIT:return None
+    # Check the flat ZIP exactly as a recipient will read it, before promoting either output.
+    with zipfile.ZipFile(dest) as z:
+        need(z.namelist()==sorted(names) and all(_digest(z.read(k))==v for k,v in names.items()),
+             '出图包回读不一致，请重新出图。')
+    return L.sha(S.file(dest,_ZIP_LIMIT))
 
 
 def _save(engine,args,sheets,pin,ticket):
@@ -1198,6 +1233,7 @@ def _save(engine,args,sheets,pin,ticket):
     serial=stamp.strftime('%Y%m%d-%H%M%S')+'-'+uuid4().hex[:8]
     dest=S.local(root/('CAD-'+label+'-'+serial))
     names={};pages=[]
+    archive=None;zip_sha=None;zip_warning=None
     pdf='A3-'+label+('图册' if book else '复核图')+'.pdf'
     dwg_ok=False;issue=None;size=0;wide=False
     with tempfile.TemporaryDirectory(prefix='.cad-',dir=root) as tmp:
@@ -1224,7 +1260,8 @@ def _save(engine,args,sheets,pin,ticket):
             if 'selected' in sheet:page['airway']=sheet['selected']
             if 'section_scale' in sheet:
                 page.update(inset_scale_denominator=sheet['section_scale'],measure_section_on='UG-03')
-            if 'normal_section' in sheet:page['normal_section']=sheet['normal_section']
+            for detail in ('normal_section','pit_section','longitudinal'):
+                if detail in sheet:page[detail]=sheet[detail]
             if args['dwg']:
                 try:
                     binary,check=plot.dwg(dict(sheet,mono=mono),raw)
@@ -1249,12 +1286,30 @@ def _save(engine,args,sheets,pin,ticket):
         wide=(wide or len(manifest_data)>3*1024**2 or len(names)>516 or size>128*1024**2 or
               sum(page['dxf']['entities'] for page in pages)>65000)
         need(S.tree(folder)==names,'出图写入校验未通过。')
+        # Keep the sealed directory usable on its own. Never put a ZIP inside its own file set.
+        publish=folder
+        if args.get('zip'):
+            archive_name=label+'-'+serial+'.zip'
+            packed=Path(tmp)/'review.zip'
+            if not wide:zip_sha=_review_archive(folder,names,packed)
+            if zip_sha:
+                publish=S.local(Path(tmp)/'package')
+                publish.mkdir()
+                folder.rename(publish/'图纸')
+                packed.rename(publish/archive_name)
+                expected={'图纸/'+k:v for k,v in names.items()}
+                expected[archive_name]=zip_sha
+                need(S.tree(publish)==expected,'出图包写入校验未通过。')
+                archive=str(dest/archive_name)
+            else:
+                zip_warning='本册超过离线复核容量，未生成 ZIP。图纸和清单已保留，可缩小范围后再打包。'
         # Account for long native conversion and project switches. Never promote stale outputs.
         _,again,confirmed=_load(engine,args)
         need(work==engine.work and again==pin and confirmed==ticket,'出图期间项目已变化，未发布，请重新预览。')
         need(S.local(root)==root and not dest.exists(),'请重新选择安全的工作区目录。')
-        folder.rename(dest)
-    return dict(ok=True,folder=str(dest),manifest=str(dest/book_index),manifest_sha256=names[book_index],
+        publish.rename(dest)
+        if archive:dest=dest/'图纸'
+    return dict(ok=True,zip=archive,zip_sha256=zip_sha,zip_warning=zip_warning,folder=str(dest),manifest=str(dest/book_index),manifest_sha256=names[book_index],
                 pdf=str(dest/pdf),csv=str(dest/csv_name) if csv_name else None,pages=len(pages),file=str(dest/pages[0]['drawing']) if not book else None,
                 dwg=str(dest/pages[0]['dwg']) if dwg_ok else None,warning=issue,
                 ticket=ticket,dwg_verified=dwg_ok,bytes=size,source_sha256=pin,review_oversize=wide)

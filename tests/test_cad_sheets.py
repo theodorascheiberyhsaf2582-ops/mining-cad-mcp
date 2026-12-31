@@ -228,7 +228,7 @@ class Publication(_Fixture):
             dxf = (folder / page["drawing"]).read_bytes()
             self.assertEqual(plot.compare(dxf), page["dxf"])
             self.assertGreater(page["dxf"]["types"]["TEXT"], 0)
-            self.assertEqual(page["dxf"]["units"], "m")
+            self.assertEqual(page["dxf"]["units"], "mm" if page["code"]=="RD-03" else "m")
         self.assertEqual(result["file"], None if args["book"] else str(folder/data["sheets"][0]["drawing"]))
         return result
 
@@ -344,7 +344,7 @@ class Publication(_Fixture):
         self.assertTrue(all((folder / r[-1]).is_file() for r in rows[1:]))
 
     def test_road_book(self):
-        self.assert_single_and_book("road", ["RD-01", "RD-02"], b"DESIGN_LINE")
+        self.assert_single_and_book("road", ["RD-01", "RD-02", "RD-03"], b"DESIGN_LINE")
 
     def test_recomputed_ticket_binds_geometry_options_and_workspace(self):
         pub = self.preview(self.args(), ["UG-02", "UG-01", "UG-03"])
@@ -386,7 +386,7 @@ class Publication(_Fixture):
         self.assertEqual(list(self.out.iterdir()), [])
 
     def test_partial_or_unverified_road_output_is_not_published(self):
-        pub = self.preview(self.args("road"), ["RD-01", "RD-02"])
+        pub = self.preview(self.args("road"), ["RD-01", "RD-02", "RD-03"])
         with patch.object(plot, "pdf", side_effect=OSError("mocked write failure")), self.assertRaises(OSError):
             self.call(pub)
         self.assertEqual(list(self.out.iterdir()), [])
@@ -395,7 +395,7 @@ class Publication(_Fixture):
         self.assertEqual(list(self.out.iterdir()), [])
 
     def test_unavailable_road_dwg_leaves_checked_dxf_and_pdf_only(self):
-        pub = self.preview(self.args("road", page=1), ["RD-01", "RD-02"])
+        pub = self.preview(self.args("road", page=1), ["RD-01", "RD-02", "RD-03"])
         self.convert.side_effect = subprocess.TimeoutExpired("mocked", 1)
         result = self.publish(dict(pub, dwg=True), ["RD-02"])
         self.convert.assert_called_once()

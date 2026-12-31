@@ -7,7 +7,7 @@ const body=fs.readFileSync(new URL('../skills/mining-cad/scripts/cad_sheet.js',i
 function setup(state={}){
   const pin='a'.repeat(64),workspace='a1';
   const g={name:'教学校核',view:'yunxiu',quick:{session:'初始',airway:8},sessions:['另案','初始'],roads:['路线']};
-  const home={cad_sheets:true,workspace_id:workspace,sessions:['无关','初始','另案'].map(session=>({session,no:4,revision:pin})),
+  const home={cad_sheets:true,cad_profiles:state.profiles!==false,workspace_id:workspace,sessions:['无关','初始','另案'].map(session=>({session,no:4,revision:pin})),
     roads:[{name:'路线',sha256:pin},{name:'另一条',sha256:pin}]};
   const ids={};
   const env={home,hub:{mode:()=>state.mode||'about'},snapshot:false,cadSheets:null,window:{MineReportHome:{records:g=>g.records||[]}},
@@ -71,7 +71,7 @@ test('map, station and longitudinal view choose their own route, index and page'
   for(const longitudinal of [true,false]){
     const {result}=setup({mode:'road',longitudinal,roadItem:{name:'路线',sha256:pin},index:13});
     assert.equal(result()[0].source.index,13);
-    assert.equal(result()[0].page,longitudinal?0:1);
+    assert.equal(result()[0].page,longitudinal?2:1);
   }
 });
 test('only identified teaching pits are listed and review drawings require an explicit selection',()=>{
@@ -88,4 +88,9 @@ test('only identified teaching pits are listed and review drawings require an ex
   assert.throws(()=>env.cadSheets.openReport({name:'示例',pin:'invalid'}),/报告成果页/);
   assert.throws(()=>env.cadSheets.openReport({name:'',pin}),/报告成果页/);
   assert.throws(()=>env.cadSheets.openReport(),/报告成果页/);
+});
+
+test('An older backend still opens the plan when no longitudinal sheet is advertised',()=>{
+  const {result}=setup({mode:'road',profiles:false,longitudinal:true,roadItem:{name:'路线',sha256:'a'.repeat(64)},index:13});
+  assert.equal(result()[0].page,0);
 });

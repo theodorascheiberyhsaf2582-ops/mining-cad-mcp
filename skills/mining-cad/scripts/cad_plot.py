@@ -186,6 +186,7 @@ _PREVIEW_POINTS=25000
 _PREVIEW_PATHS={
     'pit':frozenset('BENCH_CREST BENCH_TOE PIT_RIM ROAD_AXIS ROAD_EDGE SURFACE_LIMIT '
                     'CONTOUR PLANT_YARD MINERAL_BAND TURNING_PAD BUILDING CONVEYOR SILO STOCKPILE'.split()),
+    'pit_cut':frozenset('PIT_SEC_TERRAIN PIT_SEC_SLOPE PIT_SEC_BENCH PIT_SEC_ROAD PIT_SEC_FLOOR'.split()),
     'mine':frozenset('LEVEL_AXIS RAMP_AXIS FOCUS_AXIS DRIFT_BOUNDARY FOCUS_BOUNDARY'.split()),
     'section':frozenset(['SECTION_PROFILE']),
     'road':frozenset('TERRAIN_20M ALIGNMENT PAVEMENT_EDGE'.split()),
@@ -193,6 +194,7 @@ _PREVIEW_PATHS={
 }
 _PREVIEW_CENTRES={
     'pit':frozenset(),
+    'pit_cut':frozenset(),
     'mine':frozenset(['FOCUS_NODE','JUNCTION','VERTICAL']),
     'section':frozenset(['SECTION_POINT','SECTION_ORIGIN']),
     'road':frozenset(['SELECTED','OPEN_END']),
@@ -205,12 +207,14 @@ def _preview_measure(sheet,ops):
     code=sheet.get('code')
     if type(code) is not str:return None
     if code=='OP-01':kind='pit'
+    elif code=='OP-02':kind='pit_cut'
     elif code in ('UG-01','UG-02'):kind='mine'
     elif code=='UG-03':kind='section'
     elif code=='RD-01':kind='road'
     elif re.fullmatch(r'RD-02(?:-[0-9]{4,8})?',code):kind='cross'
     else:return None
     axes,unit={'section':(['U','V'],'局部坐标 / m'),
+               'pit_cut':(['E','Z'],'剖面 E、Z / m'),
                'cross':(['偏距','高程'],'偏距、高程 / m')}.get(kind,(['E','N'],'平面坐标 / m'))
     world=sheet.get('world')
     if (sheet.get('unit')!=unit or type(world) not in (tuple,list) or len(world)!=3 or
@@ -229,7 +233,12 @@ def _preview_measure(sheet,ops):
     grid=[o for o in ops if o['layer']=='GRID_TEXT' and o['type']=='text']
     labels=[o['value'] for o in grid if o['value'].endswith(' / m')]
     if sorted(labels)!=sorted(a+' / m' for a in axes):return None
-    for label,x,y in ((axes[1],14,39),(axes[0],r,260)):
+    if kind=='pit_cut':
+        cut=sheet.get('pit_section')
+        stamps=[o['value'] for o in ops if o['layer']=='PIT_SECTION_ID' and o['type']=='text']
+        if not (isinstance(cut,dict) and cut.get('north')==1000 and stamps==['N=1000 m'] and
+                (l,t,r,b)==(34,42,305,144)):return None
+    for label,x,y in ((axes[1],14,39),(axes[0],r,b+12 if kind=='pit_cut' else 260)):
         if not any(o['value']==label+' / m' and abs(o['x']-x)<1e-6 and abs(o['y']-y)<1e-6
                    for o in grid):return None
     # Recompute the coordinates printed at the bottom and left of the model grid.

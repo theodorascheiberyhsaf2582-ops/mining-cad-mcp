@@ -1923,9 +1923,18 @@
  #cadPrint{gap:12px;grid-template-columns:minmax(0,1fr) 234px}
  #dialog:has(#cadPrint) #dcontent{padding:10px 12px}
 }
+#csJump{display:none}
+@media(max-width:740px),(max-height:695px){
+ #dialog #dactions #csJump:not([hidden]){display:inline-flex;white-space:nowrap}
+}
+@media(max-width:360px){
+ #dialog:has(#cadPrint) #dactions:has(.left) button{padding-inline:5px}
+}
 @media(max-width:740px){
  #cadPrint{grid-template-columns:minmax(0,1fr);gap:5px}
- .cs-config{gap:9px}
+ .cs-config{gap:7px}
+ #dcontent .cs-config .field{grid-template-columns:4.2em minmax(0,1fr);align-items:center}
+ .cs-config .field small{white-space:nowrap}
  .cs-toolbar strong{font-size:14px}
  #csPaper{padding:5px;margin:6px 0;max-height:48dvh}
  #csImage{max-height:calc(48dvh - 12px)}

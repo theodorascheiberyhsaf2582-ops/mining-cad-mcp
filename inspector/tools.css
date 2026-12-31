@@ -1,4 +1,10 @@
 #objectBar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:12px;background:#10383d;color:#fff;padding:8px 10px 8px 16px;border-radius:12px;box-shadow:0 4px 20px #05292e38;width:max-content;max-width:calc(100% - 22px);font-size:13px}
+.kicker.profile #subject{overflow:hidden;text-overflow:ellipsis}
+.kicker.profile #paperScale{flex:none}
+@media(max-width:680px){
+ .kicker.profile span:not(#paperScale){display:none}
+ .kicker.profile{white-space:normal}
+}
 #objectText{overflow-wrap:anywhere}
 #objectText strong{display:block;color:#d9f6f1;font-size:12px;font-weight:500;margin-bottom:1px}
 #objectText b{font:600 14px var(--mono);color:#8df1dc}

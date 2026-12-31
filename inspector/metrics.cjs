@@ -30,7 +30,8 @@ module.exports=function inspector(c){
     if(!metric(model))return [];
     const out=[];
     for(const [index,item] of model.items.entries()){
-      if(!layers.has(item.layer)||!['LINE','LWPOLYLINE'].includes(item.kind))continue;
+      if(model.code==='OP-02'?(!c.pitLine(item.layer)||item.closed):!layers.has(item.layer))continue;
+      if(!['LINE','LWPOLYLINE'].includes(item.kind))continue;
       if(item.kind==='LINE'&&item.points?.length!==2)continue;
       const points=vertices(model,item);
       if(!points||points.length<2)continue;

@@ -10,10 +10,10 @@ const base={ok:true,ticket,manifest_sha256:digest,folder,pages:1,
   dwg:null,dwg_verified:false,csv:null,manifest:folder+'\\图纸清单.json'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const unesc=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
-function setup({native=false,result={},write,report=false,vectors=undefined}={}){
+function setup({native=false,result={},write,pack=false,report=false,vectors=undefined,displayCode=''}={}){
   const events=new Map();
   const dialog={open:true,addEventListener(k,fn){events.set(k,fn);},
-    removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k);},events},calls=[],home={cad_sheets:true,cad_vectors:vectors!==undefined,workspace_id:'lab',roads:[{name:'R',sha256:pin}]};
+    removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k);},events},calls=[],home={cad_sheets:true,cad_zip:pack,cad_vectors:vectors!==undefined,workspace_id:'lab',roads:[{name:'R',sha256:pin}]};
   const selection={selectAllChildren(n){this.node=n;},toString(){return this.node?.textContent??'';}};
   const fixture={calls,home,selection,dialog,async done(){await this.promise;}};
   const content={scrollTop:0};
@@ -45,7 +45,7 @@ function setup({native=false,result={},write,report=false,vectors=undefined}={})
       assert.equal(args.task,'preview');
       const batch=args.source.batch;
       return {ok:true,mode:args.source.type,mono:args.mono,page:args.page,ticket,preview:'iVBORw0KGgoA',
-        vectors,ratio:'1 : 100',pages:[{code:'RD-02',title:'第一张'},{code:'RD-02-0002',title:'第二张'}],
+        vectors,ratio:'1 : 100',pages:[{code:'RD-02',title:'第一张'},{code:displayCode||'RD-02-0002',title:'第二张'}],
         pending_book:{total:102,size:50,volumes:3,batch}};
     }};
   vm.runInNewContext(code,env);
@@ -238,7 +238,7 @@ test('zoom controls retain keyboard navigation without intercepting selects or t
   assert.equal(n.csPage.selectedIndex,0);
 });
 
-const reader={sha256:'2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772',
+const reader={sha256:'c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658',
   path:'盘符\\安装目录 & <示例>\\cad_review.html'};
 test('A native review click only reveals the fixed offline reader for this export and workspace',async()=>{
   const app=setup({native:true,result:{inspector:reader}});await app.publish();
@@ -434,4 +434,63 @@ test('Escape from the footer exits measuring before closing and releases the dia
   assert.ok(app.dialog.events.has('keydown'));
   app.dialog.open=false;app.dialog.events.get('close')();
   assert.equal(app.dialog.events.size,0);
+});
+
+test('The ZIP choice applies only to explicit publication. A review path never becomes part of a request',async()=>{
+  const result={zip:folder+'.zip',zip_sha256:'1'.repeat(64),
+    inspector:{...reader,path:'测试盘\\inspector\\mining-cad-inspector-zip.html'}};
+  for(const native of [false,true]){
+    const app=setup({pack:true,native,result});await app.done();
+    const n=app.nodes;
+    assert.ok(n.csZip&&!n.csZip.checked);
+    n.csZip.checked=true;n.csZip.onchange();
+    assert.match(n.csFormat.textContent,/ZIP/);
+    n.csBook.checked=true;n.csBook.onchange();
+    assert.ok(n.csDwg.disabled&&n.csZip.checked);
+    await app.publish();
+    assert.ok(!('zip' in app.calls[0].args));
+    const args=app.calls[1].args;
+    assert.equal(args.zip,true);
+    assert.equal(args.book,true);
+    assert.ok(!JSON.stringify(args).includes(folder));
+    assert.ok(!app.html.includes('<脚本>'));
+    assert.equal(app.nodes.csInspector.textContent,result.inspector.path);
+    assert.equal(app.nodes.csZipDigest.textContent,result.zip_sha256);
+    await app.nodes.csZipPathCopy.onclick();
+    assert.equal(app.selection.toString(),result.zip);
+  }
+});
+
+test('Old hosts omit packing, and an over-limit output still shows the normal files',async()=>{
+  for(const pack of [false,true]){
+    const app=setup({pack,result:{zip_warning:'未生成 ZIP，已保留图纸。'}});
+    await app.done();
+    assert.equal(!!app.nodes.csZip,pack);
+    await app.publish();
+    assert.ok(!('zip' in app.calls[1].args));
+    assert.ok(!app.nodes.csZipPath&&!app.nodes.csZipDigest);
+    assert.ok(app.nodes.csDir&&app.nodes.csPdfPath);
+    assert.match(app.html,/已保留图纸/);
+  }
+});
+
+test('Main focus fits the axes and headings of the pit section and station profile',async()=>{
+  for(const displayCode of ['OP-02','RD-03']){
+    const app=setup({displayCode,pack:true});await app.done();
+    const n=app.nodes,view=viewport(app);
+    if(displayCode==='RD-03')assert.match(n.csInfo.textContent,/^不支持量距/);
+    let at=null;
+    n.csOutput.scrollIntoView=o=>{at=o.block};
+    n.csJump.onclick();assert.equal(at,'center');assert.equal(app.focus,n.csBook);
+    n.csBook.parentElement.hidden=true;n.csJump.onclick();assert.equal(app.focus,n.csDwg);
+    n.csZip.checked=true;n.csZip.onchange();assert.match(n.csJump.textContent,/ZIP/);
+    n.csFocus.onclick();assert.ok(n.csJump.hidden);
+    n.csRegions.onclick({target:{closest:()=>({dataset:{region:'main'}})}});
+    const a=n.csImage.getBoundingClientRect();
+    assert.ok(view.factor>1);
+    const bottom=displayCode==='OP-02'?160:187;
+    assert.ok(a.left+12*a.width/420>=0&&a.left+311*a.width/420<=n.csPaper.clientWidth);
+    assert.ok(a.top+33*a.height/297>=0&&a.top+bottom*a.height/297<=n.csPaper.clientHeight);
+    n.csReturn.onclick();assert.ok(!n.csJump.hidden);
+  }
 });

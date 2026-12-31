@@ -2123,7 +2123,7 @@ function more(){
     (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
   const navigation=hub?.navEnabled?option('pageMode',hub.independent()?'layers':'sync','页面联动',
     hub.independent()?'本窗口独立浏览 · 设置跟随':'跟随工作区 · 设置独立浏览'):'';
-  const drawings=cadSheets?.available(home.projects?.find(g=>g.name===hub?.current()))?option('pc-cad-sheet','doc','CAD 出图','预览 A3 图纸、量距与复核，导出 DXF、PDF 和 DWG'):'';
+  const drawings=cadSheets?.available(home.projects?.find(g=>g.name===hub?.current()))?option('pc-cad-sheet','doc','CAD 出图','平面、剖面与纵横断面，导出 DXF、PDF 和 DWG'):'';
   modal('工作区与工具',navigation+drawings+option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用方案')+planning+
     (dualTeaching()?option('pc-lessons','book','教学项目','露天采场与运输道路 · 地下井巷与通风网络'):
     option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度'))+

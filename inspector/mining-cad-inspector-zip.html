@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-xqE46Pa3xysonZEjqoGo8ZF87QZnxuueAjiCBjky6Uo='; script-src 'sha256-xM8lQjYW6+DAnt8w+Tks3jlRHwMON7OqoNFhLefHiro='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'; form-action 'none'; style-src 'sha256-U4pHBe/N2HqV/msnr54rQGDC3y6EoLoJ3w96HVdDJDQ='; script-src 'sha256-wAPYPIFXbUcyqcWiLTISl6KfHoJHl/JQblfuTMv5AcM='">
 <title>矿山工作台 · CAD 图册复核与 ZIP 选图</title>
 <style>*{box-sizing:border-box}
 :root{--bg:#e6eeef;--ink:#172f36;--gray:#60757a;--edge:#d9e4e4;--mint:#08786c;--pale:#e1f4ef;--faint:#f5f9f9;--nav:#0c3035;--gold:#f3bb75;--mono:"Cascadia Mono",Consolas,monospace;--rail:247px}
@@ -332,6 +332,12 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
 }
 
 #objectBar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:12px;background:#10383d;color:#fff;padding:8px 10px 8px 16px;border-radius:12px;box-shadow:0 4px 20px #05292e38;width:max-content;max-width:calc(100% - 22px);font-size:13px}
+.kicker.profile #subject{overflow:hidden;text-overflow:ellipsis}
+.kicker.profile #paperScale{flex:none}
+@media(max-width:680px){
+ .kicker.profile span:not(#paperScale){display:none}
+ .kicker.profile{white-space:normal}
+}
 #objectText{overflow-wrap:anywhere}
 #objectText strong{display:block;color:#d9f6f1;font-size:12px;font-weight:500;margin-bottom:1px}
 #objectText b{font:600 14px var(--mono);color:#8df1dc}
@@ -824,6 +830,9 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   const openRail=matchMedia('(max-width:880px)');
   const board=$('board'),paper=$('paper'),art=$('art'),overlay=$('overlay');
   const layerText={
+    PIT_SEC_TERRAIN:'外围地表',PIT_SEC_SLOPE:'台阶坡面',PIT_SEC_BENCH:'平台与采场上缘',PIT_SEC_ROAD:'螺旋坡道路基',
+    PIT_SEC_FLOOR:'坑底与接坡',PIT_SECTION_ID:'剖切位置',PIT_SECTION_WARN:'缺口与孤立触点',PIT_LOCATOR:'剖面位置图',
+    PIT_TICK:'高程刻度',PIT_DIRECTION:'剖切方向',PROFILE_GROUND:'中桩原地面',PROFILE_VALUE:'当前中桩读数',PROFILE_SCALE:'横纵比例',
     ANCHOR:'标记点',ALIGNMENT:'路线中线',CENTER:'中桩',CENTER_LINE:'中桩轴线',DESIGN_LINE:'设计线',DESIGN_VERTEX:'设计顶点',
     ENDPOINT:'端点',EXISTING_GROUND:'原地面',GAP_LINE:'端部高差',GAP_POINT:'高差标记',BENCH_CREST:'台阶坡顶线',BENCH_TOE:'台阶坡脚线',
     BUILDING:'建筑',CONTOUR:'等高线',CONTOUR_TEXT:'等高线标高',CONVEYOR:'输送设施',LEVEL_LABELS:'台阶标高',MINERAL_BAND:'矿化带',
@@ -846,7 +855,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     s.hidden=new Set();
     s.layers=new Map();
     for(const o of s.model.items){
-      if(!s.layers.has(o.layer))s.layers.set(o.layer,{key:o.layer,cat:c.category(o.layer),color:o.color,count:0});
+      if(!s.layers.has(o.layer))s.layers.set(o.layer,{key:o.layer,cat:c.category(o.layer,s.code),color:o.color,count:0});
       s.layers.get(o.layer).count++;
     }
   }
@@ -942,7 +951,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       const b=make('button'),mark=make('span',undefined,'ico'),text=make('span'),extra=make('span',undefined,'extra');
       attr(b,'aria-current',idx===i);b.dataset.code=r.code;
       mark.append(icon(r.symbol));
-      extra.append(make('i',r.code),make('span',q&&item.hits.length?item.hits.length+' 处标注':r.subject+' · '+c.ratio(r)));
+      extra.append(make('i',r.code),make('span',q&&item.hits.length?item.hits.length+' 处标注':
+        r.code==='RD-03'?r.stationLabel:r.subject+' · '+c.ratio(r)));
       text.append(make('b',r.short),extra);b.append(mark,text);
       b.title=r.code+' · '+r.title;
       b.onclick=()=>{if(!q&&i===idx){rail(false);board.focus({preventScroll:true});return}select(i,item.hits)};el.append(b);
@@ -962,6 +972,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     $('matches').hidden=true;
     put('title',s.title);put('code',s.code);put('subject',s.project);
     put('project','A3 横向');put('paperScale',c.ratio(s));
+    $('paperScale').title=c.ratio(s);
+    $('paperScale').parentElement.classList.toggle('profile',s.code==='RD-03');
     $('previous').disabled=$('next').disabled=sheets.length<2;
     $('previous').parentElement.hidden=sheets.length<2;
     $('title').title=s.title;
@@ -969,7 +981,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     put('counter',String(i+1).padStart(2,'0')+' / '+String(sheets.length).padStart(2,'0'));
     document.title=s.code+' · '+s.title+' | 矿山工作台';
     attr(paper,'aria-label',s.title+' · '+s.project);$('measure').disabled=!s.model.box;
-    $('measure').title=s.model.box?'量距（M）':'原图为纸面毫米，不能测量模型距离';
+    $('measure').title=s.model.box?'量距（M）':s.code==='RD-03'?'横纵比例分别标注，不能测量模型距离':'原图为纸面毫米，不能测量模型距离';
     $('map').disabled=!s.model.box;
     nodes=s.model.items.map(draw);
     const fragment=document.createDocumentFragment();
@@ -996,12 +1008,21 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       if(start>=0)while(rows[start+4+4*n]?.v===String(n+1).padStart(2,'0')&&
           rows.slice(start+5+4*n,start+8+4*n).every(r=>/^-?[0-9.]+$/.test(r.v)))n++;
       if(n){field('级别',5,'首级坡顶',' m');field('级别',2+4*n,'末级坡脚',' m');field('级别',7,'首级高差',' m')}
+    }else if(s.code==='OP-02'){
+      const k=s.model.items.findIndex(t=>t.layer==='PIT_SECTION_ID'&&t.kind==='TEXT');
+      selected.push({k,label:'剖切位置',value:s.model.items[k].value});
+      field('水平跨度');field('高程范围');field('交线 / 线段');field('缺口 / 孤立触点',1,'缺口 / 触点');
     }else if(s.code==='UG-03'){
       field('水平全宽');field('竖向全高');field('轮廓面积');
     }else if(s.code.startsWith('UG-')){
       field('水平投影长');field('轴线实长');field('起点至终点坡度',1,'起终点坡度');
     }else if(s.code==='RD-01'){
       field('桩号差');field('已建横断面',1,'已建断面',' 处');field('待核断面',1,'待核断面',' 处');
+    }else if(s.code==='RD-03'){
+      const labels=['当前桩号','断面序号','设计高程','原地面高程','地面减设计'];
+      const readings=s.model.items.map((t,k)=>({t,k})).filter(({t})=>t.layer==='PROFILE_VALUE'&&t.kind==='TEXT')
+        .sort((a,b)=>a.t.points[0][1]-b.t.points[0][1]);
+      readings.forEach(({t,k},i)=>selected.push({k,label:labels[i],value:t.value+(i>=2&&t.value!=='缺测'?' m':'')}));
     }else if(s.code.startsWith('RD-02')){
       field('中桩高程 / m',1,'中桩高程',' m');field('高差 ΔZ',1,'左侧端点高差',' m');field('高差 ΔZ',2,'右侧端点高差',' m');
     }else{
@@ -1161,7 +1182,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     board.classList.toggle('measuring',measuring);
     $('desk').classList.toggle('inTool',measuring);
     $('strip').hidden=$('frameNote').hidden=!measuring;
-    put('frameNote',s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
+    put('frameNote',s.code==='OP-02'?'主图 E、Z 等比 · 仅吸附剖面交线顶点':
+      s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
     pressed('pan',!measuring);pressed('measure',measuring);
     // The mobile facts panel changes the board bounds before ResizeObserver runs.
     if(board.clientWidth!==width||board.clientHeight!==height)resize();
@@ -1498,7 +1520,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
             '主图坐标范围异常');
       box=[...a,...c];
     }
-    return {items,box,view,scale,unit:audit.units};
+    return {items,box,view,scale,unit:audit.units,code:sheet.code};
   }
   const inside=([x,y],box)=>box&&x>=box[0]&&y>=box[1]&&x<=box[2]&&y<=box[3];
   function world(m,p){
@@ -1553,9 +1575,16 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     }
     return result;
   }
-  function category(layer){
+  function category(layer,code){
     const s=layer.replace(/^FILL_/,'');
-    if(/^(PAPER|FRAME|TITLE|NOTES|SCALE|NORTH|GRID_BORDER)$/.test(s))return 'base';
+    if(code==='RD-03'){
+      if(s==='PROFILE_TRACE'||s==='PROFILE_GROUND')return 'model';
+      if(s==='PROFILE_SELECTED')return 'focus';
+      if(s==='PROFILE_SCALE')return 'base';
+    }
+    if(/^(PAPER|FRAME|TITLE|NOTES|SCALE|NORTH|GRID_BORDER|PIT_SECTION_ID)$/.test(s))return 'base';
+    if(/^PIT_LOCATOR/.test(s))return 'panel';
+    if(/^PIT_(?:DIRECTION|TICK|SECTION_WARN)$/.test(s))return 'text';
     if(/^(LEGEND|TABLE|PANEL|SUMMARY|STATION_|INSET_|PROFILE_|SECTION_TABLE)/.test(s))return 'panel';
     if(/^(GRID|TERRAIN|CONTOUR|SURFACE_LIMIT|EXISTING_GROUND|BOUNDARY)/.test(s))return 'terrain';
     if(/^(DIM|LABEL|LEADER|LEVEL_LABELS|SECTION_LABEL|BLOCK_TEXT|STA_MARK)/.test(s))return 'text';
@@ -1563,11 +1592,21 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(/^(BUILDING|CONVEYOR|SILO|PLANT|MINERAL|STOCKPILE|TURNING|ACCESS|ROAD|DESIGN_VERTEX)/.test(s))return 'features';
     return 'model';
   }
+  const pitLine=layer=>/^PIT_SEC_(?:TERRAIN|SLOPE|BENCH|ROAD|FLOOR)$/.test(layer);
+  // A plan inset uses a separate projection. Only the E/Z frame identifies the cut.
+  function pitFrame(m){
+    const labels=m.items.filter(t=>t.kind==='TEXT'&&t.layer==='PIT_SECTION_ID');
+    const axes=m.items.filter(t=>t.kind==='TEXT'&&t.layer==='GRID_TEXT'&&/\/\s*m$/.test(t.value));
+    const at=(t,value,x,y)=>t.value===value&&Math.abs(t.points[0][0]-x)<1e-5&&Math.abs(t.points[0][1]-y)<1e-5;
+    return m.unit==='m'&&m.box?.join(',')==='34,42,305,144'&&labels.length===1&&at(labels[0],'N=1000 m',307,26.2)&&
+      axes.length===2&&axes.some(t=>at(t,'Z / m',14,39))&&axes.some(t=>at(t,'E / m',305,156));
+  }
   function references(model){
     const points=[];
     const eligible=/^(BENCH_CREST|BENCH_TOE|PIT_RIM|SURFACE_LIMIT|ROAD_AXIS|ROAD_EDGE|BUILDING|CONVEYOR|SILO|PLANT_YARD|STOCKPILE|TURNING_PAD|LEVEL_AXIS|RAMP_AXIS|DRIFT_BOUNDARY|FOCUS_AXIS|FOCUS_BOUNDARY|FOCUS_NODE|JUNCTION|VERTICAL|SECTION_PROFILE|SECTION_POINT|SECTION_ORIGIN|ALIGNMENT|PAVEMENT_EDGE|SELECTED|OPEN_END|DESIGN_LINE|DESIGN_VERTEX|CENTER|ENDPOINT|EXISTING_GROUND|GAP_POINT)$/;
     if(model.box)for(const it of model.items){
-      if(!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH')continue;
+      if(model.code==='OP-02'?(!pitLine(it.layer)||it.closed||!['LINE','LWPOLYLINE'].includes(it.kind)):
+        (!eligible.test(it.layer)||it.kind==='TEXT'||it.kind==='HATCH'))continue;
       // A vertical shaft is a point. Its two crosshair strokes have a paper-space size.
       if(it.layer==='VERTICAL'&&it.kind!=='CIRCLE')continue;
       for(const p of it.points)if(inside(p,model.box))points.push({p,layer:it.layer});
@@ -1588,8 +1627,15 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     const next=refs.map(r=>!r.layer||!hidden.has(r.layer)?r:snap(r.p,points,.0000011,hidden));
     return next.every(Boolean)?next:[];
   }
-  function ratio(s){return s.ratio?'1 : '+s.ratio:'图面毫米'}
-  function axes(code){return code==='UG-03'?['U','V']:code.startsWith('RD-02')?['偏距','高程']:['E','N']}
+  function ratio(s){
+    if(s.code==='RD-03')return '横 1 : '+s.longitudinal.horizontal+' · 纵 1 : '+s.longitudinal.vertical;
+    return s.ratio?'1 : '+s.ratio:'图面毫米';
+  }
+  function axes(code){
+    if(code==='OP-02')return ['E','Z'];
+    if(code==='RD-03')return ['桩号','高程'];
+    return code==='UG-03'?['U','V']:code.startsWith('RD-02')?['偏距','高程']:['E','N'];
+  }
   const displays=[false,true].map(useGrouping=>new Intl.NumberFormat('en-US',
     {useGrouping,minimumFractionDigits:3,maximumFractionDigits:3}));
   function metres(value,group=false){
@@ -1598,7 +1644,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(n!==0&&Math.abs(n)<.0005)return n.toPrecision(3);
     return displays[Number(group)].format(n===0?0:n);
   }
-  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside};
+  return {metres,check,sha,geometry,world,paper,distance,normalize,find,category,references,snap,reattach,ratio,axes,inside,pitLine,pitFrame};
 })(),api=>(function intake(api,reader){
   'use strict';
   const {c,current,load,toast,rail,files}=api,loader=reader(c);
@@ -1771,13 +1817,15 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     $('pan').setAttribute('aria-pressed','false');pick.setAttribute('aria-pressed','true');
     bar.hidden=false;
     $('frameNote').hidden=false;
-    put($('frameNote'),page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
+    put($('frameNote'),page.code==='OP-02'?'仅主图剖面交线 · E、Z 等比':
+      page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
     reset();ctx.resize();$('board').focus({preventScroll:true});
   }
   function label(row){
     if(row.kind==='perimeter')return '周长';
     if(row.kind==='pair')return '两点距离';
     if(row.layer==='ALIGNMENT')return '中线折线长';
+    if(row.code==='OP-02')return '剖面线长';
     if(row.code==='UG-03'||row.code.startsWith('RD-02'))return '断面线长';
     return '投影长度';
   }
@@ -2040,7 +2088,8 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     if(!metric(model))return [];
     const out=[];
     for(const [index,item] of model.items.entries()){
-      if(!layers.has(item.layer)||!['LINE','LWPOLYLINE'].includes(item.kind))continue;
+      if(model.code==='OP-02'?(!c.pitLine(item.layer)||item.closed):!layers.has(item.layer))continue;
+      if(!['LINE','LWPOLYLINE'].includes(item.kind))continue;
       if(item.kind==='LINE'&&item.points?.length!==2)continue;
       const points=vertices(model,item);
       if(!points||points.length<2)continue;
@@ -2325,6 +2374,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   const ensure=(ok,msg)=>{if(!ok)throw new TypeError(msg)};
   const describe=r=>r.layer?'捕捉 '+layerTitle(r.layer):'自由选点';
   function context(page,item){
+    if(page.code==='OP-02')return '采场剖面 E、Z 坐标 · N=1000 m';
     if(item.layer==='ALIGNMENT')return '路线中线二维折线长，与首尾桩号差分开读取';
     if(page.code.startsWith('RD-02'))return '偏距与高程断面内的二维读数';
     if(page.code==='UG-03')return '巷道局部 U、V 坐标';
@@ -2332,6 +2382,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     return '平面投影';
   }
   function entity(page,item){
+    if(page.code==='OP-02'&&(!c.pitLine(item.layer)||item.closed))return null;
     const a=meters.measure(page.model,item);
     if(!a.start||!a.end||a.vertices<2||!Number.isFinite(a.length)||a.length<=0)return null;
     const kind=a.closed?'perimeter':'line';
@@ -2670,6 +2721,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
   };
   function validate(s){
     const m=s.model;
+    requireThat(s.code!=='RD-03','纵断面横纵比例分别标注，不支持等比叠图。');
     requireThat(m?.unit==='m'&&m.box?.length===4&&m.box.every(Number.isFinite)&&
       m.box[2]>m.box[0]&&m.box[3]>m.box[1]&&m.scale>0&&Number.isFinite(m.scale)&&
       Number.isFinite(m.view?.cx)&&Number.isFinite(m.view?.cy)&&Array.isArray(m.items),
@@ -2743,7 +2795,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     const declarations=notes.map(t=>t.value.trim().replace(/\s+/g,' '));
     const plane=declarations.some(t=>/^平面基准[ :：=＝]/.test(t))&&fields.get('平面基准');
     const frame=expected=>requireThat(title.includes(expected)&&
-      title.every(t=>!(/^(?:平面坐标|局部坐标|偏距、高程)\//.test(t))||t===expected),
+      title.every(t=>!(/^(?:平面坐标|局部坐标|偏距、高程|剖面E、Z|桩号、高程)\//.test(t))||t===expected),
       '图签中的坐标轴和米制单位缺失或相互冲突。');
     // Pair fields by their printed row so file order is immaterial.
     function field(items,key){
@@ -2774,6 +2826,12 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       frame('平面坐标/m');
       requireThat(plane,'无法确认井巷图的平面基准。');
       return {airway:ids[0],basis:plane};
+    }
+    if(code==='OP-02'){
+      frame('剖面E、Z/m');
+      requireThat(c.pitFrame(m)&&declarations.some(t=>t.startsWith('局部教学坐标，单位为米。')),
+        '无法核对剖切位置或局部 E、Z 坐标。');
+      return {basis:'局部教学坐标 E、Z · N=1000 m'};
     }
     if(code==='OP-01'||code==='RD-01'){
       frame('平面坐标/m');
@@ -3276,7 +3334,7 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
       &&Array.isArray(m.sheets)&&integer(m.sheets.length,1,512)&&typeof m.monochrome==='boolean',
           '请使用工作台导出的 A3 复核图清单。');
     const allowed={
-      pit:/^OP-01$/,mine:/^UG-0[123]$/,road:/^RD-0[12](?:-\d{4,8})?$/,
+      pit:/^OP-0[12]$/,mine:/^UG-0[123]$/,road:/^(?:RD-0[13]|RD-02(?:-\d{4,8})?)$/,
       report:/^(?:P01|A–A′|[LBM]\d{2,3})$/
     };
     const kind=m.source.type;
@@ -3300,10 +3358,33 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
         label(row.title,256)&&obj(row.dxf)&&obj(row.dxf.types)&&integer(row.dxf.entities,1,120001)&&
         integer(row.dxf.layers,1,512)&&Number.isFinite(row.dxf.view_height)&&row.dxf.view_height>0,
         '第 '+(i+1)+' 页的图签、图号或实体信息无效。');
-      const mm=kind==='report';
-      check(mm?row.dxf.units==='mm'&&row.ratio==='按原图签':
+      const profile=row.code==='RD-03',mm=kind==='report'||profile;
+      check(mm?row.dxf.units==='mm'&&row.ratio===(profile?'横纵见图内':'按原图签'):
             row.dxf.units==='m'&&typeof row.ratio==='string'&&/^1\s*:\s*\d+(?:\.\d+)?$/.test(row.ratio),
             '图纸单位与图签不一致。');
+      check(own(row,'pit_section')===(row.code==='OP-02')&&own(row,'longitudinal')===profile,
+        '剖面或纵断面数据与图号不符。');
+      if(row.code==='OP-02'){
+        const q=row.pit_section;
+        check(row.coordinate_basis==='剖面 E、Z / m'&&obj(q)&&q.north===1000&&q.layers===14&&
+          [q.east_min,q.east_max,q.z_min,q.z_max].every(Number.isFinite)&&q.east_min<q.east_max&&q.z_min<=q.z_max&&
+          integer(q.segments,1,550000)&&integer(q.gaps,0,65000)&&integer(q.touches,0,65000),
+          '采场剖面的坐标、范围或统计数据无效。');
+      }
+      if(profile){
+        const q=row.longitudinal;
+        check(!series&&!own(m.source,'batch')&&!own(row,'world')&&!own(row,'cross')&&
+          row.coordinate_basis==='桩号、高程 / m'&&obj(q)&&q.index===m.source.index&&row.station===q.station&&
+          integer(q.stations,2,550000)&&integer(q.index,0,q.stations-1)&&integer(q.ground_count,0,q.stations)&&
+          [q.start,q.end,q.station,q.design].every(v=>Number.isFinite(v)&&Math.abs(v)<1e10)&&q.start<q.end&&
+          (q.index===0?q.station===q.start:q.station>q.start)&&(q.index===q.stations-1?q.station===q.end:q.station<q.end)&&
+          [q.horizontal,q.vertical].every(v=>Number.isFinite(v)&&v>=1&&v<=1e12)&&
+          (q.ground===null?q.difference===null&&q.ground_count<q.stations:
+            Number.isFinite(q.ground)&&Math.abs(q.ground)<1e10&&q.ground_count>0&&q.difference===q.ground-q.design),
+          '纵断面的桩号、断面序号、比例或中桩读数无效。');
+        const cross=m.sheets.find(t=>t?.code==='RD-02');
+        check(!cross||cross.station===q.station&&cross.cross?.index===q.index,'横断面与纵断面的当前中桩不一致。');
+      }
       check(series?/^RD-02-\d{4,8}$/.test(row.code)&&Number.isFinite(row.station)&&obj(row.cross)&&
             (i===0||row.station>m.sheets[i-1].station):!/^RD-02-/.test(row.code),
             '图纸顺序或桩号不符。');
@@ -3326,8 +3407,77 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     check(entities<=65000,'浏览器版最多同时查看 65,000 个图元，请分卷或单张导出。');
     return names;
   }
+  const near=(a,b)=>Math.abs(a-b)<1e-5;
+  const texts=(m,layer)=>m.items.filter(t=>t.layer===layer&&t.kind==='TEXT');
+  function checkPit(m,q){
+    check(c.pitFrame(m),'采场剖面的坐标框、E/Z 轴或剖切位置不一致。');
+    const paths=m.items.filter(t=>t.layer.startsWith('PIT_SEC_'));
+    const invalid='采场交线图层、方向或坐标范围与清单不一致。';
+    check(paths.length>=q.layers&&new Set(paths.map(t=>t.layer)).size===5,invalid);
+    let z0=Infinity,z1=-Infinity,n=0,gaps=0,end;
+    for(const path of paths.sort((a,b)=>a.points[0][0]-b.points[0][0])){
+      check(c.pitLine(path.layer)&&!path.closed&&['LINE','LWPOLYLINE'].includes(path.kind),invalid);
+      n+=path.points.length-1;
+      for(const [i,p] of path.points.entries()){
+        const xy=c.world(m,p);
+        check(xy&&(!end||xy[0]>=end[0]&&(!i||xy[0]>end[0])),invalid);
+        if(!end)check(near(xy[0],q.east_min),invalid);
+        else if(!i&&(xy[0]!==end[0]||xy[1]!==end[1]))gaps++;
+        z0=Math.min(z0,xy[1]);z1=Math.max(z1,xy[1]);end=xy;
+      }
+    }
+    check(near(end[0],q.east_max)&&near(z0,q.z_min)&&near(z1,q.z_max)&&n===q.segments,invalid);
+    const table=texts(m,'TABLE_TEXT').map(t=>t.value);
+    const ticks=m.items.filter(t=>t.layer==='PIT_SECTION_WARN'&&t.kind==='LINE');
+    check(gaps===q.gaps&&ticks.length===2*(gaps+q.touches)&&table.includes(q.layers+' 层')&&
+      table.includes(paths.length+' 条 / '+n+' 段')&&table.includes(gaps+' 处 / '+q.touches+' 点'),
+      '剖面的图层、线段、缺口或孤立触点统计不一致。');
+  }
+  // The exporter rounds decimal stations half up, but binary heights to nearest even.
+  function stationLabel(s){
+    const [a,b='']=String(Math.abs(s)<.0005?0:Math.abs(s)).split('.');
+    const mm=String(Number(a+b.padEnd(3,'0').slice(0,3))+Number(b[3]>='5')).padStart(7,'0');
+    return (s<0?'-K':'K')+mm.slice(0,-6)+'+'+mm.slice(-6,-3)+'.'+mm.slice(-3);
+  }
+  function reading(v,signed=false){
+    if(v===null)return '缺测';
+    if(Math.abs(v)<.0005)return '0.000';
+    // Exact binary halfway cases are odd multiples of 1/16 m.
+    if(Math.abs(v)*16%4===1)v=Math.trunc(v*1000)/1000;
+    return (signed&&v>0?'+':'')+v.toFixed(3);
+  }
+  function checkProfile(m,q){
+    const label=stationLabel(q.station),selected=texts(m,'PROFILE_SELECTED');
+    const values=texts(m,'PROFILE_VALUE').sort((a,b)=>a.points[0][1]-b.points[0][1]);
+    const expected=[label,String(q.index+1),reading(q.design),reading(q.ground),reading(q.difference,true)];
+    check(!m.box&&m.unit==='mm'&&selected.length===1&&selected[0].value===label&&values.length===5&&
+      values.every((t,i)=>t.value===expected[i]&&(!i||t.points[0][1]>values[i-1].points[0][1])),
+      '纵断面图中的当前桩、序号、高程或高差与清单不一致。');
+    const scale=texts(m,'PROFILE_SCALE').map(t=>t.value);
+    check(scale.length===2&&scale.includes('横向  1 : '+q.horizontal)&&scale.includes('纵向  1 : '+q.vertical),
+      '纵断面横纵比例与清单不一致。');
+    const lines=layer=>m.items.filter(t=>t.layer===layer&&['LINE','LWPOLYLINE'].includes(t.kind)&&!t.closed);
+    const design=lines('PROFILE_TRACE'),marker=lines('PROFILE_SELECTED');
+    const x=s=>170+((s-q.start)-(q.end-q.start)/2)*1000/q.horizontal;
+    const xy=design[0]?.points;
+    check(design.length===1&&xy.length===q.stations&&near(xy[0][0],x(q.start))&&near(xy.at(-1)[0],x(q.end))&&
+      near(xy[q.index][0],x(q.station))&&near(selected[0].points[0][0],x(q.station))&&
+      near(selected[0].points[0][1],50)&&marker.length===1&&
+      marker[0].points.every(p=>near(p[0],x(q.station)))&&
+      m.items.reduce((n,t)=>t.layer==='PROFILE_GROUND'?n+t.points.length:n,0)===q.ground_count,
+      '纵断面设计线、中桩标线或地面读数数量不符。');
+  }
   function checkedIdentity(model,row,m){
     let airway;
+    if(row.code==='OP-02'||row.code==='RD-03'){
+      const title=texts(model,'TITLE');
+      for(const [x,value] of [[365,row.coordinate_basis],[357.8,row.ratio]]){
+        const field=title.filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],259.7));
+        check(field.length===1&&field[0].value===value,'图签坐标单位或比例与清单不符。');
+      }
+      if(row.code==='OP-02')checkPit(model,row.pit_section);
+      else checkProfile(model,row.longitudinal);
+    }
     if(m.source.type==='mine'){
       const ids=model.items.filter(t=>t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))
         .map(t=>Number(/^V(\d+)/.exec(t.value)[1]));
@@ -3387,6 +3537,14 @@ dialog::backdrop{background:#092d37a3;backdrop-filter:blur(3px)}
     else if(isCross)caption='偏距与高程等比显示，端点高差为原地面高程减设计高程。';
     else if(s.code==='UG-03')caption='本图使用局部 U、V 坐标，模型空间按米量距。';
     else if(s.code==='OP-01')caption='坐标单位为米，主图边界以坐标网外框为准。';
+    else if(s.code==='OP-02')caption='N=1000 m，横轴东坐标 E，纵轴高程 Z。仅主图等比，左下位置图供定位。';
+    else if(s.code==='RD-03'){
+      const q=s.longitudinal,station=stationLabel(q.station);
+      const height=v=>reading(v)+(v===null?'':' m');
+      caption=station+' · 第 '+(q.index+1)+' 断面 · 设计 '+height(q.design)+' · 地面 '+height(q.ground)+
+        ' · 地面减设计 '+reading(q.difference,true)+(q.difference===null?'':' m')+'。横纵分别定标，不支持模型量距和等比叠图。';
+      return {subject,short,title,symbol,caption,longitudinal:q,stationLabel:station};
+    }
     return {subject,short,title,caption,symbol};
   }
   function verifyCSV(data,m){

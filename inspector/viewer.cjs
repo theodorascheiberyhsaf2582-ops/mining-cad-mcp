@@ -15,6 +15,9 @@ function startViewer(c,connect,installReadings){
   const openRail=matchMedia('(max-width:880px)');
   const board=$('board'),paper=$('paper'),art=$('art'),overlay=$('overlay');
   const layerText={
+    PIT_SEC_TERRAIN:'外围地表',PIT_SEC_SLOPE:'台阶坡面',PIT_SEC_BENCH:'平台与采场上缘',PIT_SEC_ROAD:'螺旋坡道路基',
+    PIT_SEC_FLOOR:'坑底与接坡',PIT_SECTION_ID:'剖切位置',PIT_SECTION_WARN:'缺口与孤立触点',PIT_LOCATOR:'剖面位置图',
+    PIT_TICK:'高程刻度',PIT_DIRECTION:'剖切方向',PROFILE_GROUND:'中桩原地面',PROFILE_VALUE:'当前中桩读数',PROFILE_SCALE:'横纵比例',
     ANCHOR:'标记点',ALIGNMENT:'路线中线',CENTER:'中桩',CENTER_LINE:'中桩轴线',DESIGN_LINE:'设计线',DESIGN_VERTEX:'设计顶点',
     ENDPOINT:'端点',EXISTING_GROUND:'原地面',GAP_LINE:'端部高差',GAP_POINT:'高差标记',BENCH_CREST:'台阶坡顶线',BENCH_TOE:'台阶坡脚线',
     BUILDING:'建筑',CONTOUR:'等高线',CONTOUR_TEXT:'等高线标高',CONVEYOR:'输送设施',LEVEL_LABELS:'台阶标高',MINERAL_BAND:'矿化带',
@@ -37,7 +40,7 @@ function startViewer(c,connect,installReadings){
     s.hidden=new Set();
     s.layers=new Map();
     for(const o of s.model.items){
-      if(!s.layers.has(o.layer))s.layers.set(o.layer,{key:o.layer,cat:c.category(o.layer),color:o.color,count:0});
+      if(!s.layers.has(o.layer))s.layers.set(o.layer,{key:o.layer,cat:c.category(o.layer,s.code),color:o.color,count:0});
       s.layers.get(o.layer).count++;
     }
   }
@@ -133,7 +136,8 @@ function startViewer(c,connect,installReadings){
       const b=make('button'),mark=make('span',undefined,'ico'),text=make('span'),extra=make('span',undefined,'extra');
       attr(b,'aria-current',idx===i);b.dataset.code=r.code;
       mark.append(icon(r.symbol));
-      extra.append(make('i',r.code),make('span',q&&item.hits.length?item.hits.length+' 处标注':r.subject+' · '+c.ratio(r)));
+      extra.append(make('i',r.code),make('span',q&&item.hits.length?item.hits.length+' 处标注':
+        r.code==='RD-03'?r.stationLabel:r.subject+' · '+c.ratio(r)));
       text.append(make('b',r.short),extra);b.append(mark,text);
       b.title=r.code+' · '+r.title;
       b.onclick=()=>{if(!q&&i===idx){rail(false);board.focus({preventScroll:true});return}select(i,item.hits)};el.append(b);
@@ -153,6 +157,8 @@ function startViewer(c,connect,installReadings){
     $('matches').hidden=true;
     put('title',s.title);put('code',s.code);put('subject',s.project);
     put('project','A3 横向');put('paperScale',c.ratio(s));
+    $('paperScale').title=c.ratio(s);
+    $('paperScale').parentElement.classList.toggle('profile',s.code==='RD-03');
     $('previous').disabled=$('next').disabled=sheets.length<2;
     $('previous').parentElement.hidden=sheets.length<2;
     $('title').title=s.title;
@@ -160,7 +166,7 @@ function startViewer(c,connect,installReadings){
     put('counter',String(i+1).padStart(2,'0')+' / '+String(sheets.length).padStart(2,'0'));
     document.title=s.code+' · '+s.title+' | 矿山工作台';
     attr(paper,'aria-label',s.title+' · '+s.project);$('measure').disabled=!s.model.box;
-    $('measure').title=s.model.box?'量距（M）':'原图为纸面毫米，不能测量模型距离';
+    $('measure').title=s.model.box?'量距（M）':s.code==='RD-03'?'横纵比例分别标注，不能测量模型距离':'原图为纸面毫米，不能测量模型距离';
     $('map').disabled=!s.model.box;
     nodes=s.model.items.map(draw);
     const fragment=document.createDocumentFragment();
@@ -187,12 +193,21 @@ function startViewer(c,connect,installReadings){
       if(start>=0)while(rows[start+4+4*n]?.v===String(n+1).padStart(2,'0')&&
           rows.slice(start+5+4*n,start+8+4*n).every(r=>/^-?[0-9.]+$/.test(r.v)))n++;
       if(n){field('级别',5,'首级坡顶',' m');field('级别',2+4*n,'末级坡脚',' m');field('级别',7,'首级高差',' m')}
+    }else if(s.code==='OP-02'){
+      const k=s.model.items.findIndex(t=>t.layer==='PIT_SECTION_ID'&&t.kind==='TEXT');
+      selected.push({k,label:'剖切位置',value:s.model.items[k].value});
+      field('水平跨度');field('高程范围');field('交线 / 线段');field('缺口 / 孤立触点',1,'缺口 / 触点');
     }else if(s.code==='UG-03'){
       field('水平全宽');field('竖向全高');field('轮廓面积');
     }else if(s.code.startsWith('UG-')){
       field('水平投影长');field('轴线实长');field('起点至终点坡度',1,'起终点坡度');
     }else if(s.code==='RD-01'){
       field('桩号差');field('已建横断面',1,'已建断面',' 处');field('待核断面',1,'待核断面',' 处');
+    }else if(s.code==='RD-03'){
+      const labels=['当前桩号','断面序号','设计高程','原地面高程','地面减设计'];
+      const readings=s.model.items.map((t,k)=>({t,k})).filter(({t})=>t.layer==='PROFILE_VALUE'&&t.kind==='TEXT')
+        .sort((a,b)=>a.t.points[0][1]-b.t.points[0][1]);
+      readings.forEach(({t,k},i)=>selected.push({k,label:labels[i],value:t.value+(i>=2&&t.value!=='缺测'?' m':'')}));
     }else if(s.code.startsWith('RD-02')){
       field('中桩高程 / m',1,'中桩高程',' m');field('高差 ΔZ',1,'左侧端点高差',' m');field('高差 ΔZ',2,'右侧端点高差',' m');
     }else{
@@ -352,7 +367,8 @@ function startViewer(c,connect,installReadings){
     board.classList.toggle('measuring',measuring);
     $('desk').classList.toggle('inTool',measuring);
     $('strip').hidden=$('frameNote').hidden=!measuring;
-    put('frameNote',s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
+    put('frameNote',s.code==='OP-02'?'主图 E、Z 等比 · 仅吸附剖面交线顶点':
+      s.code==='RD-01'?'仅左侧路线平面可量距':'仅限主图坐标框内 · 结果供读图参考');
     pressed('pan',!measuring);pressed('measure',measuring);
     // The mobile facts panel changes the board bounds before ResizeObserver runs.
     if(board.clientWidth!==width||board.clientHeight!==height)resize();

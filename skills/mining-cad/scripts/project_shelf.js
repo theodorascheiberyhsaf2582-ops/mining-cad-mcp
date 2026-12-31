@@ -1054,7 +1054,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      if(available())links.push([key,label,ico,hint,aliases,available]);
    }
    link('cad-sheet','CAD 出图','doc','预览 A3 图纸、量距与复核，导出 DXF、PDF 或核验 DWG',
-     'CAD出图 CAD导出 导出CAD 导出图纸 图册 打印 导出DXF 导出PDF 导出DWG 量距 测距 两点量距 尺寸 读图 离线复核 比图 叠图',()=>cadSheets?.available(pick()));
+     'CAD出图 CAD导出 导出CAD 导出图纸 图册 打印 导出DXF 导出PDF 导出DWG 量距 测距 两点量距 尺寸 读图 离线复核 比图 叠图 采场剖面 道路纵断面 纵断面图 横断面图 OP-02 RD-03',()=>cadSheets?.available(pick()));
    link('lessons','教学项目','book','查看露天采场与地下井巷教学项目',
      '双教学 教学案例 教学示例 露天教学 地下教学 云岫',()=>dualTeaching()&&lines().some(v=>v.view==='yunxiu'));
    if(links.length)stock.push(['快捷入口',links]);

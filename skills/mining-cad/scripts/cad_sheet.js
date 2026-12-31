@@ -34,7 +34,7 @@ if(!snapshot)cadSheets=(()=>{
       const overview=board?.routeName===r.name&&board.routePin===r.sha256;
       const id=here?index:overview?Number(board.stationIndex):0;
       add({type:'road',name:r.name,pin:here?roadItem.sha256:r.sha256,index:id},
-        r.name,here?8:overview?7:0,here&&!longitudinal?1:0);
+        r.name,here?8:overview?7:0,here?(longitudinal?(home.cad_profiles?2:0):1):0);
     }
     return rows.sort((a,b)=>b.priority-a.priority);
   }
@@ -52,28 +52,30 @@ if(!snapshot)cadSheets=(()=>{
         '<small role="status" id="'+id+'Status"></small>';
     }
     const summary=r.pages+' 张 DXF · '+(r.pages>1?'多页':'A3')+' PDF'+
-      (r.dwg_verified?' · DWG 已重开核验':'')+(r.csv?' · CSV 索引':'');
+      (r.dwg_verified?' · DWG 已重开核验':'')+(r.csv?' · CSV 索引':'')+(r.zip?' · ZIP':'');
     const hint=native?'打开目录可查看本次全部文件。':'将目录路径粘贴到文件资源管理器地址栏，按 Enter 打开。';
     const link=r.inspector;
-    const offered=link?.sha256==='2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772'&&
-      typeof link.path==='string'&&/(?:^|[\\/])(?:cad_review|mining-cad-inspector)\.html$/.test(link.path)&&
+    const offered=link?.sha256==='c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658'&&
+      typeof link.path==='string'&&/(?:^|[\\/])(?:cad_review|mining-cad-inspector-zip)\.html$/.test(link.path)&&
       !/[\r\n\0]/.test(link.path)&&!/^[a-z][\w+.-]+:/i.test(link.path);
     const review=r.review_oversize?note('大图册可能超过离线复核上限，建议分册或单张导出。可直接查看 PDF。','warnbox'):
       !offered?(home.cad_vectors?note('未找到配套复核工具，请核对安装文件。图纸可正常使用。','warnbox'):''):
       '<section class="cs-review"><div class="row"><strong>离线复核</strong>'+
         (native?button('csOpenReview','打开复核工具'):'<small>用浏览器打开工具</small>')+'</div>'+
         '<p>'+(native?'打开工具后，':'把下方工具路径粘贴到浏览器地址栏，按 Enter 打开。')+
-        '全选并拖入本次导出目录内的文件。按 R 导入记录，按 D 叠图比对。</p>'+
+        '拖入本次出图文件夹、整套文件或一个图册 ZIP。按 R 导入记录，按 D 叠图比对。</p>'+
         (native?'<details><summary>查看工具路径</summary>':'')+
         item('csInspector','复核工具',link.path)+(native?'</details>':'')+'</section>';
     modal('已导出 CAD 图纸',note(summary,'okbox')+(r.warning?note(r.warning,'warnbox'):'')+
       '<p class="muted">'+hint+'点选路径后也可按 Ctrl+C 复制。</p>'+
-      item('csDir','本次导出目录',r.folder)+review+
+      (r.zip_warning?note(r.zip_warning,'warnbox'):'')+
+      item('csZipPath','离线复核 ZIP',r.zip)+item('csDir',r.zip?'图纸文件夹':'本次导出目录',r.folder)+review+
       (r.pages>1?'<p class="muted">本册 '+esc(r.pages)+' 张 DXF 分别保存在上方目录，文件名按页码排列。</p>':
         item('csDxfPath','DXF 图纸',r.file))+
       item('csPdfPath','PDF 图纸',r.pdf)+item('csDwgPath','DWG 文件',r.dwg)+item('csCsvPath','断面索引 CSV',r.csv)+
       '<details class="cs-files"><summary>图纸清单与文件摘要</summary>'+
-        item('csManifest','图纸清单',r.manifest)+item('csDigest','清单 SHA-256',r.manifest_sha256,true)+'</details>',
+        item('csManifest','图纸清单',r.manifest)+item('csDigest','清单 SHA-256',r.manifest_sha256,true)+
+        item('csZipDigest','ZIP SHA-256',r.zip_sha256,true)+'</details>',
       back+dismiss+(native?button('csFolder',icon('folder')+'打开目录','primary'):
         button('csSelectFolder','选中目录路径','primary')));
     let step=0,last;
@@ -129,6 +131,8 @@ if(!snapshot)cadSheets=(()=>{
     try{return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}catch{return null;}
   }
   const layers={
+    PIT_SEC_TERRAIN:'地形剖线',PIT_SEC_SLOPE:'台阶坡面',PIT_SEC_BENCH:'台阶平台',
+    PIT_SEC_ROAD:'路基剖线',PIT_SEC_FLOOR:'坑底',
     BENCH_CREST:'坡顶',BENCH_TOE:'坡脚',PIT_RIM:'采场境界',ROAD_AXIS:'道路中线',
     ROAD_EDGE:'道路边缘',SURFACE_LIMIT:'地表边界',CONTOUR:'等高线',PLANT_YARD:'工业场地',
     MINERAL_BAND:'矿化带',TURNING_PAD:'回车场',BUILDING:'建筑',CONVEYOR:'输送廊',
@@ -142,7 +146,7 @@ if(!snapshot)cadSheets=(()=>{
   function calibration(data,t,ratio){
     const {box,axes,world,snap}=data||{};
     const tuple=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
-    const expected=t.code==='UG-03'?'U,V':/^RD-02(?:-\d{4,8})?$/.test(t.code)?'偏距,高程':
+    const expected=t.code==='OP-02'?'E,Z':t.code==='UG-03'?'U,V':/^RD-02(?:-\d{4,8})?$/.test(t.code)?'偏距,高程':
       /^(?:OP-01|UG-01|UG-02|RD-01)$/.test(t.code)?'E,N':'';
     const scale=/^1\s*:\s*([0-9]+(?:\.[0-9]+)?)$/.exec(ratio);
     if(!expected||!Array.isArray(axes)||axes.length!==2||!axes.every(a=>typeof a==='string')||
@@ -155,6 +159,7 @@ if(!snapshot)cadSheets=(()=>{
     let count=0;
     for(const row of snap){
       if(!Array.isArray(row?.points)||typeof row.layer!=='string'||!Object.hasOwn(layers,row.layer))return null;
+      if((t.code==='OP-02')!==row.layer.startsWith('PIT_SEC_'))return null;
       for(const pt of row.points){
         if(++count>25000||!tuple(pt,2)||!inside(...pt))return null;
         const key=pt.join(',');
@@ -165,7 +170,7 @@ if(!snapshot)cadSheets=(()=>{
       }
     }
     if(points.length<2)return null;
-    return {points,axes,ox,oy,u,inside,plane:axes[0]==='E'?'平面投影':'断面'};
+    return {points,axes,ox,oy,u,inside,plane:t.code==='OP-02'?'剖面':axes[0]==='E'?'平面投影':'断面'};
   }
   function openReport({name,pin}={}){
     if(!home.cad_sheets||!home.workspace_id||!valid(pin)||typeof name!=='string'||!name.trim())
@@ -211,22 +216,31 @@ if(!snapshot)cadSheets=(()=>{
       field('图纸','<select id="csPage" disabled></select>')+
       '<div class="cs-colors" role="group" aria-label="图纸配色">'+
         button('csColor','彩色','', 'aria-pressed="true"')+button('csMono','灰度','','aria-pressed="false"')+'</div>'+
-      '<div class="cs-output"><strong>输出文件</strong><p id="csFormat">可编辑 DXF 和矢量 PDF</p>'+
+      '<div class="cs-output" id="csOutput"><strong>输出文件</strong><p id="csFormat">可编辑 DXF 和矢量 PDF</p>'+
       output('csBook','整套图纸 <small id="csPages"></small>')+
       output('csDwg','另存 DWG <small>仅当前图</small>')+
+      (home.cad_zip?output('csZip','同时打包 ZIP <small>含图纸和清单</small>'):'')+
       '<div id="csTip">DWG 需本机 AutoCAD 2026 重开核验。</div></div>'+
       '<small class="cs-safe">仅供复核，图纸和清单另存至工作台导出目录。</small>'+
       button('csRetry','重新预览','framed','hidden')+'</div></div>';
-    modal('CAD 出图',html,back+dismiss+button('csReturn','返回出图设置','primary','hidden')+button('csPublish','导出图纸','primary','disabled'));
+    modal('CAD 出图',html,back+dismiss+button('csJump','输出选项','framed','aria-controls="csOutput"')+button('csReturn','返回出图设置','primary','hidden')+button('csPublish','导出图纸','primary','disabled'));
     const panel=$('cadPrint'),source=$('csSource'),pages=$('csPage'),book=$('csBook'),dwg=$('csDwg');
     const publish=$('csPublish'),zoom=$('csZoom'),img=$('csImage'),paper=$('csPaper'),retry=$('csRetry');
-    const scope=$('csRange'),volume=$('csVolume');
-    let current=null,mono=false;
+    const scope=$('csRange'),volume=$('csVolume'),zip=home.cad_zip?$('csZip'):null;
+    const jump=$('csJump');
+    jump.onclick=()=>{
+      if(!active()||busy||wide)return;
+      const control=book.parentElement.hidden?dwg:book;
+      $('csOutput').scrollIntoView({block:'center',inline:'nearest'});
+      control.focus({preventScroll:true});
+    };
+    let current=null,mono=false,sheetCode='';
     const inSeries=()=>!scope.hidden&&volume.value!=='';
     function ranges(info){
       if(!info?.total){scope.hidden=true;volume.innerHTML='';return;}
       const number=rows[+source.value].source.index+1;
-      const parts=[option('','路线平面和第 '+number+' 个断面',info.batch==null)];
+      const profile=home.cad_profiles&&info.longitudinal!==false;
+      const parts=[option('','路线平面、'+(profile?'纵断面和':'')+'第 '+number+' 个横断面',info.batch==null)];
       for(let i=0;i<info.volumes;i++){
         const first=i*info.size+1,last=Math.min((i+1)*info.size,info.total);
         const detail=info.volumes===1?'共 '+info.total+' 张':(first===last?first:first+'–'+last)+' / '+info.total+' 张';
@@ -238,7 +252,7 @@ if(!snapshot)cadSheets=(()=>{
     const prev=$('csPrev'),next=$('csNext'),paging=$('csPaging'),minus=$('csMinus'),plus=$('csPlus'),focus=$('csFocus');
     // Ratios are relative to the fitted sheet. They never affect the export scale.
     const steps=[1,1.25,1.6,2,2.5,3.2,4,5,6.4];
-    let level=0,drag=null,moved=false,wide=false;
+    let level=0,drag=null,moved=false,wide=false,mainFit=false;
     // Measurement is a temporary overlay tied to this exact preview, never to the output ticket.
     const measure=$('csMeasure'),ink=$('csMeasureInk'),info=$('csInfo');
     let grid=null,measuring=false,start=null,end=null,hover=null,caption='',released=null;
@@ -402,13 +416,19 @@ if(!snapshot)cadSheets=(()=>{
       const release=()=>{
         // The finder may have closed and reopened this dialog before its close event.
         if(active())return;
-        size?.disconnect();dialog.removeEventListener('close',release);
+        size?.disconnect();container?.disconnect();dialog.removeEventListener('close',release);
         dialog.removeEventListener('keydown',outside);
       };
       const size=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
         if(!active()){release();return;}
         if(measuring){hover=null;marks();}
       }):null;
+      // A resized sidebar changes the available height and aspect ratio.
+      const container=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
+        if(!active()){release();return;}
+        if(mainFit&&wide&&current&&!busy&&!drag)frameView('main');
+      }):null;
+      container?.observe(panel);
       size?.observe(img);
       dialog.addEventListener('close',release);
       dialog.addEventListener('keydown',outside);
@@ -440,6 +460,7 @@ if(!snapshot)cadSheets=(()=>{
       return {u:clamp((cx-r.left)/r.width),v:clamp((cy-r.top)/r.height)};
     }
     function zoomTo(n,at,client){
+      mainFit=false;
       level=Math.max(0,Math.min(n,steps.length-1));
       paper.classList.toggle('cs-actual',level!==0);
       paper.style.setProperty('--cs-factor',String(steps[level]));
@@ -470,6 +491,16 @@ if(!snapshot)cadSheets=(()=>{
       if(part==='side'){
         factor=Math.min(4,3.15*width);at={u:.855,v:.34};
       }else if(part==='main'){
+        if(sheetCode==='OP-02'||sheetCode==='RD-03'){
+          // Fit both axes, tick labels and upper scale captions, in A3 paper coordinates.
+          const bottom=sheetCode==='OP-02'?162:189;
+          const limit=Math.min(width*420/(314-10),height*297/(bottom-31));
+          let fit=0;
+          while(fit+1<steps.length&&steps[fit+1]<=limit)fit++;
+          zoomTo(fit,{u:(10+314)/840,v:(31+bottom)/594});
+          mainFit=true;
+          return;
+        }
         factor=Math.min(4,Math.max(1.6,Math.min(1.55*width,1.35*height)));
       }else if(part==='stamp'){
         factor=Math.min(4,3.6*width);at={u:.87,v:.95};
@@ -485,7 +516,7 @@ if(!snapshot)cadSheets=(()=>{
     function displayWide(value){
       if(!value&&measuring)meterMode(false);
       wide=value;panel.classList.toggle('cs-focus',wide);
-      publish.hidden=wide;focus.hidden=wide;
+      publish.hidden=wide;focus.hidden=wide;jump.hidden=wide;
       $('csReturn').hidden=!wide;
       $('csRegions').hidden=!wide;
     }
@@ -529,6 +560,7 @@ if(!snapshot)cadSheets=(()=>{
       if(!e.isPrimary||e.button!==0)return;
       stopDrag();moved=false;released=null;
       if(!level||e.pointerType==='touch'||busy)return;
+      mainFit=false;
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:paper.scrollLeft,top:paper.scrollTop};
       img.setPointerCapture(e.pointerId);
       paper.focus({preventScroll:true});
@@ -593,14 +625,18 @@ if(!snapshot)cadSheets=(()=>{
       if(inSeries())$('csFormat').textContent+='、1 份 CSV 索引';
       $('csTip').textContent=book.checked?'取消整套输出后，可核验当前图的 DWG。':
         'DWG 需本机 AutoCAD 2026 重开核验。';
+      jump.textContent=zip?.checked?'选项 · ZIP':'输出选项';
+      if(zip?.checked)$('csFormat').textContent+='，附离线复核 ZIP';
       publish.textContent=book.checked?'导出图册':'导出图纸';
     }
     book.onchange=dwg.onchange=formats;
+    if(zip)zip.onchange=formats;
     function preview(page,reset=false,forceBook=false,keepView=false){
       if(busy||!active())return;
       const row=rows[+source.value];
       const last=keepView&&current?{level,at:anchor()}:null;
       stopDrag();moved=false;
+      retry.textContent='重新预览';
       if(reset){
         book.checked=dwg.checked=false;
         pages.innerHTML='';pages.disabled=true;
@@ -638,12 +674,15 @@ if(!snapshot)cadSheets=(()=>{
           if(!active())return;
           current={...args,ticket:r.ticket};
           const t=r.pages[page];
+          sheetCode=t.code;
           if(vector&&!report)grid=calibration(r.vectors.measure,t,r.ratio);
           img.alt=t.code+' · '+t.title+'，'+(mono?'灰度':'彩色')+'预览';
           img.hidden=false;$('csLoading').hidden=true;
           $('csTitle').textContent=t.code+'　'+t.title;
           ranges(r.pending_book);
-          const details=[vector?'A3 矢量':'A3',r.ratio,r.unit,r.detail];
+          const quality=vector?'A3 矢量':'A3';
+          const details=t.code==='RD-03'?['不支持量距',r.detail,'横纵比例见图',r.unit,quality]:
+            [quality,r.ratio,r.unit,r.detail];
           info.classList.toggle('cs-can-measure',!!grid);
           if(inSeries()){
             const v=r.pending_book;
@@ -662,7 +701,9 @@ if(!snapshot)cadSheets=(()=>{
             current=null;publish.disabled=true;controls();
             if(wide)displayWide(false);
             $('csLoading').textContent='无法预览当前图纸';retry.hidden=false;
-            retry.onclick=()=>preview(page,false,forceBook);
+            const fallback=page===2&&row.source.type==='road'&&!inSeries()&&reset;
+            if(fallback)retry.textContent='改看路线平面';
+            retry.onclick=()=>fallback?preview(0,true):preview(page,false,forceBook);
           }
           throw e;
         }
@@ -684,6 +725,7 @@ if(!snapshot)cadSheets=(()=>{
     publish.onclick=()=>{
       if(!active()||!current||busy)return;
       const args={...current,task:'publish',book:book.checked,dwg:dwg.checked};
+      if(zip?.checked)args.zip=true;
       run(args.dwg?'正在生成图纸，并用 AutoCAD 重开核验':'正在复核图纸并写入新目录',async()=>{
         const r=await call('export',args);
         if(!active())return;

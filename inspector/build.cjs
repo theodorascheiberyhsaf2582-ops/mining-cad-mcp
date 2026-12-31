@@ -72,7 +72,7 @@ function htmlFor(){
    '<meta http-equiv="Content-Security-Policy" content="'+csp+'">\n<title>矿山工作台 · CAD 图纸复核</title>\n'+
    '<style>'+css+'</style></head>\n<body>'+ui+'\n<script>'+script+'</script></body></html>\n';
  strict.doesNotMatch(html,/base64,|application\/octet-stream["'] id=|;base64|[0-9A-Za-z+/]{300,}|__DATA__|<script[^>]+>/i);
- strict.ok(Buffer.byteLength(html)<190000);
+ strict.ok(Buffer.byteLength(html)<218000);
  return html;
 }
 if(require.main===module){

@@ -47,7 +47,7 @@ function localReview(c){
       &&Array.isArray(m.sheets)&&integer(m.sheets.length,1,512)&&typeof m.monochrome==='boolean',
           '请使用工作台导出的 A3 复核图清单。');
     const allowed={
-      pit:/^OP-01$/,mine:/^UG-0[123]$/,road:/^RD-0[12](?:-\d{4,8})?$/,
+      pit:/^OP-0[12]$/,mine:/^UG-0[123]$/,road:/^(?:RD-0[13]|RD-02(?:-\d{4,8})?)$/,
       report:/^(?:P01|A–A′|[LBM]\d{2,3})$/
     };
     const kind=m.source.type;
@@ -71,10 +71,33 @@ function localReview(c){
         label(row.title,256)&&obj(row.dxf)&&obj(row.dxf.types)&&integer(row.dxf.entities,1,120001)&&
         integer(row.dxf.layers,1,512)&&Number.isFinite(row.dxf.view_height)&&row.dxf.view_height>0,
         '第 '+(i+1)+' 页的图签、图号或实体信息无效。');
-      const mm=kind==='report';
-      check(mm?row.dxf.units==='mm'&&row.ratio==='按原图签':
+      const profile=row.code==='RD-03',mm=kind==='report'||profile;
+      check(mm?row.dxf.units==='mm'&&row.ratio===(profile?'横纵见图内':'按原图签'):
             row.dxf.units==='m'&&typeof row.ratio==='string'&&/^1\s*:\s*\d+(?:\.\d+)?$/.test(row.ratio),
             '图纸单位与图签不一致。');
+      check(own(row,'pit_section')===(row.code==='OP-02')&&own(row,'longitudinal')===profile,
+        '剖面或纵断面数据与图号不符。');
+      if(row.code==='OP-02'){
+        const q=row.pit_section;
+        check(row.coordinate_basis==='剖面 E、Z / m'&&obj(q)&&q.north===1000&&q.layers===14&&
+          [q.east_min,q.east_max,q.z_min,q.z_max].every(Number.isFinite)&&q.east_min<q.east_max&&q.z_min<=q.z_max&&
+          integer(q.segments,1,550000)&&integer(q.gaps,0,65000)&&integer(q.touches,0,65000),
+          '采场剖面的坐标、范围或统计数据无效。');
+      }
+      if(profile){
+        const q=row.longitudinal;
+        check(!series&&!own(m.source,'batch')&&!own(row,'world')&&!own(row,'cross')&&
+          row.coordinate_basis==='桩号、高程 / m'&&obj(q)&&q.index===m.source.index&&row.station===q.station&&
+          integer(q.stations,2,550000)&&integer(q.index,0,q.stations-1)&&integer(q.ground_count,0,q.stations)&&
+          [q.start,q.end,q.station,q.design].every(v=>Number.isFinite(v)&&Math.abs(v)<1e10)&&q.start<q.end&&
+          (q.index===0?q.station===q.start:q.station>q.start)&&(q.index===q.stations-1?q.station===q.end:q.station<q.end)&&
+          [q.horizontal,q.vertical].every(v=>Number.isFinite(v)&&v>=1&&v<=1e12)&&
+          (q.ground===null?q.difference===null&&q.ground_count<q.stations:
+            Number.isFinite(q.ground)&&Math.abs(q.ground)<1e10&&q.ground_count>0&&q.difference===q.ground-q.design),
+          '纵断面的桩号、断面序号、比例或中桩读数无效。');
+        const cross=m.sheets.find(t=>t?.code==='RD-02');
+        check(!cross||cross.station===q.station&&cross.cross?.index===q.index,'横断面与纵断面的当前中桩不一致。');
+      }
       check(series?/^RD-02-\d{4,8}$/.test(row.code)&&Number.isFinite(row.station)&&obj(row.cross)&&
             (i===0||row.station>m.sheets[i-1].station):!/^RD-02-/.test(row.code),
             '图纸顺序或桩号不符。');
@@ -97,8 +120,77 @@ function localReview(c){
     check(entities<=65000,'浏览器版最多同时查看 65,000 个图元，请分卷或单张导出。');
     return names;
   }
+  const near=(a,b)=>Math.abs(a-b)<1e-5;
+  const texts=(m,layer)=>m.items.filter(t=>t.layer===layer&&t.kind==='TEXT');
+  function checkPit(m,q){
+    check(c.pitFrame(m),'采场剖面的坐标框、E/Z 轴或剖切位置不一致。');
+    const paths=m.items.filter(t=>t.layer.startsWith('PIT_SEC_'));
+    const invalid='采场交线图层、方向或坐标范围与清单不一致。';
+    check(paths.length>=q.layers&&new Set(paths.map(t=>t.layer)).size===5,invalid);
+    let z0=Infinity,z1=-Infinity,n=0,gaps=0,end;
+    for(const path of paths.sort((a,b)=>a.points[0][0]-b.points[0][0])){
+      check(c.pitLine(path.layer)&&!path.closed&&['LINE','LWPOLYLINE'].includes(path.kind),invalid);
+      n+=path.points.length-1;
+      for(const [i,p] of path.points.entries()){
+        const xy=c.world(m,p);
+        check(xy&&(!end||xy[0]>=end[0]&&(!i||xy[0]>end[0])),invalid);
+        if(!end)check(near(xy[0],q.east_min),invalid);
+        else if(!i&&(xy[0]!==end[0]||xy[1]!==end[1]))gaps++;
+        z0=Math.min(z0,xy[1]);z1=Math.max(z1,xy[1]);end=xy;
+      }
+    }
+    check(near(end[0],q.east_max)&&near(z0,q.z_min)&&near(z1,q.z_max)&&n===q.segments,invalid);
+    const table=texts(m,'TABLE_TEXT').map(t=>t.value);
+    const ticks=m.items.filter(t=>t.layer==='PIT_SECTION_WARN'&&t.kind==='LINE');
+    check(gaps===q.gaps&&ticks.length===2*(gaps+q.touches)&&table.includes(q.layers+' 层')&&
+      table.includes(paths.length+' 条 / '+n+' 段')&&table.includes(gaps+' 处 / '+q.touches+' 点'),
+      '剖面的图层、线段、缺口或孤立触点统计不一致。');
+  }
+  // The exporter rounds decimal stations half up, but binary heights to nearest even.
+  function stationLabel(s){
+    const [a,b='']=String(Math.abs(s)<.0005?0:Math.abs(s)).split('.');
+    const mm=String(Number(a+b.padEnd(3,'0').slice(0,3))+Number(b[3]>='5')).padStart(7,'0');
+    return (s<0?'-K':'K')+mm.slice(0,-6)+'+'+mm.slice(-6,-3)+'.'+mm.slice(-3);
+  }
+  function reading(v,signed=false){
+    if(v===null)return '缺测';
+    if(Math.abs(v)<.0005)return '0.000';
+    // Exact binary halfway cases are odd multiples of 1/16 m.
+    if(Math.abs(v)*16%4===1)v=Math.trunc(v*1000)/1000;
+    return (signed&&v>0?'+':'')+v.toFixed(3);
+  }
+  function checkProfile(m,q){
+    const label=stationLabel(q.station),selected=texts(m,'PROFILE_SELECTED');
+    const values=texts(m,'PROFILE_VALUE').sort((a,b)=>a.points[0][1]-b.points[0][1]);
+    const expected=[label,String(q.index+1),reading(q.design),reading(q.ground),reading(q.difference,true)];
+    check(!m.box&&m.unit==='mm'&&selected.length===1&&selected[0].value===label&&values.length===5&&
+      values.every((t,i)=>t.value===expected[i]&&(!i||t.points[0][1]>values[i-1].points[0][1])),
+      '纵断面图中的当前桩、序号、高程或高差与清单不一致。');
+    const scale=texts(m,'PROFILE_SCALE').map(t=>t.value);
+    check(scale.length===2&&scale.includes('横向  1 : '+q.horizontal)&&scale.includes('纵向  1 : '+q.vertical),
+      '纵断面横纵比例与清单不一致。');
+    const lines=layer=>m.items.filter(t=>t.layer===layer&&['LINE','LWPOLYLINE'].includes(t.kind)&&!t.closed);
+    const design=lines('PROFILE_TRACE'),marker=lines('PROFILE_SELECTED');
+    const x=s=>170+((s-q.start)-(q.end-q.start)/2)*1000/q.horizontal;
+    const xy=design[0]?.points;
+    check(design.length===1&&xy.length===q.stations&&near(xy[0][0],x(q.start))&&near(xy.at(-1)[0],x(q.end))&&
+      near(xy[q.index][0],x(q.station))&&near(selected[0].points[0][0],x(q.station))&&
+      near(selected[0].points[0][1],50)&&marker.length===1&&
+      marker[0].points.every(p=>near(p[0],x(q.station)))&&
+      m.items.reduce((n,t)=>t.layer==='PROFILE_GROUND'?n+t.points.length:n,0)===q.ground_count,
+      '纵断面设计线、中桩标线或地面读数数量不符。');
+  }
   function checkedIdentity(model,row,m){
     let airway;
+    if(row.code==='OP-02'||row.code==='RD-03'){
+      const title=texts(model,'TITLE');
+      for(const [x,value] of [[365,row.coordinate_basis],[357.8,row.ratio]]){
+        const field=title.filter(t=>near(t.points[0][0],x)&&near(t.points[0][1],259.7));
+        check(field.length===1&&field[0].value===value,'图签坐标单位或比例与清单不符。');
+      }
+      if(row.code==='OP-02')checkPit(model,row.pit_section);
+      else checkProfile(model,row.longitudinal);
+    }
     if(m.source.type==='mine'){
       const ids=model.items.filter(t=>t.layer==='PANEL_TEXT'&&/^V\d+\s/.test(t.value))
         .map(t=>Number(/^V(\d+)/.exec(t.value)[1]));
@@ -158,6 +250,14 @@ function localReview(c){
     else if(isCross)caption='偏距与高程等比显示，端点高差为原地面高程减设计高程。';
     else if(s.code==='UG-03')caption='本图使用局部 U、V 坐标，模型空间按米量距。';
     else if(s.code==='OP-01')caption='坐标单位为米，主图边界以坐标网外框为准。';
+    else if(s.code==='OP-02')caption='N=1000 m，横轴东坐标 E，纵轴高程 Z。仅主图等比，左下位置图供定位。';
+    else if(s.code==='RD-03'){
+      const q=s.longitudinal,station=stationLabel(q.station);
+      const height=v=>reading(v)+(v===null?'':' m');
+      caption=station+' · 第 '+(q.index+1)+' 断面 · 设计 '+height(q.design)+' · 地面 '+height(q.ground)+
+        ' · 地面减设计 '+reading(q.difference,true)+(q.difference===null?'':' m')+'。横纵分别定标，不支持模型量距和等比叠图。';
+      return {subject,short,title,symbol,caption,longitudinal:q,stationLabel:station};
+    }
     return {subject,short,title,caption,symbol};
   }
   function verifyCSV(data,m){

@@ -14,6 +14,7 @@ module.exports=function compare(c,meters){
   };
   function validate(s){
     const m=s.model;
+    requireThat(s.code!=='RD-03','纵断面横纵比例分别标注，不支持等比叠图。');
     requireThat(m?.unit==='m'&&m.box?.length===4&&m.box.every(Number.isFinite)&&
       m.box[2]>m.box[0]&&m.box[3]>m.box[1]&&m.scale>0&&Number.isFinite(m.scale)&&
       Number.isFinite(m.view?.cx)&&Number.isFinite(m.view?.cy)&&Array.isArray(m.items),
@@ -87,7 +88,7 @@ module.exports=function compare(c,meters){
     const declarations=notes.map(t=>t.value.trim().replace(/\s+/g,' '));
     const plane=declarations.some(t=>/^平面基准[ :：=＝]/.test(t))&&fields.get('平面基准');
     const frame=expected=>requireThat(title.includes(expected)&&
-      title.every(t=>!(/^(?:平面坐标|局部坐标|偏距、高程)\//.test(t))||t===expected),
+      title.every(t=>!(/^(?:平面坐标|局部坐标|偏距、高程|剖面E、Z|桩号、高程)\//.test(t))||t===expected),
       '图签中的坐标轴和米制单位缺失或相互冲突。');
     // Pair fields by their printed row so file order is immaterial.
     function field(items,key){
@@ -118,6 +119,12 @@ module.exports=function compare(c,meters){
       frame('平面坐标/m');
       requireThat(plane,'无法确认井巷图的平面基准。');
       return {airway:ids[0],basis:plane};
+    }
+    if(code==='OP-02'){
+      frame('剖面E、Z/m');
+      requireThat(c.pitFrame(m)&&declarations.some(t=>t.startsWith('局部教学坐标，单位为米。')),
+        '无法核对剖切位置或局部 E、Z 坐标。');
+      return {basis:'局部教学坐标 E、Z · N=1000 m'};
     }
     if(code==='OP-01'||code==='RD-01'){
       frame('平面坐标/m');

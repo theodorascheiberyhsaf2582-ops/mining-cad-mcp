@@ -1,6 +1,6 @@
 # 矿山工作台 · CAD 复核工具
 
-[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r5 内置版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
+[获取支持 ZIP 的复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/main/inspector/mining-cad-inspector-zip.html)　·　[r6 整套文件版](mining-cad-inspector.html)　·　[三张虚构教学图](../viewer/README.md)　·　[安装说明](../README.md)
 
 在 GitHub 文件页点 **Download raw file**，将 `mining-cad-inspector-zip.html` 保存到电脑，双击后用近期版本的 Chrome 或 Edge 打开。工具从空白页启动，在本机复核所选文件，不上传、不改写原件。关闭页面前请导出需要的记录。
 
@@ -14,7 +14,7 @@
 
 支持普通 ZIP32 存储和 Deflate 压缩，文件名使用 UTF-8 或纯 ASCII。压缩包最多 64 MiB，全部声明展开量合计最多 128 MiB，目录最多 3 层、1,024 个条目、32 套图册。只使用清单目录里的图纸文件，不打开目录外的 HTML 或 TXT 说明。带密码、分卷、ZIP64、注释、扩展字段、数据描述符或其他编码的文件，请先用可信解压工具解压，再选择所需图册的整套文件。
 
-工作台 r5 内置的 `mining-cad-inspector.html` 继续使用整套文件方式。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
+两种 r6 页面共用读图、记录和叠图功能。支持 ZIP 的页面可以独立使用，无需替换安装目录中的文件。工作台 r5 内置的[旧复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html)继续使用整套文件方式。仓库内较早的 `mining-cad-inspector.zip` 仅供旧版留存。
 
 ## 从工作台出图
 
@@ -24,6 +24,17 @@
 4. 切换文件时点「换图册」。如果所选内容不完整或校验失败，原图册仍可用。工具不支持直接读取单张第三方 DWG 或其他来源的散装 DXF。
 
 每个文件按清单中的 SHA-256 核对。可将导出时另存的清单摘要粘贴到输入框，另行核对清单本身。文件与同一目录的清单一致，不能证明文件来源。请仅打开可信图纸。单套上限为 128 MiB 和 65,000 个图元，单张 DXF 上限为 8 MiB。
+
+## r6 剖面与纵断面
+
+可单独打开一张新图的整套文件，也可在整册内翻页。旧图册仍按原图号打开。新图仅在工作台具有相应资料并成功出图时提供。
+
+| 图号 | 在图上核对什么 | 工具支持 |
+| --- | --- | --- |
+| OP-02 采场剖面 | 固定北坐标 N=1000 m，由西向东。横轴是东坐标 E，纵轴是高程 Z，两轴等比。先看缺口和孤立触点，再按图线读数。 | 主框内可自由量取两点。吸附、图元和比图只取外围地表、台阶坡面、平台与采场上缘、螺旋坡道路基、坑底与接坡五类交线。左下位置图仅供定位，缺口和触点标记不参与量距。记录使用 E、Z 坐标。 |
+| RD-03 道路纵断面 | 横纵比例分别显示。核对当前桩号、路线断面序号、设计高程、原地面高程及地面减设计的高差。原地面缺测时，高差也显示「缺测」。 | 可查图层、搜索和定位读数。DXF 以纸面毫米绘制，禁用模型量距、图元测量和等比叠图。待核分册仍只有道路横断面。 |
+
+打开 OP-02 时，工具对照清单检查剖切位置、坐标框、交线范围、段数及缺口等统计。打开 RD-03 时，工具核对当前中桩标线、图面读数和比例。图上读数按三位小数显示，高差采用原始高程相减后再舍入。
 
 ## 测量与复核
 
@@ -53,7 +64,7 @@
 ### 比较两版图纸
 
 1. 打开第一版，切到要比较的那张图。按 `D` 或点「比图」，在第二版的目录中全选该次出图的文件。两版要分别选择。可分别填写导出时另存的清单摘要。
-2. 同图号的图纸按项目、图名和坐标声明核对。两版图册有多个相同图号时，可在窗口顶部切换。井巷图还要核对巷段，法向断面要核对局部坐标方向，公路横断面要核对桩号、中桩坐标及偏距方向。缺少可识别平面基准的路线图、纸面报告和附图不参加比对。
+2. 同图号的图纸按项目、图名和坐标声明核对。两版图册有多个相同图号时，可在窗口顶部切换。井巷图还要核对巷段，法向断面要核对局部坐标方向，采场剖面要核对剖切位置及 E、Z 轴，公路横断面要核对桩号、中桩坐标及偏距方向。缺少可识别平面基准的路线图、道路纵断面、纸面报告和附图不参加比对。
 3. **橙色实线**仅在本图找到，**青色虚线**仅在对照图找到，灰线在两图都能配对。点图例可显隐，点线或用 `Page Up` / `Page Down` 逐条查看。滚轮、双指或 `+` / `-` 缩放，拖动可平移，`0` 回到全图。关闭比图返回原图和当前测量。
 4. 例如同一教学巷段的宽度从 5.600 m 调整到 6.800 m，高度保持 4.700 m。两张 UG-03 各有一条未配对的矩形轮廓时，表内面积分别为 26.320 和 31.960 m²，差值按对照图减本图计算。两侧着色显示未重合的位置。
 5. 「导出差异 CSV」保存当前图号的全部未配对图线，含两张 DXF 摘要、图元序号、图层、二维范围和读数，不受显隐影响。差异清单与测量记录用途不同，只有测量记录能导回记录簿。
@@ -66,9 +77,10 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `mining-cad-inspector-zip.html`（ZIP 与目录） | `61ff4d7fd0dc68c7efea6bb1b997faada88473c948066ac6a7822db5b2c3b8f1` |
-| `mining-cad-inspector.html`（r5 内置版） | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
-| `矿山工作台-CAD复核工具.html`（本机构建） | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
+| `mining-cad-inspector-zip.html`（r6 ZIP 与目录） | `c9b90ebe59a8a1c33a39c5846d868b1789144d4df9a9db484844818a33e0a658` |
+| `mining-cad-inspector.html`（r6 整套文件版，本机构建名为 `矿山工作台-CAD复核工具.html`） | `5884735d1ef089c92f4098eda4060d944ce5f3c3aa1cacb3653e8ce43d16da6d` |
+| [r5 内置版（固定版本）](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/f1e8a893d5b5926b211eb5006dac76977cca4dca/inspector/mining-cad-inspector.html) | `2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772` |
+| [r5 之后的首版 ZIP 复核页](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/blob/93206f99/inspector/mining-cad-inspector-zip.html) | `61ff4d7fd0dc68c7efea6bb1b997faada88473c948066ac6a7822db5b2c3b8f1` |
 
 使用 Node.js 24 与 Python 3.12 或更高版本，保留仓库的原始文件结构。在仓库根目录用 PowerShell 运行以下命令。测试会用仓库内虚构的教学图作对照。构建器只取原版查看器中已固定版本的样式、图标和工具栏等静态控件，新页面没有内嵌文件入口。
 
@@ -89,4 +101,4 @@ try {
 }
 ```
 
-脚本仅在输出文件尚不存在时创建文件。`build-archive.cjs` 生成支持 ZIP 的 HTML。`package.py` 只为 r5 兼容的单文件生成压缩包。核对文件时请按表中对应的 HTML 名称检查摘要。
+脚本仅在输出文件尚不存在时创建文件。`build-archive.cjs` 生成支持 ZIP 的 HTML。`package.py` 只将当前整套文件版 HTML 打包，包内不含图纸。核对文件时请按表中对应的 HTML 名称和版本检查摘要。

@@ -125,7 +125,7 @@ class ReviewFlow(_Fixture):
             r = self.publish()
             self.assertTrue(r['ok'])
             self.assertIsNone(r['inspector'])
-            fallback = folder.parents[2] / 'inspector' / 'mining-cad-inspector.html'
+            fallback = folder.parents[2] / 'inspector' / 'mining-cad-inspector-zip.html'
             fallback.parent.mkdir()
             fallback.write_bytes(original)
             self.assertEqual(desk_api._inspector(), fallback)

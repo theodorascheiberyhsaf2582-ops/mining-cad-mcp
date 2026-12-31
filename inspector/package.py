@@ -13,12 +13,12 @@ ZIP = 'mining-cad-inspector.zip'
 
 
 def package():
-    subprocess.run(['node', '--test', 'reader.test.cjs', 'metrics.test.cjs', 'notebook.test.cjs',
+    subprocess.run(['node', '--test', 'reader.test.cjs', 'section-reader.test.cjs', 'metrics.test.cjs', 'notebook.test.cjs',
                     'csv-input.test.cjs', 'records.test.cjs', 'compare.test.cjs', 'diff-data.test.cjs'], cwd=ROOT, check=True)
     html = subprocess.check_output(['node', 'build.cjs', '--stdout'], cwd=ROOT)
     if not html.startswith(b'<!') or not html.rstrip().endswith(b'</html>'):
         raise ValueError('HTML output is incomplete')
-    if len(html) >= 190000 or html.count(b'<script') != 1 or b'id="payload"' in html:
+    if len(html) >= 218000 or html.count(b'<script') != 1 or b'id="payload"' in html:
         raise ValueError('Expected the empty reader, with a single inline script')
     if b'base64,' in html or b'atob(' in html or b'<ol id="noteList"></ol>' not in html:
         raise ValueError('Expected no attachments or preloaded notes')

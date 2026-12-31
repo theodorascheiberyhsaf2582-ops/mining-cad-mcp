@@ -5,6 +5,7 @@ module.exports=function checkedRecords(c,meters,notes,layerTitle){
   const ensure=(ok,msg)=>{if(!ok)throw new TypeError(msg)};
   const describe=r=>r.layer?'捕捉 '+layerTitle(r.layer):'自由选点';
   function context(page,item){
+    if(page.code==='OP-02')return '采场剖面 E、Z 坐标 · N=1000 m';
     if(item.layer==='ALIGNMENT')return '路线中线二维折线长，与首尾桩号差分开读取';
     if(page.code.startsWith('RD-02'))return '偏距与高程断面内的二维读数';
     if(page.code==='UG-03')return '巷道局部 U、V 坐标';
@@ -12,6 +13,7 @@ module.exports=function checkedRecords(c,meters,notes,layerTitle){
     return '平面投影';
   }
   function entity(page,item){
+    if(page.code==='OP-02'&&(!c.pitLine(item.layer)||item.closed))return null;
     const a=meters.measure(page.model,item);
     if(!a.start||!a.end||a.vertices<2||!Number.isFinite(a.length)||a.length<=0)return null;
     const kind=a.closed?'perimeter':'line';

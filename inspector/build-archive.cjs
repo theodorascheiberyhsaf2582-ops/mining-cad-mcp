@@ -1,6 +1,5 @@
 'use strict';
-// Optional ZIP-aware viewer. Build on the pinned, empty r5 reader. Do not replace
-// the file used by r5 updates or include any project, manifest or archive here.
+// Optional ZIP-aware viewer. Pin the empty reader and keep project data out.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const vm=require('node:vm'),{htmlFor,sha}=require('./build.cjs');
 const name='mining-cad-inspector-zip.html';
@@ -16,7 +15,7 @@ function one(source,pattern,next){
 }
 function zipHTML(){
   const base=htmlFor();
-  assert.equal(sha(base),'2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772');
+  assert.equal(sha(base),'5884735d1ef089c92f4098eda4060d944ce5f3c3aa1cacb3653e8ce43d16da6d');
   const style=base.match(/<style>([\s\S]+?)<\/style>/)[1];
   const source=base.match(/<script>([\s\S]+?)<\/script>/)[1];
   const card=read('archive.html'),css=style+'\n'+read('archive.css');
@@ -28,7 +27,7 @@ function zipHTML(){
   assert.doesNotMatch(ext+source+folder,/DecompressionStream/);
   assert.doesNotMatch(css,/@import|url\s*\(|<\/style/i);
   assert.doesNotMatch(card,/<script|<iframe|<image|<object|<embed|<link|\ssrc=|\son\w+=["']|__\w+__/i);
-  // Keep all geometry, SHA-256 checks and comparison logic exactly as in r5.
+  // Keep geometry, SHA-256 checks and comparison logic identical in both pages.
   // These small hooks expose previous-archive buttons to the two existing dialogs.
   let script=one(source,loader,'('+ext+')('+loader+','+zip+','+folder+')');
   script=one(script,'const next=Array.from(transfer.files);','const next=loader.dropped(transfer);');
@@ -61,7 +60,7 @@ function zipHTML(){
   page=one(page,sha(style,'base64'),sha(css,'base64'));
   page=one(page,sha(source,'base64'),sha(script,'base64'));
   assert.doesNotMatch(page,/base64,|application\/octet-stream["'] id=|;base64|[0-9A-Za-z+/]{256,}|__DATA__|<script[^>]+>/i);
-  assert.ok(Buffer.byteLength(page)<220000);
+  assert.ok(Buffer.byteLength(page)<242000);
   return page;
 }
 if(require.main===module){

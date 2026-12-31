@@ -71,13 +71,15 @@ module.exports=function drawingReadings(ctx,inspectFactory,notebookFactory,input
     $('pan').setAttribute('aria-pressed','false');pick.setAttribute('aria-pressed','true');
     bar.hidden=false;
     $('frameNote').hidden=false;
-    put($('frameNote'),page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
+    put($('frameNote'),page.code==='OP-02'?'仅主图剖面交线 · E、Z 等比':
+      page.code==='RD-01'?'二维图线长度与桩号差分开读取':'只计主图可见图线 · 结果为二维读数');
     reset();ctx.resize();$('board').focus({preventScroll:true});
   }
   function label(row){
     if(row.kind==='perimeter')return '周长';
     if(row.kind==='pair')return '两点距离';
     if(row.layer==='ALIGNMENT')return '中线折线长';
+    if(row.code==='OP-02')return '剖面线长';
     if(row.code==='UG-03'||row.code.startsWith('RD-02'))return '断面线长';
     return '投影长度';
   }
