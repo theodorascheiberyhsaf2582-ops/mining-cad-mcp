@@ -37,6 +37,54 @@ function parse(...pairs){
 }
 const at=(s,x,y,scale=10,touch=false)=>Array.from(hits(s,x,y,scale,touch),h=>h.target?Array.from(h.target.ref):null);
 
+// Exercise the checklist handoff and the subsequent "edit" click with real parsed SVG shapes.
+function checklist(shapes){
+  const src=fs.readFileSync(path.join(__dirname,'../skills/mining-cad/scripts/cad_sheet.js'),'utf8');
+  const start=src.indexOf('function locateCheck('),end=src.indexOf('let copySeq=',start);
+  assert.ok(start>=0&&end>start);
+  const edits=[];
+  const s={window,shapes,current:{},busy:false,active:()=>true,level:0,editor:{describeTarget:describe,holdReason:()=>''},
+    pick:{},editPick:{},nextPick:{},askPick:{},wide:false,questions:[],
+    checks:{ask(ref){s.questions.push(Array.from(ref));return true;}},pickInk:{removeAttribute(){}},pickText:{},togglePick(){},picking:false,
+    $:()=>({setAttribute(k,v){s.highlight=v;}}),pickMode(){s.picking=true;s.candidate=0;},
+    editStyle(ref){edits.push(Array.from(ref));return true;},edits,
+    clearPick(){s.candidates=[];s.highlight=null;}};
+  vm.runInNewContext(src.slice(start,end),s);
+  return s;
+}
+
+test('a white north caption selects the text even when a longer path shares its layer',()=>{
+  const color=['layers','NORTH','color'],text=['layers','NORTH','textColor'];
+  const shapes=parse([line('10,20 300,20'),color],[label(),text]);
+  const s=checklist(shapes);
+  s.locateCheck(text);s.editPick.onclick();
+  assert.equal(s.askPick.hidden,false);
+  s.askPick.onclick();assert.deepEqual(s.questions,[text]);
+  s.busy=true;s.askPick.onclick();assert.equal(s.questions.length,1);s.busy=false;
+  assert.equal(s.highlight,outline(shapes[1].o));assert.deepEqual(s.edits,[text,text]);
+  s.locateCheck(color);assert.equal(s.highlight,outline(shapes[0].o));
+  const missing=checklist(shapes.slice(0,1));
+  missing.locateCheck(text);assert.equal(missing.picking,false);assert.deepEqual(missing.edits,[text]);
+});
+
+test('adjusting a stroke keeps the requested field on reopen without changing later direct picks',()=>{
+  const color=['layers','ALIGNMENT','color'],width=['layers','ALIGNMENT','width'];
+  const shapes=parse([line('10,20 70,20'),color],[solid('0,55 400,55 10,95Z'),['layers','ALIGNMENT','fill']]);
+  const s=checklist(shapes);
+  s.locateCheck(width);s.editPick.onclick();
+  assert.deepEqual(s.edits,[width,width]);assert.equal(s.pickText.title,describe(width));
+  assert.equal(s.highlight,outline(shapes[0].o));
+  assert.deepEqual(at(shapes,45,20),[color]);
+});
+
+test('a legend adjustment highlights its sample and does not reopen the label field',()=>{
+  const shapes=parse([line('5,20 300,20'),['legend','SELECTED','color']],
+    [ring(320,30,2),['legend','SELECTED','symbol']],[label(),caption]);
+  const s=checklist(shapes),width=['legend','SELECTED','width'];
+  s.locateCheck(width);s.editPick.onclick();
+  assert.equal(s.highlight,outline(shapes[1].o));assert.deepEqual(s.edits,[width,width]);
+});
+
 test('finite segments, round end caps, isolated corners and closed edges',()=>{
   const a=parse([line('10,20 30,20 30,40'),axis]);
   assert.deepEqual(at(a,22,20),[axis]);

@@ -37,16 +37,16 @@ function choices(doc){
   const frame={color:'#145582'};
   if(e.frame.fields.includes('border'))frame.border='corner';
   options.push(documentFor('frame','蓝色图框',frame));
-  const entry=Object.entries(e.legend.items).find(([,r])=>r.fields.includes('color'));
+  const entry=Object.entries(e.legend.items).find(([,r])=>r.fields.includes('color')&&!r.style?.sync);
   if(entry){
-    const [key,r]=entry;
-    options.push(documentFor('legend','图例配色',{items:{[key]:{color:'#7941b8',...(r.fields.includes('sync')?{sync:false}:{})}}}));
+    const [key]=entry;
+    options.push(documentFor('legend','图例配色',{items:{[key]:{color:'#7941b8'}}}));
   }
   return options;
 }
 function valueText(key,val){
   if(val==null)return '';
-  if(key==='width'&&typeof val==='number')return (val/100).toFixed(2)+' mm';
+  if(key==='width'&&typeof val==='number')return (Number.isInteger(val)?(val/100).toFixed(2):Number((val/100).toFixed(6)))+' mm';
   if(key==='point'||key==='size')return val+'%';
   if(key==='sync')return val?'开启':'关闭';
   if(['label','banner','reference','heading'].includes(key))return '「'+val+'」';
@@ -63,12 +63,12 @@ function describe(doc,r,c){
   const prev=row?.style?.[k]??(row?.approximate?.includes(k)?undefined:row?.base?.[k]);
   const val=valueText(k,next),note=prev!==undefined?valueText(k,prev)+' → ':'';
   return {title:name+' · '+(labels[k]||k),change:val?note+val:'',path:c.path,
-    info:c.status==='adjustable'?'':c.message,problem:c.status==='unavailable'};
+    info:c.status==='adjustable'&&c.message==='本页可调。'?'':c.message,problem:c.status==='unavailable'};
 }
 function printed(field,value){
   if(value===null)return '多种';
-  if(field==='width'||field==='size')return Number(value.toFixed(4))+' mm';
-  if(field==='point')return '半径 '+Number(value.toFixed(3))+' mm';
+  if(field==='width'||field==='size')return value+' mm';
+  if(field==='point')return '半径 '+value+' mm';
   if(field==='dash')return value.length?value.join(' / ')+' mm':'实线';
   return valueText(field,value);
 }
@@ -180,6 +180,22 @@ function open(doc,api){
         add(h,'small','正在查看临时对照。字段提示依据最初第 '+p.number+' 页，采用后返回原页和配色。');
     }
     for(const w of r.assessment.warnings)add(h,'small',w);
+    const effects=r.assessment.legend_effects;
+    if(effects?.length&&allowed){
+      const panel=add(rail,'details',null,'try-item try-refs try-linked');
+      panel.open=effects.length<=4||effects.some(x=>x.action==='release');
+      add(panel,'summary','主图联动 · '+effects.length+' 项');
+      add(panel,'small','第 '+p.number+' 页画笔，颜色按转灰前显示。');
+      const actions={release:'解除同步',takeover:'开始同步',update:'同步修改'};
+      for(const e of effects){
+        const caption=(doc.editable.layers[e.layer]?.label||e.layer)+' · '+(labels[e.field]||e.field);
+        add(panel,'strong',caption+(e.scope==='partial'?'（部分）':e.scope==='unknown'?'（范围待核）':''));
+        const v=x=>x==null?'待核':valueText(e.field,x);
+        add(panel,'span',v(e.before)+' → '+v(e.after));
+        add(panel,'small',actions[e.action]+' · '+(doc.editable.legend.items[e.legend]?.label||e.legend));
+        if(e.effective_reference?.differs)add(panel,'small','主图与参考 '+v(e.effective_reference.reference)+' 不同。','try-attn');
+      }
+    }
     const list=add(rail,'div',null,'try-items');
     for(const c of r.assessment.changes){
       const d=describe(doc,r,c),row=add(list,'div',null,'try-item');
@@ -188,11 +204,26 @@ function open(doc,api){
       if(d.change)add(row,'span',d.change);
       if(r.printed?.length===2&&r.printed.every(x=>Object.hasOwn(x,c.path))){
         const [a,b]=r.printed.map(x=>printed(c.path.split('.').at(-1),x[c.path]));
-        if(d.change!==a+' → '+b)add(row,'small','图面 '+(a===b?a+'（不变）':a+' → '+b));
+        if(r.printed.every(x=>x[c.path]===null))add(row,'small','图面前后均有多种值，请对照具体图元。');
+        else if(d.change!==a+' → '+b||r.dxf?.some((x,i)=>Object.hasOwn(x,c.path)&&JSON.stringify(x[c.path])!==JSON.stringify(r.printed[i][c.path])))
+          add(row,'small','图面 PDF '+(a===b?a+'（不变）':a+' → '+b));
+      }
+      if(r.dxf?.length===2&&r.dxf.every(x=>Object.hasOwn(x,c.path))&&r.printed?.length===2){
+        const field=c.path.split('.').at(-1),vals=r.dxf.map(x=>x[c.path]);
+        if(vals.some((x,i)=>x==null||JSON.stringify(x)!==JSON.stringify(r.printed[i][c.path]))){
+          const [a,b]=vals.map(x=>printed(field,x));
+          add(row,'small','DXF '+(a===b?a+(vals[0]==null?'，请查图元':'（不变）'):a+' → '+b),'try-attn');
+        }
       }
       if(c.reference){
         const v=valueText(c.path.split('.').at(-1),c.reference.value);
         add(row,'small','工作台参考 '+v+(c.reference.differs?' · 拟改值不同':''));
+      }
+      if(c.width_check)add(row,'small',c.width_check.listed?'拟用档位在 2.4.1 系列内。':'拟用档位超出 2.4.1 系列。',c.width_check.listed?'':'try-attn');
+      const eff=c.effective_reference;
+      if(eff&&(eff.status!=='known'||c.flags?.includes('overridden')||r.scope==='legend')){
+        const t=eff.status==='partial'?'部分接管，逐项核对':eff.status==='known'?valueText(eff.field,eff.value):'待核';
+        add(row,'small','主图画笔 '+t+(eff.differs?' · 不同于参考 '+valueText(eff.field,eff.reference):''),eff.differs?'try-attn':'');
       }
       if(d.info)add(row,'div',d.info);
       add(row,'code',d.path);
@@ -201,7 +232,7 @@ function open(doc,api){
         const box=add(row,'details',null,'try-refs');
         add(box,'summary','查相关依据 · '+related.length);
         for(const match of related){
-          add(box,'b',match.source+' · '+match.clause);
+          add(box,'b',match.source+' · '+match.clause+(match.evidence?' · '+match.evidence:''));
           add(box,'div',match.text);
         }
         add(box,'small','仅作检查线索。工作台参考值不代表标准的唯一要求。');

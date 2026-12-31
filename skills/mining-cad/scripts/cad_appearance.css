@@ -144,3 +144,13 @@
  #cadPrint .cs-controls #csCount,#cadPrint .cs-controls #csZoom{min-width:34px}
 }
 #csReview .cc-share{scroll-margin-block:9px}
+
+#csReview select.cc-choose{display:block;width:100%;min-width:0;max-width:100%;min-height:32px;margin-block:6px;padding:4px 6px;color:var(--ink);border:1px solid var(--border);border-radius:5px;background:var(--paper);font-size:13px;text-overflow:ellipsis}
+#csReview .cc-share :is(button,select)[hidden]{display:none}
+#csReview .cc-share button{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5;margin:2px 5px 3px 0}
+#csReview .cc-links .link{font-size:12px}
+#csReview .cc-share textarea{height:126px;line-height:1.6}
+@media(max-width:480px){#csStyleBar{flex-wrap:wrap}#csStyleTitle{flex:1 0 100%}}
+
+#csReview .cc-filter{position:sticky;top:0;z-index:1;min-height:31px;font-family:inherit}
+#csReview .cc-row[hidden]{display:none}

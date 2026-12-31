@@ -55,11 +55,33 @@ class Assessment(unittest.TestCase):
             guard = self.enterContext(patch.object(store, target, side_effect=AssertionError('library access')))
             self.addCleanup(guard.assert_not_called)
 
-    def test_drawing_review_documented_previews_import_and_apply_to_their_pages(self):
+    def documented_requests(self, tool):
         guide = Path(__file__).resolve().parents[1] / 'docs' / 'drawing-review.md'
         lines = guide.read_text(encoding='utf8').splitlines()
-        start = lines.index('```jsonl') + 1
-        requests = [json.loads(line) for line in lines[start:lines.index('```', start)] if line.strip()]
+        items = [json.loads(line) for start, marker in enumerate(lines, 1) if marker == '```jsonl'
+                 for line in lines[start:lines.index('```', start)] if line.strip()]
+        self.assertEqual({item['tool'] for item in items}, {'cad_standards', 'cad_style_preview'})
+        return [item for item in items if item['tool'] == tool]
+
+    def test_documented_rule_queries_are_scoped_and_read_only(self):
+        requests = self.documented_requests('cad_standards')
+        expected = [
+            ('GB 50162-92 2.4.1', None, 'road-pens', 'GB 50162-92'),
+            ('净距', 'RD-02', 'road-clear', 'GB 50162-92'),
+            ('风门', 'UG-04', 'vent-facility', 'KA 30-2026'),
+            ('煤矿', None, None, 'GB/T 50593-2010'),
+        ]
+        self.assertEqual(len(requests), len(expected))
+        for request, (query, code, rule, standard) in zip(requests, expected):
+            with self.subTest(query=query):
+                self.assertEqual(request['arguments']['query'], query)
+                result = cad_ai.process(**request)
+                self.assertEqual(result['sheet'], code)
+                self.assertEqual([r['id'] for r in result['rules']], [rule] if rule else [])
+                self.assertEqual(list(result['sources']), [standard])
+
+    def test_drawing_review_documented_previews_import_and_apply_to_their_pages(self):
+        requests = self.documented_requests('cad_style_preview')
         self.assertEqual([(req['arguments']['sheet'], req['arguments']['scope']) for req in requests],
                          [('RD-02', 'layers'), ('UG-03', 'layers'), ('RD-02', 'frame'), ('UG-04', 'legend')])
         pages = {'RD-02': self.page, 'UG-03': cad.normal_sheet(mine_state(), 1),
@@ -227,6 +249,149 @@ class Assessment(unittest.TestCase):
         exact = assess(page, 'layers', DESIGN_LINE=dict(width=70))
         self.assertFalse(exact['changes'][0]['reference']['differs'])
 
+    def test_road_effective_reference_follows_the_primary_stroke_and_its_alias(self):
+        pen = dict(sync=True, width=35, dash='dot')
+        preset_items = {'DESIGN_LINE': pen}
+        result = assess(self.guide, 'legend', items=preset_items)
+        self.assertTrue(result['legend_effects_complete'])
+        changes = {r['path']: r for r in result['changes']}
+        effects = {(r['layer'], r['field']): r for r in result['legend_effects']}
+        self.assertEqual(set(effects), {('DESIGN_LINE', 'width'), ('DESIGN_LINE', 'dash'),
+                                        ('DESIGN_VERTEX', 'width')})
+        self.assertTrue(all(e['action'] == 'takeover' and e['scope'] == 'all' for e in effects.values()))
+        actual = review(self.page, legend=dict(items=preset_items))
+        for (layer, field), effect in effects.items():
+            paper = actual['editable']['layers'][layer]['paper']
+            if field == 'width':
+                self.assertEqual(effect['after']/100, paper['width_mm'])
+            else:
+                self.assertEqual(list(ink.DASH[effect['after']]), paper['dash_mm'])
+            ref = effect['effective_reference']
+            if layer == 'DESIGN_VERTEX':
+                self.assertIsNone(ref['reference'])
+                self.assertIsNone(ref['differs'])
+            else:
+                self.assertEqual(ref, changes['items.DESIGN_LINE.'+field]['effective_reference'])
+                self.assertEqual(ref['status'], 'known')
+                self.assertEqual(ref['reference'], actual['reference'][layer][field])
+                self.assertTrue(ref['differs'])
+        # A layer preset matching the reference cannot displace the active legend.
+        checked = assess(actual, 'layers', DESIGN_LINE=dict(width=70, dash='solid'))
+        self.assertEqual(checked['legend_effects'], [])
+        for row in checked['changes']:
+            self.assertFalse(row['reference']['differs'])
+            self.assertTrue(row['effective_reference']['differs'])
+            self.assertEqual(row['effective_reference']['value'], pen[row['path'].split('.')[1]])
+
+    def test_disabling_a_door_releases_every_control_including_omitted_width(self):
+        page = cad_vent.vent_sheet(example(), 1)
+        doc = review(page, legend=dict(items={'VENT_DOOR': dict(color='#223344', width=120, sync=True)}))
+        result = assess(doc, 'legend', items={'VENT_DOOR': dict(color='#14548c', sync=False)})
+        effects = {(e['layer'], e['field']): e for e in result['legend_effects']}
+        self.assertEqual(set(effects), {(k, f) for k in ('VENT_ANCHOR', 'VENT_DOOR') for f in ('color', 'width')})
+        self.assertTrue(all(e['action'] == 'release' for e in effects.values()))
+        self.assertTrue(any('关闭同步' in text for text in result['warnings']))
+        self.assertIn('关闭同步', next(c['message'] for c in result['changes'] if c['path'].endswith('.sync')))
+        restored = review(page, legend=dict(items={'VENT_DOOR': dict(color='#14548c', width=120)}))
+        actual = restored['editable']['layers']['VENT_DOOR']['paper']
+        width = effects['VENT_DOOR', 'width']
+        self.assertEqual((width['before'], width['after']), (120, 48))
+        self.assertEqual(width['after']/100, actual['width_mm'])
+        self.assertEqual(effects['VENT_DOOR', 'color']['after'], actual['color'])
+        self.assertEqual(effects['VENT_ANCHOR', 'color']['scope'], 'partial')
+        self.assertIsNone(effects['VENT_ANCHOR', 'color']['after'])
+        self.assertNotIn('#14548c', encode(result))
+
+    def test_sync_toggle_alone_retains_existing_pens_and_restores_layer_style(self):
+        layer = dict(DESIGN_LINE=dict(width=50))
+        for was in (False, True):
+            doc = review(self.page, layers=layer, legend=dict(items={'DESIGN_LINE': dict(sync=was, width=35)}))
+            result = assess(doc, 'legend', items={'DESIGN_LINE': dict(sync=not was)})
+            primary = next(e for e in result['legend_effects'] if e['layer'] == 'DESIGN_LINE')
+            self.assertEqual(primary['action'], 'release' if was else 'takeover')
+            self.assertEqual((primary['before'], primary['after']), (35, 50) if was else (50, 35))
+            self.assertEqual(primary['effective_reference']['reference'], 70)
+            self.assertTrue(primary['effective_reference']['differs'])
+            repeat = assess(doc, 'legend', items={'DESIGN_LINE': dict(sync=was, width=35)})
+            self.assertEqual(repeat['legend_effects'], [])
+
+    def test_sync_updates_per_field_without_changing_an_unlinked_endpoint(self):
+        doc = review(self.page, mono=True, legend=dict(items={'GAP_LINE': dict(sync=True, color='#223344')}))
+        result = assess(doc, 'legend', items={'GAP_LINE': dict(color='#335577', dash='dot', label='样例')})
+        effects = {(e['layer'], e['field']): e for e in result['legend_effects']}
+        self.assertEqual(set(effects), {('ENDPOINT', 'color'), ('GAP_POINT', 'color'),
+                                        ('GAP_LINE', 'color'), ('GAP_LINE', 'dash')})
+        row = effects['ENDPOINT', 'color']
+        self.assertEqual((row['action'], row['scope']), ('update', 'partial'))
+        self.assertEqual((row['before'], row['after']), ('#223344', '#335577'))
+        self.assertEqual(row['effective_reference']['status'], 'partial')
+        self.assertIsNone(row['effective_reference']['value'])
+        self.assertEqual(effects['GAP_LINE', 'dash']['action'], 'takeover')
+        self.assertIsNone(effects['GAP_LINE', 'dash']['before'])  # custom dash length
+        self.assertNotIn('样例', encode(result))
+        self.assertTrue(any('灰度' in w for w in result['warnings']))
+
+    def test_old_check_does_not_claim_unlinked_pens_or_invent_aliases(self):
+        doc = review(self.page, legend=dict(items={'DESIGN_LINE': dict(sync=True, width=35)}))
+        edit = doc['editable']
+        for row in [*edit['layers'].values(), *edit['legend']['items'].values()]:
+            for key in ('bindings', 'overrides', 'controls', 'paper', 'mixed', 'approximate', 'original'):
+                row.pop(key, None)
+        released = assess(doc, 'legend', items={'DESIGN_LINE': dict(sync=False)})
+        self.assertFalse(released['legend_effects_complete'])
+        self.assertEqual([r['layer'] for r in released['legend_effects']], ['DESIGN_LINE'])
+        effect = released['legend_effects'][0]
+        self.assertEqual(effect['scope'], 'unknown')
+        self.assertIsNone(effect['after'])
+        checked = assess(doc, 'layers', DESIGN_LINE=dict(width=70))
+        self.assertFalse(checked['legend_effects_complete'])
+        effective = checked['changes'][0]['effective_reference']
+        self.assertEqual(effective['status'], 'unknown')
+        self.assertIsNone(effective['differs'])
+
+    def test_effect_and_reply_bounds_reject_instead_of_silently_truncating(self):
+        for name in ('_EFFECT_LIMIT', '_RESULT_LIMIT'):
+            with patch.object(cad_assess, name, 1), self.assertRaises(ValueError) as exc:
+                assess(self.guide, 'legend', items={'DESIGN_LINE': dict(width=35, sync=True)})
+            self.assertEqual(str(exc.exception), cad_assess._TOO_MANY)
+
+    def test_multiple_active_owners_do_not_create_a_fictitious_uniform_pen(self):
+        page = cad_vent.vent_sheet(example(), 1)
+        keys = ('VENT_CURTAIN', 'VENT_DOOR', 'VENT_REGULATOR', 'VENT_STOPPING')
+        items = {k: dict(sync=True, color='#1234%02x'%i, width=70) for i, k in enumerate(keys)}
+        doc = review(page, legend=dict(items=items))
+        result = assess(doc, 'layers', VENT_ANCHOR=dict(width=50, color='#221122'))
+        rows = {v['path']: v for v in result['changes']}
+        self.assertEqual(rows['VENT_ANCHOR.width']['effective_reference']['value'], 70)
+        colour = rows['VENT_ANCHOR.color']
+        self.assertEqual(colour['status'], 'overridden')
+        self.assertEqual(colour['effective_reference']['status'], 'unknown')
+        self.assertIsNone(colour['effective_reference']['value'])
+        changed = assess(doc, 'legend', items={k: dict(sync=False) for k in reversed(keys)})
+        anchors = [r for r in changed['legend_effects'] if r['layer'] == 'VENT_ANCHOR']
+        self.assertEqual(len(anchors), 2*len(keys))
+        self.assertTrue(all(r['scope'] == 'partial' for r in anchors))
+        self.assertEqual(changed, assess(doc, 'legend', items={k: dict(sync=False) for k in keys}))
+
+    def test_unsupported_item_and_untrusted_exports_do_not_add_effects(self):
+        doc = deepcopy(self.guide)
+        doc['editable']['layers']['DESIGN_LINE']['dxf'] = dict(name='private-layer', width=25)
+        with self.assertRaisesRegex(ValueError,'核对表'):
+            assess(doc, 'legend', items=dict(DESIGN_LINE=dict(sync=True, width=70)))
+        # Descriptive data is checked, never used as the local standard.
+        doc['editable']['layers']['DESIGN_LINE']['dxf'] = dict(width_mm=.25)
+        doc['reference']['DESIGN_LINE']['width'] = 25
+        result = assess(doc, 'legend', items=dict(PRIVATE=dict(width=50, sync=True),
+                                                  DESIGN_LINE=dict(sync=True, width=70, symbol='square')))
+        self.assertFalse(result['applicable'])
+        self.assertNotIn('private', encode(result).lower())
+        self.assertTrue(result['legend_effects'])
+        for e in result['legend_effects']:
+            self.assertEqual((e['legend'], e['field']), ('DESIGN_LINE', 'width'))
+            if e['layer'] == 'DESIGN_LINE':
+                self.assertEqual(e['effective_reference']['reference'], 70)
+                self.assertFalse(e['effective_reference']['differs'])
+
     def test_white_legend_captions_are_grouped_by_actual_colour_owner(self):
         altered = review(self.page, legend=dict(textColor='#ffffff',
                                                 items={'DESIGN_LINE':dict(textColor='#ffffff')}))
@@ -240,7 +405,7 @@ class Assessment(unittest.TestCase):
         self.assertTrue(result['applicable'])
         self.assertEqual(result['standards_version'], cad_standards.catalog()['version'])
         self.assertTrue(any('其他页' in v for v in result['warnings']))
-        self.assertTrue(any('上一版' in v for v in result['warnings']))
+        self.assertTrue(any('旧版' in v for v in result['warnings']))
 
     def test_paper_white_only_flags_newly_white_objects(self):
         self.assertFalse(any(r['rule']=='linework' and r['state']=='attention'

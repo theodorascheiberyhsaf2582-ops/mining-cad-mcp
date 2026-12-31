@@ -506,6 +506,7 @@ function create(host,api){
   }
   return {
     describeTarget,focusTarget,holdReason,
+    selectedRef:()=>available&&open&&!dirty()?[scope,selected()?.key||'']:null,
     stageTrial(family,group,values,patch){
       if(!spec||family!==spec.family||!Object.hasOwn(scopes,group)||!plain(values)||!plain(patch)||
          failed||dirty()||holdReason())return false;

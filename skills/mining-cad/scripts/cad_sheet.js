@@ -212,6 +212,7 @@ if(!snapshot)cadSheets=(()=>{
       '</div><div id="csInfo" role="status"></div>'+
       (home.cad_styles?'<div id="csStyleBar" hidden><span id="csStyleTitle" role="status"></span>'+
         button('csStyleNext','换一项','framed','title="选取相邻的图元（N）" hidden')+
+        (home.cad_check?button('csAsk','AI 提问','framed','title="查看选中样式的提问内容，不会自动发送" hidden'):'')+
         button('csStyleEdit','编辑','framed','title="定位样式设置（Enter）" hidden')+'</div>':'')+
       '<div id="csMeterBar" hidden><span id="csPicked"></span>'+
         button('csNearby','换邻点','framed','title="切换到邻近模型点（N）" disabled')+
@@ -417,6 +418,7 @@ if(!snapshot)cadSheets=(()=>{
         preview(current.page,false,false,true,displayedPoint,last.ticket);
     };
     const checks=home.cad_styles&&home.cad_check?window.CadCheck?.create($('csReview'),{
+      selection:()=>candidates[candidate]?.target.ref||editor?.selectedRef?.(),
       edit:locateCheck,active,busy:()=>busy,trial:home.cad_trial&&window.CadTrial&&home.cad_vectors?openTrial:null
     }):null;
     const editor=home.cad_styles&&window.CadAppearance?window.CadAppearance.create($('csAppearance'),{
@@ -446,7 +448,7 @@ if(!snapshot)cadSheets=(()=>{
     const chips=$('csMeterBar'),changePoint=$('csNearby'),undo=$('csUndo'),picked=$('csPicked');
     const copyLength=$('csCopyLength');
     const pick=$('csStylePick'),pickBar=$('csStyleBar'),pickText=$('csStyleTitle'),pickInk=$('csStyleInk');
-    const editPick=$('csStyleEdit'),nextPick=$('csStyleNext');
+    const editPick=$('csStyleEdit'),nextPick=$('csStyleNext'),askPick=$('csAsk');
     let picking=false,shapes=null,candidates=[],candidate=0;
     function backToSheet(){
       if(!current||!active()||busy)return;
@@ -461,6 +463,7 @@ if(!snapshot)cadSheets=(()=>{
       pickText.textContent=note||'点图中的线、符号、文字或图框';
       pickText.title=pickText.textContent;
       editPick.hidden=nextPick.hidden=true;
+      if(askPick)askPick.hidden=true;
     }
     function pickMode(enabled){
       if(!pick)return;
@@ -490,7 +493,9 @@ if(!snapshot)cadSheets=(()=>{
       return editor.focusTarget(ref);
     }
     function locateCheck(ref){
-      if(!current||!active()||busy||!editor?.describeTarget(ref))return false;
+      if(!current||!active()||busy)return false;
+      const label=editor?.describeTarget(ref);
+      if(!label)return false;
       if(editor.holdReason())return editStyle(ref);
       if(shapes){
         const [scope,key,field]=ref;
@@ -499,14 +504,16 @@ if(!snapshot)cadSheets=(()=>{
         let found=null,best=-1;
         for(const item of shapes){
           const k=item.target?.ref,o=item.o;
-          if(!k||k[0]!==scope||k[1]!==key||
-             (!key&&k[2]!==field)||o.kind==='text'&&field!=='textColor')continue;
-          const score=(scope==='legend'&&o.l>=314?1000:0)+Math.hypot(o.r-o.l,o.b-o.t);
+          if(!k||k[0]!==scope||k[1]!==key||(!key&&k[2]!==field))continue;
+          if(field==='textColor'&&o.kind!=='text')continue;
+          if((field==='color'||field==='width'||field==='dash')&&(!o.half||field==='dash'&&o.kind!=='path'))continue;
+          const score=(scope==='legend'&&o.l>=314?2000:0)+(k[2]===field?1000:0)+Math.hypot(o.r-o.l,o.b-o.t);
           if(score>best){best=score;found=item;}
         }
         if(found){
           pickMode(true);
-          candidates=[found];showPick(false);
+          // A direct pick has a default field. Reopening a checklist pick must retain its own field.
+          candidates=[{o:found.o,target:{ref:ref.slice(),label}}];showPick(false);
           if(level)zoomTo(level,{u:(found.o.l+found.o.r)/840,v:(found.o.t+found.o.b)/594});
         }else if(picking)clearPick();
       }
@@ -521,6 +528,7 @@ if(!snapshot)cadSheets=(()=>{
       pickInk.removeAttribute('hidden');
       pickText.textContent=pickText.title=c.target.label;
       nextPick.hidden=candidates.length<2;editPick.hidden=false;
+      if(askPick)askPick.hidden=!checks;
       if(!nextPick.hidden)nextPick.textContent='换一项 '+(candidate+1)+'/'+candidates.length;
       if(auto&&!wide&&window.matchMedia?.('(min-width:851px)').matches){
         editStyle(c.target.ref);
@@ -543,6 +551,11 @@ if(!snapshot)cadSheets=(()=>{
         if(!picking||candidates.length<2||busy||!active())return;
         candidate=(candidate+1)%candidates.length;
         showPick(true);
+      };
+      if(askPick)askPick.onclick=()=>{
+        if(!picking||!candidates[candidate]||busy||!active())return;
+        if(wide)expand();
+        if(!checks?.ask(candidates[candidate].target.ref))stopTrial('请先更新预览，并确认本项已在核对表开放。');
       };
       editPick.onclick=()=>{
         if(picking&&candidates[candidate])editStyle(candidates[candidate].target.ref);

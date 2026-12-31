@@ -53,7 +53,8 @@ def schemas(a):
                 confirm=dict(type='boolean', enum=[True], description='用户确认另存本次预览后才可传 true。'))
     return {
         'cad_standards': a.tool('查制图参考', '只读内置目录。指定图种返回规则、来源、图层、图例和可调字段。'
-                                '不打开工程或读取个人样式库。', dict(sheet=sheet)),
+                                '可按标准号、关键词或条款检索。无需工程或个人样式库。',
+                                dict(sheet=sheet,query=a.string('可选，最多八个关键词，用空格隔开。例如 净距、图框、风门 或 GB 50162-92 2.4.1。',64))),
         'cad_style_assess': a.tool('核对本图拟改样式', '读取工作台复制的本页参数，检查单组样式是否适用。'
                                    '不读样式库或项目。先看 applicable，再看逐项提示。主图与同步图例以工作台试图为准。'
                                    '传入单行 JSON 字符串，不要附图纸、路径或多余文字。',
@@ -137,10 +138,14 @@ def _targets(scope, data, rules):
               '字号超过本组可选范围。仅原生图例的单个条目支持大于 100% 的字号。')
     if scope != 'layers':
         check_size(data, 100)
-    if scope == 'frame':
-        return
     if scope == 'legend':
         _need(rules['legend_keys'], '该图种没有独立图例。请按本页可调字段选择分组。')
+    if scope in ('frame','legend'):
+        allowed = rules.get('style_fields',{}).get(scope)
+        _need(allowed is None or data.keys() <= set(allowed),
+              '该图种不支持这些图框或图例字段。请先查 cad_standards 的 style_fields。')
+    if scope == 'frame':
+        return
     rows = data if scope == 'layers' else data.get('items', {})
     valid = rules['layer_keys' if scope == 'layers' else 'legend_keys']
     symbols = rules.get('symbol_layers' if scope == 'layers' else 'symbol_legends', ())
@@ -221,6 +226,16 @@ def _preview(params):
         raise RequestError('合并后的样式无法导入，请核对字段、字体和样式大小。') from None
     revision = library['revision']
     comparison, deviations = _compare(scope, data, recommended, base, patch, rules['width_unit'])
+    # The selectable DXF pen, the drafting series and the house reference are distinct.
+    series = rules.get('output_pens',{}).get('road_series', ())
+    if series:
+        rows = data if scope == 'layers' else data.get('items', {}) if scope == 'legend' else {'':data}
+        prefix = 'items.' if scope == 'legend' else ''
+        comparison['width_check'] = dict(unit='0.01 mm', source='GB 50162-92', clause='2.4.1',
+            series=series, fields=[dict(path=prefix+(key+'.' if key else '')+'width',
+                                      value=rule['width'], listed=rule['width'] in series)
+                                   for key, rule in sorted(rows.items()) if 'width' in rule],
+            note='只筛查已指定的线宽档位。图面角色、样式联动和本页档数另核。')
     # Bind the reference used for comparison, independently of presentation order in field menus.
     basis = {k: rules[k] for k in ('schema', 'version', 'sheet', 'rules', 'recommended_layers')}
     digest = hashlib.sha256(store._encode(dict(params=params, basis=basis, document=document,
@@ -238,7 +253,15 @@ def process(tool, arguments, *, allow_save=False):
     try:
         _need(type(arguments) is dict)
         if tool == 'cad_standards':
-            _need(not arguments or set(arguments) == {'sheet'} and type(arguments['sheet']) is str)
+            _need(arguments.keys() <= {'sheet','query'})
+            if 'sheet' in arguments:
+                _need(type(arguments['sheet']) is str)
+            if 'query' in arguments:
+                import cad_standards
+                try:
+                    return cad_standards.search(arguments['query'], arguments.get('sheet'))
+                except ValueError:
+                    raise RequestError('请用不超过 64 字的标准号或关键词，可指定受支持的图种。') from None
             return _catalog(arguments.get('sheet'))
         if tool == 'cad_style_assess':
             _need(set(arguments) == {'check_json', 'preset_json'} and

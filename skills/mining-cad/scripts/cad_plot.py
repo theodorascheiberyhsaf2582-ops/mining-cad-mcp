@@ -464,14 +464,47 @@ def _palette(value,fill=False):
     return (7,int(value[1:],16))
 
 
-def _appearance(o,fill=False):
+# The fixed table in cad_template.dxf is retained for the built-in controls.
+# Preserve other paper patterns exactly instead of substituting a lookalike.
+STOCK_PATTERNS={(): 'Continuous', (3.,1.5): 'MIN-DASH',
+                (6.,1.5,1.,1.5): 'MIN-AXIS', (.5,1.2): 'MIN-DOTS'}
+
+
+def dxf_weight(width):
+    """DXF group 370, hundredths of a mm. Equidistant values use the thinner pen."""
+    target=round(width*100,8)
+    return min(WEIGHTS,key=lambda v:abs(v-target))
+
+
+def dxf_pattern(dash):
+    pattern=tuple(round(x,8) for x in dash)
+    # In PDF/SVG an odd list flips paint and space on its second repetition.
+    if len(pattern)%2:pattern*=2
+    require(len(pattern)<=24 and all(0<x<=20 for x in pattern),'线型节距不在出图范围。')
+    return pattern
+
+
+def _patterns(ops):
+    names=STOCK_PATTERNS.copy()
+    for op in ops:
+        if not op.get('color') or not op.get('dash'):continue
+        pattern=dxf_pattern(op['dash'])
+        if pattern not in names:
+            require(len(names)<516,'一张图纸最多可增加 512 个线型。')
+            # Same name for the same paper pattern, also when sheets are combined.
+            text=','.join(_fmt(x) for x in pattern).encode('ascii')
+            name='MIN-P-'+hashlib.sha256(text).hexdigest()[:20].upper()
+            require(name not in names.values(),'不同线型重名，请检查图纸。')
+            names[pattern]=name
+    return names
+
+
+def _appearance(o,names,fill=False):
     ink=o['fill'] if fill else o['color']
     rgb=_palette(ink,fill)
-    weight=min(WEIGHTS,key=lambda v:abs(v-100*o.get('width',.18)))
-    dash=o.get('dash') or ()
-    ltype=('Continuous' if fill or not dash else
-           'MIN-AXIS' if len(dash)>=4 else 'MIN-DOTS' if dash[0]<1 else 'MIN-DASH')
-    return rgb,weight,ltype
+    weight=dxf_weight(o.get('width',.18))
+    pattern=() if fill else dxf_pattern(o.get('dash') or ())
+    return rgb,weight,names[pattern]
 
 
 def _tagged(*items):
@@ -485,7 +518,7 @@ def _template():
     return data.decode('utf-8')
 
 
-def _header(sheet,layers,entities,seed):
+def _header(sheet,layers,entities,seed,patterns=()):
     """Fill a blank R2013 A3 drawing. The sole non-plotting viewport is locked to paper."""
     x0,y0,u=sheet.get('world',(0.,297.,1.))
     require(all(_valid(n) for n in (x0,y0,u)) and 0<u<1e7,'图幅比例未定义。')
@@ -506,6 +539,12 @@ def _header(sheet,layers,entities,seed):
     variable('LIMMAX',10,_fmt(x0+420*u),20,_fmt(y0))
     for value,rep in [('210.000011',cx),('148.500011',cy),('333.333311',332*u),('297.000011',297*u)]:
         t=t.replace('\n'+value+'\n','\n'+_fmt(rep)+'\n')
+    if patterns:
+        anchor=_tagged(0,'TABLE',2,'LTYPE',5,'2',330,0,100,'AcDbSymbolTable',70,6)
+        require(t.count(anchor)==1,'CAD 线型表入口有误。')
+        pos=t.index(_tagged(0,'ENDTAB'),t.index(anchor))
+        t=t[:pos]+''.join(patterns)+t[pos:]
+        t=t.replace(anchor,anchor[:-2]+str(6+len(patterns))+'\n')
     row_start=t.index(_tagged(0,'LAYER',5,'35'))
     row_end=t.index(_tagged(0,'ENDTAB'),row_start)
     t=t[:row_start]+''.join(layers)+t[row_end:]
@@ -540,12 +579,21 @@ def dxf(sheet,mono=False):
         nonlocal sequence
         sequence+=1
         return hkey(sequence)
+    names=_patterns(ops)
+    patterns=[]
+    for pattern,name in sorted(names.items()):
+        if pattern in STOCK_PATTERNS:continue
+        tags=[0,'LTYPE',5,take(),330,2,100,'AcDbSymbolTableRecord',100,'AcDbLinetypeTableRecord',
+              2,name,70,0,3,'Paper pattern (mm)',72,65,73,len(pattern),40,_fmt(math.fsum(pattern))]
+        for i,n in enumerate(pattern):
+            tags.extend((49,_fmt(-n if i%2 else n),74,0))
+        patterns.append(_tagged(*tags))
     appearances={}
     for o in ops:
         for fill in (True,False):
             if o.get('fill' if fill else 'color'):
                 name='FILL_'+o['layer'] if fill else o['layer']
-                appearances.setdefault(name,Counter())[_appearance(o,fill)]+=1
+                appearances.setdefault(name,Counter())[_appearance(o,names,fill)]+=1
     defaults={k:v.most_common(1)[0][0] for k,v in appearances.items()}
     require(0<len(defaults)<=512,'图层数量不符合出图要求。')
     layers=[]
@@ -555,7 +603,7 @@ def dxf(sheet,mono=False):
     entities=[]
     def emit(kind,o,*tags,fill=False):
         name=('FILL_' if fill else '')+o['layer']
-        col,weight,ltype=_appearance(o,fill)
+        col,weight,ltype=_appearance(o,names,fill)
         dc,dw,dt=defaults[name]
         sty=[]
         if col!=dc:sty+=color_tags(col)
@@ -600,18 +648,18 @@ def dxf(sheet,mono=False):
             tags=[100,'AcDbPolyline',90,len(points),70,129 if closed else 128]
             for x,y in points:tags.extend((10,x,20,y))
             emit('LWPOLYLINE',o,*tags)
-    result=_header(sheet,layers,entities,sequence)
+    result=_header(sheet,layers,entities,sequence,patterns)
     return result
 
 
 
-def _records(buf):
+def _records(buf,*,used_patterns=None):
     """Conservative reader for our own DXF and the fixed AutoCAD round trip."""
     require(isinstance(buf,bytes) and len(buf)<128*1024**2 and
             buf.rstrip().endswith(b'EOF'),'DXF 数据不完整。')
     stream=io.TextIOWrapper(io.BytesIO(buf),encoding='utf-8-sig',newline=None)
     features={};layers={};view=None;unit=None;scale=None;layout=False;styles={}
-    group={};area='';header=''
+    group={};area='';header='';linetypes={};paper_scale=None
     def cols(c):
         return tuple(float(n) for n in group.get(c,()))
     def val(c,fallback=None):
@@ -621,6 +669,15 @@ def _records(buf):
         if kind=='SECTION':area=val(2);return
         if kind=='ENDSEC':area='';return
         if area=='TABLES':
+            if kind=='LTYPE':
+                name=val(2).upper()
+                require(name not in linetypes,'CAD 线型表含重名记录。')
+                steps=cols(49)
+                require(int(val(73,0))==len(steps) and len(steps)<=24 and
+                        not any(cols(74)) and all(_valid(x) and x*(-1)**i>0 for i,x in enumerate(steps)) and
+                        abs(math.fsum(map(abs,steps))-float(val(40,0)))<1e-7,
+                        'CAD 线型定义或节距有变化。')
+                linetypes[name]=tuple(round(x,8) for x in steps)
             if kind=='LAYER':
                 layers[val(2)]=(int(val(370,-3)),val(6,'CONTINUOUS').upper(),int(val(420,-1)),int(val(290,1)))
             if kind=='STYLE':
@@ -645,6 +702,8 @@ def _records(buf):
         style=(int(val(370,layers[name][0])),val(6,layers[name][1]).upper(),color)
         require(float(val(30,0))==0 and float(val(31,0))==0 and
                 float(val(210,0))==0 and float(val(220,0))==0 and float(val(230,1))==1,'图纸出现非平面实体。')
+        require(style[1] in linetypes and float(val(48,1))==1,'CAD 线型缺失或实体线型比例有变化。')
+        if used_patterns is not None:used_patterns[style[1]]=linetypes[style[1]]
         tags=(name,kind,style)
         if kind=='TEXT':
             align=int(val(72,0))
@@ -664,7 +723,11 @@ def _records(buf):
                         int(val(73))==1 and int(val(72))==0,'图纸填充边界有变化。')
             else:
                 require(int(val(90))==len(xx) and not any(cols(42)),'多段线顶点有变化。')
-                tags+=(int(val(70,0))&1,)
+                flags=int(val(70,0))
+                # Bit 128 carries a dash pattern across the vertices. On a solid
+                # polyline either value draws the same uninterrupted stroke.
+                if linetypes[style[1]]:tags+=(flags&128,)
+                tags+=(flags&1,)
             positions=xx+yy
         require(all(_valid(v) for v in positions),'图纸回读含无效数字。')
         features[val(5)]=(tags,positions)
@@ -678,7 +741,9 @@ def _records(buf):
         if code==9:header=value
         if header=='$INSUNITS' and code==70:unit=int(value);header=''
         if header=='$LTSCALE' and code==40:scale=float(value);header=''
+        if header=='$PSLTSCALE' and code==70:paper_scale=int(value);header=''
         group.setdefault(code,[]).append(value)
+    require(paper_scale==0,'CAD 图纸空间线型比例有变化。')
     require(features and layout and view and unit in (4,6) and _valid(scale) and scale>0 and
             styles.get('CN')==('simhei.ttf','SimHei',34) and
             styles.get('CN-B') in (('simhei.ttf','SimHei',33554466),('','SimHei',33554466)) and
@@ -688,11 +753,13 @@ def _records(buf):
 
 
 def compare(source,back=None):
-    first,lookup,unit,v=_records(source)
+    before={};after={}
+    first,lookup,unit,v=_records(source,used_patterns=before)
     output=dict(entities=len(first),layers=len(lookup),units='m' if unit==6 else 'mm',
                 types=dict(Counter(t[1] for t,_ in first.values())),view_height=v[6])
     if back is None:return output
-    second,other,units,w=_records(back)
+    second,other,units,w=_records(back,used_patterns=after)
+    require(before==after,'CAD 回读线型的线段或间距有变化。')
     require(first.keys()==second.keys() and lookup==other and unit==units,'CAD 回读实体、图层属性或图纸单位变化。')
     delta=0.
     def check(a,b):

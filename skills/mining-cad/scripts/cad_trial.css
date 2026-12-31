@@ -126,3 +126,6 @@
 #cadTrial .try-refs div{font-size:12.5px;line-height:1.55}
 #cadTrial .try-refs small{display:block;margin-top:7px}
 #cadTrial .try-discard:not([hidden])~footer{opacity:.55}
+
+#cadTrial .try-linked[open] :is(strong,span,small){display:block}
+#cadTrial .try-linked strong{margin-top:6px}

@@ -124,7 +124,7 @@ def _module_loader(parts):
     literal=('String.raw`'+marks+'`' if '`' not in marks and '${' not in marks
              and not marks.endswith('\\') else encode(marks))
     raw=encode(parts[:index]+parts[index+1:]).encode('utf8')
-    value=base64.b64encode(gzip.compress(raw,compresslevel=6,mtime=0)).decode('ascii')
+    value=base64.b64encode(gzip.compress(raw,compresslevel=9,mtime=0)).decode('ascii')
     return r"""
 /* workbench modules */
 try{
@@ -387,7 +387,7 @@ class Desk:
             data['cad_trial']=True
             data['cad_vent']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r11'
+            data['desk_patch']=VERSION+'-r12'
         return data
 
     def attach(self,result):

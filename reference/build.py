@@ -17,9 +17,9 @@ import zipfile
 
 
 HERE = Path(__file__).resolve().parent
-VERSION = "2.9.16-r11"
-RULES = "2027.01.01.2"
-MANIFEST = "80baf10cd22dda112acab508a5b9e1e3a2e7f0b66905a592ed1fc45f90d7628d"
+VERSION = "2.9.16-r12"
+RULES = "2027.01.01.3"
+MANIFEST = "7edab2c2b08cc852f3889c725aae34f4be943dbd9f0a40e652a83c9cb7d85a83"
 TITLE = "制图标准速查.html"
 ARCHIVE = "矿山工作台-制图参考-AI资料包.zip"
 TAG = "cad_standards.json"
@@ -113,7 +113,7 @@ def build_data(kit, node, guide):
     sys.path[:0] = [str(kit / "tests"), str(scripts), str(kit / "skills/3dmine-control/scripts")]
     import cad_ai
     index = cad_ai.process("cad_standards", {})
-    require((index["version"], index["rule_count"], len(index["sources"])) == (RULES, 33, 19),
+    require((index["version"], index["rule_count"], len(index["sources"])) == (RULES, 43, 19),
             "请核对内置制图索引。")
     by_sheet = {row["sheet"]: cad_ai.process("cad_standards", {"sheet": row["sheet"]})
                 for row in index["sheets"]}
@@ -145,7 +145,7 @@ def build_data(kit, node, guide):
 
 
 START = """矿山工作台　制图参考资料
-资料版本 2027.01.01.2　　工作台 2.9.16-r11
+资料版本 2027.01.01.3　　工作台 2.9.16-r12
 
 1　打开《制图标准速查.html》。按图号看条款、来源和适用范围。点击外部来源才会访问对应网站。
 2　选择「配样式」。用虚构样页练习，或者粘贴同图种的本版核对表。线色和填充色各自勾选。
@@ -162,11 +162,11 @@ OP 代表露天，UG 代表地下，RD 代表厂矿道路，REPORT 代表封存�
 
 def files(dataset, catalog, guide):
     guide = guide.replace("../skills/mining-cad/scripts/cad_standards.json", TAG)
-    guide = guide.replace("[返回 r11 上手指南](r11.md)　·　[查样式交换方法](r9.md)",
+    guide = guide.replace("[返回 r12 上手指南](r12.md)　·　[查样式交换方法](r9.md)",
                           "[打开离线速查页](制图标准速查.html)")
     guide = guide.replace("在「CAD 出图」打开一张图",
                           "[打开离线速查页](制图标准速查.html)，可直接查阅或选择「配样式」。\n\n在「CAD 出图」打开一张图", 1)
-    require("../skills/" not in guide and "(r11.md)" not in guide, "指南含失效的相对地址。")
+    require("../skills/" not in guide and "(r12.md)" not in guide, "指南含失效的相对地址。")
     out = {
         "从这里开始.txt": START.replace("\n", "\r\n").encode("utf-8-sig"),
         "制图与AI调用指南.md": guide.encode(), TAG: catalog, TITLE: render(dataset),
@@ -191,6 +191,10 @@ def files(dataset, catalog, guide):
         out[sample] = raw(item)
         manifest["styles"].append(dict(sheet=code, scope=item["scope"], preset=sample,
                                        expected=expected, request_line=len(requests)))
+    lookups = [json.loads(line) for line in guide.splitlines()
+               if line.startswith('{"tool":"cad_standards"') and '"query"' in line]
+    require(len(lookups) == 4, "须保留四个检索示例。")
+    requests.extend(lookups)
     out["请求示例.jsonl"] = "".join(compact(q)+"\n" for q in requests).encode()
     out["manifest.json"] = raw(manifest)
     for name, body in out.items():
@@ -220,7 +224,7 @@ def generate(kit, dest):
     node = shutil.which("node")
     require(node is not None, "请将 Node.js 加到 PATH。")
     require(kit.resolve() == kit and digest((kit / "checksums.json").read_bytes()) == MANIFEST,
-            "需要受信任的原版 r11 开发目录。")
+            "需要受信任的原版 r12 开发目录。")
     require(Path(sys.executable).resolve() == kit / "skills/3dmine-control/runtime/python.exe",
             "请使用独立开发目录内的 Python。")
     require(not os.path.lexists(dest) and dest.resolve() == dest and not dest.is_relative_to(kit),
@@ -255,7 +259,7 @@ def generate(kit, dest):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kit", type=Path, default=HERE.parent / "dist/workbench-r11")
+    parser.add_argument("--kit", type=Path, default=HERE.parent / "dist/workbench-r12")
     parser.add_argument("--output", type=Path, default=HERE.parent / "dist/drawing-reference")
     args = parser.parse_args()
     try:

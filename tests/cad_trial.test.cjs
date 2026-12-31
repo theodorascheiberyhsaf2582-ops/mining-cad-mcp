@@ -98,7 +98,9 @@ test('sample presets contain only fields supported on this page, without modifyi
   const group=scope=>options.filter(v=>v.scope===scope).map(v=>v.data);
   assert.deepEqual(group('layers'),[{DESIGN_LINE:{width:70}},{SELECTED:{symbol:'diamond',point:140}}]);
   assert.equal(group('frame')[0].border,'corner');
-  assert.deepEqual(group('legend')[0].items.LINE.sync,false);
+  assert.deepEqual(group('legend'),[]); // Never disconnect an active swatch for a sample.
+  delete doc.editable.legend.items.LINE.style.sync;
+  assert.deepEqual(samples().find(v=>v.scope==='legend').data,{items:{LINE:{color:'#7941b8'}}});
   const {layers,frame,legend}=doc.editable;
   delete layers.SELECTED.base.point;delete layers.SELECTED.style.symbol;
   frame.fields=['color'];legend.items.LINE.fields=['color'];delete layers.DESIGN_LINE;
@@ -195,6 +197,18 @@ test('only an explicit adoption of a current comparison applies once, after prin
   const use=box.button('采用到预览');
   box.click('采用到预览');use.onclick();
   assert.deepEqual(f.adoptions,[r.result]);assert.ok(!f.dialog());
+});
+
+test('mixed before and after values do not assert that the printed ink is unchanged',async()=>{
+  for(const [before,after,hint] of [[null,null,/前后均有多种值/],[null,.7,/多种 → 0\.7 mm/],
+    [.35,.35,/0\.35 mm（不变）/],[.55551,.55552,/0\.55551 mm → 0\.55552 mm/]]){
+    const f=fixture(),r=reply(),box=f.sample();
+    r.result.printed=[before,after].map(v=>({'DESIGN_LINE.width':v}));
+    f.state.check=()=>r;
+    await box.click('对照图面');
+    const text=box.flat().map(e=>e.textContent).join('\n');
+    assert.match(text,hint);assert.doesNotMatch(text,/多种（不变）/);
+  }
 });
 
 test('editing again, changing input or closing the preview invalidates the old adoption handler',async()=>{
@@ -323,4 +337,135 @@ test('a late reply cannot bypass a pending discard decision or affect a replacem
     }
     assert.equal(f.adoptions.length,0);
   }
+});
+
+// Exercise the public dialog so that readings come through the same path as a real trial.
+async function compareInk(configure){
+  const f=fixture(),response=reply(),r=response.result;
+  configure(r,f.doc);
+  const box=f.open();
+  f.type(JSON.stringify({schema:'mining-cad-preset/1',scope:r.scope,name:r.name,data:r.patch}));
+  f.state.check=()=>response;
+  await box.click('对照图面');
+  assert.equal(f.calls.length,1);
+  assert.equal(f.adoptions.length,0);
+  return box.flat().filter(e=>!e.blocked&&e.textContent).map(e=>e.textContent).join('\n');
+}
+const readings=(path,values)=>values.map(v=>({[path]:v}));
+
+test('PDF and DXF use paper millimetres independent of the hundredths used for settings',async()=>{
+  const values=await compareInk(r=>{
+    r.dxf=readings('DESIGN_LINE.width',[.53,.7]);
+  });
+  assert.match(values,/0\.55 mm → 0\.70 mm/);
+  assert.match(values,/(图面|PDF) 0\.55555 mm → 0\.7 mm/);
+  assert.match(values,/DXF 0\.53 mm → 0\.7 mm/);
+  assert.doesNotMatch(values,/DXF 53 mm|DXF 0\.0053 mm/);
+  const same=await compareInk(r=>{r.dxf=structuredClone(r.printed);});
+  assert.doesNotMatch(same,/DXF 0\.55555 mm/);
+});
+
+test('point and text settings stay percentages while the printed radius and text height stay millimetres',async()=>{
+  const text=await compareInk((r,doc)=>{
+    doc.editable.layers.CAPTION={label:'桩号',base:{size:100},style:{}};
+    r.patch={SELECTED:{point:140},CAPTION:{size:80}};
+    r.assessment.changes=['SELECTED.point','CAPTION.size'].map(path=>({path,status:'adjustable'}));
+    r.printed=[{'SELECTED.point':1.25,'CAPTION.size':3.5},{'SELECTED.point':1.75,'CAPTION.size':2.8}];
+    r.dxf=[{},{}];
+  });
+  assert.match(text,/100% → 140%/);assert.match(text,/100% → 80%/);
+  assert.match(text,/半径 1\.25 mm → 半径 1\.75 mm/);
+  assert.match(text,/3\.5 mm → 2\.8 mm/);
+  assert.doesNotMatch(text,/DXF (半径|3\.5)|140 mm|80 mm/);
+});
+
+test('mixed DXF values remain uncertain, while equal single pens and dash arrays compare by value',async()=>{
+  for(const [values,expected] of [
+    [[null,null],/DXF 多种.*查图元/],
+    [[null,.7],/DXF 多种 → 0\.7 mm/],
+    [[.53,.53],/DXF 0\.53 mm（不变）/]
+  ]){
+    const text=await compareInk(r=>{r.dxf=readings('DESIGN_LINE.width',values);});
+    assert.match(text,expected);
+    assert.doesNotMatch(text,/DXF 多种（不变）/);
+  }
+  for(const same of [true,false]){
+    const text=await compareInk((r,doc)=>{
+      doc.editable.layers.DESIGN_LINE.base.dash='solid';
+      r.patch={DESIGN_LINE:{dash:'dash'}};
+      const key=r.assessment.changes[0].path='DESIGN_LINE.dash';
+      r.printed=readings(key,[[],[3,1.5]]);
+      r.dxf=readings(key,[[],same?[3,1.5]:[2,1]]);
+    });
+    assert.match(text,/实线 → 3 \/ 1\.5 mm/);
+    if(same)assert.doesNotMatch(text,/DXF 实线/);
+    else assert.match(text,/DXF 实线 → 2 \/ 1 mm/);
+  }
+});
+
+test('matching a reference in settings does not imply the actual controlled pen matches',async()=>{
+  for(const [status,expectation] of [['known',/主图画笔 0\.53 mm.*不同于参考 0\.70 mm/],
+    ['partial',/主图画笔 部分接管/],['unknown',/主图画笔 待核/]]){
+    const text=await compareInk(r=>{
+      const flag=status==='partial'?'partial':'overridden';
+      Object.assign(r.assessment.changes[0],{
+        status:flag,flags:[flag],reference:{value:70,differs:false,unit:'0.01 mm'},width_check:{listed:true},
+        effective_reference:{status,field:'width',value:status==='known'?53:null,reference:70,differs:status==='known'?true:null}
+      });
+    });
+    assert.match(text,/工作台参考 0\.70 mm/);
+    assert.doesNotMatch(text,/拟改值不同/);
+    assert.match(text,expectation);
+    assert.match(text,/2\.4\.1 系列内/);
+    if(status!=='known')assert.doesNotMatch(text,/不同于参考|主图画笔 0\.70 mm/);
+  }
+  const outside=await compareInk(r=>{
+    r.patch.DESIGN_LINE.width=53;
+    r.printed=readings('DESIGN_LINE.width',[.55,.53]);
+    Object.assign(r.assessment.changes[0],{reference:{value:70,differs:true},width_check:{listed:false}});
+  });
+  assert.match(outside,/工作台参考 0\.70 mm.*拟改值不同/);
+  assert.match(outside,/超出 2\.4\.1 系列/);
+});
+
+test('legend takeover, release and update show the relevant layer, limits of control and exact recovered width',async()=>{
+  for(const [action,scope,before,after,heading] of [
+    ['takeover','all',55,53,'开始同步'],
+    ['release','all',53,55.555,'解除同步'],
+    ['update','partial',53,70,'同步修改'],
+    ['release','unknown',53,null,'解除同步']
+  ]){
+    const text=await compareInk((r,doc)=>{
+      const old=action!=='takeover',item=doc.editable.legend.items.LINE;
+      item.fields=['width','sync'];item.style={width:53,sync:old};
+      const update=action==='update',field=update?'width':'sync';
+      r.scope='legend';r.patch={items:{LINE:update?{width:70}:{sync:!old}}};
+      r.printed=[{},{}];r.dxf=[{},{}];
+      r.assessment.changes=[{path:'items.LINE.'+field,status:'adjustable',message:'本页可调。'}];
+      r.assessment.legend_effects=[{legend:'LINE',layer:'DESIGN_LINE',field:'width',action,scope,before,after,
+        effective_reference:{value:scope==='all'?after:null,reference:70,differs:scope==='all'?after!==70:null}}];
+    });
+    assert.match(text,/主图联动.*1 项/);
+    assert.ok(text.includes(heading+' · 线样'));
+    assert.match(text,/设计线 · 线宽/);
+    if(scope==='all')assert.match(text,/主图与参考 0\.70 mm 不同/);
+    else assert.doesNotMatch(text,/主图与参考 .*不同/);
+    if(action==='takeover')assert.match(text,/0\.55 mm → 0\.53 mm/);
+    if(after===55.555)assert.match(text,/0\.53 mm → 0\.55555 mm/);
+    if(scope==='partial')assert.match(text,/设计线 · 线宽（部分）/);
+    if(scope==='unknown'){
+      assert.match(text,/范围待核/);
+      assert.match(text,/0\.53 mm → 待核/);
+    }
+  }
+});
+
+test('a rejected preset cannot present speculative ownership changes as applied',async()=>{
+  const text=await compareInk(r=>{
+    r.assessment.applicable=false;
+    r.assessment.changes=[{status:'unavailable',path:'GROUND.width',message:'不适用'}];
+    r.assessment.legend_effects=[{action:'release',legend:'LINE',layer:'DESIGN_LINE',field:'width',scope:'all',before:53,after:55}];
+  });
+  assert.match(text,/未套用/);
+  assert.doesNotMatch(text,/主图联动|解除同步/);
 });

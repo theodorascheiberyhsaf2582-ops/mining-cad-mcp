@@ -153,6 +153,24 @@ class Trial(_Fixture):
                 self.verify(args, 'frame', dict(border=after), dict(banner='A', border=after),
                             [1], {'FRAME': count})
 
+    def test_unchanged_title_size_does_not_create_a_false_trial_difference(self):
+        args = self.request()
+        same = self.verify(args, 'frame', dict(size=100), dict(size=100), [], {})
+        self.assertEqual(same['changed'], 0)
+        smaller = self.verify(args, 'frame', dict(size=95), dict(size=95), [1])
+        self.assertGreater(smaller['changed'], 0)
+
+    def test_different_endpoints_can_change_while_both_summaries_are_mixed(self):
+        args = self.batch({'RD-02': dict(legend=dict(items=dict(GAP_LINE=dict(sync=True, color='#aa0000'))),
+                                         layers=dict(ENDPOINT=dict(color='#0000cc')))}, 1)
+        before = self.call(args)
+        incoming = preset('layers', dict(ENDPOINT=dict(color='#00aa00')))
+        trial = dict(ticket=before['ticket'], preset_json=incoming, display=dict(number=2, mono=False))
+        result = self.call(dict(args, trial=trial))
+        self.assertEqual(result['changed'], 1)
+        self.assertEqual(result['layers'][0]['key'], 'ENDPOINT')
+        self.assertEqual(result['printed'], [{'ENDPOINT.color': None}, {'ENDPOINT.color': None}])
+
     def test_monochrome_same_shade_and_fully_overridden_width_have_no_visible_change(self):
         styles = {'RD-01': dict(layers=dict(ALIGNMENT=dict(color='#112233')))}
         data = dict(ALIGNMENT=dict(color='#331122'))

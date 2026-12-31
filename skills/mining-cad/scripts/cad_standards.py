@@ -15,7 +15,7 @@ import cad_appearance as ink
 import cad_keys as keys
 
 SCHEMA = 'mining-cad-standards/1'
-PIN = '481ea13b51313de3c44bb28110d46cc16b9448ccde38e3ccb415fb632a333559'
+PIN = '48610c4f1820bccc07759937321a65295135b02df74ba4c5ea523aaeefcfa012'
 FAMILIES = ('OP-01','OP-02','UG-01','UG-02','UG-03','UG-04','RD-01','RD-02','RD-03','REPORT')
 VENT_KEYS = ('VENT_DOOR','VENT_REGULATOR','VENT_STOPPING','VENT_CURTAIN','VENT_FOCUS',
              'VENT_FORWARD','VENT_REVERSE','VENT_ZERO','VENT_MISSING')
@@ -52,15 +52,62 @@ def _applies(rule, sheet):
     return any(item in ('*',sheet,sheet.split('-')[0]) for item in rule['families'])
 
 
-def _fields():
+def _fields(sheet, has_legend):
+    frame=['color','width','dash','textColor','weight','size']
+    if sheet!='REPORT':
+        frame=['border',*frame,'accent','panel','banner','reference']
+    legend=['heading']
+    if sheet not in ('REPORT','UG-04'):
+        legend.append('sample')
+    legend+=['textColor','weight','size','items']
     return dict(color_format='#rrggbb', width_unit='0.01 mm', point_and_size_unit='%',
                 values={k:sorted(values) if isinstance(values,set) else list(values) for k,values in ink.VALUES.items()},
                 text_limits=dict(ink.STRINGS), pen=sorted(ink.PEN), typography=sorted(ink.TYPE),
                 size_max=dict(default=100, native_legend_item=110),
-                frame=['border','color','width','dash','textColor','weight','size','accent','panel','banner','reference'],
-                legend=['heading','sample','textColor','weight','size','items'],
+                frame=frame, legend=legend if has_legend else [],
                 legend_item=sorted(ink.PEN | ink.TYPE | {'label','sync'}),
-                sync='同条目指定的画笔值覆盖相应主图符号。仅对实际绑定的对象生效。')
+                scope='图种范围。图页缺测、图例是否存在和单个对象的字段以 editable 为准。',
+                sync='开启同步时条目指定的画笔覆盖相应主图符号。关闭时主图改回图层画笔。')
+
+
+def search(query, sheet=None):
+    """Find public rule summaries. No project, session or user history enters the index."""
+    import unicodedata
+    ink.need(type(query) is str and len(query)<=64 and query.strip() and
+             query.isprintable() and (sheet is None or sheet in FAMILIES), '请指定检索词或图种。')
+    doc = _reference()
+    def clean(s):
+        return unicodedata.normalize('NFKC',s).casefold().replace(' ','').replace('—','-')
+    terms = [clean(t) for t in query.split()]
+    ink.need(1<=len(terms)<=8 and all(terms), '请用不超过八个简短关键词。')
+    def match(s):
+        target = clean(s)
+        return all(t in target for t in terms)
+    coal = any(re.search(r'(?<!非)煤矿|煤炭矿井|50593',t) for t in terms)
+    rules = []
+    refs = set()
+    for row in doc['rules']:
+        if coal or sheet and not _applies(row, sheet):
+            continue
+        source = row['source']
+        text = ' | '.join([source,doc['sources'][source]['label'],row['id'],row['title'],
+                           row['clause'],row['text'],*row.get('keywords',())])
+        if match(text):
+            rules.append(copy.deepcopy(row))
+            refs.add(source)
+    # A scope-only reference, such as the separate coal discipline, has no
+    # assigned sheet. Keep it discoverable without applying it to this mine.
+    if coal:
+        # A substring match in “非煤矿山” would invert applicability.
+        if sheet is None:refs.add('GB/T 50593-2010')
+    elif sheet is None:
+        refs.update(k for k,v in doc['sources'].items() if match(k+' | '+v['label']))
+    return dict(schema=SCHEMA,version=doc['version'],verified_on=doc['verified_on'],sheet=sheet,
+                rule_count=len(rules),rules=rules,limits=doc['limits'],
+                scope_note='煤矿须另查煤炭专业标准，当前图种不提供煤矿规则。' if coal else doc['scope'],
+                sources={k:copy.deepcopy(v) for k,v in doc['sources'].items() if k in refs},
+                note='只检索本地索引。多个词用空格分开，均需命中。来源若没有对应规则，只供核实专业范围。'
+                     '未找到时请简化检索词，另查适用版本和正式条文。')
 
 
 def catalog(sheet=None):
@@ -90,12 +137,63 @@ def catalog(sheet=None):
                sources={k:copy.deepcopy(v) for k,v in doc['sources'].items() if k in refs},
                rules=rows, legend_keys=legend, labels=labels, symbol_layers=sym,
                symbol_legends=['OPEN_END','SELECTED'] if sheet=='RD-01' else [],
-               style_fields=_fields(), reference_widths=list(doc['reference_widths']) if sheet.startswith('RD-') else [])
+               style_fields=_fields(sheet, bool(legend)), reference_widths=list(doc['reference_widths']) if sheet.startswith('RD-') else [])
+    out['output_pens'] = dict(dxf_widths=list(ink.plot.WEIGHTS), width_unit='0.01 mm',
+                              dash_mm={k:list(v) for k,v in ink.DASH.items()},
+                              note='宽度按最邻近的 DXF 线宽档写入，等距取细档。线型保留纸上线段及间距，按锁定视口复核。')
+    out['output_pens']['road_series'] = width_series(out)
     return out
 
 _PENS = {'solid':'实线','axis':'点划线','dot':'点线','dash':'虚线'}
 _PLAN = {'OP-01','UG-01','UG-02','UG-04','RD-01','PLAN','LEVEL','BENCH','BLOCK_PLAN'}
 
+
+def width_series(spec):
+    """GB 50162 series, expressed in the same unit as the editor."""
+    for row in spec.get('rules', ()):
+        if row['id']=='road-pens':
+            return [round(x*100) for x in row['parameters']['series']]
+    return []
+
+
+def check_width(spec, value):
+    """Screen one width only. Ignore templates, line roles and drawing complexity."""
+    series = width_series(spec)
+    if not series:
+        return None
+    return dict(source='GB 50162-92', clause='2.4.1', unit='0.01 mm', value=value,
+                listed=value in series if value is not None else None)
+
+
+def _road_metrics(add, spec, ops, widths):
+    series = width_series(spec)
+    rule = next(r for r in spec['rules'] if r['id']=='road-pens')
+    off = sorted({v for v in widths if round(v*100,4) not in series})
+    if off:
+        names = '、'.join(f'{n:g}' for n in off[:5])
+        desc = names+(' 等' if len(off)>5 else '')+' mm 未列在 2.4.1 系列中。请复核图线用途。'
+    else:
+        desc = '本页检出的线宽均在 2.4.1 系列中。另查图线用途和粗细搭配。'
+    limit = rule['parameters']['preferred_count_max']
+    if len(widths)>limit:
+        desc += f'共 {len(widths)} 档，超过建议的 {limit} 档，按图面复杂程度复核。'
+    add('road-pens','道路图线系列',desc,'attention' if off or len(widths)>limit else 'observed')
+    from cad_clearance import scan
+    gap = next(r['parameters']['minimum_clearance'] for r in spec['rules'] if r['id']=='road-clear')
+    result = scan(ops, spec['sheet'], gap)
+    n = result['pairs']
+    desc = f'初筛 {n} 对，{result["near"]} 对小于 {gap:g} mm。' if n else '未找到可比的平行实线片段。'
+    if result['minimum_mm'] is not None:
+        desc += f'样本最小净距约 {result["minimum_mm"]:.3f} mm。'
+    if result['status']=='partial':
+        desc += '仅完成部分抽查。'
+    if result['examples']:
+        row = result['examples'][0]
+        desc += '请核对'+'、'.join(dict.fromkeys(spec['labels'][row[k]] for k in ('a','b')))+'。'
+    desc += '仅查主图部分平行实线，虚线和其余图元另核。'
+    add('road-clear','图线净距初筛',desc,'attention' if result['near'] else 'manual')
+    return dict(series=series, unit='0.01 mm', outside_mm=off, count=len(widths),
+                preferred_count_max=limit, clearance=dict(result, unit='mm', threshold=gap))
 
 def _paper_pen(o, mono):
     dash = tuple(o.get('dash', ()))
@@ -264,10 +362,10 @@ def _emit(row, name, samples):
             mixed[field] = values
     row[name] = single
     if mixed:
-        row['mixed' if name == 'paper' else 'original_mixed'] = mixed
+        row['mixed' if name == 'paper' else name+'_mixed'] = mixed
 
 
-def _paper_sample(paper, original, approx, before, after, mono):
+def _paper_sample(paper, original, approx, dxf, delta, before, after, mono):
     """Only display properties cross this boundary. Never copy an op or its coordinates."""
     def colour(o, prop='color'):
         return ink.plot.style_color(o[prop], mono, o['layer'], prop == 'fill')
@@ -291,9 +389,17 @@ def _paper_sample(paper, original, approx, before, after, mono):
                 approx.add('dash')
     if after.get('color'):
         _collect(paper, 'color', colour(after))
-        _collect(paper, 'width_mm', round(after['width'], 6))
+        width = round(after['width'], 6)
+        actual = ink.plot.dxf_weight(after['width'])/100
+        _collect(paper, 'width_mm', width)
+        _collect(dxf, 'width_mm', actual)
+        if actual!=width:
+            delta.add('width')
         if after['type'] == 'path':
-            _collect(paper, 'dash_mm', tuple(round(v, 6) for v in after['dash']))
+            dash = tuple(round(v, 6) for v in after['dash'])
+            steps = tuple(round(v, 6) for v in ink.plot.dxf_pattern(after['dash']))
+            _collect(paper, 'dash_mm', dash)
+            _collect(dxf, 'dash_mm', steps)
     if after.get('fill'):
         _collect(paper, 'fill', colour(after, 'fill'))
     if after['type'] == 'circle':
@@ -308,16 +414,19 @@ def _paper_rows(layers, legend, original, sheet, mono):
     # Find samples by the original legend caption, never by a user's replacement text.
     marks = {i: row['key'] for row in keys.entries(original) if row['key'] in legend
              for i in [*row['mark'], row['text']]}
-    by_layer = {key: ({}, {}, set()) for key in layers}
-    by_item = {key: ({}, {}, set()) for key in legend}
+    by_layer = {key: ({}, {}, set(), {}, set()) for key in layers}
+    by_item = {key: ({}, {}, set(), {}, set()) for key in legend}
     for i, before in enumerate(original['ops']):
         target = by_item[marks[i]] if i in marks else by_layer.get(before['layer'])
         if target is not None:
             _paper_sample(*target, before, sheet['ops'][i], mono)
     for entries, groups in ((layers, by_layer), (legend, by_item)):
-        for key, (paper, old, approx) in groups.items():
+        for key, (paper, old, approx, dxf, delta) in groups.items():
             row = entries[key]
             _emit(row, 'paper', paper)
+            _emit(row, 'dxf', dxf)
+            if delta:
+                row['dxf_delta'] = sorted(delta)
             if approx:
                 row['approximate'] = sorted(approx)
                 _emit(row, 'original', {field+'_mm': old[field+'_mm'] for field in approx})
@@ -396,8 +505,9 @@ def _editable(spec, appearance, config, original, sheet, mono):
                 legend=dict(fields=common,style=values(rules,common),items=legend),
                 note='每次返回一个分组的样式 JSON，只传要改变的字段。layers 按图层键填写。'
                      'base 是可调控件的候选值，切勿整组回填。approximate 标出近似项，original 给出对应原始笔画。'
-                     'paper 是当前纸面值，灰度时以转换后的颜色为准。_mm 表示毫米，dash_mm 空数组为实线。'
-                     '空值表示多种画法，mixed 和 original_mixed 每项至多列三种样值。'
+                     'paper 是预览和 PDF 的标称纸面值，灰度时以转换后的颜色为准。_mm 表示毫米，dash_mm 空数组为实线。'
+                     'dxf 是将写入的线宽和完整线型周期。DXF 按 A3 锁定视口复核，打印样式可能覆盖笔宽。'
+                     'dxf_delta 列出与 PDF 不同的字段。空值表示多种画法，mixed、dxf_mixed 和 original_mixed 每项至多列三种样值。'
                      'bindings 按图例键列出可关联的画笔字段，空键表示未关联。overrides 标明实际接管的图例，'
                      'all 和 partial 指可用该字段的全部或部分图元。controls 列出图例实际接管的层和字段。'
                      '图例条目放在 legend 分组的 data.items。style 仅列本页明确指定的非文字样式，原文字未随表发送。'
@@ -449,10 +559,24 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
         changed = is_road and any(round(v*100,4) not in spec['reference_widths'] for v in widths)
         if changed:
             desc += '。部分线宽与工作台参考组不同。'
-        add('road-pens' if is_road else 'pen','全图笔宽',desc,'difference' if changed else 'observed')
+        rule = 'road-pens' if is_road else 'pen'
+        add(rule,'全图笔宽',desc,'difference' if changed else 'observed')
+        # Include non-editable strokes too. Widths belong to the final pens, not
+        # the layer's editable control or to a plotter's CTB/STB overrides.
+        rounded = sorted({(round(o['width'],6), ink.plot.dxf_weight(o['width'])/100)
+                          for o in ops if o['type']!='text' and o.get('color') and o['layer']!='PAPER'})
+        differing = [(a,b) for a,b in rounded if a!=b]
+        desc = '线宽相同。'
+        if differing:
+            desc = '、'.join(f'{a:g} → {b:.2f}' for a,b in differing[:4])
+            desc += (' 等 '+str(len(differing))+' 组' if len(differing)>4 else '')+' mm。'
+        add(rule,'PDF → DXF 笔宽',desc+'按 A3 锁定视口复核，打印样式可能覆盖线宽。',
+            'difference' if differing else 'observed')
     if 'cut-view' in ids and (fam in ('OP-02','UG-03','RD-02','SECTION','BLOCK_SECTION')):
         add('cut-view','剖切位置','请按同一剖切位置、观察方向及标注单位，对照平面图和剖面或断面。','manual')
+    road_metrics = {}
     if is_road:
+        road_metrics = _road_metrics(add, spec, ops, widths)
         _binding(add, spec, ops, (w,h))
         _road_facts(add, spec, ops, original or sheet, config or {}, mono)
         if long:
@@ -481,5 +605,5 @@ def review(sheet, *, original=None, config=None, mono=False, appearance=None):
                 page_family=fam,editable=_editable(spec, appearance or ink.describe(original or sheet),
                                                    config or {}, original or sheet, sheet, mono),
                 version=spec['version'],verified_on=spec['verified_on'],scope=spec['scope'],limits=spec['limits'],
-                facts=facts,rules=spec['rules'],sources=spec['sources'],
-                reference=spec['recommended_layers'],width_unit=spec['width_unit'])
+                facts=facts,rules=spec['rules'],sources=spec['sources'],style_reviews=spec['style_reviews'],
+                reference=spec['recommended_layers'],width_unit=spec['width_unit'],road_metrics=road_metrics)

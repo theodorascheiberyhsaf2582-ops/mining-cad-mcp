@@ -13,6 +13,9 @@ import cad_style_transfer as transfer
 
 
 CHECK_LIMIT = 128 * 1024
+_RESULT_LIMIT = 256 * 1024
+_EFFECT_LIMIT = 128
+_TOO_MANY = '影响项过多，请将样式按对象拆分后逐份核对。'
 _CHECK = '核对表格式、版本或可调字段不匹配，请重新复制本页核对表。'
 _PRESET = '样式内容、格式或字形无效，请提供一份工作台导出的样式。'
 _COLOR = re.compile('#[0-9a-f]{6}')
@@ -88,12 +91,15 @@ def _samples(row, base):
     def sample(k, v):
         if k == 'dash_mm':
             _need(type(v) is list and len(v) <= 64 and all(type(n) in (int, float) and n > 0 for n in v))
+        elif k == 'width_mm':
+            _need(type(v) in (int, float) and 0 < v <= 4)
         elif k.endswith('_mm'):
             _need(type(v) in (int, float) and v > 0)
         else:
             _value(k, v)
 
     for name, multiple, keys in (('paper', 'mixed', allowed),
+                                 ('dxf', 'dxf_mixed', allowed & {'width_mm', 'dash_mm'}),
                                  ('original', 'original_mixed', {_MM[k] for k in approx})):
         values = row.get(name, {})
         groups = row.get(multiple, {})
@@ -167,7 +173,7 @@ def _check(doc):
     spec = standards.catalog(doc['sheet'])
     report = spec['sheet'] == 'REPORT'
     _need(doc['page_family'] in spec['appearance_families'] or report and doc['page_family'] == 'OTHER')
-    _need(doc['version'] in (spec['version'], '2027.01.01.1'))
+    _need(doc['version'] in (spec['version'], '2027.01.01.2', '2027.01.01.1'))
     if 'page' in doc:
         page = doc['page']
         _need(all(type(page[k]) is int and 1 <= page[k] <= page['total']
@@ -206,7 +212,7 @@ def _check(doc):
 _NOTES = {
     'adjustable': '本页可调。',
     'white': '使用纯白画笔时，部分线条或文字可能消失在白纸上。请放大查看并试印。',
-    'earlier': '收到上一版目录的核对表。可调字段按原表收窄，参考索引已更新，请重新核对来源。',
+    'earlier': '收到旧版目录的核对表。可调字段按原表收窄，参考索引已更新，请重新核对来源。',
     'overridden': '此项全部由图例条目接管，单改当前字段不能改变对应图面。',
     'partial': '部分对象受图例条目接管，其他对象仍用当前设置。',
     'sync': '图例同步开启，明确设置的画笔优先于所关联的主图图元。',
@@ -218,7 +224,12 @@ _NOTES = {
     'legacy': '核对表未提供完整纸面或关联信息，无法确定原笔画和图例影响范围。',
     'unknown_pages': '核对表未标明同图种页数，请另核其他图页。',
     'empty_sync': '单独开启同步时，只有条目已明确指定的画笔会传到主图。',
-    'unavailable': '包含本页不能套用的字段，请调整后再评估。'
+    'unavailable': '包含本页不能套用的字段，请调整后再评估。',
+    'release': '关闭同步会释放此前接管的全部主图属性，包括这次未指定的线宽、颜色等。',
+    'uncertain': '关联资料不完整，不能排除其他图层受同步影响，请更新本页核对表后复核。',
+    'outside': '请求的线宽未列在 GB 50162-92 第 2.4.1 条的系列中，请核对线条用途。',
+    'effective': '主图有效画笔与工作台参考值不同，请核对图面和交付要求。',
+    'unknown_pen': '部分画笔无法从核对表还原，请在工作台对照主图确认。'
 }
 
 
@@ -243,16 +254,137 @@ def _targets(spec, edit, scope, data):
             yield path, name, row, field, value, allowed
 
 
+def _groups(row, field):
+    return {k for k, fields in row.get('bindings', {}).items() if field in fields}
+
+
 def _coverage(name, row, field, items):
     explicit = row.get('overrides', {}).get(field)
     if explicit:
-        return explicit['scope']
-    groups = [k for k, fields in row.get('bindings', {}).items() if field in fields]
-    owners = [k for k in groups if k and (field in items[k].get('controls', {}).get(name, ()) or
+        return explicit['scope'], explicit['keys']
+    groups = _groups(row, field)
+    if not groups:
+        return 'unknown', []
+    owners = [k for k in sorted(groups) if k and (field in items[k].get('controls', {}).get(name, ()) or
               items[k]['style'].get('sync') and field in items[k]['style'])]
     if owners:
-        return 'all' if len(groups) == len(owners) else 'partial'
-    return None
+        return ('all' if len(groups) == len(owners) else 'partial'), owners
+    return None, []
+
+
+def _underlying(row, field):
+    """Recover the unlinked pen, never a nearest control or a rendered grey."""
+    if field in row['style']:
+        return row['style'][field]
+    if field in row.get('approximate', ()):
+        mm = row.get('original', {}).get('width_mm')
+        if field == 'width' and mm is not None:
+            return round(mm * 100, 4) or None
+        return None  # No enum for a custom dash pattern.
+    if 'paper' not in row and field in ('width', 'dash'):
+        return None
+    return row['base'].get(field)
+
+
+def _effective(spec, layer, field, value, scope='all'):
+    expected = spec['recommended_layers'].get(layer, {}).get(field)
+    unit = spec['width_unit'] if field == 'width' else '%' if field == 'point' else ''
+    if scope != 'all':
+        value = None  # A group may have a value without defining the whole layer.
+    status = 'partial' if scope == 'partial' else 'unknown' if value is None else 'known'
+    result = dict(layer=layer, field=field, status=status, value=value, reference=expected, unit=unit,
+                  differs=value != expected if value is not None and expected is not None else None)
+    if field == 'width':
+        width = standards.check_width(spec, value)
+        if width:
+            result['width_check'] = width
+    return result
+
+
+def _layer_result(spec, name, field, value, coverage, owners, items):
+    if coverage == 'all':
+        values = {items[k]['style'].get(field) for k in owners}
+        value = values.pop() if len(values) == 1 else None
+    return _effective(spec, name, field, value, coverage or 'all')
+
+
+_ACTIONS = {
+    'takeover': '图例开始接管该画笔。',
+    'update': '已同步的图例画笔随本次调整更新。',
+    'release': '解除图例接管，恢复图层设置或原始画笔。'
+}
+
+
+def _effects(spec, edit, data, changes, warnings):
+    """Compare ownership per legend, layer and field, including aliases.
+
+    Unspecified item properties survive a preset merge. Toggling sync changes
+    *all* explicit pens, not only the ones present in the incoming record.
+    """
+    items, layers = edit['legend']['items'], edit['layers']
+    effects = []
+    pending = data.get('items', {})
+    for key in sorted(items.keys() & pending.keys()):
+        item = items[key]
+        if 'sync' not in item['fields']:
+            continue
+        old = item['style']
+        patch = {f:v for f,v in pending[key].items() if f in item['fields']}
+        merged = old | patch
+        was, now = old.get('sync', False), merged.get('sync', False)
+        if not (was or now) or was == now and not ink.PEN.intersection(patch):
+            continue
+        start = len(effects)
+        for layer, row in sorted(layers.items()):
+            for field in sorted(ink.PEN.intersection(row['base'])):
+                groups = _groups(row, field)
+                marked = (field in item.get('controls', {}).get(layer, ()) or
+                          key in row.get('overrides', {}).get(field, {}).get('keys', ()))
+                if not groups:
+                    # Legacy pages do not enumerate aliases or partial ownership.
+                    warnings.add('uncertain')
+                    if layer != item['layer'] and not marked:
+                        continue
+                    scope = 'unknown'
+                elif key in groups:
+                    scope = 'all' if groups == {key} else 'partial'
+                else:
+                    continue
+                owned = marked or was and field in old
+                controls = now and (owned or field in merged)
+                if not (owned or controls):
+                    continue
+                fallback = _underlying(row, field)
+                before = old.get(field) if owned else fallback
+                after = merged.get(field) if controls else fallback
+                effective = _effective(spec, layer, field, after, scope)
+                direct = changes.get('items.' + key + '.' + field)
+                if direct and layer == item['layer'] and field in patch:
+                    direct['effective_reference'] = effective
+                    if effective['differs']:
+                        warnings.add('effective')
+                if owned and controls and before == after:
+                    continue
+                action = 'release' if not controls else 'update' if owned else 'takeover'
+                message = _ACTIONS[action]
+                if action == 'release':
+                    warnings.add('release')
+                if before is None or after is None:
+                    warnings.add('unknown_pen')
+                    message += '缺少可还原的画笔值，请核对。'
+                if scope == 'unknown':
+                    message += '作用范围待核。'
+                if after == '#ffffff' and field == 'color':
+                    warnings.add('white')
+                if effective['differs']:
+                    warnings.add('effective')
+                effects.append(dict(legend=key, layer=layer, field=field, action=action, scope=scope,
+                                    before=before, after=after, effective_reference=effective, message=message))
+                if len(effects) > _EFFECT_LIMIT:
+                    raise _TooMany()
+        if was and not now and len(effects) > start:
+            changes['items.' + key + '.sync']['message'] += _NOTES['release']
+    return effects
 
 
 def _evaluate(doc, spec, edit, preset):
@@ -281,10 +413,19 @@ def _evaluate(doc, spec, edit, preset):
             changes.append(dict(path=path, status='unavailable', flags=['unavailable'], message=reason))
             continue
         flags = []
+        effective = None
         if scope == 'layers' and field in ink.PEN:
-            coverage = _coverage(name, row, field, items)
-            if coverage:
+            coverage, owners = _coverage(name, row, field, items)
+            if coverage == 'unknown':
+                warnings.add('uncertain')
+            elif coverage:
                 flags.append('overridden' if coverage == 'all' else 'partial')
+            if coverage or field in spec['recommended_layers'].get(name, {}):
+                effective = _layer_result(spec, name, field, value, coverage, owners, items)
+                if effective['differs']:
+                    warnings.add('effective')
+                if effective['status'] == 'unknown':
+                    warnings.add('unknown_pen')
         if scope == 'legend' and not item and field in ink.TYPE:
             # Type specified on an individual caption wins over group settings.
             # A heading, when present, always follows the group.
@@ -317,18 +458,38 @@ def _evaluate(doc, spec, edit, preset):
         ids = list(dict.fromkeys(links['scope'][scope]+links['field'][field]+links['sheet']))
         change = dict(path=path, status=flags[0], flags=flags, rule_ids=ids,
                       message=''.join(_NOTES[f] for f in flags))
+        if field == 'width':
+            width = standards.check_width(spec, value)
+            if width:
+                change['width_check'] = width
+                if not width['listed']:
+                    warnings.add('outside')
+        if effective:
+            change['effective_reference'] = effective
         if scope == 'layers' and field in spec['recommended_layers'].get(name, {}):
             recommended = spec['recommended_layers'][name][field]
             change['reference'] = dict(value=recommended, differs=value != recommended,
                                         unit=spec['width_unit'] if field == 'width' else '')
         changes.append(change)
+    effects = []
+    if scope == 'legend':
+        changes_by_path = {c['path']:c for c in changes if c['status'] != 'unavailable'}
+        effects = _effects(spec, edit, data, changes_by_path, warnings)
+        if doc['mono'] and any(e['field'] in ink.INK for e in effects):
+            warnings.add('monochrome')
     touched = {k for change in changes for k in change.get('rule_ids', ())}
-    lookup = {r['id']:{k:r[k] for k in ('source','clause','title')} for r in spec['rules'] if r['id'] in touched}
+    lookup = {r['id']:{k:r[k] for k in ('source','clause','title','evidence')} for r in spec['rules'] if r['id'] in touched}
     return dict(ok=True, sheet=spec['sheet'], page_family=doc['page_family'], scope=scope,
                 reference_index=lookup, standards_version=spec['version'],
+                legend_effects=effects, legend_effects_complete='uncertain' not in warnings,
                 applicable='unavailable' not in warnings, changes=changes,
                 warnings=[_NOTES[k] for k in sorted(warnings)],
-                notice='只按核对表评估本页样式参数。未打开工程、渲染图纸或保存样式，结果不能作为合规结论。')
+                notice='只按核对表评估本页样式参数。联动值为画笔设置，颜色按转灰前记录。'
+                       '未打开工程、渲染图纸或保存样式，结果不能作为合规结论。')
+
+
+class _TooMany(Exception):
+    pass
 
 
 def assess(check_json, preset_json):
@@ -341,7 +502,12 @@ def assess(check_json, preset_json):
         raw = _decode(preset_json, transfer.LIMIT)
         preset = transfer.inspect(raw['scope'], preset_json)
         error = _CHECK
-        return _evaluate(doc, spec, edit, preset)
+        result = _evaluate(doc, spec, edit, preset)
+        if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode('utf8')) > _RESULT_LIMIT:
+            raise _TooMany()
+        return result
+    except _TooMany:
+        raise ValueError(_TOO_MANY) from None
     # Font loaders can raise their own exception types with paths or lettering.
     # Keep this public boundary opaque, including errors from bundled libraries.
     except Exception:

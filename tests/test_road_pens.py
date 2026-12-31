@@ -16,6 +16,7 @@ import cad_sheet as cad
 
 
 AXIS = (6, 1.5, 1, 1.5)
+STANDARD = {(): 'CONTINUOUS', (3, 1.5): 'MIN-DASH', AXIS: 'MIN-AXIS', (.5, 1.2): 'MIN-DOTS'}
 PENS = {
     'RD-01': {'ALIGNMENT': (.18, AXIS), 'PAVEMENT_EDGE': (.18, ()), 'TERRAIN_20M': (.18, ())},
     'RD-02': {'DESIGN_LINE': (.70, ()), 'CENTER_LINE': (.18, AXIS),
@@ -47,21 +48,39 @@ def pen(op):
     return op['width'], tuple(op.get('dash', ()))
 
 
-def dxf_pens(raw):
-    """Effective entity values include inherited 370 and 6 from the layer table."""
+def signed_steps(dash):
+    """The PDF alternates ink and gap. An odd array repeats twice per full period."""
+    cycle = tuple(dash) * (2 if len(dash) % 2 else 1)
+    return tuple(-value if i % 2 else value for i, value in enumerate(cycle))
+
+
+def dxf_records(raw):
+    """Read the actual output, retaining every signed LTYPE segment."""
     lines = iter(raw.decode('utf8').splitlines())
     records = []
     for code, value in zip(lines, lines, strict=True):
-        if int(code) == 0:
+        code = int(code)
+        if code == 0:
             records.append({})
         if records:
-            records[-1][int(code)] = value
+            if code in (49, 74):
+                records[-1].setdefault(code, []).append(float(value))
+            else:
+                records[-1][code] = value
+    return records
+
+
+def dxf_pens(raw):
+    """Resolve layer defaults and entity overrides before looking up LTYPE steps."""
+    records = dxf_records(raw)
+    patterns = {row[2].upper(): tuple(row.get(49, ())) for row in records if row[0] == 'LTYPE'}
     layers = {row[2]: row for row in records if row[0] == 'LAYER'}
     for row in records:
         if row[0] not in ('LINE', 'LWPOLYLINE', 'CIRCLE') or row.get(8) not in layers:
             continue
         style = layers[row[8]] | row
-        yield row[8], int(style[370]), style[6].upper()
+        kind = style[6].upper()
+        yield row[8], int(style[370]), kind, patterns[kind]
 
 
 class RoadPens(unittest.TestCase):
@@ -138,12 +157,14 @@ class RoadPens(unittest.TestCase):
         for p in self.pages:
             for mono in (False, True):
                 with self.subTest(code=p['code'], mono=mono):
-                    expected = []
-                    for o in strokes(p):
+                    for o, actual in zip(strokes(p), dxf_pens(plot.dxf(p, mono)), strict=True):
                         w, dash = pen(o)
-                        kind = 'MIN-AXIS' if dash == AXIS else 'MIN-DASH' if dash else 'CONTINUOUS'
-                        expected.append((o['layer'], round(w*100), kind))
-                    self.assertEqual(list(dxf_pens(plot.dxf(p, mono))), expected)
+                        layer_name, weight, kind, steps = actual
+                        self.assertEqual((layer_name, weight, steps), (o['layer'], round(w*100), signed_steps(dash)))
+                        if dash in STANDARD:
+                            self.assertEqual(kind, STANDARD[dash])
+                        else:
+                            self.assertRegex(kind, r'^MIN-P-[A-F0-9]{20}$')
 
     @unittest.skipUnless(find_spec('pypdf'), 'pypdf unavailable')
     def test_each_pdf_stroke_and_dash_in_color_and_mono(self):
@@ -158,6 +179,8 @@ class RoadPens(unittest.TestCase):
                     widths = [float(v[0]) for v, op in ops if op == b'w']
                     patterns = [tuple(map(float, v[0])) for v, op in ops if op == b'd']
                     self.assertEqual(list(zip(widths, patterns, strict=True)), list(map(pen, strokes(p))))
+                    actual = [(w/100, steps) for _, w, _, steps in dxf_pens(plot.dxf(p, mono))]
+                    self.assertEqual(actual, list(zip(widths, map(signed_steps, patterns), strict=True)))
 
 
 if __name__ == '__main__':

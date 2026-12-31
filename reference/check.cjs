@@ -36,7 +36,7 @@ const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
         await p.locator('[data-mode="'+part+'"]').click();checked++;
         let v=await p.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,items:document.querySelectorAll('#feed article').length,links:[...document.querySelectorAll('a')].map(x=>x.href),row:document.querySelector('#summary').textContent,bad:[...document.querySelectorAll('.field,.refs,.intro,.controls,.line,.actions,.bar')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.className)}));
         assert.ok(v.overflow<=1&&!v.bad.length&&v.items>0,JSON.stringify([k,w,part,v.overflow,v.bad.slice(0,3),v.row]));
-        if(part==='rules')assert.equal(v.items,d?d.rules.length:33);
+        if(part==='rules')assert.equal(v.items,d?d.rules.length:pack.index.rules.length);
         if(part==='sources'){
           assert.equal(v.items,Object.keys((d||pack.index).sources).length);assert.ok(v.links.every(x=>/^https:\/\//.test(x)));refs+=v.links.length;
         }
@@ -207,7 +207,7 @@ const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
   fs.writeFileSync(path.join(out,'proposals.json'),JSON.stringify(proposals));
   console.log('objects',proposals.length);
   assert.deepEqual(errors,[]);console.log('PASS',checked,refs,clicks);
-  const kit=path.resolve(process.argv[3]||path.join(__dirname,'../dist/workbench-r11'));
+  const kit=path.resolve(process.argv[3]||path.join(__dirname,'../dist/workbench-r12'));
   const py=path.join(kit,'skills','3dmine-control','runtime','python.exe');
   const confirm=[
    "import sys,json,pathlib", "p=pathlib.Path(sys.argv[1])",

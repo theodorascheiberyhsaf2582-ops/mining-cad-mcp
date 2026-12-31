@@ -52,10 +52,15 @@ def _visible(sheet, mono, base_count):
     for i, op in plot._indexed_primitives(sheet, mono):
         # Geometry and text stay inside this call. Ignore private metadata and
         # properties the renderer will not draw, such as the width of a fill.
+        # Match the vector writer's 11 decimal places. Percentage scaling and text
+        # fitting can add a floating-point tail even for a 100% preset. Normalize a
+        # circle before expanding its symbol so all derived vertices agree.
+        if op['type'] == 'circle':
+            op = dict(op, radius=round(op['radius'], 11))
         o = plot._paint(op)
         kind = o['type']
         if kind == 'text':
-            shape = (o['x'], o['y'], o['size'], o['bold'], o['align'], o['value'])
+            shape = (o['x'], o['y'], round(o['size'], 11), o['bold'], o['align'], o['value'])
         elif kind == 'path':
             shape = (o['xy'], o['closed'], tuple(o['dash']) if o['color'] else ())
         else:
@@ -121,7 +126,7 @@ def _vectors(sheet, mono):
         return None
 
 
-def _readings(original, sheet, config, mono, assessment):
+def _readings(original, sheet, config, mono, assessment, cad=None):
     """Only a palette of printed values. No plan coordinates, titles or text strings."""
     import cad_standards
     spec = cad_standards.review(sheet, original=original, config=config, mono=mono)['editable']
@@ -137,6 +142,8 @@ def _readings(original, sheet, config, mono, assessment):
         prop = {'width': 'width_mm', 'dash': 'dash_mm', 'size': 'size_mm', 'point': 'radius_mm'}.get(key, key)
         if prop in row.get('paper', {}):
             out[path] = row['paper'][prop]
+        if cad is not None and prop in row.get('dxf', {}):
+            cad[path] = row['dxf'][prop]
     return out
 
 
@@ -186,8 +193,9 @@ def preview(args, text, report, originals, sheets, pin, token, ticket_for, displ
         reply['display'] = dict(number=number, mono=mono, eligible=eligible,
                                 color_pages=by_mode[False], mono_pages=by_mode[True])
         initial = args['styles'].get(family, {})
-        reply['printed'] = [_readings(originals[index], s, cfg, mono, assessment) for s, cfg in
-                            ((before, initial), (result, replacement))]
+        reply['dxf'] = [{}, {}]
+        reply['printed'] = [_readings(originals[index], s, cfg, mono, assessment, cad)
+                            for (s, cfg), cad in zip(((before, initial), (result, replacement)), reply['dxf'])]
         if mono != args['mono'] or index != page:
             reply['baseline'] = dict(preview=plot.thumbnail(before, mono), vectors=_vectors(before, mono))
     reply.update(ticket=candidate, name=record['name'], patch=record['data'],

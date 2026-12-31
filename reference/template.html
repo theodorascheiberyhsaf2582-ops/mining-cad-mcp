@@ -60,6 +60,24 @@ textarea{display:block;width:100%;max-width:100%;font:13px/1.65 Consolas,"Micros
 .l-edits{display:flex;gap:5px;flex-wrap:wrap;padding:4px 0 8px}.l-edits button[data-current=yes]:not(.primary){border-color:#10907d;background:#e3f3ef}
 .l-color input[type=text]{max-width:108px;width:100%;min-width:0;font:13px/1.5 Consolas,"Microsoft YaHei UI",monospace;padding:5px 6px}.l-unknown input[type=color]{opacity:.45}
 .l-value small[data-caution]{color:#9d390c;grid-column:1/-1}
+.l-fields,.l-value,.l-value>*,.l-result>*,.l-head>*,.l-bottom>*,.l-edits button,.l-owner button{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.l-fields{grid-template-columns:minmax(0,1fr)}
+.l-value .l-reading,.l-value .l-feedback{grid-column:1/-1;font-size:13px;line-height:1.65}
+.l-reading{color:#314d5f;font-variant-numeric:tabular-nums}
+.l-reading strong{display:block;color:#925017;font-weight:500}
+.l-feedback,.l-basis{background:#f1f7f7;padding:7px 10px;border-radius:5px;color:#27585c}
+.l-feedback:empty,.l-basis:empty{display:none}
+.l-feedback .l-series{margin-bottom:5px;font-variant-numeric:tabular-nums}
+.l-basis{font-size:13px;margin-top:13px}
+.l-basis b,.l-feedback b{color:#075e55}
+.l-citation{font-size:12px;line-height:1.6;color:#425d69;margin-top:3px}
+.l-citation span,.evidence{display:inline-block;border-radius:4px;padding:1px 5px;background:#e2edf3;color:#2c566c;font-size:12px;margin-inline-end:6px}
+.l-citation span[data-index],.evidence[data-index]{background:#fff0d9;color:#81500f}
+.l-feedback .l-sync{color:#804209}
+.l-link div b{display:block;color:#284b5a}
+.l-link .l-citation{margin:2px 0}
+.lab-card .actions,.lab-card .l-head,.lab-card .l-bottom{flex-wrap:wrap}
+.lab-card .actions button{white-space:normal;max-width:100%}
 @media(max-width:460px){.l-value input[type=color]{width:31px;min-width:31px}.l-color input[type=text]{font-size:12px}.l-value .l-color{gap:4px}}
 </style></head>
 <body>
@@ -142,11 +160,23 @@ function switchMode(n,source=''){
 function matches(value,query){
  const text=JSON.stringify(value).normalize('NFKC').toLowerCase();return query.every(v=>text.includes(v));
 }
+// Citations always come from the embedded catalogue, never the pasted check.
+function evidence(el,level){
+ if(typeof level!=='string'||!level)return;
+ const badge=add(el,'span',level,'evidence');
+ if(/目录|题录/.test(level))badge.dataset.index='';
+}
+function citation(el,rule){
+ const line=add(el,'div',undefined,'l-citation');
+ evidence(line,rule.evidence);
+ line.append(rule.source+' · '+rule.clause);
+}
 function showRule(r,global){
  const el=add(feed,'article');
  add(el,'span',r.mode==='inspect'?'查图面':'查资料',r.mode==='inspect'?'badge fact':'badge');
  add(el,'h2',r.title);add(el,'p',r.text);
- const row=add(el,'div',undefined,'line');add(row,'span',r.source+'　'+r.clause);
+ const row=add(el,'div',undefined,'line'),cite=add(row,'span');
+ evidence(cite,r.evidence);cite.append(r.source+'　'+r.clause);
  button(row,'查看依据',()=>{switchMode('sources',r.source);goToControls()});
  if(global){const fam=ruleFamilies(r);add(el,'p',fam.length===all.length?'适用全部图种':fam.join(' · '),'desc')}
 }
@@ -155,7 +185,8 @@ function showSource([id,s]){
  add(el,'h2',id+'　'+s.label);add(el,'p',s.scope);add(el,'p',s.level,'desc');
  const row=add(el,'div',undefined,'refs');
  link(row,'来源页',s.url);for(const r of s.references||[])link(row,r.clause,r.url);
- const list=bySheet[key]?.rules||rulesAll;const amount=list.filter(r=>r.source===id).length;
+ const list=(bySheet[key]?.rules||rulesAll).filter(r=>r.source===id),amount=list.length;
+ for(const level of new Set(list.map(r=>r.evidence)))evidence(row,level);
  if(amount)button(row,'相关条款 '+amount,()=>{switchMode('rules');filter.value=id;draw();goToControls()});
 }
 function goToControls(){document.querySelector('.controls').scrollIntoView({block:'start'});document.querySelector('[data-mode][aria-pressed=true]').focus({preventScroll:true})}
@@ -188,6 +219,58 @@ const colorOK=x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x);
 const pretty=(k,v)=>k==='width'?(v/100).toFixed(2)+' mm':k==='point'||k==='size'?v+'%':k==='sync'?(v?'开启':'关闭'):WORDS[v]||String(v);
 const perSheet=new Map();
 let practice=null;
+// Width controls store integer hundredths. Imported paper and DXF samples are
+// already in millimetres and can carry six decimals or several distinct values.
+const validMM=v=>Number.isFinite(v)&&v>=.000001&&v<100;
+const mm=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:6,useGrouping:false}).format;
+function widths(row){
+ const read=(single,mixed)=>{
+  const n=single?.width_mm,samples=mixed?.width_mm;
+  if(validMM(n))return {value:n,text:mm(n)+' mm'};
+  const list=Array.isArray(samples)?samples.slice(0,3).filter(validMM):[];
+  if(list.length)return {text:'多档示例 '+list.map(mm).join('、')+' mm'};
+  return {text:n===null?'多档，未列样值':'未提供'};
+ };
+ const pdf=read(row.paper,row.mixed),dxf=read(row.dxf,row.dxf_mixed);
+ const summary='当前 PDF 纸面 '+pdf.text+' · DXF 线宽 '+dxf.text;
+ if(pdf.value&&dxf.value){
+  const delta=Math.round((dxf.value-pdf.value)*1e6)/1e6;
+  return delta?{summary,diff:'DXF 比 PDF '+(delta>0?'粗':'细')+' '+mm(Math.abs(delta))+' mm。'}:
+   {summary:summary+' · 两者相同'};
+ }
+ if(Array.isArray(row.dxf_delta)&&row.dxf_delta.includes('width'))return {summary,diff:'核对表标记了线宽差异。多档样值按格式分别汇总，不能逐项配对。'};
+ return {summary,diff:'请在实际图面核对各档线宽。'};
+}
+function roadWidth(root,d,entry,width){
+ const params=d.rules.find(r=>r.id==='road-pens')?.parameters;
+ const series=params?.unit==='mm'&&Array.isArray(params.series)?params.series.filter(validMM):[];
+ const box=add(root,'div',null,'l-series');
+ add(box,'b','拟选 '+pretty('width',width));
+ if(series.length){
+  const listed=series.includes(width/100);
+  add(box,'div','规范系列 '+series.map(mm).join('、')+' mm。所选值'+(listed?'在系列内。':'未列入本系列。'));
+ }else add(box,'div','本版未列出规范线宽系列，请核对正式条文。');
+ const layer=entry.group==='layers'?entry.name:entry.layer;
+ const recommended=layer?d.recommended_layers[layer]?.width:null;
+ const pens=params?.unit==='mm'&&Array.isArray(params.workbench)?params.workbench.filter(validMM):[];
+ if(Number.isInteger(recommended)){
+  add(box,'div','工作台参考推荐 · '+(entry.group==='legend'?'关联图层「'+d.labels[layer]+'」':d.labels[layer])+' '+pretty('width',recommended)+'，与所选值'+(width===recommended?'一致。':'不同。'));
+ }else add(box,'div','工作台参考'+(pens.length?'组 '+pens.map(mm).join('、')+' mm，':' · ')+'此对象未指定单项推荐值。');
+ add(box,'div','系列与推荐值分别对照。还需核对单图档数、线宽组合和适用条款，不能据此判定合规。');
+}
+function syncNote(entry,patch){
+ if(entry.group!=='legend'||!entry.name||!entry.keys.includes('sync'))return '';
+ const before=entry.control.sync===true,after=patch.sync??before;
+ const pen=['color','fill','width','dash','point','symbol'];
+ const fields=src=>pen.filter(k=>owns(src,k)).map(k=>FIELD[k]).join('、');
+ const changed=fields(patch),merged=fields({...entry.control,...patch});
+ if(before&&!after)return '关闭同步后，主图中原由此条目控制的符号属性将恢复图层设置或原始画法。'+(changed?'本次'+changed+'只改图例。':'');
+ if(after&&(changed||owns(patch,'sync'))){
+  if(!merged)return '同步已开。未指定符号属性时，主图继续沿用图层设置。';
+  return (before?'原已开启同步，':'开启同步后，')+(before&&changed?changed:merged)+'将同步到主图关联图元，优先于相应图层设置。';
+ }
+ return changed?'同步关闭，本次'+changed+'只改图例，不改主图。':'';
+}
 function localSource(d,doc){
  if(!doc||doc.schema!=='mining-cad-check/1'||doc.version!==index.version||doc.sheet!==d.sheet||!doc.editable||
    doc.editable.preset_schema!=='mining-cad-preset/1'||typeof doc.mono!=='boolean'||!Array.isArray(doc.rules)||!Array.isArray(doc.facts))throw Error();
@@ -224,14 +307,16 @@ function localSource(d,doc){
    const v=row.paper?.[k];
    if(INK.includes(k)?colorOK(v):spec.values[k]?.includes(v))paper[k]=v;
   }
-  const mm=row.paper?.width_mm;
-  if(typeof mm==='number'&&Number.isFinite(mm)&&mm>0&&mm<100)paper.width=Math.round(mm*1e6)/1e4;
+  const width=row.paper?.width_mm;
+  if(validMM(width))paper.width=Math.round(width*1e6)/1e4;
   if(Array.isArray(row.paper?.dash_mm)){
    const dash=({'[]':'solid','[3,1.5]':'dash','[0.5,1.2]':'dot','[6,1.5,1,1.5]':'axis'})[JSON.stringify(row.paper.dash_mm)];
    if(dash)paper.dash=dash;
   }
   const control=values(row.style,true);
-  return {name,group,keys:valid,cap,control,base:values(row.base,false),paper,mixed,partial,full,approx,owners};
+  const layer=group==='legend'&&name&&typeof row.layer==='string'&&d.layer_keys.includes(row.layer)&&owns(e.layers,row.layer)?row.layer:'';
+  return {name,group,layer,keys:valid,cap,control,base:values(row.base,false),paper,mixed,partial,full,approx,owners,
+    widths:valid.includes('width')?widths(row):null};
  };
  const groups={layers:[],frame:[],legend:[]};
  for(const k of d.layer_keys)if(owns(e.layers,k))groups.layers.push(clean(e.layers[k],[...spec.pen,...spec.typography],k,'layers'));
@@ -341,6 +426,9 @@ function practicePanel(d){
  const selectRow=add(choose,'select');selectRow.setAttribute('aria-label','选择对象');
  const fields=add(panel,'div',null,'l-fields');
  const help=add(panel,'p','修改时自动勾选。取消后复位。● 表示已编辑。本组所有已勾选的对象会合并为一份样式。','desc');
+ const basis=add(panel,'div',null,'l-basis');
+ const spec=d.style_reviews,feedback=new Map();
+ const rulesFor=ids=>d.rules.filter(r=>ids.includes(r.id));
  const p=practice;
  if(!p.groups[p.group].length)p.group=Object.keys(GROUPS).find(k=>p.groups[k].length);
  for(const [group,label] of Object.entries(GROUPS)){
@@ -411,7 +499,13 @@ function practicePanel(d){
   const token=id(current),defaults={...current.base,...current.control};
   if(!p.choices.has(token))p.choices.set(token,{checked:new Set(),settings:{...defaults}});
   const edit=p.choices.get(token);selection=edit.checked;settings=edit.settings;
-  fields.replaceChildren();
+  fields.replaceChildren();feedback.clear();basis.replaceChildren();
+  const related=rulesFor([...spec.sheet,...spec.scope[p.group]]);
+  if(related.length){
+   add(basis,'b',d.sheet+' · '+GROUPS[p.group]+'依据');
+   for(const rule of related)citation(basis,rule);
+   add(basis,'div','目录和题录供定位，具体画法请查正式条文。');
+  }
   for(const k of Object.keys(FIELD).filter(k=>current.keys.includes(k))){
    const row=add(fields,'div',undefined,'l-value');row.dataset.field=k;
    const lab=add(row,'label'),on=add(lab,'input'),label=FIELD[k];
@@ -466,7 +560,10 @@ function practicePanel(d){
    }
    refresh();
    const desc=[];
-   if(owns(current.paper,k))desc.push('图面 '+pretty(k,current.paper[k]));
+   if(k==='width'){
+    const info=add(row,'div',current.widths.summary,'l-reading');
+    if(current.widths.diff)add(info,'strong',current.widths.diff);
+   }else if(owns(current.paper,k))desc.push('图面 '+pretty(k,current.paper[k]));
    if(current.mixed.has(k))desc.push('本页有多种画法');
    if(current.approx.has(k))desc.push('控件值近似');
    if(current.full.has(k)||current.partial.has(k))desc.push(current.full.has(k)?'图例覆盖':'图例部分覆盖');
@@ -475,6 +572,8 @@ function practicePanel(d){
     const box=add(row,'small',null,'l-owner');
     for(const owner of current.owners[k])button(box,'查看图例 · '+d.labels[owner],()=>jump('legend',owner));
    }
+   const hint=add(row,'div',null,'l-feedback');
+   hint.setAttribute('aria-live','polite');feedback.set(k,hint);
   }
   show();
  }
@@ -484,6 +583,16 @@ function practicePanel(d){
   const group=p.group,name=current.name;
   const modified=selectedItems(group);
   const patch=modified.find(x=>x.entry===current)?.patch||{};
+  for(const [field,box] of feedback){
+   box.replaceChildren();
+   if(field==='sync'){
+    const note=syncNote(current,patch);
+    if(note)add(box,'div',note,'l-sync');
+   }
+   if(!selection.has(field))continue;
+   if(field==='width'&&key.startsWith('RD-'))roadWidth(box,d,current,patch.width);
+   for(const rule of rulesFor(spec.field[field]||[]))citation(box,rule);
+  }
   const proposed={...current.base,...current.control};
   for(const [k,v]of Object.entries(current.paper))if(!p.mono||!INK.includes(k))proposed[k]=v;
   if(group==='legend'&&name){
@@ -491,7 +600,7 @@ function practicePanel(d){
    for(const field of ['textColor','weight','size'])if(owns(all,field)&&!owns(current.control,field))proposed[field]=all[field];
   }
   for(const [k,v]of Object.entries(patch))if(!current.full.has(k))proposed[k]=v;
-  const spec=d.style_reviews;
+  const expanded=result.querySelector('.l-link')?.open;
   result.replaceChildren();
   add(result,'span',GROUPS[group]+' · '+(d.labels[name]||'通用设置'),'l-kicker');
   const reel=add(result,'div',undefined,'l-reel');
@@ -517,7 +626,8 @@ function practicePanel(d){
      if(e.approx.has(k))add(notes,'li',title+FIELD[k]+'为近似值，即使同档也可能改变图面。');
     }
     if(e.keys.includes('fill')&&owns(change,'color')&&!owns(change,'fill'))add(notes,'li',title+'线色只改轮廓。内部沿用原填充，需要同色时请另勾填充色。');
-    if(group==='legend'&&e.name&&(change.sync??e.control.sync))add(notes,'li',title+'同步已开。条目明确指定的画笔也可能影响主图。');
+    const effect=syncNote(e,change);
+    if(effect)add(notes,'li',title+effect);
     if(group==='legend'&&!e.name)add(notes,'li','已有单条文字设置可能覆盖通用值。');
     if(group==='frame'&&key.startsWith('RD-')&&change.border&&change.border!=='single')add(notes,'li','双框和角标可能伸入道路图纸的装订留白。');
    }
@@ -552,9 +662,16 @@ function practicePanel(d){
   const entries=d.rules.filter(r=>wanted.has(r.id));
   if(entries.length){
    const refs=add(result,'details',null,'l-link');
+   refs.open=!!expanded;
    add(refs,'summary','查相关依据 · '+entries.length);
+   const changed=[...new Set(modified.flatMap(x=>Object.keys(x.patch)))];
    for(const item of entries){
-    add(refs,'div',item.source+' · '+item.clause);
+    const applies=changed.filter(k=>spec.field[k]?.includes(item.id)).map(k=>FIELD[k]);
+    if(spec.scope[group].includes(item.id))applies.unshift(GROUPS[group]);
+    if(spec.sheet.includes(item.id))applies.unshift(key);
+    const block=add(refs,'div');
+    add(block,'b',applies.join('、')+' · '+item.title);
+    citation(block,item);
     add(refs,'small',item.text);
    }
    add(refs,'div','参考值为工作台提供的选项，查阅正式条文后再确定项目画法。');
