@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; connect-src 'none'; img-src data:; style-src 'sha256-__STYLE__'; script-src 'sha256-__SCRIPT__'; object-src 'none'; form-action 'none'">
+<title>矿山工作台 · CAD 图纸联查</title>
+<style>*{box-sizing:border-box}
+:root{--bg:#e6eeef;--ink:#172f36;--gray:#60757a;--edge:#d9e4e4;--mint:#08786c;--pale:#e1f4ef;--faint:#f5f9f9;--nav:#0c3035;--gold:#f3bb75;--mono:"Cascadia Mono",Consolas,monospace;--rail:247px}
+body{margin:0;font:14px/1.5 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",sans-serif;height:100vh;height:100dvh;color:var(--ink);background:white;overflow:hidden}
+[hidden]{display:none!important}
+button,input,a{color:inherit;font:inherit}
+button,a{display:inline-flex;align-items:center;justify-content:center;gap:7px;text-align:center;white-space:nowrap;cursor:pointer;transition:background .14s,color .14s;border:0;background:none;padding:0 10px;text-decoration:none;min-height:34px;border-radius:7px;font-weight:500;line-height:1.3}
+button:disabled{opacity:.4;cursor:default}
+button:not(:disabled):hover,a:hover{background:#eaf1f1}
+button[aria-pressed=true],button[aria-expanded=true]{color:var(--mint);background:var(--pale);font-weight:600}
+button[aria-pressed=true]:hover,button[aria-expanded=true]:hover{background:#d4efe7}
+:focus-visible{outline:3px solid #10aba3;outline-offset:2px}
+i{font-style:normal}b,strong{font-weight:600}
+svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.icon{width:34px;min-width:34px;padding:0}
+main{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);height:100%;isolation:isolate}
+#rail{min-width:0;height:100%;background:var(--nav);color:white;display:flex;flex-direction:column;position:relative;z-index:10;overflow:hidden}
+.brand{height:80px;display:flex;align-items:center;gap:12px;padding:0 21px;flex:none}
+.brand .mark{border-radius:11px;background:#66e0c3;color:#0a3e3c;display:grid;place-items:center;width:38px;height:38px}
+.brand svg.ic{width:26px;height:26px;stroke-width:1.8}
+.brand b{font-size:17px;display:block;letter-spacing:1px}
+.brand small{font:11px var(--mono);letter-spacing:2.2px;display:block;color:#9fbfc0;margin-top:3px}
+#closeRail{margin-left:auto}
+.lookup{display:flex;align-items:center;background:#ffffff0b;border:1px solid #ffffff30;border-radius:8px;margin:3px 16px 17px;padding:0 10px;gap:8px;color:#acc5c4;height:39px;flex:none}
+.lookup:focus-within{border-color:#64d7c0;background:#ffffff12}
+.lookup input{background:none;color:white;outline:none;min-width:0;flex:1;border:0;padding:5px 0;font-size:13px}
+.lookup input::placeholder{color:#aec4c6}
+.lookup .icon{min-width:24px;width:24px;margin-right:-6px}
+.lookup kbd{font:12px var(--mono);border-radius:4px;background:#ffffff12;padding:2px 6px}
+.navCaption{display:flex;justify-content:space-between;align-items:center;color:#aac4c3;font-size:12px;padding:0 19px 9px;letter-spacing:.5px}
+#sheetList{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#347074 transparent;padding:0 11px 16px}
+#sheetList button{width:100%;display:flex;text-align:left;gap:10px;justify-content:flex-start;padding:12px 10px;margin:0 0 4px;border:1px solid transparent;border-radius:9px;color:#e1eeee;white-space:normal;position:relative}
+#rail button:not(:disabled):hover{background:#ffffff12}
+#sheetList button[aria-current=true]{background:#19544f;border-color:#35726a;color:white}
+#sheetList button[aria-current=true]:before{content:"";width:3px;height:26px;border-radius:3px;position:absolute;left:-1px;background:#74e6c8}
+#sheetList button[aria-current=true] .ico{background:#84e8ce;color:#12433f}
+#sheetList .ico{flex:none;width:34px;height:34px;display:grid;place-items:center;color:#9dc5c6;background:#ffffff0d;border-radius:8px}
+#sheetList b{display:block;font-size:13.5px;margin-bottom:6px;font-weight:500}
+#sheetList .extra{color:#a6c1c3;font-size:11px;display:flex;align-items:center;gap:9px}
+#sheetList .extra i{font:12px var(--mono);color:#c4dcdb}
+#sheetList button[aria-current=true] .extra i{color:#88e6d0}
+#sheetList .empty{color:#c4d7d6;font-size:13px;padding:12px}
+.railFoot{margin:0 17px;padding:15px 1px 17px;border-top:1px solid #ffffff24;font-size:12px;color:#afc6c7;line-height:1.75;flex:none}
+.railFoot b{display:flex;align-items:center;gap:7px;color:#d7eeeb;font-size:13px;font-weight:500;margin-bottom:3px}
+.railFoot b svg{color:#6cdec4;width:16px}
+#desk{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;position:relative}
+header{position:relative;display:flex;align-items:center;padding:15px 23px;gap:14px;border-bottom:1px solid var(--edge);min-width:0;z-index:4}
+.identity{min-width:0;flex:1}
+.kicker{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--gray);margin-top:5px;white-space:nowrap;min-width:0;overflow:hidden}
+#subject{font-size:12px;font-weight:600;color:var(--mint)}
+#subject:after{content:"";display:inline-block;height:9px;margin-left:9px;border-right:1px solid #b6c7c5}
+h1{display:flex;align-items:center;font-size:19px;line-height:1.4;gap:11px;margin:0;min-width:0}
+#title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#code{color:var(--mint);background:var(--pale);border:1px solid #c6e8df;border-radius:5px;font:600 13px var(--mono);padding:4px 8px;white-space:nowrap}
+#counter{font:13px var(--mono);color:#4a6267;white-space:nowrap}
+.cluster{display:flex;gap:3px;align-items:center}
+#download{position:relative}
+#filesBtn{background:#086f65;color:white;min-height:38px;padding:0 13px;gap:8px}
+#filesBtn:hover,#filesBtn[aria-expanded=true]{background:#06594f}
+.pop{position:absolute;z-index:9;background:white;border:1px solid #d1dede;border-radius:12px;box-shadow:0 15px 40px #093a4235;padding:7px;right:0;top:calc(100% + 9px);width:242px;max-height:calc(100dvh - 84px);overflow-y:auto;overscroll-behavior:contain}
+.pop a{display:flex;justify-content:flex-start;padding:10px 9px;text-align:left}
+.pop i{font:600 12px var(--mono);color:#087468;background:#ebf6f2;min-width:40px;text-align:center;padding:7px 4px;border-radius:6px}
+.pop span{text-align:left;flex:1}
+.pop small{color:#728489;font:12px var(--mono)}
+.pop p{font-size:12px;color:#647778;margin:4px 7px 7px;line-height:1.65}
+.pop .all{border-top:1px solid var(--edge);border-radius:0}
+#bar{display:flex;gap:3px;align-items:center;border-bottom:1px solid var(--edge);padding:7px 16px;z-index:2;color:#385257;font-size:13px;min-width:0;white-space:nowrap}
+.divider{width:1px;height:20px;background:var(--edge);margin:0 7px}
+.grow{flex:1}
+#scale{font:13px var(--mono);min-width:55px;padding:0 5px}
+#scene{display:flex;position:relative;min-height:0;min-width:0;overflow:hidden}
+#board{position:relative;flex:1;min-width:0;overflow:hidden;outline-offset:-3px;background-color:var(--bg);background-image:radial-gradient(#c4d4d59c .85px,transparent .95px);background-size:16px 16px;touch-action:none;user-select:none;cursor:grab;isolation:isolate}
+#board.dragging{cursor:grabbing}
+#board.measuring{cursor:crosshair}
+#board svg{display:block}
+#paper{position:absolute;left:0;top:0;width:420px;height:297px;transform-origin:top left;background:white;box-shadow:0 0 0 .45px #0c3e4022,0 4px 13px #0a40441f;pointer-events:none}
+#paper .art{font-family:SimHei,"Microsoft YaHei","Noto Sans CJK SC",sans-serif;white-space:pre;stroke-linejoin:round;stroke-linecap:round}
+#paper .mono{filter:grayscale(1)}
+#overlay{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+#overlay text{font:600 13px var(--mono);fill:white;text-anchor:middle}
+#board:before{position:absolute;content:"";inset:0;background:linear-gradient(0deg,#11394205,transparent 60%);pointer-events:none}
+#frameNote{position:absolute;left:15px;top:12px;font-size:12px;background:#f9fcfcec;color:var(--ink);padding:5px 10px;border-radius:6px;box-shadow:0 2px 8px #0c30351a;max-width:calc(100% - 30px);z-index:2;pointer-events:none}
+#panel{width:275px;display:flex;flex-direction:column;flex:none;overflow:hidden;border-left:1px solid var(--edge);background:white;z-index:3}
+.panelHeader{padding:13px 11px 12px 17px;display:flex;align-items:center;justify-content:space-between;gap:7px;font-weight:600;border-bottom:1px solid var(--edge)}
+#countLayers{font:12px var(--mono);color:var(--gray);margin-right:auto}
+#groups{display:flex;gap:5px;padding:11px 13px 8px}
+#groups button{flex:1;padding:4px 6px;background:var(--faint);font-size:12px;min-height:30px;border:1px solid var(--edge)}
+#groups button:hover{border-color:var(--mint);color:var(--mint)}
+#layers{min-height:0;overflow:auto;scrollbar-width:thin;flex:1;padding:0 11px 10px}
+details{border-bottom:1px solid #e2ebeb;padding:3px 0}
+summary{font-size:13px;font-weight:600;cursor:pointer;padding:8px 4px;line-height:24px;user-select:none;list-style-position:inside}
+summary small{font:12px var(--mono);color:var(--gray);margin-left:6px}
+summary button{float:right;font-weight:400;color:var(--mint);font-size:12px;min-height:25px;padding:0 4px}
+.row{display:flex;align-items:center;font-size:12px;margin:3px 0;min-height:30px;gap:7px;padding:3px 4px;border-radius:4px}
+.row:hover{background:var(--faint)}
+.row label{display:flex;align-items:center;gap:7px;cursor:pointer;flex:1}
+.row input{accent-color:var(--mint);margin:0;width:14px;height:14px}
+.row code{font:11px var(--mono);color:#74878c}
+.row .icon{min-width:25px;width:25px;min-height:25px;opacity:.7}
+.row .icon svg{width:14px}
+.swatch{display:inline-block;width:12px;height:6px;border:1px solid #17394223;border-radius:3px;flex:none}
+.panelFoot{background:var(--faint);font-size:12px;line-height:1.7;padding:11px 15px;color:var(--gray)}
+#strip{position:absolute;z-index:2;bottom:14px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:11px;background:#143839;color:white;box-shadow:0 5px 18px #092e3840;cursor:default;white-space:nowrap;font-size:12px}
+#strip button{min-height:30px;padding:0 6px;min-width:28px;gap:5px}
+#strip button:hover{background:#ffffff20}
+#strip button[aria-pressed=true]{background:#27675e;color:#8cffe0}
+#hint{font-size:12px;padding:0 7px;line-height:1.5;white-space:normal}
+#hint b{font-family:var(--mono);font-size:13px;color:#9bf2da}
+#matches{position:absolute;right:14px;top:12px;z-index:2;padding:4px 6px;display:flex;align-items:center;gap:4px;font:12px var(--mono);color:var(--ink);border-radius:9px;background:#fff;box-shadow:0 3px 14px #0d444629;cursor:default}
+#matches button{width:27px;height:27px;min-width:27px;min-height:27px}
+#toast{position:absolute;z-index:7;left:50%;top:12px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);overflow-wrap:anywhere;line-height:1.5;border-radius:7px;color:white;background:#153f42;box-shadow:0 3px 14px #0d444625;font-size:13px;padding:8px 15px;pointer-events:none}
+footer{display:flex;align-items:center;gap:13px;min-height:36px;padding:6px 17px;border-top:1px solid var(--edge);font-size:12px;line-height:1.45;color:var(--gray);min-width:0;white-space:nowrap}
+#xy{font:12px var(--mono);color:#235b59}
+#infoLine{display:flex;align-items:center;gap:7px;min-width:0}
+#infoLine svg{width:15px;height:15px}
+#infoLine span{overflow:hidden;text-overflow:ellipsis}
+#warning{font-weight:500;color:#975b29;flex:none}
+#zoomOut svg,#zoomIn svg{width:16px}
+#loading{position:fixed;inset:0;display:grid;place-content:center;background:#eef6f5;color:#104a4b;z-index:40;padding:28px}
+#loading b{font-size:22px}
+#loading span{margin-top:8px;color:#4b6565}
+#scrim{position:absolute;inset:0;background:#081e2490;border-radius:0;z-index:9}
+#scrim:hover{background:#081e2490}
+#openRail,#closeRail{display:none}
+#desk:fullscreen{background:white;width:100vw;height:100vh}
+#desk:fullscreen #expand{color:var(--mint);background:var(--pale)}
+#desk:fullscreen #openRail{display:none}
+@media(max-height:740px){
+  .brand{height:64px}
+  #sheetList button{padding:9px 8px}
+  .railFoot{padding:10px 0}
+  .railFoot>span{display:none}
+  header{padding:9px 15px}
+}
+@media(max-width:1200px){
+  :root{--rail:223px}
+  #bar{padding:6px 10px}
+  #bar button{padding:0 7px}
+  #panel{width:253px}
+  header{gap:9px;padding-left:16px;padding-right:16px}
+  .divider{margin:0 4px}
+  #sheetList .ico{width:30px;height:30px}
+  #sheetList button{gap:8px;padding:10px 8px}
+}
+@media(max-width:1030px){
+  #bar .textExtra,#filesBtn span.long{display:none}
+  #panel{position:absolute;inset:0 0 0 auto;box-shadow:-6px 0 20px #1237371f}
+}
+@media(max-width:880px){
+  main{display:block}
+  #desk{height:100%}
+  #rail{display:none;position:absolute;left:0;top:0;width:min(86vw,290px);box-shadow:4px 0 20px #072a3345}
+  #rail.on{display:flex}
+  #openRail,#closeRail{display:inline-flex}
+  #bar .textExtra{display:inline}
+  #bar button{min-height:37px}
+  .navCaption{margin:0 4px}
+  #sheetList button{padding:12px 11px}
+  header{padding:10px 12px}
+  header .identity{cursor:pointer}
+}
+@media(max-width:680px){
+  #bar .textExtra,#filesBtn span,#filesBtn svg:last-child,.kicker #subject,.divider.spare,#filesBtn .chev{display:none}
+  #filesBtn{width:36px;min-height:36px;padding:0}
+  h1{font-size:16px;gap:7px}
+  #code{font-size:11px;padding:3px 5px}
+  .kicker{font-size:11px;gap:6px}
+  #bar{padding:5px 7px;gap:2px}
+  #bar button{padding:0 6px}
+  #scale{font-size:12px;min-width:42px}
+  #hint{white-space:normal;min-width:0;font-size:11px}
+  #strip{width:max-content;bottom:9px}
+  #strip button{font-size:12px}
+  #strip button span{display:none}
+  footer{padding:5px 10px;gap:7px;font-size:11px;min-height:34px}
+  #xy{font-size:11px}
+  .cluster{gap:0}
+  header{gap:4px;padding:9px 8px}
+  #download{margin-left:5px}
+  #infoLine svg{display:none}
+  .identity{padding:0 3px}
+  #frameNote{left:7px;top:7px;font-size:11px;max-width:calc(100% - 14px)}
+  #matches{right:8px;top:7px}
+}
+@media(max-width:500px){
+  #bar .textSmall,#bar .divider,#bar .cluster.zoom #scale{display:none}
+  #bar .cluster.zoom{margin-inline:auto}
+  #bar>.grow{display:none}
+  #bar{justify-content:space-between}
+  #bar button{width:34px;padding:0}
+  .identity .kicker{gap:4px}
+  .cluster.paging #counter{display:none}
+  .cluster.paging .icon{min-width:29px;width:29px}
+  #warning{font-size:10.5px}
+  #xy{font-size:10.5px}
+  #strip{max-width:calc(100% - 14px);gap:2px}
+  #hint{padding:0 4px}
+  #hint b{font-size:12px}
+}
+@media(max-width:369px){
+  #bar button{min-width:30px;width:30px}
+  #bar{padding-inline:3px}
+  .kicker{font-size:10px}
+  #openRail{min-width:27px;width:27px}
+  #xy{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}#board:focus-visible{outline:none}
+body.keys #board:focus-visible{outline:2px solid #0f978b}
+#factsDesk,#factsPhone{display:none}
+#factsDesk h2,#factsPhone h2{font-size:13px;display:flex;align-items:center;gap:7px;margin:0 0 6px;font-weight:600}
+#factsDesk h2 span,#factsPhone h2 span{margin-left:auto;font-size:11px;font-weight:400;opacity:.76}
+#factsDesk h2 svg,#factsPhone h2 svg{width:15px;height:15px}
+#factsDesk{margin:0 17px 9px;padding:12px 0 0;border-top:1px solid #ffffff24;color:#f3fafb;flex:none}
+#factsDesk button,#factsPhone button{display:flex;width:100%;justify-content:flex-start;min-height:29px;font-size:12px;padding:3px 1px;gap:5px}
+#factsDesk button span,#factsPhone button span{opacity:.84}
+#factsDesk button b,#factsPhone button b{margin-left:auto;font:600 13px var(--mono);color:#9ae6d6;white-space:nowrap}
+#factsDesk button svg,#factsPhone button svg{width:13px;height:13px;opacity:.72}
+#factsPhone{padding:13px 17px 10px;border-top:1px solid var(--edge)}
+#factsPhone button{min-height:34px;border-top:1px solid #edf3f2;border-radius:0;font-size:13px}
+#factsPhone button b{color:#08695c;font-size:14px}
+#factsPhone p{font-size:12px;color:#587070;line-height:1.55;margin:5px 0}
+#factsPhone h2{font-size:14px}
+@media(min-width:881px) and (min-height:850px){#factsDesk{display:block}}
+@media(max-width:680px) and (min-height:560px) and (max-aspect-ratio:4/5){
+  #desk{grid-template-rows:auto auto minmax(0,1fr) auto auto}
+  #factsPhone{display:block}
+  #infoLine #note{display:none}
+  #infoLine:after{content:"双指缩放 · 拖动平移"}
+  #desk.inTool #factsPhone,#desk:fullscreen #factsPhone{display:none}
+  #desk.inTool,#desk:fullscreen{grid-template-rows:auto auto minmax(0,1fr) auto}
+  #desk.inTool #infoLine:after{content:"从主图选取两点"}
+  .kicker #subject{display:inline}
+  .kicker #project{display:none}
+  #subject:after{display:none}
+}
+@media(max-height:650px){
+  #factsPhone p{display:none}
+  #factsPhone button{min-height:30px}
+}
+@media(max-height:365px){
+  header{padding-top:4px;padding-bottom:4px}
+  .kicker{display:none}
+  #bar{padding:1px 6px}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" hidden><symbol id="i-brand" viewBox="0 0 24 24"><path d="M2 17 10 4l4 7 2-3 6 9H2Zm2 3h16M8 12l3 1 2-1"/></symbol><symbol id="i-pit" viewBox="0 0 24 24"><path d="m2 7 10-4 10 4-10 4L2 7Zm0 5 10 4 10-4M2 17l10 4 10-4"/></symbol><symbol id="i-net" viewBox="0 0 24 24"><path d="M6 5h7l5 4v10H9l-4-5V8m0 5 6-3 7 5m-7-5V5M3 3h4v4H3zm13 14h4v4h-4z"/></symbol><symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M5 15l5-2 2-5 6 2m-8 3 5 4M9 11h3v3H9z"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM12 2v20M2 12h20"/></symbol><symbol id="i-road" viewBox="0 0 24 24"><path d="M7 21c-2-8 14-10 10-18M2 21C1 12 13 8 12 3m0 18c0-6 13-9 10-18"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="m2 6 5 9h10l5-8M2 19h20M12 5v4m0 3v5"/></symbol><symbol id="i-paper" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol><symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol><symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></symbol><symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 2v20m-3-17 3-3 3 3m-6 14 3 3 3-3M2 12h20m-17-3-3 3 3 3m14-6 3 3-3 3"/></symbol><symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 15 15 3l6 6L9 21zM6 12l2 2m1-5 3 3m0-6 2 2"/></symbol><symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 9V3h6M3 15v6h6M15 3h6v6m0 6v6h-6M7 8h10v8H7z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol><symbol id="i-layer" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 4-9-4Zm0 5 9 4 9-4M3 17l9 4 9-4"/></symbol><symbol id="i-contrast" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0v18m-3-1V4m-3 3v10"/></symbol><symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M4 4l6 6m10 5v5h-5m5 0-6-6M4 15v5h5m6-16h5v5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M7 15h-1a4 4 0 0 1 0-8h4m4 0h4a4 4 0 0 1 0 8h-4m-6-4h8"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5m0-9v.5"/></symbol><symbol id="i-loc" viewBox="0 0 24 24"><path d="M3 12h4m10 0h4M12 3v4m0 10v4m7-9a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-7 0h.1"/></symbol><symbol id="i-snap" viewBox="0 0 24 24"><path d="M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 1 1-16 0zM4 8h5m6 0h5"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c6-10 14-10 20 0-6 10-14 10-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 5v5m4-5v5"/></symbol><symbol id="i-table" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 4v16"/></symbol><symbol id="i-exit" viewBox="0 0 24 24"><path d="M3 9h6V3M3 3l6 6m12 6h-6v6m6 0-6-6M3 15h6v6m6-18v6h6"/></symbol></svg>
+<div id="loading" role="status"><b>矿山工作台 · 图纸联查</b><span id="loadNote">正在校验本地文件并读取矢量图层…</span><noscript>请使用支持 JavaScript 的浏览器打开本文件。</noscript></div>
+<main id="root" hidden>
+  <aside id="rail" aria-label="图纸目录">
+    <div class="brand"><div class="mark"><svg class="ic" aria-hidden="true"><use href="#i-brand"></use></svg></div><div><b>矿山工作台</b><small>CAD 图纸联查</small></div><button id="closeRail" class="icon" title="关闭目录" aria-label="关闭目录" ><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+    <div class="lookup"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><input id="query" type="text" autocomplete="off" spellcheck="false" placeholder="查图号、名称或标注" aria-label="检索图纸与标注"><kbd id="keyHint">/</kbd><button id="clear" class="icon" title="清空搜索" aria-label="清空搜索" hidden><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+    <div class="navCaption"><span id="heading">全部图纸</span><span id="amount"></span></div>
+    <nav id="sheetList" aria-label="切换图纸"></nav>
+    <section id="factsDesk" aria-label="图纸读数"></section>
+    <div class="railFoot"><b><svg class="ic" aria-hidden="true"><use href="#i-check"></use></svg><span id="verified">原图已核对</span></b><span>本地离线浏览，查看和量距不会改动原文件。</span></div>
+  </aside>
+  <button id="scrim" aria-label="收起图纸目录" hidden></button>
+  <section id="desk" aria-label="图纸查看器">
+    <header>
+      <button id="openRail" class="icon" title="打开图纸目录" aria-label="打开图纸目录" aria-expanded="false" aria-controls="rail"><svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg></button>
+      <div class="identity"><h1><span id="code"></span><span id="title"></span></h1><div class="kicker"><span id="subject"></span><span id="project"></span><span>·</span><span id="paperScale"></span></div></div>
+      <div class="cluster paging"><button id="previous" class="icon" title="上一张（Page Up）" aria-label="上一张" ><svg class="ic" aria-hidden="true"><use href="#i-prev"></use></svg></button><span id="counter"></span><button id="next" class="icon" title="下一张（Page Down）" aria-label="下一张" ><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></button></div>
+      <div id="download"><button id="filesBtn" aria-label="下载原图" title="下载已校验的原文件" aria-expanded="false" aria-controls="files"><svg class="ic" aria-hidden="true"><use href="#i-save"></use></svg><span>下载<span class="long">原图</span></span><svg class="ic" aria-hidden="true"><use href="#i-down"></use></svg></button>
+        <div class="pop" id="files" hidden></div>
+      </div>
+    </header>
+    <div id="bar" role="toolbar" aria-label="视图工具">
+      <button id="pan" class="caption" title="平移（H）" aria-label="平移" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-pan"></use></svg><span class="textSmall">平移</span></button>
+      <button id="measure" class="caption" title="量距（M）" aria-label="量距" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-ruler"></use></svg><span class="textSmall">量距</span></button>
+      <i class="divider"></i>
+      <button id="whole" class="caption" title="适合窗口（F）" aria-label="适合窗口" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-fit"></use></svg><span class="textExtra">全图</span></button>
+      <button id="map" class="caption" title="放大主图（G）" aria-label="放大主图" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-focus"></use></svg><span class="textSmall">主图</span></button>
+      <i class="divider spare"></i>
+      <div class="cluster zoom"><button id="zoomOut" class="icon" title="缩小（−）" aria-label="缩小" ><svg class="ic" aria-hidden="true"><use href="#i-minus"></use></svg></button><button id="scale" title="回到全图" aria-label="回到全图">100%</button><button id="zoomIn" class="icon" title="放大（+）" aria-label="放大" ><svg class="ic" aria-hidden="true"><use href="#i-plus"></use></svg></button></div>
+      <span class="grow"></span>
+      <button id="mono" class="caption" title="灰度预览（B）" aria-label="灰度预览" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-contrast"></use></svg><span class="textExtra">灰度</span></button>
+      <button id="layerBtn" class="caption" title="图层（L）" aria-label="图层" aria-expanded="false" aria-controls="panel"><svg class="ic" aria-hidden="true"><use href="#i-layer"></use></svg><span class="textSmall">图层</span></button>
+      <i class="divider"></i>
+      <button id="expand" class="icon" title="全屏查看" aria-label="全屏查看" ><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg></button>
+    </div>
+    <div id="scene">
+      <div id="board" tabindex="0" role="region" aria-label="A3 图纸。滚轮或双指缩放，拖动平移，按 F 恢复全图">
+        <svg id="paper" viewBox="0 0 420 297" xmlns="http://www.w3.org/2000/svg" role="img"><g id="art" class="art"></g></svg>
+        <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+        <span id="frameNote" hidden></span>
+        <div id="matches" hidden><button id="prevMark" class="icon" title="上一个标注" aria-label="上一个标注" ><svg class="ic" aria-hidden="true"><use href="#i-prev"></use></svg></button><span id="hitCount"></span><button id="nextMark" class="icon" title="下一个标注" aria-label="下一个标注" ><svg class="ic" aria-hidden="true"><use href="#i-next"></use></svg></button><button id="dismissHit" class="icon" title="关闭标注定位" aria-label="关闭标注定位" ><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+        <div id="strip" hidden><span id="hint" role="status"></span><button id="snap" class="caption" title="捕捉可见图元的顶点" aria-label="捕捉可见图元的顶点" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-snap"></use></svg><span>捕捉</span></button><button id="erase" class="icon" title="清除量距" aria-label="清除量距" ><svg class="ic" aria-hidden="true"><use href="#i-trash"></use></svg></button><button id="endMeasure" class="icon" title="退出量距" aria-label="退出量距" ><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+      </div>
+      <section id="panel" hidden aria-label="图层">
+        <div class="panelHeader">图层 <span id="countLayers"></span><button id="closePanel" class="icon" title="关闭图层" aria-label="关闭图层" ><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+        <div id="groups"><button id="showAll">全部显示</button><button id="lines">隐藏填充</button><button id="simple">简化主图</button></div>
+        <div id="layers"></div>
+        <div class="panelFoot">图层开关仅影响当前预览。图框和图签始终保留，下载的原图包含全部图层。</div>
+      </section>
+      <div id="toast" role="status" hidden></div>
+    </div>
+    <section id="factsPhone" aria-label="图纸读数"></section>
+    <footer><div id="infoLine"><svg class="ic" aria-hidden="true"><use href="#i-info"></use></svg><span id="note"></span></div><span id="xy" hidden></span><span class="grow"></span><span id="warning">仅供复核 · 不得用于施工</span></footer>
+  </section>
+</main>
+<script type="application/octet-stream" id="payload">__DATA__</script>
+<script>__CODE__</script>
+</body>
+</html>

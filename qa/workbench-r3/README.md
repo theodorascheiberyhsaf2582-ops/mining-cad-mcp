@@ -10,6 +10,10 @@
 | UG-02　云岫铜矿 | 第 1 版西翼调坡加宽风网，V088 及两级联系的轴线和断面。主图比例 1∶2000 | [矢量 PDF](mine.pdf) · [可编辑 DXF](mine.dxf) |
 | UG-03　云岫铜矿 | V088 法向断面。全宽 5.600 m，全高 4.700 m，轮廓按模型的局部 U、V 坐标绘制，比例 1∶40 | [矢量 PDF](normal.pdf) · [可编辑 DXF](normal.dxf) |
 
+## 直接读图
+
+[下载离线查看器](https://github.com/theodorascheiberyhsaf2582-ops/mining-cad-mcp/raw/main/viewer/mining-cad-r3-viewer.zip)，解压后打开 HTML。切到 UG-03，按 `M` 并点选断面顶部两个角，核对宽度 5.600 m。也可搜索 `V88`，在平面和断面图之间对照。[查看操作说明和文件摘要](../../viewer/README.md)
+
 ## 试出一张图
 
 1. 在完成 r3 更新的目录运行 `启动双案例.cmd`，进入「青峰露天矿」。从工作台菜单选「CAD 出图」。

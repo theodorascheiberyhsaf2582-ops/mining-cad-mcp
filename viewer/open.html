@@ -1,0 +1,26 @@
+<dialog id="openLocal" aria-labelledby="openLocalTitle">
+  <div class="openHeader">
+    <h2 id="openLocalTitle">打开工作台出图</h2>
+    <button class="icon" id="kitCancel" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+  <div class="openBody">
+    <p>在工作台的「CAD 出图」中导出图纸，打开本次导出目录，选中里面的全部文件。也可以将这些文件一起拖到此处。</p>
+    <div id="kitDrop">
+      <button id="kitChoose"><svg class="ic" aria-hidden="true"><use href="#i-folder"></use></svg>选择整套文件</button>
+      <input type="file" id="kitFiles" accept=".json,.dxf,.pdf,.dwg,.csv" multiple hidden>
+      <div>图纸清单.json、DXF、PDF 及随附的 DWG 或 CSV</div>
+      <div>一次打开一个目录中的文件，合计最多 128 MB</div>
+    </div>
+    <label for="kitPin">清单 SHA-256 <small>可选</small></label>
+    <input id="kitPin" type="text" maxlength="68" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="粘贴导出时另外留存的 64 位摘要">
+    <p class="help">留空时只核对文件与所选清单是否一致。请使用来源可信的工作台图纸，预览以 DXF 为准。</p>
+    <p id="kitMessage" role="status"></p>
+    <section id="kitDetails" hidden>
+      <b id="kitName"></b>
+      <small id="kitState"></small>
+      <div>清单摘要</div><code id="kitDigest"></code>
+      <div>来源版本</div><code id="kitSource"></code>
+    </section>
+    <button id="kitBack" hidden>返回内置教学图纸</button>
+  </div>
+</dialog>

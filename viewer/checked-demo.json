@@ -1,0 +1,59 @@
+{
+ "OP-01": {
+  "audit": {
+   "entities": 870,
+   "layers": 47,
+   "units": "m",
+   "types": {
+    "HATCH": 56,
+    "LWPOLYLINE": 55,
+    "LINE": 640,
+    "TEXT": 105,
+    "CIRCLE": 14
+   },
+   "view_height": 1485.0
+  },
+  "hashes": {
+   "pdf": "a2428fa78dc57969d97c5468923a074497c9bec79e3d4c860cec9376b08a5f1c",
+   "dxf": "e7390a40cff13145ed1641151008741b6422d15b2a3f31711191292d37b67901"
+  }
+ },
+ "UG-02": {
+  "audit": {
+   "entities": 240,
+   "layers": 41,
+   "units": "m",
+   "types": {
+    "HATCH": 57,
+    "LWPOLYLINE": 22,
+    "LINE": 66,
+    "TEXT": 75,
+    "CIRCLE": 20
+   },
+   "view_height": 594.0
+  },
+  "hashes": {
+   "pdf": "303387a5c6d978c77ce318cf10759cc2e5ba1d56190a461b94cd43a0bd50e4e2",
+   "dxf": "1d4567fd2fcc4ca5b19c7b289c70b46b1d75b9792794958e18c5961a1eaa60b5"
+  }
+ },
+ "UG-03": {
+  "audit": {
+   "entities": 159,
+   "layers": 30,
+   "units": "m",
+   "types": {
+    "HATCH": 25,
+    "LWPOLYLINE": 12,
+    "LINE": 38,
+    "TEXT": 79,
+    "CIRCLE": 5
+   },
+   "view_height": 11.88
+  },
+  "hashes": {
+   "pdf": "e87b139ef328ec601e5df80122b14563213191fd561c1614a8f81bf109fe2b10",
+   "dxf": "2cc444ba5c9dc79f32c35cbc7da918640df2a30acbf210965f634470b9d5f303"
+  }
+ }
+}
