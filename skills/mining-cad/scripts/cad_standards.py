@@ -516,12 +516,16 @@ def _editable(spec, appearance, config, original, sheet, mono):
     frame_fields = groups['frame'] if framed else ['color','width','dash','textColor','weight','size']
     heading = (['heading'] if appearance['heading'] else []) + (['sample'] if framed and appearance['sample'] else [])
     common = heading+['textColor','weight','size','items'] if legend else []
+    # Synchronisation is a family setting. A page can bear the sample without
+    # its companion layer, e.g. a cross section with no ground survey.
+    family_sync = sorted(key for key in spec['legend_keys']
+                         if rules.get('items', {}).get(key, {}).get('sync') is True)
     name = spec['sheet']+' 示例'
     example = dict(schema=transfer,name=name,scope='frame',data={'color':'#17566e'})
     return dict(preset_schema=transfer, example=example, values=groups['values'], text_limits=groups['text_limits'],
                 size_max=dict(default=100,legend_item=110 if framed else 100),
                 layers=layers, frame=dict(fields=frame_fields,style=values(config.get('frame',{}),frame_fields)),
-                legend=dict(fields=common,style=values(rules,common),items=legend),
+                legend=dict(fields=common,style=values(rules,common),items=legend,family_sync=family_sync),
                 note='每次返回一个分组的样式 JSON，只传要改变的字段。layers 按图层键填写。'
                      'base 是可调控件的候选值，切勿整组回填。approximate 标出近似项，original 给出对应原始笔画。'
                      'paper 是预览和 PDF 的标称纸面值，灰度时以转换后的颜色为准。_mm 表示毫米，dash_mm 空数组为实线。'

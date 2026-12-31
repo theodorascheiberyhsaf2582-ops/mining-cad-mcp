@@ -63,6 +63,61 @@ class Assessment(unittest.TestCase):
         self.assertEqual({item['tool'] for item in items}, {'cad_standards', 'cad_style_preview'})
         return [item for item in items if item['tool'] == tool]
 
+    def sparse(self, active=True):
+        original = dict(self.page, ops=[o for o in self.page['ops'] if o['layer'] != 'EXISTING_GROUND'])
+        style = dict(width=25)
+        if active:
+            style['sync'] = True
+        doc = review(original, legend={'items': {'EXISTING_GROUND': style}})
+        doc['page'] = dict(number=2, total=6, family_count=3, scope='family')
+        row = doc['editable']['legend']['items']['EXISTING_GROUND']
+        self.assertIn('color', row['fields'])
+        self.assertNotIn('sync', row['fields'])
+        self.assertNotIn('sync', row['style'])
+        return doc
+
+    def test_sample_only_page_retains_family_sync_information_without_granting_sync(self):
+        doc = self.sparse()
+        self.assertEqual(doc['editable']['legend']['family_sync'], ['EXISTING_GROUND'])
+        patch = {'EXISTING_GROUND': {'color':'#ee0000'}}
+        answer = assess(doc, 'legend', items=patch)
+        self.assertTrue(answer['applicable'])
+        self.assertEqual(answer['legend_effects'], [])
+        path = 'items.EXISTING_GROUND.color'
+        self.assertEqual(fields(answer), {path:'family_link'})
+        self.assertEqual(answer['review_scope'],
+                         dict(checked_page=2, total=6, family_count=3, includes_all=False,
+                              family_sync=['EXISTING_GROUND'], possible_links=[path]))
+        self.assertIn('主图', ''.join(answer['warnings']))
+        self.assertFalse(assess(doc, 'legend', items={'EXISTING_GROUND':dict(sync=True)})['applicable'])
+        for sample in (self.sparse(False), dict(doc,page=dict(number=2,total=6,family_count=1,scope='family'))):
+            checked = assess(sample, 'legend', items=patch)
+            self.assertEqual(checked['review_scope']['possible_links'], [])
+            self.assertNotIn('family_link', checked['changes'][0]['flags'])
+        text = assess(doc,'legend',items={'EXISTING_GROUND':dict(weight='bold')})
+        self.assertEqual(text['review_scope']['possible_links'], [])
+
+    def test_earlier_sample_with_no_link_information_cannot_exclude_sibling_changes(self):
+        doc = self.sparse()
+        doc['editable']['legend'].pop('family_sync')
+        doc.pop('page')
+        answer = assess(doc,'legend',items={'EXISTING_GROUND':dict(width=35)})
+        self.assertIsNone(answer['review_scope']['family_sync'])
+        self.assertIsNone(answer['review_scope']['checked_page'])
+        self.assertFalse(answer['review_scope']['includes_all'])
+        self.assertEqual(answer['changes'][0]['status'],'legacy_link')
+        self.assertIn('旧核对表', ''.join(answer['warnings']))
+
+    def test_family_summary_accepts_only_known_unique_consistent_keys_and_filters_private_data(self):
+        for suspect in ('EXISTING_GROUND',None,42,[],['DESIGN_LINE','DESIGN_LINE'],['PRIVATE_LINK'],[['DESIGN_LINE']]):
+            doc = review(self.page,legend=dict(items={'DESIGN_LINE':dict(sync=True,width=35)}))
+            doc['editable']['legend']['family_sync'] = suspect
+            with self.assertRaisesRegex(ValueError,'核对表'):
+                assess(doc,width=25)
+        doc = self.sparse()
+        doc['page']['local'] = 'PRIVATE_LINK'
+        self.assertNotIn('PRIVATE_LINK', encode(assess(doc,width=25)))
+
     def test_documented_rule_queries_are_scoped_and_read_only(self):
         requests = self.documented_requests('cad_standards')
         expected = [

@@ -74,6 +74,9 @@ textarea{display:block;width:100%;max-width:100%;font:13px/1.65 Consolas,"Micros
 .l-citation span,.evidence{display:inline-block;border-radius:4px;padding:1px 5px;background:#e2edf3;color:#2c566c;font-size:12px;margin-inline-end:6px}
 .l-citation span[data-index],.evidence[data-index]{background:#fff0d9;color:#81500f}
 .l-feedback .l-sync{color:#804209}
+.l-head>div{flex:1 1 300px}
+.l-head .l-scope{color:#1e5b57;font-weight:600;font-size:13px}
+.l-family-note{color:#804209;background:#fff3dd;border-radius:5px;padding:8px 10px;font-size:13px}
 .l-link div b{display:block;color:#284b5a}
 .l-link .l-citation{margin:2px 0}
 .lab-card .actions,.lab-card .l-head,.lab-card .l-bottom{flex-wrap:wrap}
@@ -265,12 +268,20 @@ function roadWidth(root,d,entry,width){
  }else add(box,'div','工作台参考'+(pens.length?'组 '+pens.map(mm).join('、')+' mm，':' · ')+'此对象未指定单项推荐值。');
  add(box,'div','系列与推荐值分别对照。还需核对单图档数、线宽组合和适用条款，不能据此判定合规。');
 }
+const PENS=['color','fill','width','dash','point','symbol'];
+function pageInfo(d,doc){
+ const family=doc.page_family,p=doc.page;
+ const report={PLAN:'平面图',SECTION:'剖面图',LEVEL:'水平图',BENCH:'台阶图',BLOCK_PLAN:'块体平面图',BLOCK_SECTION:'块体剖面图',OTHER:'其他报告图'};
+ const title=d.sheet==='REPORT'?(typeof family==='string'&&owns(report,family)?report[family]+' · '+family:'报告分组待核'):d.sheet;
+ const valid=p?.scope==='family'&&p.total<=512&&[p.number,p.total,p.family_count].every(v=>Number.isSafeInteger(v)&&v>=1&&v<=p.total);
+ return {title,position:valid?'第 '+p.number+' / '+p.total+' 页':'页码待核',count:valid?p.family_count:null};
+}
 function syncNote(entry,patch){
- if(entry.group!=='legend'||!entry.name||!entry.keys.includes('sync'))return '';
+ if(entry.group!=='legend'||!entry.name)return '';
  const before=entry.control.sync===true,after=patch.sync??before;
- const pen=['color','fill','width','dash','point','symbol'];
- const fields=src=>pen.filter(k=>owns(src,k)).map(k=>FIELD[k]).join('、');
+ const fields=src=>PENS.filter(k=>owns(src,k)).map(k=>FIELD[k]).join('、');
  const changed=fields(patch),merged=fields({...entry.control,...patch});
+ if(!entry.keys.includes('sync'))return changed?entry.familyNote||'':'';
  if(before&&!after)return '关闭同步后，主图中原由此条目控制的符号属性将恢复图层设置或原始画法。'+(changed?'本次'+changed+'只改图例。':'');
  if(after&&(changed||owns(patch,'sync'))){
   if(!merged)return '同步已开。未指定符号属性时，主图继续沿用图层设置。';
@@ -278,16 +289,20 @@ function syncNote(entry,patch){
  }
  return changed?'同步关闭，本次'+changed+'只改图例，不改主图。':'';
 }
-function localSource(d,doc){
+function localSource(d,doc,page=pageInfo(d,doc)){
  if(!doc||doc.schema!=='mining-cad-check/1'||doc.version!==index.version||doc.sheet!==d.sheet||!doc.editable||
    doc.editable.preset_schema!=='mining-cad-preset/1'||typeof doc.mono!=='boolean'||!Array.isArray(doc.rules)||!Array.isArray(doc.facts))throw Error();
  const spec=d.style_fields,e=doc.editable,frame=e.frame,legend=e.legend,blank=x=>x&&typeof x==='object'&&!Array.isArray(x);
  if(![e.layers,legend,legend.items,frame].every(blank))throw Error();
+ const sync=legend.family_sync;
+ const familySync=Array.isArray(sync)&&sync.length<=d.legend_keys.length&&
+  sync.every(k=>typeof k==='string'&&d.legend_keys.includes(k))?new Set(sync):null;
  const clean=(row,possible,name,group)=>{
   if(!blank(row)||!blank(row.style))throw Error();
   const keys=group==='layers'?Object.keys(row.base):row.fields;
   if(!Array.isArray(keys)||keys.some(k=>typeof k!=='string'||!possible.includes(k)))throw Error();
-  const valid=keys.filter(k=>owns(FIELD,k));
+  const layer=group==='legend'&&name&&row.layer===name&&d.layer_keys.includes(name)&&owns(e.layers,name)?name:'';
+  const valid=keys.filter(k=>owns(FIELD,k)&&(k!=='sync'||layer));
   const cap=group==='legend'&&name&&d.sheet!=='REPORT'?spec.size_max.native_legend_item:spec.size_max.default;
   const values=(src,strict)=>{
    const result={};
@@ -321,7 +336,6 @@ function localSource(d,doc){
    if(dash)paper.dash=dash;
   }
   const control=values(row.style,true);
-  const layer=group==='legend'&&name&&typeof row.layer==='string'&&d.layer_keys.includes(row.layer)&&owns(e.layers,row.layer)?row.layer:'';
   return {name,group,layer,keys:valid,cap,control,base:values(row.base,false),paper,mixed,partial,full,approx,owners,
     widths:valid.includes('width')?widths(row):null};
  };
@@ -334,6 +348,24 @@ function localSource(d,doc){
  if(!groups.frame.length||!Object.values(groups).some(v=>v.length))throw Error();
  for(const e of groups.layers)for(const [k,ids] of Object.entries(e.owners)){
   e.owners[k]=ids.filter(id=>groups.legend.some(v=>v.name===id));
+ }
+ // Resolve only values already applied on this page. A pending patch in
+ // another group is independent and never becomes part of this export.
+ const common=groups.legend.find(row=>!row.name)?.control;
+ for(const item of groups.legend){
+  if(!item.name)continue;
+  const layer=groups.layers.find(row=>row.name===item.layer)?.control;
+  item.inherited={};
+  for(const k of item.keys){
+   const source=PENS.includes(k)?layer:common;
+   if(!owns(item.control,k)&&owns(source,k))item.inherited[k]=source[k];
+  }
+  if(page.count!==1&&!item.keys.includes('sync')&&d.layer_keys.includes(item.name)&&item.keys.some(k=>PENS.includes(k))){
+   if(familySync?.has(item.name)||!familySync){
+    const state=familySync?'此条目已开启同组同步。':'核对表未提供同组同步状态。';
+    item.familyNote='本页无同步开关。'+state+'调整图例画笔可能改变其他同组页的主图，请逐页对照。';
+   }
+  }
  }
  return groups;
 }
@@ -368,7 +400,11 @@ function swatch(root,entry,values,gray){
    const y=isText?33:47,v={...style,'stroke-dasharray':'none',fill:ch('fill','#ffffff')};
    if(values.symbol==='square')svgNode(svg,'rect',{x:x-d,y:y-d,width:2*d,height:2*d,...v});
    else if(values.symbol==='diamond')svgNode(svg,'path',{d:'M'+x+' '+(y-d)+'l'+d+' '+d+' -'+d+' '+d+' -'+d+' -'+d+'z',...v});
-   else if(values.symbol==='cross')svgNode(svg,'path',{d:'M'+(x-d)+' '+y+'h'+2*d+'M'+x+' '+(y-d)+'v'+2*d,...v,fill:'none'});
+   else if(values.symbol==='cross'){
+    // Same closed outline and arm width as the paper symbol in cad_plot.
+    const t=d/3,vertices=[[-t,-d],[t,-d],[t,-t],[d,-t],[d,t],[t,t],[t,d],[-t,d],[-t,t],[-d,t],[-d,-t],[-t,-t]];
+    svgNode(svg,'path',{d:'M'+vertices.map(([a,b])=>(x+a)+' '+(y+b)).join('L')+'Z',...v,fill:entry.keys.includes('fill')?v.fill:'none'});
+   }
    else svgNode(svg,'circle',{cx:x,cy:y,r:d,...v});
   }
  }else if(entry.keys.includes('fill')){
@@ -394,15 +430,17 @@ function practicePanel(d){
   add(box,'p','从左侧或上方选择图种。可使用内置虚构样页，或粘贴工作台导出的核对表。不会加载工程。');
   return 1;
  }
- const init=()=>{
-  const source=pack.checks[key];
-  practice={code:key,groups:localSource(d,source),mono:source.mono,group:'layers',selected:new Map(),choices:new Map(),real:false};
+ const init=(doc,real)=>{
+  const page=pageInfo(d,doc),groups=localSource(d,doc,page);
+  return {code:key,groups,page,mono:doc.mono,group:'layers',selected:new Map(),choices:new Map(),real};
  };
- if(!practice||practice.code!==key)init();
+ if(!practice||practice.code!==key)practice=init(pack.checks[key],false);
  perSheet.set(key,practice);
  const header=add(card,'div',undefined,'l-head'),left=add(header,'div');
  add(left,'h2',practice.real?'本机核对表 · '+key:'虚构样页 · '+key);
- add(left,'p',practice.real?'已按本页筛选字段。仅在本次打开期间按图种暂存。':'可以粘贴自己的核对表。同一组勾选项合并导出，切换图种保留。','desc');
+ const page=practice.page;
+ add(left,'p',page.position+' · '+(practice.mono?'灰度':'彩色')+' · '+page.title+' · '+(page.count?'本册同组共 '+page.count+' 页（含本页）':'同组页数待核'),'l-scope');
+ add(left,'p',practice.real?'样式按同组图页套用。这里只核对粘贴的这一页，采用前请逐页对照。仅在本次打开期间按图种暂存。':'可以粘贴自己的核对表。同一组勾选项合并导出，切换图种保留。','desc');
  const reset=button(header,practice.real?'清除本页数据':'用自己的核对表',()=>{if(practice.real){resolveChange('清除本页数据？',()=>{perSheet.delete(key);practice=null;draw()});return}
    source.hidden=!source.hidden;reset.setAttribute('aria-expanded',String(!source.hidden));if(!source.hidden)input.focus();
  });
@@ -416,9 +454,9 @@ function practicePanel(d){
    try{
     const str=input.value.trim();
     if(new TextEncoder().encode(str).length>131072)throw Error();
-    const doc=JSON.parse(str),groups=localSource(d,doc);
+    const next=init(JSON.parse(str),true);
     resolveChange('换成粘贴的核对表？',()=>{
-     practice={code:key,groups,mono:doc.mono,group:'layers',selected:new Map(),choices:new Map(),real:true};
+     practice=next;
      input.value='';draw();feed.querySelector('button[aria-pressed=true]')?.focus({preventScroll:true});
     });
    }catch{
@@ -503,10 +541,11 @@ function practicePanel(d){
  }
  function paint(){
   current=p.groups[p.group].find(v=>v.name===selectRow.value);
-  const token=id(current),defaults={...current.base,...current.control};
+  const token=id(current),defaults={...current.base,...current.inherited,...current.control};
   if(!p.choices.has(token))p.choices.set(token,{checked:new Set(),settings:{...defaults}});
   const edit=p.choices.get(token);selection=edit.checked;settings=edit.settings;
   fields.replaceChildren();feedback.clear();basis.replaceChildren();
+  if(current.familyNote)add(fields,'p',current.familyNote,'l-family-note');
   const related=rulesFor([...spec.sheet,...spec.scope[p.group]]);
   if(related.length){
    add(basis,'b',d.sheet+' · '+GROUPS[p.group]+'依据');
@@ -571,6 +610,7 @@ function practicePanel(d){
     const info=add(row,'div',current.widths.summary,'l-reading');
     if(current.widths.diff)add(info,'strong',current.widths.diff);
    }else if(owns(current.paper,k))desc.push('图面 '+pretty(k,current.paper[k]));
+   if(owns(current.inherited,k))desc.push(PENS.includes(k)?'继承图层设置':'继承图例通用设置');
    if(current.mixed.has(k))desc.push('本页有多种画法');
    if(current.approx.has(k))desc.push('控件值近似');
    if(current.full.has(k)||current.partial.has(k))desc.push(current.full.has(k)?'图例覆盖':'图例部分覆盖');
@@ -600,7 +640,7 @@ function practicePanel(d){
    if(field==='width'&&key.startsWith('RD-'))roadWidth(box,d,current,patch.width);
    for(const rule of rulesFor(spec.field[field]||[]))citation(box,rule);
   }
-  const proposed={...current.base,...current.control};
+  const proposed={...current.base,...current.inherited,...current.control};
   for(const [k,v]of Object.entries(current.paper))if(!p.mono||!INK.includes(k))proposed[k]=v;
   if(group==='legend'&&name){
    const all=modified.find(x=>!x.entry.name)?.patch||{};
@@ -623,6 +663,13 @@ function practicePanel(d){
     else if(e.name)(data.items??={})[e.name]=change;
     else Object.assign(data,change);
     const title=(e.name?d.labels[e.name]:GROUPS[group])+' · ';
+    const explicit=Object.keys(change).filter(k=>owns(e.inherited,k));
+    if(explicit.length)add(notes,'li',title+explicit.map(k=>FIELD[k]).join('、')+'将单独设置，后续不再跟随原设置。');
+    if(group==='layers')for(const legend of p.groups.legend){
+     if(legend.layer!==e.name)continue;
+     const linked=Object.keys(change).filter(k=>PENS.includes(k)&&legend.keys.includes(k)&&!owns(legend.control,k));
+     if(linked.length)add(notes,'li',title+'图例符号也会跟随本图层的'+linked.map(k=>FIELD[k]).join('、')+'。');
+    }
     for(const [k,v]of Object.entries(change)){
      if(INK.includes(k)&&v.toLowerCase()==='#ffffff')add(notes,'li',title+FIELD[k]+'为白色，白纸上可能看不见。');
      if(e.full.has(k)||e.partial.has(k)){

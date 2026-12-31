@@ -43,7 +43,7 @@ function countStyle(item){
     for(const [k,v] of Object.entries(row)){
       fields++;
       if(letters.has(k))text.push([id+' · '+captions[k],v]);
-      else if(k!=='sync')visible=true;
+      else if(k!=='sync'||v===false)visible=true;
     }
     if(visible)marks++;
   }
@@ -154,6 +154,11 @@ function mount(root,ctx){
   function output(){
     const {text,marks}=countStyle(current);
     const intro=el('small','','默认只导出本条外观，用「'+types[scope]+'样式」代替样式名。');
+    if(scope==='legend'&&current.data.items){
+      intro.textContent+='文件中未指定同步的条目沿用目标设置。';
+      if(Object.values(current.data.items).some(r=>r.sync===false))
+        intro.textContent+='保留明确关闭的同步设置，套用后相应图例不再覆盖主图。';
+    }
     const label=el('label','ct-include');
     const keep=el('input');keep.type='checkbox';keep.dataset.fileText='';
     label.append(keep,el('span','','带上原名和以下文字'));

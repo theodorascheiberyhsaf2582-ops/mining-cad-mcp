@@ -6,15 +6,16 @@ const out=fs.mkdtempSync(path.join(path.dirname(d),'reference-test-'));console.l
 const url=pathToFileURL(path.join(d,'制图标准速查.html')).href;
 function checkPack(files){
  const {createHash}=require('node:crypto');
- assert.equal(files.size,64);
+ assert.equal(files.size,71);
  const names=[...files.keys()].filter(x=>x!=='SHA256SUMS.txt').sort();
  const checksums=names.map(name=>createHash('sha256').update(files.get(name)).digest('hex')+'  '+name+'\n').join('');
  assert.equal(files.get('SHA256SUMS.txt').toString('utf8'),checksums);
  const read=part=>JSON.parse(files.get(part).toString('utf8'));
  const manifest=read('manifest.json');
  const pack={by_sheet:{},index:read('cad_standards.json'),checks:{},schemas:{}};
- assert.equal(manifest.workbench,'2.9.16-r13');
+ assert.equal(manifest.workbench,'2.9.16-r14');
  assert.equal(manifest.version,pack.index.version);
+ assert.equal(manifest.version,'2027.01.01.4');
  assert.equal(pack.index.rules.length,44);
  assert.equal(Object.keys(pack.index.sources).length,19);
  assert.equal(Object.keys(manifest.sheets).length,10);
@@ -46,7 +47,67 @@ function checkPack(files){
  }
  pack.focus=requests[13];
  assert.deepEqual(pack.focus,{tool:'cad_standards',arguments:{sheet:'UG-03',schema_scope:'layers',object_key:'SECTION_POINT'}});
+ assert.equal(names.filter(name=>name.startsWith('逐页影响/')).length,7);
+ pack.impact=checkImpact(manifest.impact_example,read,pack.by_sheet);
  return pack;
+}
+function checkImpact(example,read,sheets){
+ const columns=['drawing','legend','frame'],linked='EXISTING_GROUND',field='items.EXISTING_GROUND.color';
+ assert.equal(example.synthetic,true);
+ assert.deepEqual([example.sheet,example.scope,example.origin],['RD-02','legend',1]);
+ assert.deepEqual(Object.keys(example.columns),columns);
+ assert.equal(example.pages.length,2);
+ function data(path,name){
+  assert.equal(path,'逐页影响/'+name+'.json');
+  return read(path);
+ }
+ const preset=data(example.preset,'图例-仅改地面线颜色');
+ assert.equal(preset.schema,'mining-cad-preset/1');assert.equal(preset.scope,'legend');
+ assert.deepEqual(preset.data,{items:{EXISTING_GROUND:{color:'#331122'}}});
+ const impact=data(example.impact,'逐页影响'),schema=data(example.schema,'逐页影响.schema');
+ assert.deepEqual(impact,{schema:'mining-cad-impact/1',sheet:'RD-02',page_family:'RD-02',scope:'legend',
+  origin:1,total:2,family_count:2,columns,rows:[
+   {number:1,color:[0,1,0],mono:[0,0,0]},{number:2,color:[2,1,0],mono:[0,0,0]}]});
+ assert.equal(schema.$schema,'https://json-schema.org/draft/2020-12/schema');
+ for(const [record,doc] of [[schema,impact],[schema.properties.rows.items,impact.rows[0]]]){
+  assert.equal(record.additionalProperties,false);
+  assert.deepEqual([...record.required].sort(),Object.keys(doc).sort());
+  assert.deepEqual(Object.keys(record.properties).sort(),Object.keys(doc).sort());
+ }
+ const fields=schema.properties;
+ assert.equal(fields.schema.const,impact.schema);
+ assert.deepEqual([...fields.sheet.enum].sort(),Object.keys(sheets).sort());
+ assert.deepEqual([...fields.scope.enum].sort(),['frame','layers','legend']);
+ assert.deepEqual(fields.columns.const,columns);
+ for(const key of ['color','mono']){
+  const counts=fields.rows.items.properties[key];
+  assert.deepEqual([counts.minItems,counts.maxItems],[3,3]);
+  assert.deepEqual(counts.items,{type:'integer',minimum:0,maximum:10000000});
+ }
+ const pages=example.pages.map((item,index)=>{
+  const n=index+1;
+  assert.equal(item.number,n);
+  const check=data(item.check,'第'+n+'页-核对'),assessment=data(item.assessment,'第'+n+'页-预估');
+  assert.deepEqual(check.page,{number:n,total:2,family_count:2,scope:'family'});
+  assert.equal(check.sheet,impact.sheet);assert.equal(check.page_family,impact.page_family);
+  assert.equal(check.version,sheets['RD-02'].version);
+  assert.deepEqual(check.rules,sheets['RD-02'].rules);
+  assert.deepEqual(check.editable.legend.family_sync,[linked]);
+  assert.equal(Object.hasOwn(check.editable.layers,linked),n===2);
+  assert.equal(check.editable.legend.items[linked].fields.includes('sync'),n===2);
+  assert.ok(assessment.ok&&assessment.applicable);
+  assert.deepEqual(assessment.review_scope,{checked_page:n,total:2,family_count:2,includes_all:false,
+   family_sync:[linked],possible_links:n===1?[field]:[]});
+  assert.equal(assessment.changes.length,1);
+  assert.equal(assessment.changes[0].path,field);
+  assert.ok(assessment.changes[0].flags.includes(n===1?'family_link':'sync'));
+  if(n===1)assert.ok(assessment.warnings.some(w=>w.includes('其他页的主图')));
+  const layers=assessment.legend_effects.map(x=>x.layer).sort();
+  assert.deepEqual(layers,n===1?[]:['CENTER_GROUND',linked]);
+  assert.equal(layers.length,impact.rows[index].color[0]);
+  return {check,assessment};
+ });
+ return {preset,pages};
 }
 function readPack(){
  const files=new Map();
@@ -180,6 +241,9 @@ function readPack(){
    await p.getByText('按本页字段配样式').click();
    await p.getByText('清除本页数据').waitFor();
    assert.ok(!(await b.textContent()).includes(extra));
+   const scopeText=await b.locator('.l-scope').innerText();
+   assert.ok(scopeText.includes(source.page_family));
+   assert.match(scopeText,/第 1 \/ 1 页.*本册同组共 1 页/);
    const rows=await p.evaluate(()=>{
     const result=[],q=s=>document.querySelector(s);
     for(const button of document.querySelectorAll('[data-scope]')){
@@ -225,6 +289,17 @@ function readPack(){
   await p.locator('.l-head').evaluate(x=>x.scrollIntoView({block:'start'}));await shot('ug-points');
   const got=p.waitForEvent('download');await p.getByText('保存 JSON').click();
   assert.deepEqual(JSON.parse(fs.readFileSync(await (await got).path(),'utf8')),preset);
+  await p.getByLabel('点形',{exact:true}).selectOption('cross');
+  await p.getByLabel('填充色',{exact:true}).fill('#12ee43');
+  for(const [i,fill] of ['#12ee43','#b3b3b3'].entries()){
+   const paths=p.locator('.l-swatch svg').nth(i).locator('path');
+   assert.equal(await paths.count(),3);
+   const outline=await paths.first().getAttribute('d');
+   assert.ok(outline.endsWith('Z')&&outline.split('L').length===12);
+   assert.equal(await paths.first().getAttribute('fill'),fill);
+  }
+  await p.getByLabel('点形',{exact:true}).selectOption('square');
+  await p.getByLabel('填充色',{exact:true}).fill('#7342b3');
   await p.locator('[data-key=RD-02]').click();
   await p.getByLabel('线宽',{exact:true}).selectOption('50');
   await p.getByLabel('线型',{exact:true}).selectOption('dash');
@@ -272,6 +347,7 @@ function readPack(){
   e.layers.DESIGN_LINE.paper.color='#226699';
   e.layers.DESIGN_LINE.mixed={color:['#226699','#145454']};
   e.legend.items.DESIGN_LINE.style={sync:true,color:'#226699'};
+  e.legend.family_sync=['DESIGN_LINE'];
   await p.getByLabel('本页核对表 JSON').fill(JSON.stringify(source));
   await group('按本页字段配样式');
   await group('继续编辑');
@@ -298,11 +374,64 @@ function readPack(){
   assert.equal((await readDoc()).data.color,'#166a99');
   await group('清除本页数据');await group('确认清除');
   assert.equal(await p.locator('.l-result textarea').count(),0);
+  // Only the layer and the legend's common typography are explicitly set.
+  // A detached swatch inherits neither layer fields nor pending local edits.
+  const real=structuredClone(pack.checks['RD-02']);
+  real.page={number:2,total:7,family_count:4,scope:'family'};
+  const {layers,legend}=real.editable;
+  const design=legend.items.DESIGN_LINE,ground=legend.items.EXISTING_GROUND;
+  layers.DESIGN_LINE.style={width:35,color:'#ca4213',dash:'dash'};
+  legend.style={weight:'bold',size:90};
+  for(const r of [layers.DESIGN_LINE,design]){
+   Object.assign(r.paper,{width_mm:.35,color:'#ca4213',dash_mm:[3,1.5]});
+   r.dxf.width_mm=.35;
+  }
+  design.style={dash:'dot'};design.paper.dash_mm=[.5,1.2];design.paper.weight='bold';
+  delete layers.EXISTING_GROUND;
+  ground.layer='';ground.fields=ground.fields.filter(k=>k!=='sync');
+  legend.family_sync=['EXISTING_GROUND'];
+  const paste=async doc=>{
+   await group('用自己的核对表');
+   await (await field('本页核对表 JSON')).fill(JSON.stringify(doc));
+   await group('按本页字段配样式');
+   await p.getByText('清除本页数据',{exact:true}).waitFor();
+  };
+  await paste(real);
+  assert.match(await b.locator('.l-scope').innerText(),/第 2 \/ 7 页.*彩色.*本册同组共 4 页/);
+  await (await field('线宽')).selectOption('50');
+  assert.match(await b.locator('.l-notes').innerText(),/图例符号也会跟随/);
+  await group('图例');await (await field('选择对象')).selectOption('DESIGN_LINE');
+  for(const [name,value] of Object.entries({'线宽':'35','线色色值':'#ca4213','线型':'dot','字形':'bold','字号':'90'})){
+   assert.equal(await (await field(name)).inputValue(),value);
+  }
+  assert.match(await b.locator('[data-field=width]').innerText(),/继承图层设置/);
+  assert.equal(await b.locator('.l-result textarea').count(),0);
+  await (await field('写入线宽')).check();
+  assert.deepEqual((await readDoc()).data,{items:{DESIGN_LINE:{width:35}}});
+  await (await field('写入线宽')).uncheck();
+  await (await field('选择对象')).selectOption('EXISTING_GROUND');
+  assert.equal(await (await field('主图同步')).count(),0);
+  assert.match(await b.locator('.l-family-note').innerText(),/已开启同组同步/);
+  await (await field('线色')).fill('#ee0000');
+  assert.match(await b.locator('.l-notes').innerText(),/其他同组页的主图/);
+  assert.deepEqual((await readDoc()).data,{items:{EXISTING_GROUND:{color:'#ee0000'}}});
+  await group('清除本页数据');await group('确认清除');
+  for(const state of [[],undefined]){
+   legend.family_sync=state;
+   real.mono=true;
+   await paste(real);
+   assert.match(await b.locator('.l-scope').innerText(),/灰度/);
+   await group('图例');await (await field('选择对象')).selectOption('EXISTING_GROUND');
+   if(state)assert.equal(await b.locator('.l-family-note').count(),0);
+   else assert.match(await b.locator('.l-family-note').innerText(),/未提供同组同步状态/);
+   assert.equal(await (await field('主图同步')).count(),0);
+   await group('清除本页数据');
+  }
   fs.writeFileSync(path.join(out,'proposals.json'),JSON.stringify(proposals));
   console.log('objects',proposals.length);
   assert.equal(structures,58);
   assert.deepEqual(errors,[]);console.log('PASS',checked,refs,clicks,structures);
-  const kit=path.resolve(process.argv[3]||path.join(__dirname,'../dist/workbench-r13'));
+  const kit=path.resolve(process.argv[3]||path.join(__dirname,'../dist/workbench-r14'));
   const py=path.join(kit,'skills','3dmine-control','runtime','python.exe');
   const confirm=[
    "import sys,json,pathlib", "p=pathlib.Path(sys.argv[1])",
@@ -314,13 +443,16 @@ function readPack(){
    "focused=cad_ai.process(d['focus']['tool'],d['focus']['arguments'])",
    "assert list(focused['properties']['data']['properties'])==['SECTION_POINT']",
    "compact=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))","count=0",
+   "for page in d['impact']['pages']:",
+   "    request=dict(check_json=compact(page['check']),preset_json=compact(d['impact']['preset']))",
+   "    assert cad_ai.process('cad_style_assess',request)==page['assessment']",
    "for row in d['requests']:",
    "    r=cad_assess.assess(compact(d['checks'][row['sheet']]),compact(row['preset']))",
    "    assert r['ok'] and r['applicable'],row",
    "    count+=len(r['changes'])", "print('Verified properties',count)"
   ].join('\n');
   const verified=require('node:child_process').execFileSync(py,['-I','-B','-X','utf8','-c',confirm,kit],{
-   windowsHide:true,input:JSON.stringify({checks:pack.checks,requests:proposals,schemas:pack.schemas,focus:pack.focus})});
+   windowsHide:true,input:JSON.stringify({checks:pack.checks,requests:proposals,schemas:pack.schemas,focus:pack.focus,impact:pack.impact})});
   console.log(verified.toString('utf8').trim());
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

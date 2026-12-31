@@ -4,7 +4,7 @@
 const scopes={layers:'图层',frame:'图框',legend:'图例'};
 const captions={color:'线色',width:'线宽',dash:'线型',fill:'填充色',point:'点大小',symbol:'点符号',textColor:'字色',weight:'字形',size:'字号',
   accent:'强调色',panel:'分栏底色',border:'外框',heading:'图例标题',sample:'线样长度',label:'条目名称',
-  banner:'图签附注',reference:'图签编号',sync:'同步修改主图符号'};
+  banner:'图签附注',reference:'图签编号',sync:'同步主图'};
 const lists={
   symbol:{circle:'○ 圆形',square:'□ 方形',diamond:'◇ 菱形',cross:'＋ 十字形'},
   weight:{regular:'常规',bold:'加粗'},dash:{solid:'实线',dash:'虚线',dot:'点线',axis:'点划线'},
@@ -105,7 +105,7 @@ function create(host,api){
   const penKeys=['color','width','dash','fill','symbol','point'],typeKeys=['textColor','weight','size'];
   const take=(rule,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(rule||{},k)).map(k=>[k,rule[k]]));
   const legendKeys=()=>[...(spec.heading!==false?['heading']:[]),...(spec.framed&&spec.sample!==false?['sample']:[]),...typeKeys];
-  const hasPen=row=>row?.layer&&penKeys.some(k=>Object.hasOwn(row.source||{},k));
+  const hasPen=row=>!row?.fixed&&row?.layer&&penKeys.some(k=>Object.hasOwn(row.source||{},k));
   function compatible(data){
     const framed=['border','panel','accent','banner','reference'];
     const sizeCap=(rule,limit=100)=>{
@@ -141,15 +141,15 @@ function create(host,api){
     const merge=(a,b)=>Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>
       [k,!Object.hasOwn(b,k)?a[k]:plain(b[k])?merge(a[k]||{},b[k]):b[k]]));
     const merged=merge(existing,next);
-    let linked=0;
+    let linked=0,off=0;
     if(scope==='legend')for(const [key,item] of Object.entries(next.items||{})){
       const current=merged.items[key];
-      if(item.sync===false)delete current.sync;
+      if(item.sync===false)off++;
       if(current.sync&&penKeys.some(k=>Object.hasOwn(current,k)))linked++;
     }
     assign(merged);render();
     const note=(partial?'仅套用本图支持的设置。':'')+
-      (linked?linked+' 项图例会同步主图符号。':'');
+      (linked?linked+' 项图例会同步主图符号。':'')+(off?off+' 项图例明确关闭同步。':'');
     messageText(note+(dirty()?'已套用，更新预览后可导出。':'当前已使用此样式。'));
   }
   function inherited(sel=selected()){
@@ -187,7 +187,8 @@ function create(host,api){
     const node=el('.ca-swatch');if(!node)return;
     const sel=selected(),s=value(),rule=scope==='frame'?s:sel?.fixed?{}:scope==='legend'?s.items?.[sel?.key]:s[sel?.key];
     const source=inherited(sel),{override,partial}=livePen(sel);
-    const ink={...sel?.source,...source,...rule,...override};
+    // A family preset can contain fields unsupported on the current sheet.
+    const ink={...sel?.source,...source,...(scope==='frame'?rule:take(rule,Object.keys(sel?.source||{}))),...override};
     if(scope==='frame'&&spec.family.startsWith('RD-'))ink.border??='single';
     const fill=normalizeHex(ink.fill)||normalizeHex(ink.panel),color=normalizeHex(ink.color)||normalizeHex(ink.textColor)||defaults.color;
     const dash=({solid:'none',dash:'9 5',dot:'2 4',axis:'14 4 2 4'})[ink.dash]||'none';
@@ -227,8 +228,9 @@ function create(host,api){
     const bind=' data-ink-field="'+key+'" data-mode="'+mode+'" aria-label="'+title+'"';
     const inherited=current===undefined;
     const hint=orig===null?'多种':orig===undefined?'原值':orig;
+    const reset=key==='sync'?'恢复为未指定':('恢复'+title);
     const clear='<button type="button" class="ca-clear" data-ink-clear="'+key+'" data-mode="'+mode+
-      '" aria-label="恢复'+title+'" title="恢复'+title+'"'+(inherited?' disabled':'')+'>↶</button>';
+      '" aria-label="'+reset+'" title="'+reset+'"'+(inherited?' disabled':'')+'>↶</button>';
     let widget='';
     if(colors.includes(key)){
       const hex=normalizeHex(current)||normalizeHex(orig);
@@ -238,7 +240,8 @@ function create(host,api){
       const placeholder=source[key]||({banner:'设计单位或说明',reference:'420 x 297 mm',heading:'默认标题'})[key]||'原值';
       widget='<input type="text" maxlength="'+limits[key]+'"'+bind+' autocomplete="off" placeholder="'+escape(placeholder)+'" value="'+escape(current)+'">';
     }else if(key==='sync'){
-      return '<label class="ca-sync"><input type="checkbox"'+bind+(current?' checked':'')+'>'+title+'</label>';
+      widget='<select'+bind+'>'+option('','未指定',inherited)+option('false','明确关闭',current===false)+
+        option('true','开启同步',current===true)+'</select>';
     }else{
       const choices=lists[key]||Object.fromEntries((key==='width'?spec.widths:key==='point'?[60,80,100,120,140,160]:
         scope==='legend'&&mode==='item'&&spec.framed?[80,85,90,95,100,105,110]:[80,85,90,95,100]).map(n=>[n,key==='width'?(n/100).toFixed(2)+' mm':n+'%']));
@@ -271,7 +274,7 @@ function create(host,api){
       '<small class="ca-inherit" hidden></small>'+
       (row.fixed?'<small>数据缺测提示随资料自动更新，保留原标识和文字。</small>':
       (legend?field('label',rule,{label:row.label},'item'):'')+fields(keys,rule,src,'item'))+
-      (link?field('sync',rule,{},'item')+'<small>关闭时只改图例。开启后，符号样式优先于相应图层设置。</small>':'')+
+      (link?field('sync',rule,{},'item')+'<small>开启后，图例符号优先于图层设置。关闭会解除覆盖。另存样式时选「未指定」，套用时保留目标图的同步设置。</small>':'')+
       (!legend?'<small>只影响当前图种。修改图层时，未单独设置的图例样本会同步。</small>':'');
   }
   function libraryBox(){
@@ -370,7 +373,10 @@ function create(host,api){
     if(!prop||!Object.hasOwn(captions,prop))return;
     let val=node.value;
     if(limits[prop])val=val.trim().normalize('NFC');
-    if(node.type==='checkbox')val=node.checked||undefined;
+    if(prop==='sync'){
+      if(!['','true','false'].includes(val))return;
+      val=val===''?undefined:val==='true';
+    }
     if(['size','point','width'].includes(prop)&&val!=='')val=Number(val);
     if(colors.includes(prop)){
       val=normalizeHex(val);
@@ -379,7 +385,7 @@ function create(host,api){
     }
     affect(prop,val,node.dataset.mode);
     const clear=node.closest('.ca-field')?.querySelector('button');
-    if(clear)clear.disabled=val==='';
+    if(clear)clear.disabled=val===''||val===undefined;
     changed();
   }
   host.addEventListener('input',e=>{

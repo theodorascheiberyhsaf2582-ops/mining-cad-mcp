@@ -387,7 +387,7 @@ class Desk:
             data['cad_trial']=True
             data['cad_vent']=True
             data['cad_zip']=True
-            data['desk_patch']=VERSION+'-r13'
+            data['desk_patch']=VERSION+'-r14'
         return data
 
     def attach(self,result):

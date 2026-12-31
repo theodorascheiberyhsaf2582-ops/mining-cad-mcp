@@ -200,6 +200,13 @@ def _check(doc):
     _group(layers, spec)
     _group(items, spec, True)
     _links(layers, items)
+    if 'family_sync' in legend:
+        # Historical checklists have no family state. Never let this read-only
+        # summary grant permission to edit a field absent on the source page.
+        linked = _fields(legend['family_sync'], spec['legend_keys'])
+        for key, item in items.items():
+            if 'sync' in item['fields']:
+                _need((key in linked) == (item['style'].get('sync') is True))
     frame_fields = {'color', 'width', 'dash', *ink.TYPE} if report else set(local['frame'])
     _need(_fields(frame['fields'], frame_fields) == frame_fields)
     common = _fields(legend['fields'], local['legend'])
@@ -220,7 +227,9 @@ _NOTES = {
     'mixed': '本项存在多种画法，统一设置可能消除原有差别。',
     'monochrome': '当前按灰度输出，不同颜色可能显示成同一灰度。',
     'text': '文字或字号仍须核对排版、缩放及留白。',
-    'family': '同图种还有其他页。本次只核对所给图页，套用前请逐页复核。',
+    'family': '本册同组还有其他页。此处只核对所给图页，请在试用中查看「逐页影响」。',
+    'family_link': '同组图例已开启同步。本页缺少对应主图笔画，改图例仍可能连带改变其他页的主图。请查逐页影响。',
+    'legacy_link': '本页缺少对应主图笔画，旧核对表未记录同组是否已同步。其他页可能联动，请重新复制核对表或在试用中逐页检查。',
     'legacy': '核对表未提供完整纸面或关联信息，无法确定原笔画和图例影响范围。',
     'unknown_pages': '核对表未标明同图种页数，请另核其他图页。',
     'empty_sync': '单独开启同步时，只有条目已明确指定的画笔会传到主图。',
@@ -387,10 +396,20 @@ def _effects(spec, edit, data, changes, warnings):
     return effects
 
 
+def _review_scope(doc, edit):
+    page = doc.get('page', {})
+    active = edit['legend'].get('family_sync')
+    return dict(checked_page=page.get('number'), total=page.get('total'),
+                family_count=page.get('family_count'), includes_all=page.get('family_count') == 1,
+                family_sync=sorted(active) if active is not None else None,
+                possible_links=[])
+
+
 def _evaluate(doc, spec, edit, preset):
     scope, data = preset['scope'], preset['data']
     items = edit['legend']['items']
     changes, warnings = [], set()
+    review_scope = _review_scope(doc, edit)
     if doc['version'] != spec['version']:
         warnings.add('earlier')
     if 'page' not in doc:
@@ -437,6 +456,11 @@ def _evaluate(doc, spec, edit, preset):
             # Loading merges supplied fields. A pasted false explicitly turns
             # off a link; omitting sync retains the existing state.
             merged = row['style'] | data['items'][name]
+            if field in ink.PEN and 'sync' not in allowed and not review_scope['includes_all']:
+                active = review_scope['family_sync']
+                if active is None or name in active:
+                    flags.append('legacy_link' if active is None else 'family_link')
+                    review_scope['possible_links'].append(path)
             if field in ink.PEN | {'sync'} and merged.get('sync') and 'sync' in allowed:
                 flags.append('sync')
                 if not ink.PEN.intersection(merged):
@@ -480,11 +504,11 @@ def _evaluate(doc, spec, edit, preset):
     touched = {k for change in changes for k in change.get('rule_ids', ())}
     lookup = {r['id']:{k:r[k] for k in ('source','clause','title','evidence')} for r in spec['rules'] if r['id'] in touched}
     return dict(ok=True, sheet=spec['sheet'], page_family=doc['page_family'], scope=scope,
-                reference_index=lookup, standards_version=spec['version'],
+                reference_index=lookup, standards_version=spec['version'], review_scope=review_scope,
                 legend_effects=effects, legend_effects_complete='uncertain' not in warnings,
                 applicable='unavailable' not in warnings, changes=changes,
                 warnings=[_NOTES[k] for k in sorted(warnings)],
-                notice='只按核对表评估本页样式参数。联动值为画笔设置，颜色按转灰前记录。'
+                notice='只按核对表评估本页样式参数。图例影响是否列全仅指本页，其他页需看逐页影响。联动值为画笔设置，颜色按转灰前记录。'
                        '未打开工程、渲染图纸或保存样式，结果不能作为合规结论。')
 
 

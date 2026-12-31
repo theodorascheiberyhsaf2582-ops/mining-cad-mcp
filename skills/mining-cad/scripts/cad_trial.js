@@ -37,7 +37,8 @@ function choices(doc){
   const frame={color:'#145582'};
   if(e.frame.fields.includes('border'))frame.border='corner';
   options.push(documentFor('frame','蓝色图框',frame));
-  const entry=Object.entries(e.legend.items).find(([,r])=>r.fields.includes('color')&&!r.style?.sync);
+  const entry=Object.entries(e.legend.items).find(([name,r])=>
+    r.fields.includes('color')&&!r.style?.sync&&!e.legend.family_sync?.includes(name));
   if(entry){
     const [key]=entry;
     options.push(documentFor('legend','图例配色',{items:{[key]:{color:'#7941b8'}}}));
@@ -60,7 +61,12 @@ function describe(doc,r,c){
     name=row?.label||part;
   }
   const next=keys.reduce((o,id)=>o!=null&&Object.hasOwn(o,id)?o[id]:undefined,r.patch);
-  const prev=row?.style?.[k]??(row?.approximate?.includes(k)?undefined:row?.base?.[k]);
+  // The server applies an item over the layer pen or common lettering. The raw
+  // swatch is not the current value when a corresponding setting was inherited.
+  const inherited=part&&r.scope==='legend'&&row?
+    (['textColor','weight','size'].includes(k)?doc.editable.legend.style?.[k]:
+     ['color','width','dash','fill','symbol','point'].includes(k)?doc.editable.layers[row.layer]?.style?.[k]:undefined):undefined;
+  const prev=row?.style?.[k]??inherited??(row?.approximate?.includes(k)?undefined:row?.base?.[k]);
   const val=valueText(k,next),note=prev!==undefined?valueText(k,prev)+' → ':'';
   return {title:name+' · '+(labels[k]||k),change:val?note+val:'',path:c.path,
     info:c.status==='adjustable'&&c.message==='本页可调。'?'':c.message,problem:c.status==='unavailable'};
@@ -73,6 +79,59 @@ function printed(field,value){
   return valueText(field,value);
 }
 function offset(x,scale){return Math.max(1-scale,Math.min(0,.5-x*scale));}
+// Only these identifiers and counts can be copied from an actual trial.
+// Leave titles, styles, image contents and preview tickets in the workbench.
+function impactData(doc,r){
+  const x=r.impact,p=doc.page,d=r.display,columns=['drawing','legend','frame'];
+  const valid=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000;
+  const need=ok=>{if(!ok)throw Error('逐页统计与当前试图不一致，请重新预览。');};
+  need(x?.schema==='mining-cad-impact/1'&&typeof x.scope==='string'&&typeof x.sheet==='string'&&x.scope===r.scope&&Object.hasOwn(groups,r.scope)&&
+    x.sheet===doc.sheet&&x.page_family===doc.page_family&&
+    (/^(?:RD-0[1-3]|UG-0[1-4]|OP-0[12])$/.test(x.sheet)&&x.page_family===x.sheet||
+     x.sheet==='REPORT'&&['PLAN','SECTION','LEVEL','BENCH','BLOCK_PLAN','BLOCK_SECTION','OTHER'].includes(x.page_family))&&
+    x.origin===p.number&&x.total===p.total&&x.family_count===p.family_count&&
+    Number.isSafeInteger(p.total)&&p.total>0&&p.total<=512&&Array.isArray(x.rows)&&
+    Array.isArray(d.eligible)&&x.rows.length===p.family_count&&x.rows.length===d.eligible.length&&
+    d.eligible.includes(x.origin)&&d.eligible.includes(d.number)&&JSON.stringify(x.columns)===JSON.stringify(columns));
+  const seen={color:[],mono:[]},rows=[];
+  for(const row of x.rows){
+    const n=row?.number;
+    need(Number.isSafeInteger(n)&&n>(rows.at(-1)?.number||0)&&n<=p.total&&n===d.eligible[rows.length]);
+    function counts(key){
+      const a=row[key];need(Array.isArray(a)&&a.length===3&&a.every(valid));
+      const sum=a[0]+a[1]+a[2];
+      need(r.scope==='frame'?a[0]+a[1]===0:a[2]===0);
+      if(sum)seen[key].push(n);
+      if(n===d.number&&d.mono===(key==='mono'))need(sum===r.changed);
+      return [a[0],a[1],a[2]];
+    }
+    rows.push({number:n,color:counts('color'),mono:counts('mono')});
+  }
+  need(JSON.stringify(seen.color)===JSON.stringify(d.color_pages)&&JSON.stringify(seen.mono)===JSON.stringify(d.mono_pages));
+  return {schema:'mining-cad-impact/1',sheet:x.sheet,page_family:x.page_family,scope:r.scope,
+    origin:p.number,total:p.total,family_count:p.family_count,columns,rows};
+}
+// A trial can change the swatch here but change drawing geometry's ink elsewhere.
+// Always choose the earliest affected original page, in the same tone if possible.
+function impactTip(impact,d){
+  const key=d.mono?'mono':'color',other=d.mono?'color':'mono';
+  const here=impact.rows.find(x=>x.number===d.number);
+  const hit=(k)=>impact.rows.find(x=>x[k][0]>0);
+  const tone=d.mono?'彩色':'灰度';
+  if(!here[key][0]){
+    const there=hit(key);
+    if(there)return {text:'本页主图不变，第 '+there.number+' 页主图有变化。',number:there.number,mono:d.mono};
+    const alt=hit(other);
+    if(alt)return {text:'当前配色的主图不变，'+tone+'主图有变化。',number:alt.number,mono:!d.mono};
+  }
+  if(!here[key].some(Boolean)&&here[other].some(Boolean))
+    return {text:'本页只在'+tone+'下有变化。',number:here.number,mono:!d.mono};
+  if(!impact.rows.some(x=>x[key].some(Boolean))){
+    const alt=impact.rows.find(x=>x[other].some(Boolean));
+    if(alt)return {text:'同组图只在'+tone+'下有变化。',number:alt.number,mono:!d.mono};
+  }
+}
+
 function open(doc,api){
   if(!api.alive()||document.getElementById('cadTrial'))return;
   const p=doc.page;
@@ -80,7 +139,7 @@ function open(doc,api){
   let serial=0,done=false,working=false,prepared=null,chosen='',view='after',unzoom=null;
   const head=add(box,'header',null,'try-head');
   add(head,'strong','试用样式').id='tryHeading';
-  add(head,'span',doc.sheet+' · 原页'+(doc.mono?'灰度':'彩色'),'try-tag');
+  add(head,'span',doc.sheet+' · 第 '+p.number+' 页 · '+(doc.mono?'灰度':'彩色'),'try-tag');
   const dismiss=button(head,'取消',leave,'link try-close');
   const content=add(box,'div',null,'try-content');
   const form=add(content,'div',null,'try-form');
@@ -161,25 +220,83 @@ function open(doc,api){
     }
     close();api.adopt(r);
   }
-  function summary(r,rail){
+  function navigate(r,number,mono){
+    if(!live()||working||!discard.hidden||prepared?.result!==r||textarea.value!==chosen)return;
+    return compare({number,mono});
+  }
+  function pageImpact(rail,r,impact){
+    const d=r.display,key=d.mono?'mono':'color';
+    const changed=impact.rows.filter(row=>row[key].some(Boolean));
+    const drawings=changed.filter(row=>row[key][0]).length;
+    const panel=add(rail,'details',null,'try-impact');
+    add(panel,'summary','逐页影响 · '+(d.mono?'灰度':'彩色')+' '+changed.length+'/'+impact.family_count+' 张');
+    const line=add(panel,'div',null,'try-counts');
+    for(const [k,title] of ['主图','图例','图框'].entries()){
+      const group=add(line,'div');
+      add(group,'strong',String(changed.reduce((n,row)=>n+row[key][k],0)));
+      add(group,'small',title);
+    }
+    add(panel,'small','按绘图对象计数。主图含注记及其他对象。'+(drawings?'主图涉及 '+drawings+' 页。':''));
+    const list=add(panel,'div',null,'try-stats');
+    const header=add(list,'div',null,'try-colnames');
+    for(const text of ['选页','主图','图例','图框'])add(header,'span',text);
+    for(const x of impact.rows){
+      const name='第 '+x.number+' 页';
+      const current=x.number===d.number;
+      const values=x[key],same=!values.some(Boolean),alt=same&&x[d.mono?'color':'mono'].some(Boolean);
+      const row=button(list,'',()=>{if(!current)return navigate(r,x.number,d.mono)},'try-stat');
+      row.setAttribute('aria-current',current?'page':'false');
+      row.setAttribute('aria-label',name+'，主图 '+values[0]+'，图例 '+values[1]+'，图框 '+values[2]+(alt?'，另一配色有变化':''));
+      row.title=alt?(d.mono?'彩色':'灰度')+'有变化':current?'正在查看':name;
+      add(row,'span',x.number+(alt?' *':''));
+      values.forEach(v=>add(row,'span',String(v)));
+    }
+    if(impact.rows.some(x=>!x[key].some(Boolean)&&x[d.mono?'color':'mono'].some(Boolean)))
+      add(panel,'small','* 仅在另一配色下有变化。');
+    const actions=add(panel,'div',null,'try-impact-actions');
+    const copy=button(actions,'复制影响清单',async()=>{
+      const fresh=()=>live()&&!working&&discard.hidden&&prepared?.result===r&&textarea.value===chosen;
+      if(!fresh())return;
+      copy.disabled=true;
+      const value=JSON.stringify(impact);
+      let ok=false;
+      try{await navigator.clipboard.writeText(value);ok=true;}catch{}
+      if(!fresh()||!copy.isConnected)return;
+      copy.disabled=false;area.hidden=ok;
+      if(!ok){area.value=value;area.focus();area.setSelectionRange(0,value.length);}
+      notice.textContent=ok?'已复制':'已选中，请按 Ctrl+C';
+    });
+    const notice=add(actions,'small');notice.setAttribute('role','status');
+    const area=add(panel,'textarea');area.readOnly=true;area.spellcheck=false;area.hidden=true;
+    area.setAttribute('aria-label','逐页影响 JSON');
+    add(panel,'small','给 AI 的 JSON 仅含图种、分组、页码和彩色及灰度的变化数量。未含图纸、项目名称或样式文字。');
+  }
+  function summary(r,rail,impact){
     const h=add(rail,'div',null,'try-summary');
     add(h,'strong',groups[r.scope]+' · '+(r.name||'有字段不可用'));
     const n=r.assessment.changes.length,allowed=r.assessment.applicable;
-    add(h,'div',allowed?n+' 个设置项，本页 '+r.changed+' 处图元变化。':
+    const switched=allowed&&r.display.number!==p.number;
+    const onSource=s=>switched?s.replaceAll('本页','第 '+p.number+' 页'):s;
+    add(h,'div',allowed?n+' 个设置项，第 '+r.display.number+' 页 '+r.changed+' 处图元变化。':
       '有 '+r.assessment.changes.filter(c=>c.status==='unavailable').length+' 项本页不支持，未套用任何修改。');
     if(allowed){
       const others=r.changed_pages.filter(v=>v!==r.display.number);
-      if(others.length)add(h,'div','本册还会改变第 '+others.slice(0,8).join('、')+(others.length>8?' 等 '+others.length+'':'')+' 页。','try-attn');
-      if(!r.changed){
+      if(others.length&&!impact)add(h,'div','本册还会改变第 '+others.slice(0,8).join('、')+(others.length>8?' 等 '+others.length+'':'')+' 页。','try-attn');
+      if(!r.changed&&!(impact&&impactTip(impact,r.display))){
         const otherTone=(r.display.mono?r.display.color_pages:r.display.mono_pages).includes(r.display.number);
         const message=otherTone?'本页在此配色下没有差异。切到'+(r.display.mono?'彩色':'灰度')+'可查看变化。':
           others.length?'本页没有图元变化。请选择一张有变化的图对照后再采用。':'本页未见图元变化。请核对原画笔或图例同步。';
         add(h,'div',message,'try-attn');
       }
       if(r.display.number!==p.number||r.display.mono!==doc.mono)
-        add(h,'small','正在查看临时对照。字段提示依据最初第 '+p.number+' 页，采用后返回原页和配色。');
+        add(h,'small','采用后返回第 '+p.number+' 页的'+(doc.mono?'灰度':'彩色')+'预览。');
     }
-    for(const w of r.assessment.warnings)add(h,'small',w);
+    if(impact)pageImpact(rail,r,impact);
+    for(const w of r.assessment.warnings){
+      if(impact&&w.startsWith('本册同组还有其他页。'))continue;
+      if(r.assessment.changes.some(c=>c.message?.includes(w)))continue;
+      add(rail,'small',onSource(w),'try-warning');
+    }
     const effects=r.assessment.legend_effects;
     if(effects?.length&&allowed){
       const panel=add(rail,'details',null,'try-item try-refs try-linked');
@@ -196,6 +313,7 @@ function open(doc,api){
         if(e.effective_reference?.differs)add(panel,'small','主图与参考 '+v(e.effective_reference.reference)+' 不同。','try-attn');
       }
     }
+    if(switched)add(rail,'small','设置来自第 '+p.number+' 页，PDF 和 DXF 数值按当前第 '+r.display.number+' 页显示。','try-warning');
     const list=add(rail,'div',null,'try-items');
     for(const c of r.assessment.changes){
       const d=describe(doc,r,c),row=add(list,'div',null,'try-item');
@@ -225,7 +343,7 @@ function open(doc,api){
         const t=eff.status==='partial'?'部分接管，逐项核对':eff.status==='known'?valueText(eff.field,eff.value):'待核';
         add(row,'small','主图画笔 '+t+(eff.differs?' · 不同于参考 '+valueText(eff.field,eff.reference):''),eff.differs?'try-attn':'');
       }
-      if(d.info)add(row,'div',d.info);
+      if(d.info)add(row,'div',onSource(d.info));
       add(row,'code',d.path);
       const related=doc.rules.filter(x=>c.rule_ids?.includes(x.id));
       if(related.length){
@@ -239,14 +357,11 @@ function open(doc,api){
       }
     }
   }
-  async function picture(r,main,rail,response){
+  async function picture(r,main,rail,response,impact){
     const d=r.display;
     const top=add(main,'div',null,'try-pages');
     const mode=add(top,'div',null,'try-tones');
-    function show(number,mono){
-      if(!live()||working||!discard.hidden||prepared?.result!==r)return;
-      compare({number,mono});
-    }
+    const show=(number,mono)=>navigate(r,number,mono);
     for(const [mono,name] of [[false,'彩色'],[true,'灰度']]){
       const b=button(mode,name,()=>{if(mono!==d.mono)show(d.number,mono)});
       b.dataset.tone=mono?'gray':'color';b.setAttribute('aria-pressed',String(mono===d.mono));
@@ -256,15 +371,22 @@ function open(doc,api){
       const select=add(top,'select');
       select.setAttribute('aria-label','切换同图种对照页');
       for(const n of d.eligible){
-        const item=add(select,'option','第 '+n+' 页'+(n===p.number?' · 当前':'')+(r.changed_pages.includes(n)?' · 有变化':' · 无变化'));
+        const item=add(select,'option','第 '+n+' 页'+(n===p.number?' · 起始页':'')+(r.changed_pages.includes(n)?' · 有变化':' · 无变化'));
         item.value=n;item.selected=n===d.number;
       }
       select.onchange=()=>{const n=Number(select.value);select.value=String(d.number);show(n,d.mono)};
       if(r.changed_pages.length>1||r.changed_pages.length===1&&!r.changed){
         const next=r.changed_pages.find(x=>x>d.number)||r.changed_pages[0];
-        button(top,'下一处',()=>show(next,d.mono)).title='下一张有变化的图';
+        button(top,'下一张',()=>show(next,d.mono)).title='下一张有变化的图';
       }
     }else add(top,'small','第 '+d.number+' 页');
+    const tip=impact&&impactTip(impact,d);
+    if(tip){
+      const flag=add(main,'div',null,'try-switch');
+      add(flag,'small',tip.text);
+      const target=(d.mono===tip.mono?'':tip.mono?'灰度 · ':'彩色 · ')+'第 '+tip.number+' 页';
+      button(flag,'查看'+target,()=>show(tip.number,tip.mono));
+    }
     const tabs=add(main,'div',null,'try-tabs'),modes=add(tabs,'div',null,'try-modes');
     modes.setAttribute('role','group');modes.setAttribute('aria-label','图面版本');
     const home=button(tabs,'全图',()=>zoom(.5,.5,1));
@@ -378,9 +500,10 @@ function open(doc,api){
       const fragment=document.createDocumentFragment();
       const main=add(fragment,'div',null,'try-main');
       const rail=add(fragment,'div',null,'try-rail');
-      if(allowed)await picture(r,main,rail,response);
+      const impact=allowed&&Object.hasOwn(r,'impact')?impactData(doc,r):null;
+      if(allowed)await picture(r,main,rail,response,impact);
       if(!live()||mark!==serial)return;
-      summary(r,rail);
+      summary(r,rail,impact);
       result.replaceChildren(fragment);
       prepared=response;chosen=text;message('');
       result.classList.toggle('try-rejected',!allowed);
@@ -409,5 +532,5 @@ function open(doc,api){
   api.owner.addEventListener('close',close);
   try{box.showModal();textarea.focus();}catch(e){close();throw e;}
 }
-global.CadTrial=Object.freeze({choices,offset,describe,open});
+global.CadTrial=Object.freeze({choices,offset,describe,impactData,impactTip,open});
 })(window);

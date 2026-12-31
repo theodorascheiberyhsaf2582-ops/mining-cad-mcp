@@ -28,7 +28,7 @@ function exchange(doc,compact=false){
     facts:doc.facts,rules:doc.rules,sources:doc.sources,editable:doc.editable,road_metrics:doc.road_metrics,vent_metrics:doc.vent_metrics,
     lookup:{tool:'cad_standards',arguments:{sheet:doc.sheet}},preview_tool:'cad_style_preview',
     assess_tool:'cad_style_assess',
-    instructions:'核对本页可调项、原笔画及同步覆盖。按 editable.example 提交单组 JSON，只写拟改字段。请说明影响的同类图页、未解决的人工待核项。可调用 cad_style_assess，最终效果在工作台试用。未经确认不保存。'},null,compact?0:2);
+    instructions:'核对本页可调项、原笔画及同步覆盖。按 editable.example 提交单组 JSON，只写拟改字段。看 editable.legend.family_sync。表中只含本页参数，其他同组页请查试用中的逐页影响。标出人工待核项。可调用 cad_style_assess，最终效果在工作台试用。未经确认不保存。'},null,compact?0:2);
 }
 // The object brief is a small self-contained request for a chat assistant.
 // Use only the server's sanitized checklist, never editor names or drawing text.
@@ -60,6 +60,8 @@ function brief(doc,item){
     doc.sheet+' '+doc.label+' | '+title+(key?' '+key:'')+' | '+(doc.mono?'灰度':'彩色')+
       (p?' | 第 '+p.number+' 页，涉及同类图 '+p.family_count+' 页':'')+'。');
   if(scope==='layers')body.push('按图层修改，可能影响多个图元。');
+  if(!p||p.family_count>1)body.push('核对表只说明本页。要知道其他页的实际变化，请先试用并复制「逐页影响」。');
+  if(doc.sheet==='REPORT')body.push('当前报告图分组 '+doc.page_family+'。');
   const note=(label,x)=>{if(x&&Object.keys(x).length)body.push(label+' '+json(x));};
   note('当前明确设置（隐去文字）',r.style);
   note('预览及 PDF 纸面',r.paper);note('DXF 纸面',r.dxf);
@@ -73,6 +75,12 @@ function brief(doc,item){
   if(scope==='legend'&&key&&fields.includes('sync')){
     body.push(r.style?.sync?'已同步。改画笔会改主图，关闭同步也可能改变主图，请先确认。':'当前未同步。未经要求请勿开启同步。');
     note('当前接管',r.controls);
+  }
+  if(scope==='legend'&&key&&!fields.includes('sync')&&(!p||p.family_count>1)&&
+      fields.some(k=>['color','width','dash','symbol','point','fill'].includes(k))){
+    const linked=e.legend.family_sync;
+    if(!Array.isArray(linked))body.push('本页未开放同步，其他页是否联动待核。');
+    else if(linked.includes(key))body.push('同组图例已开启同步。本页缺少相应主图笔画。仅改图例画笔也可能改变其他页的主图。');
   }
   const ref=key&&(scope==='layers'||r.style?.sync)&&doc.reference?.[key];
   if(ref)note('工作台参考，可按项目调整',ref);

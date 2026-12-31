@@ -290,7 +290,7 @@ test('failed page or tone comparison returns to editable JSON and cannot apply t
     assert.ok(!previous.blocked);
     if(fail==='request')f.state.check=async()=>{throw Error('请求已失效');};
     else f.state.decode=async()=>{throw Error('模拟解码失败');};
-    box.click(fail==='request'?'灰度':'下一处');
+    box.click(fail==='request'?'灰度':'下一张');
     await tick();
     assert.deepEqual(f.calls[1],{text,display:fail==='request'?{number:2,mono:true}:{number:4,mono:false}});
     assert.equal(f.field().value,text);
@@ -309,7 +309,7 @@ test('changing to a different eligible page is still just a trial until separate
   const next=reply(),gate=deferred();
   next.result.display.number=4;next.result.display.color_pages=next.result.changed_pages=[4];
   f.state.check=()=>gate.promise;
-  box.click('下一处');
+  box.click('下一张');
   assert.deepEqual(f.calls[1].display,{number:4,mono:false});
   box.button('采用到预览').onclick();assert.equal(f.adoptions.length,0);
   gate.resolve(next);await tick();
@@ -469,3 +469,103 @@ test('a rejected preset cannot present speculative ownership changes as applied'
   assert.match(text,/未套用/);
   assert.doesNotMatch(text,/主图联动|解除同步/);
 });
+
+
+// The impact list describes changed objects, never the contents of those objects.
+function withImpact(){
+  const r=reply().result;
+  r.impact={schema:'mining-cad-impact/1',sheet:'RD-02',page_family:'RD-02',scope:'layers',
+    origin:2,total:4,family_count:2,columns:['drawing','legend','frame'],
+    rows:[{number:2,color:[0,1,0],mono:[0,0,0]},{number:4,color:[2,1,0],mono:[0,0,0]}]};
+  return r;
+}
+test('a sample-only page explicitly points to a sibling with changed drawing ink, even in unchanged gray',()=>{
+  const f=fixture(),r=withImpact(),impact=f.trial.impactData(f.doc,r);
+  const tip=f.trial.impactTip(impact,r.display);
+  assert.match(tip.text,/本页主图不变/);assert.equal(tip.number,4);assert.equal(tip.mono,false);
+  r.display.mono=true;r.changed=0;
+  const other=f.trial.impactTip(f.trial.impactData(f.doc,r),r.display);
+  assert.match(other.text,/彩色/);assert.equal(other.number,4);assert.equal(other.mono,false);
+  r.display.number=4;r.display.mono=false;r.changed=3;
+  assert.equal(f.trial.impactTip(f.trial.impactData(f.doc,r),r.display),undefined);
+});
+test('summary is reconstructed from known keys, same sheet, scope, page list, vectors and both tone sets',()=>{
+  const {trial,doc}=fixture(),r=withImpact();
+  const safe=JSON.stringify(r.impact);
+  r.impact.rows[0].name='私有';r.impact.path='私有';r.impact.rows[1].coordinates=[99,111];
+  assert.equal(JSON.stringify(trial.impactData(doc,r)),safe);
+  for(const alter of [
+    x=>x.sheet='REPORT',x=>x.scope='frame',x=>x.page_family='REPORT',x=>x.total=5,x=>x.origin=4,
+    x=>x.family_count=3,x=>x.rows.pop(),x=>x.rows.reverse(),x=>x.rows[1].number=3,
+    x=>x.columns.reverse(),x=>x.rows[1].color.pop(),x=>x.rows[0].color[0]=1,
+    x=>x.rows[1].mono[1]=1,x=>x.rows[1].color[2]=2,x=>x.rows[1].color[1]=false,
+    x=>x.rows[1].color[0]=1.5,x=>x.rows[1].color[0]=-1,x=>x.rows[1].color[1]='1',
+    x=>x.rows[1].color[0]=NaN,x=>x.rows[1].color[0]=Number.MAX_SAFE_INTEGER
+  ]){
+    const item=withImpact();alter(item.impact);
+    assert.throws(()=>trial.impactData(doc,item),/逐页统计/);
+  }
+});
+test('copy uses only the validated count list, handles blocked clipboard and cannot revive an old trial',async()=>{
+  const f=fixture(),r=withImpact();
+  r.impact.rows[1].path='私有';f.state.check=()=>({...reply(),result:r});
+  const box=f.sample();await box.click('对照图面');
+  const b=box.button('复制影响清单'),getArea=()=>box.flat().find(e=>e.attrs['aria-label']==='逐页影响 JSON');
+  const field=getArea();assert.ok(field.hidden);
+  await box.click('复制影响清单');
+  assert.ok(field.readOnly&&!field.hidden);
+  assert.deepEqual(JSON.parse(field.value),withImpact().impact);
+  assert.ok(!field.value.includes('私有'));
+  assert.equal(f.adoptions.length,0);
+  box.click('返回修改');field.value='';await b.onclick();
+  assert.equal(field.value,'');assert.equal(f.adoptions.length,0);
+});
+test('jump from the affected-drawing message reloads another page without adopting',async()=>{
+  const f=fixture(),box=f.sample();
+  f.state.check=(_s,d)=>{
+    const r=withImpact();if(d.number===4){r.display.number=4;r.changed=3;}
+    return {...reply(),result:r};
+  };
+  await box.click('对照图面');
+  await box.click('查看第 4 页');
+  assert.deepEqual(f.calls[1].display,{number:4,mono:false});
+  assert.equal(f.calls.length,2);assert.equal(f.adoptions.length,0);
+  assert.ok(!box.button('查看第 4 页'));
+});
+test('a bad page count offers neither adoption nor copy, legacy previews remain compatible',async()=>{
+  const f=fixture(),box=f.sample(),r=withImpact();r.impact.rows[0].color=[2,1,0];
+  f.state.check=()=>({...reply(),result:r});
+  await box.click('对照图面');
+  assert.ok(box.flat().some(e=>/逐页统计/.test(e.textContent)));
+  assert.ok(!box.button('复制影响清单'));assert.ok(box.button('采用到预览').blocked);
+  f.state.check=reply;
+  await box.click('对照图面');assert.ok(!box.button('采用到预览').blocked);
+});
+
+
+
+test('a legend sample inherits an explicit layer pen and group lettering but local item values take priority',()=>{
+  const {trial,doc}=fixture(),entry=doc.editable.legend.items.LINE;
+  entry.layer='DESIGN_LINE';entry.base={width:70,weight:'regular'};entry.style={};
+  doc.editable.legend.style={weight:'bold'};
+  const text=key=>trial.describe(doc,{scope:'legend',patch:{items:{LINE:{width:25,weight:'regular'}}}},
+    {path:'items.LINE.'+key,status:'adjustable'}).change;
+  assert.equal(text('width'),'0.55 mm → 0.25 mm');assert.equal(text('weight'),'加粗 → 常规');
+  entry.style={width:35,weight:'regular'};
+  assert.equal(text('width'),'0.35 mm → 0.25 mm');assert.equal(text('weight'),'常规 → 常规');
+  entry.fields=['width','color'];doc.editable.legend.family_sync=['LINE'];
+  assert.ok(!trial.choices(doc).some(x=>x.scope==='legend'));
+});
+
+test('a sibling preview says which page the assessment came from and does not duplicate field notes',async()=>{
+  const f=fixture(),box=f.sample(),r=withImpact();
+  r.display.number=4;r.changed=3;
+  r.assessment.warnings=['本册同组还有其他页。请查逐页影响。','本页缺少相应笔画。','独立提示。'];
+  Object.assign(r.assessment.changes[0],{message:'本页缺少相应笔画。',status:'family_link'});
+  f.state.check=()=>({...reply(),result:r});await box.click('对照图面');
+  const words=box.flat().map(x=>x.textContent).filter(Boolean).join(' ');
+  assert.match(words,/第 4 页 3 处图元变化/);
+  assert.equal(words.match(/缺少相应笔画/g)?.length,1);assert.match(words,/第 2 页缺少/);
+  assert.doesNotMatch(words,/本册同组还有其他页。/);assert.match(words,/独立提示。/);
+});
+

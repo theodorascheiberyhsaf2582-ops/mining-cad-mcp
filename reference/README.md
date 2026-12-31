@@ -13,7 +13,7 @@
 
 ## 给其他 AI
 
-解压后先读 `manifest.json`。其中 `sheets` 关联图种目录与虚构核对表，`styles` 关联单组样式、预期复核结果和 `请求示例.jsonl` 的行号。每行都是独立的只读请求。工作台的 `cad_ai.py` 从标准输入接收一个请求，详细参数见[制图核对指南](../docs/drawing-review.md)。
+离线资料包含 71 份文件。解压后先读 `manifest.json`。其中 `sheets` 关联图种目录与虚构核对表，`styles` 关联单组样式、预期复核结果和 `请求示例.jsonl` 的行号。每行都是独立的只读请求。工作台的 `cad_ai.py` 从标准输入接收一个请求，详细参数见[制图核对指南](../docs/drawing-review.md)。
 
 `sheets[图号].schemas` 指向「样式结构」中的 29 份 JSON Schema，可离线校验图层、图框和图例的交换格式。UG-03 无独立图例。要收窄到本页实际可调字段，用 `cad_standards` 传 `sheet`、`schema_scope` 和 `check_json`。图层或图例可加 `object_key` 指向一项。之后调用 `cad_style_assess`，在工作台对照实际图面。
 
@@ -24,15 +24,21 @@
 | `cad_style_assess` | 只读核对该页是否有这些字段、谁控制画笔、有哪些参考条目 |
 | `cad_style_save_as` | 仅 MCP 支持。先向用户展示，明确同意且摘要和库版本仍有效时才新增一份本机样式 |
 
+### 同一份样式会影响哪些页
+
+用 `manifest.json` 的 `impact_example` 查虚构的两张道路横断面。`pages` 给出每一页的核对表和单页预估，`preset` 是共同的颜色改动。`impact` 是试用后从整组得到的统计，`schema` 列出允许的格式。彩色第一页只改图例，第二页还改了主图。两色转灰后相同。先按页核对，再看同组实际变化，不用一页预估代替整册。
+
+在「配样式」载入各页时，可核对原页号、同组总数和图例当前沿用的画笔。配样式只输出当前分组勾选的项。用工作台「试用样式 → 逐页影响」取得自己图册的统计。详见[操作示例](../docs/drawing-review.md#核对其他页)。
+
 ## 在 Windows 上生成
 
 先在本版源码根目录准备[独立开发目录](../README.md)，保留原始换行。以下命令需要 Node.js 和正式 2.9.16 原始发行 ZIP。开发目录必须来自可信来源，构建会运行其中的示例和本地程序。
 
 ```powershell
 $release = '.\mining-cad-mcp-2.9.16-Win64-Portable.zip'
-python -I -B -X utf8 .\tools\prepare_r13.py $release
+python -I -B -X utf8 .\tools\prepare_r14.py $release
 if ($LASTEXITCODE) { throw '请先检查开发目录' }
-$py = '.\dist\workbench-r13\skills\3dmine-control\runtime\python.exe'
+$py = '.\dist\workbench-r14\skills\3dmine-control\runtime\python.exe'
 & $py -I -B -X utf8 .\reference\build.py
 ```
 
@@ -40,4 +46,4 @@ $py = '.\dist\workbench-r13\skills\3dmine-control\runtime\python.exe'
 
 如需离线交互测试，请在配置了 Node.js、Playwright 和本机 Chrome 的开发环境中设置 `CHROME` 为可执行程序路径。执行 `node .\reference\check.cjs`。可在命令后按顺序指定资料目录和开发目录。它检查五种视口、筛选、导出、粘贴本页、字段覆盖，并将生成的候选样式交还本地评估器核对。测试输出写入资料目录旁的新文件夹。
 
-[返回仓库](../README.md)　·　[工作台用法](../docs/r13.md)
+[返回仓库](../README.md)　·　[工作台用法](../docs/r14.md)

@@ -60,8 +60,10 @@ def _geometry(scope, data):
     result = {k: v for k, v in data.items() if k not in ('heading', 'items')}
     for key, item in data.get('items', {}).items():
         rule = {k: v for k, v in item.items() if k != 'label'}
-        if not ink.PEN.intersection(rule):
-            rule.pop('sync', None)
+        # An explicit off releases the destination's existing pen, even on
+        # its own. Never enable a destination pen omitted from this preset.
+        if rule.get('sync') is True and not ink.PEN.intersection(rule):
+            del rule['sync']
         if rule:
             result.setdefault('items', {})[key] = rule
     return result

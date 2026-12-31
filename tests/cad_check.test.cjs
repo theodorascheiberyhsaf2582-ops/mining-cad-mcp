@@ -265,3 +265,19 @@ test('local rule search combines terms across standard, clause and keywords, inc
   assert.deepEqual(results(''),['横断面画法','测试图线粗细']);
   assert.equal(f.copies.length,0);
 });
+
+test('a family setting informs a brief without offering sync on a page that only has the sample',()=>{
+  const {check,data}=drawing();
+  const key='EXISTING_GROUND',legend=data.editable.legend;
+  legend.items[key]={fields:['width','label'],label:'原地面线',style:{width:35}};
+  const target=check.targets(data).find(r=>r.scope==='legend'&&r.key===key);
+  const before=check.brief(data,target);
+  assert.match(before,/其他页是否联动待核/);
+  legend.family_sync=[key];
+  const after=check.brief(data,target);
+  assert.match(after,/同组图例已开启同步/);assert.match(after,/逐页影响/);
+  assert.equal(options(after).sync,undefined);
+  assert.deepEqual(JSON.parse(check.exchange(data,true)).editable.legend.family_sync,[key]);
+  legend.family_sync=[];
+  assert.doesNotMatch(check.brief(data,target),/同组图例已开启同步|其他页是否联动待核/);
+});

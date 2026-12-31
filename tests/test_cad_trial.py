@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_cad_sheets import _Fixture, cad, plot
 import cad_style_transfer as transfer
 import cad_styles_store as store
+import cad_trial
 
 
 def preset(scope, data):
@@ -32,6 +33,30 @@ def replace_group(args, result):
     if not group:
         del styles[family]
     return adopted
+
+
+class ImpactSlots(unittest.TestCase):
+    def test_only_bound_legend_slots_count_and_two_pass_fill_is_one_object(self):
+        def caption(layer, value):
+            return dict(type='text', layer=layer, value=value, color='#102030',
+                        x=30, y=40, size=3, bold=False, align='start')
+
+        mark = dict(type='path', layer='LEGEND', xy=[(30, 41), (40, 41)],
+                    color='#102030', width=.18, dash=[], closed=False)
+        area = dict(mark, layer='ORE', xy=[(0, 0), (1, 0), (1, 1)], fill='#102030', closed=True)
+        ops = [caption('PANEL_TEXT', '图例'), caption('PANEL_TEXT', '位置'),
+               mark, caption('LEGEND_TEXT', '设计横断线'), dict(mark), caption('LEGEND_TEXT', '附注'), area]
+        before = dict(code='RD-02', ops=ops)
+        after = dict(before, ops=[dict(op, color='#cccccc') for op in ops])
+        after['ops'][-1]['fill'] = '#cccccc'
+        group = cad_trial._impact_group(before, 'RD-02', 'layers')
+        with patch.object(cad_trial.cad_keys, 'entries', wraps=cad_trial.cad_keys.entries) as entries:
+            for mono in (False, True):
+                parts = [0, 0, 0]
+                count, _ = cad_trial._diff(before, after, mono, len(ops), group=group, impact=parts)
+                self.assertEqual(parts, [4, 3, 0])
+                self.assertEqual(count, sum(parts))
+            entries.assert_called_once_with(before)
 
 
 @unittest.skipUnless(find_spec('reportlab') and find_spec('PIL'), 'Rendering libraries')
@@ -73,6 +98,7 @@ class Trial(_Fixture):
         self.assertEqual(report['page']['total'], len(original['pages']))
         trial = dict(ticket=original['ticket'], preset_json=preset(scope, data))
         reply = self.call(dict(args, trial=trial))
+        self.assertNotIn('impact', reply)
         self.assertEqual(args, prior)
         self.assertTrue(reply['ok'])
         self.assertEqual(reply['source_ticket'], original['ticket'])
@@ -203,19 +229,21 @@ class Trial(_Fixture):
         self.assertEqual(right['preview'], same['preview'])
         self.assertEqual(right['vectors']['svg'], same['vectors']['svg'])
 
-    def test_legend_unsync_merges_custom_text_and_removes_empty_groups(self):
+    def test_legend_unsync_merges_custom_text_and_preserves_explicit_release(self):
         rule = dict(ALIGNMENT=dict(sync=True, width=70, label='本线'), SELECTED=dict(label='选桩'))
         args = self.request({'RD-01': dict(legend=dict(heading='说明', items=rule))})
         data = dict(items=dict(ALIGNMENT=dict(sync=False)))
-        expected = dict(heading='说明', items=dict(ALIGNMENT=dict(width=70, label='本线'),
+        expected = dict(heading='说明', items=dict(ALIGNMENT=dict(sync=False, width=70, label='本线'),
                                                       SELECTED=dict(label='选桩')))
         self.verify(args, 'legend', data, expected, [1], {'ALIGNMENT': 1})
         args = self.request({'RD-01': dict(legend=dict(items=dict(ALIGNMENT=dict(sync=True))))})
-        empty = self.verify(args, 'legend', data, {}, [], {})
-        self.assertEqual(replace_group(args, empty)['styles'], {})
-        self.assertEqual(empty['ticket'], self.call(self.request())['ticket'])
+        off = self.verify(args, 'legend', data, data, [], {})
+        self.assertEqual(replace_group(args, off)['styles'], {'RD-01':dict(legend=data)})
+        self.assertNotEqual(off['ticket'], self.call(self.request())['ticket'])
         args = self.request({'RD-01': dict(frame=dict(banner='Demo'))})
-        noop = self.verify(args, 'legend', data, {}, [], {})
+        stored = self.verify(args, 'legend', data, data, [], {})
+        self.assertNotEqual(stored['ticket'], stored['source_ticket'])
+        noop = self.verify(replace_group(args, stored), 'legend', data, data, [], {})
         self.assertEqual(noop['ticket'], noop['source_ticket'])
 
     def test_mixed_unsupported_fields_refuse_the_entire_proposal(self):
@@ -300,6 +328,8 @@ class Trial(_Fixture):
         same = self.call(dict(args, trial=dict(source, display=dict(mono=True, number=0))))
         other = self.call(dict(args, trial=dict(source, display=dict(mono=False, number=1))))
         self.assertEqual(same['display'], dict(number=1, mono=True, eligible=[1], color_pages=[1], mono_pages=[]))
+        self.assertEqual(same['impact'], other['impact'])
+        self.assertEqual(same['impact']['rows'], [dict(number=1, color=[1, 1, 0], mono=[0, 0, 0])])
         self.assertNotIn('baseline', same)
         self.assertEqual(same['ticket'], other['ticket'])
         self.assertEqual(other['display']['number'], 1)
@@ -310,6 +340,67 @@ class Trial(_Fixture):
         self.assertEqual(other['printed'], [{'ALIGNMENT.color':'#112233'},{'ALIGNMENT.color':'#331122'}])
         self.assertNotEqual(other['preview'], same['preview'])
         self.assertEqual(self.call(args), before)
+
+    def test_impact_uses_original_slots_across_missing_and_synced_ground(self):
+        styles = {'RD-02': dict(legend=dict(items=dict(EXISTING_GROUND=dict(sync=True, color='#112233'))))}
+        args = self.batch(styles)
+        self.road['sections'][0][6:8] = [None, None]
+        self.road['sections'][2][6:8] = [[[0, 302.5], [-4, 301.9]], [[0, 302.5], [4, 301.94]]]
+        origin = self.call(args)
+        # Only a colour is supplied. The existing link must still reach both
+        # the ground trace and its centre dot on the second section.
+        incoming = preset('legend', dict(items=dict(EXISTING_GROUND=dict(color='#331122'))))
+        expected = dict(schema='mining-cad-impact/1', sheet='RD-02', page_family='RD-02', scope='legend',
+                        origin=1, total=2, family_count=2, columns=['drawing', 'legend', 'frame'], rows=[
+                            dict(number=1, color=[0, 1, 0], mono=[0, 0, 0]),
+                            dict(number=2, color=[2, 1, 0], mono=[0, 0, 0])])
+        for mono in (False, True):
+            for number in (1, 2):
+                with self.subTest(mono=mono, number=number):
+                    display = dict(number=number, mono=mono)
+                    trial = dict(ticket=origin['ticket'], preset_json=incoming, display=display)
+                    reply = self.call(dict(args, trial=trial))
+                    self.assertEqual(reply['impact'], expected)
+                    self.assertEqual(reply['changed_pages'], [] if mono else [1, 2])
+                    self.assertEqual(reply['changed'], sum(expected['rows'][number-1]['mono' if mono else 'color']))
+                    self.assertEqual(reply['changed'], sum(r['count'] for r in reply['layers']))
+                    if not mono and number == 2:
+                        self.assertEqual({r['key'] for r in reply['layers']},
+                                         {'EXISTING_GROUND', 'CENTER_GROUND', 'LEGEND'})
+
+    def test_impact_classifies_frame_extras_and_original_legend_text(self):
+        cases = [
+            (self.request({'RD-01': dict(frame=dict(banner='A', border='corner'))}),
+             'frame', dict(border='double'), [0, 0, 5]),
+            (self.request({'RD-01': dict(legend=dict(heading='原说明'))}), 'legend',
+             dict(heading='改说明', items=dict(ALIGNMENT=dict(label='路线'))), [0, 2, 0]),
+            # This heading also changes layer from PANEL_TEXT to LEGEND_TEXT.
+            (self.request(kind='mine'), 'legend', dict(heading='读图说明'), [0, 1, 0]),
+            (self.request(page=1), 'frame', dict(reference='A-02'), [0, 0, 1]),
+        ]
+        for args, scope, data, expected in cases:
+            with self.subTest(scope=scope, data=data):
+                origin = self.call(args)
+                number = args['page']+1
+                trial = dict(ticket=origin['ticket'], preset_json=preset(scope, data),
+                             display=dict(number=0, mono=False))
+                reply = self.call(dict(args, trial=trial))
+                self.assertEqual(reply['impact'], dict(
+                    schema='mining-cad-impact/1', sheet=origin['review']['sheet'],
+                    page_family=origin['review']['page_family'], scope=scope, origin=number,
+                    total=len(origin['pages']), family_count=1, columns=['drawing', 'legend', 'frame'],
+                    rows=[dict(number=number, color=expected, mono=expected)]))
+                self.assertEqual(reply['changed'], sum(expected))
+
+    def test_impact_omitted_when_protected_ground_is_unavailable(self):
+        args = self.request(page=2)
+        origin = self.call(args)
+        data = dict(items=dict(PROFILE_GROUND=dict(label='改名')))
+        trial = dict(ticket=origin['ticket'], preset_json=preset('legend', data),
+                     display=dict(number=0, mono=False))
+        reply = self.call(dict(args, trial=trial))
+        self.assertFalse(reply['assessment']['applicable'])
+        self.assertNotIn('impact', reply)
 
     def test_display_request_does_not_shift_the_target_or_authorize_another_family(self):
         args = self.batch(page=0)
@@ -323,6 +414,9 @@ class Trial(_Fixture):
         self.assertEqual(other['page'], 0)
         self.assertEqual(other['changed'], 0)
         self.assertEqual(other['changed_pages'], [1])
+        self.assertEqual(initial['impact'], other['impact'])
+        self.assertEqual(other['impact']['rows'], [dict(number=1, color=[1, 0, 0], mono=[1, 0, 0]),
+                                                   dict(number=2, color=[0, 0, 0], mono=[0, 0, 0])])
         self.assertEqual(other['baseline']['preview'], other['preview'])
         self.assertEqual(initial['ticket'], other['ticket'])
         self.assertEqual(initial['layers'][0]['points'][0],initial['layers'][0]['at'])

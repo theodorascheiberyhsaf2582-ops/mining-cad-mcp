@@ -62,7 +62,7 @@ def schemas(a):
                                                          pattern='^[A-Z][A-Z0-9_-]{0,39}$'),
                                      check_json=a.string('查样式结构时可附本页单行核对 JSON，按本页可调字段收窄。',128*1024))),
         'cad_style_assess': a.tool('核对本图拟改样式', '读取工作台复制的本页参数，检查单组样式是否适用。'
-                                   '不读样式库或项目。先看 applicable，再看逐项提示。主图与同步图例以工作台试图为准。'
+                                   '不读样式库或项目。先看 applicable 和 review_scope。只评估本页，同组其他页影响要在工作台试用中复核。'
                                    '传入单行 JSON 字符串，不要附图纸、路径或多余文字。',
                                    dict(check_json=a.string('本页核对 JSON，mining-cad-check/1，最多 128 KiB。', 128*1024),
                                         preset_json=a.string('单份样式 JSON，mining-cad-preset/1，最多 58 KiB。', 58*1024)),

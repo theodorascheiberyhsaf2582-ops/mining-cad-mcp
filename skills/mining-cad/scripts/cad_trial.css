@@ -129,3 +129,30 @@
 
 #cadTrial .try-linked[open] :is(strong,span,small){display:block}
 #cadTrial .try-linked strong{margin-top:6px}
+
+/* Visible differences are grouped by original page, independent of zoom. */
+#cadTrial .try-impact{margin:9px 0;padding:8px 10px;border-radius:7px;background:var(--tint);border:1px solid var(--border)}
+#cadTrial .try-impact summary{cursor:pointer;color:var(--brand);font-size:13px;font-weight:600}
+#cadTrial .try-impact small{display:block;font-size:12px;margin:5px 0}
+#cadTrial .try-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0;text-align:center}
+#cadTrial .try-counts>div{border-radius:5px;background:var(--paper);padding:3px}
+#cadTrial .try-counts strong{font:600 16px/1.4 system-ui;color:var(--brand)}
+#cadTrial .try-counts small{margin:0}
+#cadTrial .try-stats{max-height:184px;overflow:auto;border:1px solid var(--border);border-radius:6px;background:var(--paper)}
+#cadTrial .try-stats :is(.try-stat,.try-colnames){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;width:100%;min-height:30px;text-align:center;padding:3px 1px;border:0;border-radius:0;font-variant-numeric:tabular-nums;font-size:12px}
+#cadTrial .try-colnames{position:sticky;top:0;background:var(--tint);color:var(--muted)}
+#cadTrial .try-stat{color:var(--ink);background:transparent}
+#cadTrial .try-stat span:first-child{color:var(--brand);font-weight:600}
+#cadTrial .try-stat:is(:hover,[aria-current=page]){background:var(--sel);color:var(--brand)}
+#cadTrial .try-stat:focus-visible{outline-offset:-2px}
+#cadTrial .try-impact-actions,#cadTrial .try-switch{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px}
+#cadTrial .try-switch{background:var(--paper);border-left:3px solid var(--accent);padding:5px 8px;justify-content:space-between;margin:0;border-radius:3px}
+#cadTrial .try-switch small{color:var(--ink);flex:1 0 126px}
+#cadTrial .try-switch button{font-size:12.5px;color:var(--brand);padding:4px 8px}
+#cadTrial .try-impact-actions button{flex:1 0 auto;color:var(--brand)}
+@media(max-width:420px){
+ #cadTrial .try-impact{padding:7px}
+ #cadTrial .try-switch button{padding:4px 5px}
+ #cadTrial .try-pages select{margin-left:0;flex:1 1 131px}
+}
+#cadTrial .try-warning{display:block;margin-top:6px}

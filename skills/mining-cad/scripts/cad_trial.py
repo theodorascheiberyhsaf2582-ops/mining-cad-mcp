@@ -39,9 +39,9 @@ def _merge(base, patch):
                 out[key] = value
             else:
                 out.pop(key, None)
-        elif key == 'sync' and val is False:
-            out.pop(key, None)
         else:
+            # An explicit false is also part of the transferable preset. If this
+            # trial is saved later, a recipient must be able to release a link.
             out[key] = val
     return out
 
@@ -93,7 +93,29 @@ def _anchor(o):
     return [(a+b)/2 for a,b in zip(pts[i],pts[i+1])]
 
 
-def _diff(before, after, mono, base_count, details=False):
+def _impact_group(original, family, scope):
+    """Use original slots, even after a preset renames or relayers a heading."""
+    if scope == 'frame':
+        return lambda tag: 2
+    native = family.startswith(('UG-', 'OP-', 'RD-'))
+    slots = None
+
+    def group(tag):
+        nonlocal slots
+        if tag[0] != 0:
+            return 0
+        # Share bindings across colour modes. Unchanged pages need no lookup.
+        if slots is None:
+            slots = {i for e in cad_keys.entries(original) for i in (*e['mark'], e['text'])}
+        i = tag[1]
+        if slots and (i in slots or ink._heading(original['ops'][i], native)):
+            return 1
+        return 0
+
+    return group
+
+
+def _diff(before, after, mono, base_count, details=False, *, group=None, impact=None):
     left = _visible(before, mono, base_count)
     right = _visible(after, mono, base_count)
     counts = Counter()
@@ -104,6 +126,8 @@ def _diff(before, after, mono, base_count, details=False):
         op = after['ops'][right[tag][0]] if tag in right else before['ops'][left[tag][0]]
         key = op['layer']
         counts[key] += 1
+        if impact is not None:
+            impact[group(tag)] += 1
         if details and len(spots.setdefault(key, [])) < 64:
             xy = _anchor(op)
             if xy not in spots[key]:
@@ -172,13 +196,22 @@ def preview(args, text, report, originals, sheets, pin, token, ticket_for, displ
     by_mode = {mono: []}
     if display is not None:
         by_mode[not mono] = []
+        reply['impact'] = dict(schema='mining-cad-impact/1', sheet=report['sheet'], page_family=family,
+                               scope=scope, origin=page+1, total=len(sheets), family_count=len(eligible),
+                               columns=['drawing', 'legend', 'frame'], rows=[])
     for k in eligible:
         n = k-1
         original = originals[n]
         applied = ink.apply(original, replacement)
         proposed[n] = applied
+        group = None
+        if display is not None:
+            group = _impact_group(original, family, scope)
+            row = dict(number=k, color=[0, 0, 0], mono=[0, 0, 0])
+            reply['impact']['rows'].append(row)
         for mode, changed in by_mode.items():
-            if _diff(sheets[n], applied, mode, len(original['ops']))[0]:
+            impact = row['mono' if mode else 'color'] if display is not None else None
+            if _diff(sheets[n], applied, mode, len(original['ops']), group=group, impact=impact)[0]:
                 changed.append(k)
     pages = by_mode[mono]
     if not number:

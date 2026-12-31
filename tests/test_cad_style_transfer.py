@@ -12,6 +12,7 @@ import desk_api
 import cad_style_transfer as transfer
 import cad_styles_store as store
 import cad_appearance as ink
+import cad_trial
 from desk_navigation import workspace_id
 
 
@@ -64,15 +65,67 @@ class Exchange(unittest.TestCase):
                          dict(ok=True, scope='frame', name='甲矿图签',data=data))
         self.assertEqual(index,self.library_call(op='list'))
 
-    def test_legend_entries_with_only_text_or_sync_are_omitted(self):
+    def test_legend_text_and_unbacked_sync_on_are_omitted_but_sync_off_survives(self):
         data = {'heading':'说明','items':{'A':{'label':'指定矿区'},'B':{'label':'风路名称','sync':True},
-                                     'C':{'label':'留外观','color':'#134599','sync':True}}}
+                                     'C':{'label':'留外观','color':'#134599','sync':True},
+                                     'D':{'sync':False},'E':{'weight':'bold'},
+                                     'F':{'label':'私有文字','sync':False},
+                                     'G':{'weight':'bold','sync':True}}}
         index = self.add('legend','说明样式',data)
         p = self.export(index,'legend','说明样式')
-        expected = {'items':{'C':{'color':'#134599','sync':True}}}
+        expected = {'items':{'C':{'color':'#134599','sync':True},'D':{'sync':False},
+                             'E':{'weight':'bold'},'F':{'sync':False},'G':{'weight':'bold'}}}
         self.assertEqual(self.call('file_read','legend',text=p.read_text('utf8'))['data'],expected)
         q = self.export(index,'legend','说明样式',True)
         self.assertEqual(json.loads(q.read_text('utf8'))['data'],data)
+
+    def test_explicit_off_only_is_exportable_and_still_requires_a_boolean(self):
+        data = {'items':{'DESIGN_LINE':{'sync':False}}}
+        index = self.add('legend','仅解除联动',data)
+        raw = self.export(index,'legend','仅解除联动').read_text('utf8')
+        self.assertEqual(self.call('file_read','legend',text=raw)['data'],data)
+        for invalid in ('0','null','"false"'):
+            with self.subTest(value=invalid), self.assertRaises(ValueError):
+                self.call('file_read','legend',text=raw.replace('false',invalid))
+        self.assertEqual(self.library_call(op='list'),index)
+
+    def test_anonymous_transfer_releases_only_the_requested_main_stroke(self):
+        source = {'heading':'来源标题','items':{'DESIGN_LINE':{'label':'来源名称','weight':'bold','sync':False},
+                                              'EXISTING_GROUND':{'weight':'bold'}}}
+        index = self.add('legend','来源样式',source)
+        raw = self.export(index,'legend','来源样式').read_text('utf8')
+        expected = {'items':{'DESIGN_LINE':{'weight':'bold','sync':False},
+                             'EXISTING_GROUND':{'weight':'bold'}}}
+        self.assertEqual(json.loads(raw),dict(schema='mining-cad-preset/1',scope='legend',
+                                              name='图例样式',data=expected))
+        target = {'heading':'本机标题','items':{'DESIGN_LINE':{'sync':True,'width':35,'label':'本机设计线'},
+                                              'EXISTING_GROUND':{'sync':True,'width':20}}}
+        other = self.root/'receiver'
+        other.mkdir()
+        with patch.object(store,'_folder',return_value=other):
+            before = self.add('legend','原图例',target)
+            view = self.call('file_read','legend',text=raw)
+            self.assertEqual(self.library_call(op='list'),before)
+            saved = self.add('legend','接收副本',view['data'])
+            self.assertEqual(saved['items'][0]['data'],target)
+            again = self.export(saved,'legend','接收副本').read_text('utf8')
+            self.assertEqual(again,raw)
+            merged = cad_trial._merge(target,transfer.inspect('legend',again)['data'])
+        self.assertEqual(self.library_call(op='list'),index)
+        self.assertEqual(merged,{'heading':'本机标题','items':{
+            'DESIGN_LINE':{'width':35,'label':'本机设计线','weight':'bold','sync':False},
+            'EXISTING_GROUND':{'sync':True,'width':20,'weight':'bold'}}})
+        stroke = dict(type='path',layer='DESIGN_LINE',color='#112233',width=.20,xy=[(1,2),(3,4)])
+        sheet = dict(code='RD-02-0001',ops=[stroke,dict(stroke,layer='LEGEND'),
+                     dict(type='text',layer='LEGEND_TEXT',value='设计横断线',x=340,y=60,
+                          align='start',size=3.,bold=False)])
+        def painted(legend):
+            return ink.apply(sheet,dict(layers={'DESIGN_LINE':{'width':70}},legend=legend))['ops']
+        self.assertEqual(painted(target)[0]['width'],.35)
+        main, sample, label = painted(merged)
+        self.assertEqual((main['width'], sample['width']),(.70,.35))
+        self.assertEqual((label['value'], label['bold']),('本机设计线',True))
+        self.assertEqual(stroke['width'],.20)
 
     def test_text_only_stays_local_until_chosen(self):
         idx = self.add('frame','仅文字',{'banner':'课堂测试'})

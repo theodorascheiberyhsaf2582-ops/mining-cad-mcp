@@ -154,7 +154,7 @@ test('family, selected row and legend linkage stay separate across native and se
   const s=fixture();
   s.tab('layers');s.target('LABEL');s.edit('weight','bold');
   s.tab('legend');s.edit('label','New');s.edit('heading','Heading','base');
-  s.input(s.get('[data-ink-field=sync]'),true);s.target('UNLINKED');
+  s.edit('sync','true');s.target('UNLINKED');
   assert.equal(s.host.querySelector('[data-ink-field=sync]'),null);
   s.click('apply');s.ready();
   const first=s.data();
@@ -455,11 +455,11 @@ test('effective colour sample follows the main layer and a separately synced leg
   s.tab('legend');assert.equal(s.field('color').value,'#bd1001');
   assert.match(s.get('.ca-inherit').textContent,/沿用图层/);
   assert.match(s.get('.ca-swatch').innerHTML,/#bd1001/);
-  s.edit('color','#0eaf54');s.input(s.get('[data-ink-field=sync]'),true);s.tab('layers');
+  s.edit('color','#0eaf54');s.edit('sync','true');s.tab('layers');
   assert.match(s.get('.ca-swatch').innerHTML,/#0eaf54/);
   assert.match(s.get('.ca-inherit').textContent,/图例同步/);
-  s.tab('legend');s.input(s.get('[data-ink-field=sync]'),false);
-  assert.equal('sync' in s.data()['UG-02'].legend.items.FOCUS_AXIS,false);
+  s.tab('legend');s.edit('sync','false');
+  assert.equal(s.data()['UG-02'].legend.items.FOCUS_AXIS.sync,false);
   s.tab('layers');assert.match(s.get('.ca-swatch').innerHTML,/#bd1001/);
   assert.equal(s.get('.ca-inherit').hidden,true);
 });
@@ -478,7 +478,9 @@ test('normalizes pasted labels, explains saving, and only exits on explicit disc
   s.click('apply');s.ready();assert.equal(s.field('banner','base').value,'Å 侧栏');
   assert.match(why(),/样式名称/);assert.equal(save().disabled,true);s.name('  ');assert.equal(save().disabled,true);
   s.name('Mine');assert.equal(save().disabled,false);assert.equal(s.get('.ca-why').hidden,true);
-  s.tab('legend');s.input(s.get('[data-ink-field=sync]'),true);s.input(s.get('[data-ink-field=sync]'),false);
+  s.tab('legend');s.edit('sync','true');s.edit('sync','false');
+  assert.equal(s.exportable(),null);
+  s.get('[data-ink-clear=sync]').click();
   assert.ok(s.exportable());assert.equal(s.editor.guard(),false);
 });
 
@@ -502,10 +504,103 @@ test('partial presets preserve omitted title, layer, label and sync fields and c
   assert.deepEqual(s.data()['UG-02'].legend,{heading:'Mine',items:{FOCUS_AXIS:{...axis,width:50}}});
   assert.match(s.get('.ca-message').textContent,/同步主图/);
   s.choose('Unlink');s.click('load');
-  const expected={label:'Main',color:'#aabbcc',width:50};
+  const expected={label:'Main',color:'#aabbcc',width:50,sync:false};
   assert.deepEqual(s.data()['UG-02'].legend.items.FOCUS_AXIS,expected);
   s.choose('Legacy');s.click('load');
   assert.deepEqual(s.data()['UG-02'].legend,{heading:'Legacy',items:{FOCUS_AXIS:expected}});
   assert.match(s.get('.ca-message').textContent,/仅套用/);
   s.click('undo');assert.deepEqual(s.data(),initial);
+});
+
+test('a sync directive has three distinct states and clearing it alone restores the original ticket',()=>{
+  const s=fixture();s.tab('legend');
+  const clear=()=>s.get('[data-ink-clear=sync]');
+  assert.equal(s.field('sync').tag,'select');
+  assert.equal(s.field('sync').value,'');assert.ok(clear().disabled);
+  assert.deepEqual(s.field('sync').children.map(n=>n.value),['','false','true']);
+  assert.match(s.host.innerHTML,/未指定.*明确关闭.*开启同步/);
+  s.edit('sync','');assert.deepEqual(s.exportable(),{});
+  s.edit('sync','false');
+  assert.deepEqual(s.data(),{'UG-02':{legend:{items:{FOCUS_AXIS:{sync:false}}}}});
+  assert.equal(clear().disabled,false);assert.equal(s.exportable(),null);
+  s.edit('sync','');assert.ok(clear().disabled);assert.deepEqual(s.exportable(),{});
+  s.edit('sync','true');assert.equal(s.data()['UG-02'].legend.items.FOCUS_AXIS.sync,true);
+  s.edit('sync','false');clear().click();
+  assert.deepEqual(s.exportable(),{});assert.equal(s.field('sync').value,'');
+  assert.equal(s.host.focused,s.field('sync'));assert.ok(clear().disabled);
+  s.edit('label','No change to link');s.target('UNLINKED');s.target('FOCUS_AXIS');
+  assert.equal(s.field('sync').value,'');
+  assert.deepEqual(s.data()['UG-02'].legend.items.FOCUS_AXIS,{label:'No change to link'});
+});
+
+test('manual off and preset off survive preview, local save and reuse over a linked road design line',async()=>{
+  const spec=sheet('RD-02'),source={width:35,color:'#123456',dash:'solid'};
+  spec.widths.push(35);
+  spec.layers=[{key:'DESIGN_LINE',label:'设计横断线',count:2,source}];
+  spec.legend=[{key:'DESIGN_LINE',layer:'DESIGN_LINE',label:'设计横断线',source:{...source,weight:'regular',textColor:'#000000'}}];
+  const initial={'RD-02':{layers:{DESIGN_LINE:{width:70}},legend:{heading:'Local',items:{
+    DESIGN_LINE:{label:'My design',width:35,sync:true},OTHER:{sync:true,color:'#123456'}}}}};
+  const preset={name:'解除',scope:'legend',data:{items:{DESIGN_LINE:{weight:'bold',sync:false}}}};
+  for(const method of ['load','manual']){
+    const s=fixture(initial,spec);
+    const chip=()=>s.get('.ca-swatch').innerHTML;
+    s.tab('layers');assert.ok(chip().includes('stroke-width="'+35/18+'"'));
+    s.tab('legend');await s.reply('library',library('r1',[preset]));
+    assert.equal(s.field('sync').value,'true');assert.deepEqual(s.exportable(),initial);
+    if(method==='load'){
+      s.choose(preset.name);s.click('load');
+      assert.match(s.get('.ca-message').textContent,/明确关闭同步/);
+    }else{
+      s.edit('sync','false');s.edit('weight','bold');
+    }
+    const expected=copy(initial);Object.assign(expected['RD-02'].legend.items.DESIGN_LINE,{weight:'bold',sync:false});
+    assert.equal(s.field('sync').value,'false');assert.deepEqual(s.data(),expected);
+    assert.ok(chip().includes('stroke-width="'+35/18+'"'));
+    s.tab('layers');assert.ok(chip().includes('stroke-width="'+70/18+'"'));
+    s.tab('legend');s.name('副本');assert.ok(s.action('save').disabled);
+    s.click('apply');s.ready();assert.equal(s.field('sync').value,'false');
+    assert.deepEqual(s.exportable(),expected);
+    const saved={name:'副本',scope:'legend',data:expected['RD-02'].legend};
+    await s.reply('save',library('r2',[preset,saved]));
+    assert.deepEqual(s.requests.at(-1).body,{op:'save',revision:'r1',replace:false,...saved});
+    s.edit('sync','true');s.choose(saved.name);s.click('load');
+    assert.equal(s.field('sync').value,'false');assert.deepEqual(s.exportable(),expected);
+    s.edit('sync','');assert.deepEqual(s.data()['RD-02'].legend.items.DESIGN_LINE,
+      {label:'My design',width:35,weight:'bold'});
+    s.click('undo');assert.deepEqual(s.exportable(),expected);
+  }
+});
+
+test('legend cross inherits the layer fill and outline, explicit fields alone override and sync back',()=>{
+  const spec=sheet('RD-01'),source={symbol:'circle',point:100,width:25,color:'#001122',fill:'#eeeeee'};
+  spec.layers=[{key:'SELECTED',label:'所选中桩',count:2,source}];
+  spec.legend=[{key:'SELECTED',layer:'SELECTED',label:'所选中桩',source:{...source,textColor:'#123456'}}];
+  const initial={'RD-01':{layers:{SELECTED:{symbol:'cross',fill:'#55aa66',color:'#1234ab',width:50,point:120}}}};
+  const s=fixture(initial,spec),chip=()=>s.get('.ca-swatch').innerHTML;
+  s.tab('legend');
+  assert.equal(s.field('symbol').value,'');assert.equal(s.field('fill').value,'#55aa66');
+  assert.equal(s.field('color').value,'#1234ab');assert.match(s.get('.ca-inherit').textContent,/沿用图层.*填充色.*点符号/);
+  assert.match(chip(),/<path d="M42.5,7.5 47.5,7.5 [^"]+Z" fill="#55aa66" stroke="#1234ab"/);
+  assert.equal(chip().match(/<path/g).length,1);
+  s.edit('fill','#ee1122');s.edit('sync','true');s.tab('layers');
+  assert.match(chip(),/Z" fill="#ee1122" stroke="#1234ab"/);
+  s.tab('legend');s.edit('sync','false');s.tab('layers');
+  assert.match(chip(),/Z" fill="#55aa66" stroke="#1234ab"/);
+  s.tab('legend');assert.match(chip(),/Z" fill="#ee1122" stroke="#1234ab"/);
+  s.get('[data-ink-clear=fill]').click();assert.match(chip(),/Z" fill="#55aa66" stroke="#1234ab"/);
+  assert.deepEqual(s.data()['RD-01'].layers,initial['RD-01'].layers);
+});
+
+test('inactive family pen fields do not draw a false filled cross for a protected hollow circle',()=>{
+  const spec=sheet('RD-01'),source={point:100,color:'#001122',width:35};
+  spec.layers=[{key:'SELECTED',label:'point',count:1,source}];
+  spec.legend=[{key:'SELECTED',layer:'SELECTED',label:'point',source:{...source,textColor:'#123456'}}];
+  const config={symbol:'cross',fill:'#c40a19'};
+  const initial={'RD-01':{layers:{SELECTED:config},legend:{items:{SELECTED:config}}}};
+  const s=fixture(initial,spec);
+  for(const group of ['layers','legend']){
+    s.tab(group);const swatch=s.get('.ca-swatch').innerHTML;
+    assert.match(swatch,/<circle [^>]*fill="none"/);assert.doesNotMatch(swatch,/#c40a19|<path/);
+    assert.deepEqual(s.exportable(),initial);
+  }
 });

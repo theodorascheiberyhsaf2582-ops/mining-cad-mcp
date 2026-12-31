@@ -1,4 +1,4 @@
-# 在本机生成 2.9.16-r13 双案例便携包
+# 在本机生成 2.9.16-r14 双案例便携包
 
 这个工具把 **Portable 程序、青峰露天矿、云岫铜矿** 放在同一个 ZIP 里。两座矿都是虚构练习。生成和验证全程离线，构建器不会打开工作台窗口。请在可信的完整源码树中使用，保留仓库的原始文件名与换行。
 
@@ -17,10 +17,10 @@ $release = '.\mining-cad-mcp-2.9.16-Win64-Portable.zip'
 python -I -B -X utf8 .\distribution\build.py $release
 ```
 
-默认生成目录为 `dist/portable-r13/`，其中包含 `矿山工作台-2.9.16-r13-Win64-双案例便携版.zip` 和同名的 `.zip.sha256.txt`。再次构建请保留原目录，用 `--output` 指定新目录。
+默认生成目录为 `dist/portable-r14/`，其中包含 `矿山工作台-2.9.16-r14-Win64-双案例便携版.zip` 和同名的 `.zip.sha256.txt`。再次构建请保留原目录，用 `--output` 指定新目录。
 
 ```powershell
-python -I -B -X utf8 .\distribution\build.py $release --output '.\dist\portable-r13-second'
+python -I -B -X utf8 .\distribution\build.py $release --output '.\dist\portable-r14-second'
 ```
 
 无论选择哪份原始 ZIP，最终程序都使用 **Portable 的 1,209 项文件**。它与 Complete 的主程序版本相同，省去课程目录与课程入口。构建器只从临时开发目录复制核定的程序文件。教材、开发测试、历史补丁、备份和其他工作区均不会随包交付。
@@ -28,7 +28,7 @@ python -I -B -X utf8 .\distribution\build.py $release --output '.\dist\portable-
 ## 验收
 
 ```powershell
-$archive = '.\dist\portable-r13\矿山工作台-2.9.16-r13-Win64-双案例便携版.zip'
+$archive = '.\dist\portable-r14\矿山工作台-2.9.16-r14-Win64-双案例便携版.zip'
 python -I -B -X utf8 .\distribution\verify.py $archive
 Get-FileHash -LiteralPath $archive -Algorithm SHA256
 ```
@@ -43,7 +43,7 @@ python -I -B -X utf8 .\distribution\test_distribution.py -v
 
 ## 成包过程与隐私
 
-1. [build.py](build.py) 调用 [prepare_r13.py](../tools/prepare_r13.py)，在新的临时目录复原经校验的运行库和程序。构建器没有安装目录或个人工程输入参数。
+1. [build.py](build.py) 调用 [prepare_r14.py](../tools/prepare_r14.py)，在新的临时目录复原经校验的运行库和程序。构建器没有安装目录或个人工程输入参数。
 2. 临时程序使用随附的隔离 Python，调用 [双案例生成器](../examples/dual/start.py)。它从公开的教学公式计算青峰的四个模块，并以固定教学模型生成云岫三套初始会话。用户配置、临时文件和 Ventsim 模板目录均指向独立位置。构建时不调用专业软件，包内不附带依赖本机 Ventsim 或 SolidCraft 安装生成的原生文件。
 3. 只接受 65 个初始教学文件和 4 个空目录。逐项核对两个项目、三套会话、工作副本、版本回执和入口。出现额外文件、链接、已有输出目录或不匹配的内容会停止。源码树的完整程序清单和生成材料均无需额外提交。
 4. 生成压缩包后，构建器在另一处新目录按清单逐项回读，复核六组程序资源、云岫 406 个对象、青峰 OP-02 剖面和西翼 V088 的 5.6 米法向宽度、UG-04 通风图、图框、点选索引和当前制图依据。确认检查前后没有文件变化，才把压缩包和摘要一起移到输出目录。
