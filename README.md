@@ -6,6 +6,8 @@
 
 **[给其他 AI 的制图目录](reference/ai/README.md)**　[读取 JSON 索引](reference/ai/index.json)　·　[查制图来源](skills/mining-cad/scripts/cad_standards.json)　·　[试两页影响](reference/ai/impact/result.json)。可直接查图种、条款、样式结构和核对示例，无需安装工作台。
 
+**[现状图清单](reference/register/README.md)**　[离线网页](reference/register/offline.html)　·　[核对依据](reference/register/basis.json)　·　[虚构 AI 摘要](reference/register/example-brief.json)。分别盘点露天、地下图件。收图、标注、签认及填报单独记录。
+
 **[r14 逐页影响](docs/r14.md)**　试用一份图层、图框或图例样式，按页查看主图和图例分别改变了多少处。彩色与灰度分开统计。将变化数量复制给其他 AI，核对同组其他页是否受影响。
 
 **[r13 风门分类](docs/r13.md)**　按记录选择普通、自动或调节风门，缺少资料时保留「门型待核」。在风图、UG-04 图纸、风量对照和离线看图器核实门型。给 AI 用的核对表列出当前选列的分类统计。

@@ -1,0 +1,578 @@
+{
+  "schema": "mining-drawing-register-brief/1",
+  "basis": "2027.01.01.1",
+  "task": "先列明确登记缺图的 reportedMissing。把资料不全、标注有缺项和未盘点分开。单列有待查证的记录，严禁把未核说成缺失、代填或作合规判定。",
+  "evidencePolicy": "logged 仅表示填表记录。entered 仅有填写，值未共享。checked 为人工勾选。unverified 为未核，dateToCheck 需查日期。toVerify 不是缺失清单，不得将长度当成缺图数量。未勾签字只能说签字待核。组级索引、日期、纸图和签字不对应具体分项，分项仅登记收图状态。",
+  "scope": "地下",
+  "mine": "underground",
+  "stage": "build",
+  "tunnel": null,
+  "timing": "至少每月更新一次。变化时及时修订，另核纸质现状图及主要负责人签字。",
+  "cadenceMonths": 1,
+  "counts": {
+    "groups": 10,
+    "collected": 1,
+    "reviewed": 0,
+    "missing": 1,
+    "partial": 2,
+    "unexamined": 6,
+    "markings": 6,
+    "markingsReviewed": 1
+  },
+  "filing": "pending",
+  "reportedMissing": [
+    {
+      "id": "U02",
+      "name": "开拓系统",
+      "parent": "U02"
+    },
+    {
+      "id": "U06P2",
+      "name": "供水系统",
+      "parent": "U06"
+    }
+  ],
+  "outstanding": [
+    "填报待核"
+  ],
+  "partPolicy": "分项用于盘点资料，同一份文件可能含多项。分项全部收齐时整组才记收齐。全部缺图记缺图，部分缺失或任一不全记资料不全，其余有未盘点的组保留未盘点。",
+  "items": [
+    {
+      "id": "U01",
+      "status": "pending",
+      "components": [
+        {
+          "id": "U01P1",
+          "name": "地形地质",
+          "status": "pending"
+        },
+        {
+          "id": "U01P2",
+          "name": "水文地质平面",
+          "status": "pending"
+        },
+        {
+          "id": "U01P3",
+          "name": "水文地质剖面",
+          "status": "pending"
+        }
+      ],
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "地形地质及水文地质",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U02",
+      "status": "missing",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "开拓系统",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U03",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "中段平面",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U04",
+      "status": "partial",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "全矿通风系统",
+      "refs": [
+        "UG",
+        "FV",
+        "VA"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "entered",
+        "updated": "entered",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "全矿实际风网",
+        "复核通风标注",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U05",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "井上下对照",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U06",
+      "status": "partial",
+      "components": [
+        {
+          "id": "U06P1",
+          "name": "压风系统",
+          "status": "collected"
+        },
+        {
+          "id": "U06P2",
+          "name": "供水系统",
+          "status": "missing"
+        },
+        {
+          "id": "U06P3",
+          "name": "排水系统",
+          "status": "collected"
+        }
+      ],
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "压风、供水、排水",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U07",
+      "status": "collected",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "通信网络",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U08",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "供配电",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U09",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "井下避灾路线",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "U10",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "邻区空间关系",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "组级",
+      "logged": {
+        "ref": "unverified",
+        "updated": "unverified",
+        "range": "unverified",
+        "matches": "unverified",
+        "history": "unverified",
+        "paper": "unverified",
+        "signed": "unverified"
+      },
+      "toVerify": [
+        "图号或版本",
+        "更新日期",
+        "本组覆盖范围",
+        "现场一致性",
+        "历次更新记录",
+        "纸质现状图",
+        "主要负责人签字",
+        "人工复核记录"
+      ]
+    },
+    {
+      "id": "M01",
+      "status": "checked",
+      "reviewLogged": true,
+      "reviewRecordComplete": true,
+      "name": "巷道标注",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "标注类",
+      "logged": {
+        "evidence": "entered"
+      },
+      "toVerify": []
+    },
+    {
+      "id": "M02",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "采空、废弃及计划区域",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "标注类",
+      "logged": {
+        "evidence": "unverified"
+      },
+      "toVerify": [
+        "核对依据"
+      ]
+    },
+    {
+      "id": "M03",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "主要设备设施",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "标注类",
+      "logged": {
+        "evidence": "unverified"
+      },
+      "toVerify": [
+        "核对依据"
+      ]
+    },
+    {
+      "id": "M04",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "风向与疏散",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "标注类",
+      "logged": {
+        "evidence": "unverified"
+      },
+      "toVerify": [
+        "核对依据"
+      ]
+    },
+    {
+      "id": "M05",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "通信设备",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "标注类",
+      "logged": {
+        "evidence": "unverified"
+      },
+      "toVerify": [
+        "核对依据"
+      ]
+    },
+    {
+      "id": "M06",
+      "status": "pending",
+      "reviewLogged": false,
+      "reviewRecordComplete": false,
+      "name": "处置记录及塌陷",
+      "refs": [
+        "UG"
+      ],
+      "recordScope": "标注类",
+      "logged": {
+        "evidence": "unverified"
+      },
+      "toVerify": [
+        "核对依据"
+      ]
+    }
+  ],
+  "ventilation": {
+    "parent": "U04",
+    "whole": false,
+    "checks": [
+      {
+        "id": "V01",
+        "name": "通风设备",
+        "status": "checked"
+      },
+      {
+        "id": "V02",
+        "name": "风量",
+        "status": "issue"
+      },
+      {
+        "id": "V03",
+        "name": "风流方向",
+        "status": "checked"
+      },
+      {
+        "id": "V04",
+        "name": "通风构筑物",
+        "status": "pending"
+      },
+      {
+        "id": "V05",
+        "name": "隔离区域",
+        "status": "pending"
+      }
+    ],
+    "refs": [
+      "FV",
+      "VA",
+      "VS"
+    ],
+    "scope": "KA 30 适用于金属非金属地下矿山，也覆盖露天矿地下井巷工程作业。含伴生氡及其子体的地下矿山。放射性矿、煤矿、煤系硫铁矿、其他与煤共生矿藏及液气态开采不在其范围内。露天有地下井巷时，应另核专项边界、阶段、签字和周期。"
+  },
+  "interpretation": "状态 pending / missing / partial / collected 依次为未盘点、缺图、资料不全、已收齐。counts.reviewed 只计人工勾选且检查字段齐备的图件组。reviewRecordComplete 只表示该行核对记录齐全。标注、专项及填报分别记录。标注和填报用 pending 待核、issue 有缺项、checked 人工已核。数量按组统计，reportedMissing 按明细列示，二者不可相加。采信前需查原始资料。",
+  "cautions": [
+    "不以一个图号代表一整组图件，不以文件名自动确认图种。",
+    "局部风网、教学图、试算结果均不能证明全矿风网与现场一致。",
+    "更新日期只作记录。查阅历次更新记录，不能靠一个日期推定周期符合。",
+    "地下目录按全部十组盘点。基建示例列项不能用来缩减目录。"
+  ],
+  "limits": "本索引归纳核图问题。组号和提示由工作台编排，组数不等于文件数。需结合现行正式文本、所在地要求、项目阶段和现场记录。不能代签、代报或自动认定合规及重大事故隐患。",
+  "sources": {
+    "GS": {
+      "code": "GB 16423-2020",
+      "clause": "1",
+      "title": "规程范围，正文第 1 页",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=5"
+    },
+    "UG": {
+      "code": "GB 16423-2020",
+      "clause": "4.1.10",
+      "title": "地下图件及图上标注，正文第 4 页",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=8"
+    },
+    "FR": {
+      "code": "矿安〔2022〕88号",
+      "clause": "一（四）1",
+      "title": "地下目录保管及更新",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202207/t20220721_418764.shtml"
+    },
+    "PP": {
+      "code": "矿安〔2022〕4号",
+      "clause": "（十四）",
+      "title": "地下纸图及主要负责人签认",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202202/t20220216_408015.shtml"
+    },
+    "IS": {
+      "code": "矿安〔2026〕77号",
+      "clause": "（八）",
+      "title": "定期更新及信息系统填报",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202606/t20260623_608824.shtml"
+    },
+    "VA": {
+      "code": "KA 30-2026",
+      "clause": "7.4",
+      "title": "全矿风网及更新，正文第 13 页",
+      "url": "https://hbba.sacinfo.org.cn/portal/download/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6#page=17"
+    },
+    "FV": {
+      "code": "GB 16423-2020",
+      "clause": "6.6.2.1",
+      "title": "地下通风图要素，正文第 45 页",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=49"
+    },
+    "EX": {
+      "code": "矿安〔2022〕88号解读",
+      "clause": "一（四）1",
+      "title": "官方解读，PDF 第 4–5 页",
+      "url": "https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202301/P020230113737641801078.pdf#page=5"
+    },
+    "VS": {
+      "code": "KA 30-2026",
+      "clause": "1",
+      "title": "通风专项适用范围，正文第 1 页",
+      "url": "https://hbba.sacinfo.org.cn/portal/download/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6#page=5"
+    }
+  }
+}

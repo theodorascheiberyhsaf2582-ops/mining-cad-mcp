@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-uK92Jm73Kk5Uo8MXK3Lm6l3/wwBPdQvAfT7jWye6n5w='; script-src 'sha256-za9SO1JaCNDckq1G+LjWErz37lmIwZW1I6XrAmVPHxM='; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>现状图清单 · 矿山工作台</title>
+<style>*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#132f42;--muted:#526878;--border:#d7e2e8;--green:#006860;--wash:#e5f5f1;--warn:#96420a;--gold:#fff3df;--navy:#102c40}
+body{font:15px/1.58 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",sans-serif;background:#f2f6f7;color:var(--ink);margin:0;overflow-wrap:anywhere}
+body,button,input,select,textarea{font-variant-numeric:tabular-nums}
+h1,h2,h3,p,ul{margin:0}h1{font-size:22px;line-height:1.26;letter-spacing:.04em}h2{font-size:18px}h3{font-size:16px}
+a{color:#006761;text-underline-offset:3px;text-decoration-thickness:1px}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:6px;background:#fff;border:1px solid #b9cbd4;min-width:0;max-width:100%}
+button,input,select{padding:6px 11px;min-height:38px}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{font-weight:600}button:disabled{opacity:.65;cursor:default}
+button:hover:not(:disabled),select:hover{background:#f2fbf8;border-color:#409a90}
+:focus-visible{outline:3px solid #009686;outline-offset:2px}
+button.primary{color:white;background:var(--green);border-color:var(--green)}
+button.primary:hover:not(:disabled){background:#005752}
+[hidden],#printout{display:none!important}
+.row,.bar,.brand,.tick,.nextline,.entry,.choice{display:flex;align-items:center;gap:10px}
+.row,.bar{flex-wrap:wrap}.bar,.entry{justify-content:space-between}
+.width{width:min(1360px,94%);margin:auto}
+header{background:var(--navy);color:#fff;padding:16px 0}
+.brand svg{color:#7ee3cc}.brand small{color:#bbd3de;letter-spacing:.06em}
+header button{color:#fff;border-color:#688492;background:transparent}
+header button:hover:not(:disabled){background:#264861}
+header button.primary{color:#103d3b;background:#81e6cc;border-color:#81e6cc}
+header button.primary:hover:not(:disabled){background:#a9f0df;border-color:#a9f0df}
+.status{color:var(--muted);font-size:13px;margin:12px 0}
+#state.dirty,#alert:not(:empty),.warn{color:var(--warn)}
+#alert:not(:empty){background:var(--gold);margin-bottom:12px;padding:8px 14px;border-left:3px solid #db8d37}
+.strip,nav,.editor,.sources{background:white;border:1px solid var(--border);border-radius:10px;box-shadow:0 2px 3px #345b6e06;min-width:0}
+.strip,.sources{padding:18px 24px}
+.switch{display:flex;background:#e9eff2;padding:4px;border-radius:8px;gap:4px;margin-right:10px}
+.switch button{border:0;background:transparent;color:var(--muted);padding:5px 26px;min-height:34px}
+.switch button[aria-pressed=true],.switch button[aria-pressed=true]:hover{background:var(--green);color:white}
+label[for]{font-weight:600;font-size:14px}
+#timing,.intro,.notes,.sources p,details ul,.tag,.meta{font-size:14px;color:var(--muted)}
+#timing{margin:12px 0}#timing a{display:inline-block;margin-right:14px}
+.vent select:has(option[value="issue"]:checked),select:has(option[value="missing"]:checked),select:has(option[value="partial"]:checked),#filed:has(option[value="issue"]:checked){background:var(--gold);border-color:#d19c65;color:var(--warn);font-weight:600}
+select:has(option[value="checked"]:checked){background:var(--wash);border-color:#80c4b3;color:var(--green)}.tag{display:inline-block;background:#ecf4f7;border-radius:5px;padding:2px 8px;font-weight:600}
+.tag.ok,.ok{color:var(--green)}.tag.ok{background:var(--wash)}.tag.warn{color:var(--warn);background:var(--gold)}
+#counts{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--border);padding-top:15px}
+.stat{display:flex;align-items:baseline;gap:10px;padding:4px 15px;border:0;border-radius:3px;border-left:1px solid var(--border);min-width:0;font-weight:normal;justify-content:center}
+.stat:disabled{opacity:1}.stat:hover:not(:disabled) span{text-decoration:underline;text-underline-offset:4px}
+.parts .field{background:#f3f8fa;border-radius:6px;padding:10px}
+.stat:first-child{border:0}.stat strong{font-size:26px;font-weight:650;line-height:1.25}.stat span{font-size:14px;color:var(--muted)}
+.workspace{display:grid;grid-template-columns:minmax(300px,30%) 1fr;gap:16px;margin:16px 0;align-items:start}
+.sub{padding:14px 18px;border-bottom:1px solid var(--border)}
+.tick,.choice{gap:7px;font-size:14px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--green);margin:0;min-height:0;flex:none;width:17px;height:17px;padding:0}
+#list{max-height:min(70vh,800px);overflow:auto;scrollbar-width:thin;padding:6px}
+#list h3{font-size:13px;color:var(--muted);font-weight:600;padding:7px 11px}
+.entry{width:100%;text-align:left;border:1px solid transparent;background:white;border-radius:6px;min-height:46px;padding:8px 10px;gap:7px;font-weight:500}
+.entry[aria-current=true],.entry[aria-current=true]:hover{background:var(--wash);border-color:#c2e6de;color:#005954;font-weight:700}
+.entry[aria-current=true]{box-shadow:inset 3px 0 #00766c}
+.entry b{font:600 12px Consolas,monospace;color:#496570;min-width:26px}
+.entry .name{flex:1}
+.entry .tag{font-size:12px;white-space:nowrap;flex:none}
+.editor{padding:22px 24px;scroll-margin:8px}
+#focusTitle{font-size:22px}
+.intro{margin:6px 0 16px}.eyebrow{color:var(--green);font-size:13px;letter-spacing:.05em;font-weight:700}
+.fields{display:grid;gap:14px;grid-template-columns:1fr minmax(160px,25%)}
+.field{display:grid;gap:5px;min-width:0}.field input,.field select{width:100%}
+.bar .field{display:flex;flex-wrap:wrap;align-items:center;max-width:100%}.bar .field select{width:auto}
+#detailBody .row a{font-size:13px}
+.formgroup{margin-top:16px;border-top:1px solid var(--border);padding-top:16px}
+.gridchecks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.choice{padding:11px;border:1px solid var(--border);border-radius:6px;background:#fbfcfd}
+.choice:has(input:checked){border-color:#a8d8cd;background:#f0faf7;color:#075e55}
+.notes{margin:10px 0;font-size:13px}.notes strong{color:var(--warn)}
+.nextline{border-top:1px solid var(--border);margin-top:18px;padding-top:14px}
+#readiness{font-size:14px;flex:1;min-width:140px}
+#next{color:var(--green)}
+.vent{background:#f3f8fa;border-radius:7px;padding:15px;margin-top:16px}
+.vent .field{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--border);padding:8px 0}
+.vent .field:last-child{padding-bottom:0}.vent .field select{width:auto;flex:none;font-size:14px}
+.vent .field span{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.vent .choice{font-weight:600;margin:10px 0}
+.sources{margin-bottom:30px}.sources p,details ul{margin-top:12px;line-height:1.7}.sources summary{font-weight:600}
+#refs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:16px 0;font-size:14px}#refs a{display:block}
+#version{border-top:1px solid var(--border);font-size:13px;padding-top:12px}
+dialog{border:1px solid var(--border);color:var(--ink);padding:22px;border-radius:10px;width:min(720px,94vw);max-width:94vw;max-height:92vh}
+dialog::backdrop{background:#112c3fc0}dialog p{margin-top:10px;color:var(--muted);font-size:14px}
+textarea{font:13px/1.6 Consolas,monospace;width:100%;resize:vertical;padding:12px;margin:12px 0}
+@media(max-width:1140px){
+.stat{flex-direction:column;gap:1px}.gridchecks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.editor,.strip,.sources{padding:16px}
+}
+@media(max-width:880px){
+.workspace{grid-template-columns:1fr}#list{max-height:246px}
+.stat{padding:0 12px}.width{width:96%}
+header .bar{gap:14px}.switch button{padding:6px 18px}
+}
+@media(max-width:640px){
+body{font-size:14px}.width{width:94%}.editor,.strip,.sources,dialog{padding:14px}
+#refs,.fields{grid-template-columns:minmax(0,1fr)}
+.buttons{width:100%;gap:6px;display:grid;grid-template-columns:1fr 1fr}
+.status{gap:4px}.stat{padding:0 4px;align-items:center;text-align:center}.stat strong{font-size:21px}
+.stat span{font-size:12px}.stat:first-child{padding-left:0}
+.strip .bar,.strip .row{gap:8px}.strip .row{width:100%}.switch{width:100%;margin-right:0}
+.switch button{flex:1}#phase,#filed{flex:1}.strip label{min-width:64px}
+button,input,select{padding:6px 8px}
+.gridchecks{grid-template-columns:minmax(0,1fr)}
+.vent{padding:10px}.vent .field{display:grid;grid-template-columns:1fr;gap:6px}.vent .field select{width:100%}#reviewedVent{font-size:12px}.nextline{align-items:stretch}
+#focusTitle{font-size:19px}#next{width:100%}#list{max-height:210px}.entry{font-size:14px}
+}
+@page{size:A4 landscape;margin:12mm}
+@media print{
+body{background:white;color:black;font:10pt/1.3 "Microsoft YaHei",sans-serif}header,main,dialog{display:none!important}
+#printout{display:block!important}#printout table{border-collapse:collapse;width:100%;margin:3mm 0;table-layout:fixed}
+#printout th:first-child{width:18%}#printout th:nth-child(2){width:9%}
+#printout .matrix th:nth-child(4){width:11%}
+#printout .matrix.underground th:nth-child(3){width:26%}
+#printout .matrix.open th:nth-child(3){width:38%}
+#printout .marking th:nth-child(3){width:29%}
+#printout .matrix td:nth-child(n+5),#printout .matrix th:nth-child(n+5){text-align:center}
+#printout td,#printout th{padding:1.75mm 1.25mm;border:1px solid #748596;text-align:left;overflow-wrap:anywhere;white-space:normal}
+#printout tr,#printout p{break-inside:avoid}#printout h2{font-size:14pt}#printout h3{break-after:avoid}
+#printout p{margin-top:2mm}#printout th{font-size:10pt}#printout section{break-before:page}
+}
+</style>
+</head>
+<body>
+<header><div class="width bar">
+<div class="brand"><svg viewBox="0 0 36 36" width="37" height="37" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
+<path d="M3 11 18 3l15 8-15 8Z" fill="#117773" stroke-width="1.75"/><path d="m3 18 15 8 15-8M3 25l15 8 15-8" stroke-width="2"/>
+</svg><div><small>矿山工作台　/　制图参考</small><h1>现状图清单</h1></div></div>
+<div class="row buttons">
+<button type="button" id="load">打开清单</button><input type="file" id="picker" accept=".json,application/json" hidden>
+<button type="button" id="save">保存清单</button><button type="button" id="print">打印</button><button type="button" class="primary" id="copy">给 AI 看缺项</button>
+</div></div></header>
+<main class="width">
+<div class="bar status"><span id="state">仅本页暂存 · 完整清单保存露天和地下两套记录</span><a href="#basis">查阅依据 ↓</a></div>
+<div id="alert" role="status" aria-live="polite"></div>
+<section class="strip">
+<div class="bar"><div class="row"><div class="switch" role="group" aria-label="选择清单">
+<button type="button" data-mine="open">露天</button><button type="button" data-mine="underground">地下</button></div>
+<label for="phase" id="phaseName">井巷作业</label><select id="phase"></select></div>
+<div class="row filing"><label for="filed">系统填报</label><select id="filed" aria-describedby="filingNote"></select></div>
+</div>
+<div id="timing"></div>
+<div id="counts" aria-live="polite"></div>
+</section>
+<div class="workspace">
+<nav aria-label="图件盘点">
+<div class="bar sub"><h2>图件分组</h2><label class="tick"><input type="checkbox" id="filter">只看待核</label></div>
+<div id="list"></div>
+</nav>
+<section class="editor" id="detail" aria-labelledby="focusTitle">
+<div id="detailBody"></div>
+<div class="bar nextline"><span id="readiness" role="status"></span><button type="button" id="next">下一待核项 →</button></div>
+</section>
+</div>
+<section class="sources" id="basis">
+<div class="bar"><h2>核对依据</h2><button type="button" id="guide">保存依据 JSON</button></div>
+<p id="scope"></p><p id="filingNote"></p>
+<div id="refs"></div>
+<details><summary>适用范围及记录方法</summary>
+<p id="scope2"></p>
+<ul id="cautions"></ul>
+<p>收图状态、核对项和组号是本工具的记录方式。图号或版本可写多张图的归档索引，更新日期可填本组所核资料中最早的更新日。补充说明可另存于项目档案。日期按本机日历检查，未核实的内容留在待核列表。</p>
+<p>当前页不自动保存，不会上传图纸或向外部 AI 发消息。完整 JSON 包含两套记录和隐藏的专项。每次更换项目请重新打开空白页或打开相应的完整清单。下载后请确认文件已保存。依据链接在新窗口打开。</p>
+</details><p id="version"></p>
+</section>
+</main>
+<div id="printout"></div>
+<dialog id="assistant" aria-labelledby="copyTitle"><h2 id="copyTitle">把当前清单交给 AI</h2>
+<p id="privacy"></p>
+<textarea rows="12" id="preview" aria-label="给 AI 的只读摘要" readonly spellcheck="false"></textarea>
+<div class="row"><button type="button" class="primary" id="clipboard">复制摘要</button><button type="button" id="download">保存摘要</button><button type="button" id="close">关闭</button></div>
+<p id="copyNote" role="status"></p></dialog>
+<noscript>请使用支持 JavaScript 的浏览器打开本地清单。</noscript>
+<script>'use strict'
+
+// Single model for the local HTML and the file-free Node CLI.
+function createRegister(basis) {
+  const version = 'mining-drawing-register/1'
+  const labels = {
+    mine: {open:'露天', underground:'地下'},
+    receipt: {pending:'未盘点', missing:'缺图', partial:'资料不全', collected:'已收齐'},
+    tunnel: {unknown:'地下井巷待核', yes:'有地下井巷作业', no:'无地下井巷作业'},
+    filing: {pending:'填报待核', issue:'需要补充', checked:'已核对填报记录'},
+    mark: {pending:'待核', issue:'有缺项', checked:'已核对'},
+    flag: {ref:'图号或版本', updated:'更新日期', future:'日期晚于今天', range:'本组覆盖范围',
+      matches:'现场一致性', history:'历次更新记录', paper:'纸质现状图',
+      signed:'主要负责人签字', reviewed:'人工复核记录', whole:'全矿实际风网',
+      stage:'核实建设阶段', vent:'复核通风标注', evidence:'核对依据'}
+  }
+  const {groups} = basis
+  const slots = (which, init) => Object.fromEntries(groups[which].map(g=>[g.id, init(g)]))
+  const flags = mine => mine === 'underground' ? ['range','matches','history','paper','signed'] : ['range','matches','history']
+  const partsFor=id=>groups[id.startsWith('O')?'open':'underground'].find(r=>r.id===id)?.parts||[]
+  function receiptOf(row) {
+    if(!row.parts) return row.receipt
+    const values=Object.values(row.parts)
+    if(values.every(v=>v==='collected')) return 'collected'
+    if(values.every(v=>v==='missing')) return 'missing'
+    return values.some(v=>v==='partial'||v==='missing')?'partial':'pending'
+  }
+  const sheet = (mine,g={}) => ({...(g.parts?
+    {parts:Object.fromEntries(g.parts.map(p=>[p.id,'pending']))}:{receipt:'pending'}), ref:'', updated:'', ...Object.fromEntries(flags(mine).map(f=>[f,false])), reviewed:false})
+  const vent = () => ({whole:false, items:slots('vent', ()=>'pending')})
+  const blank = () => ({
+    schema:version, basis:basis.revision, active:'open',
+    open:{filing:'pending', sheets:slots('open', g=>sheet('open',g)), tunnel:'unknown',
+      special:{...sheet('underground'), ...vent()}},
+    underground:{filing:'pending', sheets:slots('underground', g=>sheet('underground',g)), stage:'unknown',
+      marks:slots('marking', ()=>({status:'pending', evidence:''})), ventilation:vent()}
+  })
+  function today() {
+    const now=new Date()
+    return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+  }
+  function isDate(s) {
+    if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(s)) return false
+    const d=new Date(s+'T00:00:00Z')
+    return !isNaN(+d) && d.toISOString().slice(0,10)===s
+  }
+  function assert(ok, message) {
+    if(!ok) throw new Error(message)
+  }
+  function validate(state) {
+    // Exact members for every level. Never merge unknown objects into the model.
+    function walk(actual, pattern, k) {
+      const error='清单字段缺失或类型不符'
+      if (typeof pattern==='object') {
+        assert(actual && typeof actual==='object' && !Array.isArray(actual) &&
+          Object.getPrototypeOf(actual)===Object.prototype && Object.keys(actual).length===Object.keys(pattern).length,error)
+        for (const key of Object.keys(pattern)) {
+          assert(Object.hasOwn(actual,key),error)
+          walk(actual[key],pattern[key],key)
+        }
+        return
+      }
+      assert(typeof pattern===typeof actual,error)
+      if (typeof pattern==='boolean') return
+      if(k==='schema'||k==='basis') {
+        assert(pattern===actual,'清单格式或依据版本不匹配，请用原版本打开')
+      } else if(k==='ref'||k==='evidence') {
+        assert(actual.length<=96 && !/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069\uD800-\uDFFF]/u.test(actual),'备注需为单行文本，最长 96 个字符')
+      } else if(k==='updated') {
+        assert(!actual||isDate(actual),'更新日期无效')
+      } else if(k==='stage') {
+        assert(['unknown','build','production'].includes(actual),'无效的矿山阶段')
+      } else {
+        const list=/^[OU]\d{2}P\d$/.test(k)?labels.receipt:k==='active'?labels.mine:k==='status'||/^V\d{2}$/.test(k)?labels.mark:labels[k]
+        assert(list && Object.hasOwn(list,actual),'无效的核对状态')
+      }
+    }
+    walk(state,blank(),'')
+    return state
+  }
+  function decode(json) {
+    assert(typeof json==='string' && json.length<=65536,'清单超过 64 KiB')
+    let state
+    try {state=JSON.parse(json.replace(/^\uFEFF/,''))} catch {throw new Error('未能读取清单，请选择导出的完整 JSON')}
+    validate(state)
+    const count=s=>(s.match(/"(?:[^"\\]|\\.)*"\s*:/g)||[]).length
+    assert(count(json)===count(JSON.stringify(state)),'清单中出现重复字段')
+    return state
+  }
+  const fullId='U04'
+  const specialId='S01'
+  const isVent=id=>id===fullId||id===specialId
+  const record=(s,id)=>id===specialId?s.open.special:s[s.active].sheets[id]
+  const ventRecord=s=>s.active==='open'?s.open.special:s.underground.ventilation
+  const context=s=>basis.contexts[s.active==='open'?'open':s.underground.stage]
+  function view(s) {
+    const mine=s.active
+    const rows=groups[mine].slice()
+    if(mine==='underground') rows.push(...groups.marking)
+    if(mine==='open' && s.open.tunnel==='yes') rows.push({
+      id:specialId,name:'井巷通风专项',hint:'露天矿地下井巷工程另行核对通风要求、适用边界及更新周期。此项不计入九组。',refs:basis.ventRefs.open
+    })
+    return rows
+  }
+  function inspect(s,id,asOf=today()) {
+    const mine=s.active
+    if (id.startsWith('M')) {
+      const m=s.underground.marks[id]
+      const gaps=m.status==='checked'?[]:['mark.'+m.status]
+      if(!m.evidence.trim()) gaps.push('evidence')
+      return {id,status:m.status,gaps,reviewLogged:m.status==='checked',ready:gaps.length===0}
+    }
+    const obj=record(s,id)
+    const gaps=[]
+    const receipt=receiptOf(obj)
+    if(receipt!=='collected') gaps.push('receipt.'+receipt)
+    if(!obj.ref.trim()) gaps.push('ref')
+    if(!obj.updated) gaps.push('updated')
+    else if(!isDate(obj.updated)||obj.updated>asOf) gaps.push('future')
+    for(const f of flags(id===specialId?'underground':mine)) if(!obj[f]) gaps.push(f)
+    if(mine==='underground'&&s.underground.stage==='unknown') gaps.push('stage')
+    if(isVent(id)) {
+      const v=ventRecord(s)
+      if(!v.whole) gaps.push('whole')
+      if(!Object.values(v.items).every(val=>val==='checked')) gaps.push('vent')
+    }
+    if(!obj.reviewed) gaps.push('reviewed')
+    const components=partsFor(id).map(p=>({...p,status:obj.parts[p.id]}))
+    return {id,status:receipt,...(components.length?{components}:{}),gaps,reviewLogged:obj.reviewed,ready:gaps.length===0}
+  }
+  function describe(code) {
+    const [which, val]=code.split('.')
+    return val?labels[which][val]:labels.flag[code]
+  }
+  function change(s,id,key,value) {
+    const mine=s.active
+    const current=s[mine]
+    if (key==='active') {s.active=value;return}
+    if (key==='filing') {current.filing=value;return}
+    if (key==='tunnel') {
+      if(current.tunnel!==value) current.special.reviewed=false
+      current.tunnel=value
+      return
+    }
+    if (key==='stage') {
+      if(current.stage!==value) {
+        for (const obj of Object.values(current.sheets)) {obj.history=false;obj.reviewed=false}
+        current.filing='pending'
+      }
+      current.stage=value
+      return
+    }
+    if (id.startsWith('M')) {
+      const row=s.underground.marks[id]
+      if(key==='evidence' && row.evidence!==value && row.status==='checked') row.status='pending'
+      row[key]=value
+      return
+    }
+    const obj=record(s,id)
+    if (key==='whole'||key.startsWith('V')) {
+      const row=ventRecord(s)
+      if(key==='whole') row.whole=value
+      else row.items[key]=value
+      obj.reviewed=false
+      return
+    }
+    const isPart=obj.parts&&Object.hasOwn(obj.parts,key)
+    if((isPart?obj.parts[key]:obj[key])===value) return
+    if(isPart||['receipt','ref','updated'].includes(key)) {
+      for(const flag of flags(id===specialId?'underground':mine)) obj[flag]=false
+      if(isVent(id)) Object.assign(ventRecord(s),vent())
+      current.filing='pending'
+      // Diagram changes can affect the cross-drawing marking review.
+      if (mine==='underground') for(const m of Object.values(current.marks)) if(m.status==='checked') m.status='pending'
+    }
+    if(key!=='reviewed') obj.reviewed=false
+    if(isPart) obj.parts[key]=value
+    else obj[key]=value
+  }
+  function summary(s,asOf=today()) {
+    validate(s)
+    assert(isDate(asOf),'核对日格式无效')
+    const mine=s.active
+    const current=s[mine]
+    const mode=mine==='open'?'open':current.stage
+    const under=mine==='underground'
+    const ctx=context(s)
+    const withVent=under||current.tunnel==='yes'
+    const groupTotal=groups[mine].length
+    // Strict allowlist, no text from evidence, file paths, identifiers or entered dates.
+    const items=view(s).map(g=>{
+      const check=inspect(s,g.id,asOf)
+      const {ready,gaps,...fields}=check
+      const marking=g.id.startsWith('M')
+      const states=marking?['evidence']:['ref','updated',...flags(g.id===specialId?'underground':mine)]
+      const logged=Object.fromEntries(states.map(k=>[k,gaps.includes(k)?'unverified':
+        k==='updated'&&gaps.includes('future')?'dateToCheck':['ref','updated','evidence'].includes(k)?'entered':'checked']))
+      const toVerify=gaps.filter(k=>!k.includes('.')).map(describe)
+      return {...fields,reviewRecordComplete:ready,name:g.name,refs:g.refs,
+        recordScope:marking?'标注类':g.id===specialId?'专项':'组级',logged,toVerify}
+    })
+    const sheetGroups=items.slice(0,groupTotal)
+    const vent=ventRecord(s)
+    const checks=withVent?groups.vent.map(g=>({id:g.id,name:g.name,status:vent.items[g.id]})):[]
+    // Only an explicit 'missing' is a reported missing drawing. Never count empty form fields as missing.
+    const reportedMissing=[]
+    for(const item of items) {
+      const parts=item.components||[item]
+      for(const p of parts) if(p.status==='missing') reportedMissing.push({id:p.id,name:p.name,parent:item.id})
+    }
+    const outstanding=[]
+    if (under&&mode==='unknown') outstanding.push('阶段待核，暂不套用周期')
+    if (!under&&current.tunnel==='unknown') outstanding.push('确认有无地下井巷工程作业')
+    if (!under&&withVent) outstanding.push('单独核对井巷通风专项适用边界和更新周期')
+    if(current.filing!=='checked') outstanding.push(labels.filing[current.filing])
+    const refs=new Set(['GS',...ctx.refs,...basis.systemRefs,...items.flatMap(i=>i.refs)])
+    if(!under) refs.add('VS')
+    else refs.add('EX')
+    if(withVent) for(const k of basis.ventRefs[mine]) refs.add(k)
+    return {
+      schema:'mining-drawing-register-brief/1',basis:basis.revision,
+      task:'先列明确登记缺图的 reportedMissing。把资料不全、标注有缺项和未盘点分开。单列有待查证的记录，严禁把未核说成缺失、代填或作合规判定。',
+      evidencePolicy:'logged 仅表示填表记录。entered 仅有填写，值未共享。checked 为人工勾选。unverified 为未核，dateToCheck 需查日期。toVerify 不是缺失清单，不得将长度当成缺图数量。未勾签字只能说签字待核。组级索引、日期、纸图和签字不对应具体分项，分项仅登记收图状态。',
+      scope:labels.mine[mine],mine,stage:under?mode:null,tunnel:under?null:current.tunnel,
+      timing:ctx.timing,cadenceMonths:ctx.cadenceMonths,
+      counts:{groups:groupTotal,collected:sheetGroups.filter(r=>r.status==='collected').length,
+        reviewed:sheetGroups.filter(r=>r.reviewRecordComplete).length,missing:sheetGroups.filter(r=>r.status==='missing').length,
+        partial:sheetGroups.filter(r=>r.status==='partial').length,unexamined:sheetGroups.filter(r=>r.status==='pending').length,
+        markings:under?groups.marking.length:0,markingsReviewed:items.filter(r=>r.id.startsWith('M')&&r.reviewRecordComplete).length},
+      filing:current.filing,reportedMissing,outstanding,partPolicy:basis.partPolicy,items,
+      ventilation:withVent?{parent:under?fullId:specialId,whole:vent.whole,checks,...(!under?{timingNote:basis.timingNote}:{}),refs:basis.ventRefs[mine],scope:basis.ventScope}:null,
+      interpretation:'状态 pending / missing / partial / collected 依次为未盘点、缺图、资料不全、已收齐。counts.reviewed 只计人工勾选且检查字段齐备的图件组。reviewRecordComplete 只表示该行核对记录齐全。标注、专项及填报分别记录。标注和填报用 pending 待核、issue 有缺项、checked 人工已核。数量按组统计，reportedMissing 按明细列示，二者不可相加。采信前需查原始资料。',
+      cautions:basis.cautions.filter((_,i)=>i!==3||under),
+      limits:basis.limits,
+      sources:Object.fromEntries([...refs].map(k=>[k,basis.sources[k]]))
+    }
+  }
+  return {basis,labels,blank,receiptOf,partsFor,validate,decode,today,flags,context,record,ventRecord,isVent,view,inspect,describe,change,summary}
+}
+if(typeof module==='object'&&module.exports) module.exports=createRegister
+
+'use strict'
+
+function start(app) {
+  const {basis,labels,blank,decode,validate,context,record,ventRecord,isVent,view,inspect,describe,change,summary}=app
+  const $=id=>document.getElementById(id)
+  function element(tag,cls='',content='') {
+    const el=document.createElement(tag)
+    if(cls) el.className=cls
+    el.textContent=content
+    return el
+  }
+  function link(key,detail=false) {
+    const item=basis.sources[key]
+    const a=element('a','',item.code+' '+item.clause+(detail?'　'+item.title:''))
+    a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';a.title=item.title
+    return a
+  }
+  function options(el,list,value) {
+    el.replaceChildren(...Object.entries(list).map(([key,label])=>new Option(label,key)))
+    el.value=value
+  }
+  function field(key,label,value,choices,hint) {
+    const box=element('div','field')
+    const cap=element('label','',label)
+    const input=element(choices?'select':'input')
+    if(hint) cap.append(element('span','',hint))
+    input.id='edit-'+key;cap.htmlFor=input.id;input.dataset.key=key
+    if(choices) options(input,choices,value)
+    else {
+      input.type=key==='updated'?'date':'text'
+      input.autocomplete='off';input.spellcheck=false;input.maxLength=96
+      if(key==='updated') {input.min='1000-01-01';input.max=app.today()}
+      else input.placeholder=key==='ref'?'图号 / 版本 / 图册索引':'核对图号、位置或记录索引'
+      input.value=value
+    }
+    box.append(cap,input)
+    return box
+  }
+  function choice(key,label,checked) {
+    const cap=element('label','choice')
+    const input=element('input')
+    input.id='edit-'+key;input.type='checkbox';input.checked=checked;input.dataset.key=key
+    cap.append(input,element('span','',label))
+    return cap
+  }
+  let state=blank(), selected='O01', dirty=false, generation=0, readNumber=0
+  const current=()=>state[state.active]
+  function announce(msg='') {$('alert').textContent=msg}
+  function markDirty(value=true,note) {
+    dirty=value;generation++
+    $('state').classList.toggle('dirty',value)
+    $('state').textContent=(note||'已修改，尚未保存')+' · 保存清单会包含露天和地下两套本机记录'
+  }
+  function header() {
+    document.querySelectorAll('[data-mine]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mine===state.active)))
+    const under=state.active==='underground'
+    $('phaseName').textContent=under?'矿山阶段':'井巷作业'
+    options($('phase'),under?Object.fromEntries(['unknown','build','production'].map(k=>[k,basis.contexts[k].label])):labels.tunnel,
+      under?current().stage:current().tunnel)
+    options($('filed'),labels.filing,current().filing)
+    $('timing').replaceChildren(document.createTextNode(context(state).timing+' '))
+    if(!under) {
+      const tip=current().tunnel==='unknown'?'请核实是否有地下井巷作业。':
+        current().tunnel==='yes'?'已加通风专项，适用阶段和周期需另核。':''
+      if(tip) $('timing').append(element('span','warn',tip+' '))
+    }
+    $('timing').append(...context(state).refs.filter(k=>['OP','UG','IS'].includes(k)).map(k=>{
+      return link(k)
+    }))
+  }
+  const statTypes=['all','pending','short','collected','reviewed']
+  function stats() {
+    const rows=basis.groups[state.active].map(g=>inspect(state,g.id))
+    const count=key=>rows.filter(r=>r.status===key).length
+    const counts=[
+      ['图件组',rows.length,''],['未盘点',count('pending'),''],['缺图或不全',count('missing')+count('partial'),'warn'],
+      ['已收齐',count('collected'),''],['复核已记',rows.filter(r=>r.ready).length,'ok']]
+    const last=document.activeElement?.dataset?.stat
+    $('counts').replaceChildren(...counts.map(([key,num,tone],i)=>{
+      const stat=element('button','stat')
+      stat.type='button';stat.dataset.stat=statTypes[i]
+      stat.disabled=num===0
+      stat.title=i?'定位下一组 · '+key:'回到首组'
+      stat.setAttribute('aria-label',key+' '+num+' 组，'+stat.title)
+      stat.append(element('strong',tone,num),element('span','',key))
+      return stat
+    }))
+    if(last) document.querySelector('[data-stat="'+last+'"]')?.focus({preventScroll:true})
+  }
+  $('counts').onclick=e=>{
+    const button=e.target.closest('[data-stat]')
+    if(!button) return
+    const type=button.dataset.stat
+    const rows=basis.groups[state.active]
+    const idx=rows.findIndex(r=>r.id===selected)
+    const order=rows.slice(idx+1).concat(rows.slice(0,idx+1))
+    const found=type==='all'?rows[0]:order.find(g=>{
+      const r=inspect(state,g.id)
+      return type==='reviewed'?r.ready:type==='short'?['missing','partial'].includes(r.status):r.status===type
+    })
+    if(found) {
+      $('filter').checked=false
+      choose(found.id,true)
+    }
+  }
+  function list(scroll=false) {
+    const box=$('list')
+    const prev=box.scrollTop
+    box.replaceChildren()
+    let last='',sel
+    const rows=view(state)
+    for(const item of rows) {
+      const id=item.id, kind=id[0], mark=kind==='M'
+      const r=inspect(state,id)
+      if($('filter').checked && r.ready && selected!==id) continue
+      if(kind!==last) {
+        const noted=mark?basis.groups.marking.filter(g=>inspect(state,g.id).ready).length:0
+        const title=mark?'图上标注 · 已核 '+noted+' / 6':kind==='S'?'通风专项 · 另核':'目录 · '+basis.groups[state.active].length+' 组'
+        box.append(element('h3','',title));last=kind
+      }
+      const b=element('button','entry')
+      b.type='button';b.dataset.id=id;b.setAttribute('aria-current',String(id===selected))
+      const problem=['issue','missing','partial'].includes(r.status)
+      const label=r.ready?(mark?'已核对':'复核已记'):mark&&r.status==='checked'?'缺依据':
+        r.status==='collected'?'收齐待核':labels[mark?'mark':'receipt'][r.status]
+      b.append(element('b','',id),element('span','name',item.name),element('span','tag'+(r.ready?' ok':problem?' warn':''),label))
+      if(selected===id) sel=b
+      box.append(b)
+    }
+    if(sel && scroll) box.scrollTop=sel.offsetTop-box.firstElementChild.offsetTop-box.clientHeight/2+sel.offsetHeight
+    else box.scrollTop=prev
+  }
+  function choose(id,move=false) {
+    selected=id;announce()
+    if(!view(state).some(g=>g.id===selected)) selected=view(state)[0].id
+    list(move);detail();update()
+    if(move) {
+      $('focusTitle').focus({preventScroll:true})
+      if(innerWidth<=880||$('detail').getBoundingClientRect().top<0) $('detail').scrollIntoView({block:'start'})
+    }
+  }
+  function detail() {
+    const box=$('detailBody')
+    const id=selected, group=view(state).find(g=>g.id===id)
+    const mark=id.startsWith('M'),special=id==='S01'
+    const top=element('div','bar')
+    const refs=element('div','row')
+    refs.append(...group.refs.map(k=>link(k)))
+    top.append(element('span','eyebrow',labels.mine[state.active]+'　/　'+id+'　'+(mark?'图上标注':special?'专项':'图件组')),refs)
+    const title=element('h2','',group.name)
+    title.id='focusTitle';title.tabIndex=-1
+    box.replaceChildren(top,title,element('p','intro',group.hint))
+    if(mark) {
+      const m=current().marks[id]
+      box.append(field('evidence','核对依据',m.evidence),element('p','notes','标注可以分布在多张图上。改动图件收图状态、版本或日期后，需重新复核标注。'),
+        field('status','标注状态',m.status,labels.mark))
+      return
+    }
+    const row=record(state,id)
+    const receipt=element('div','bar')
+    if(group.parts) {
+      const total=element('span','tag');total.id='partTotal'
+      const parts=element('div','gridchecks parts')
+      for(const p of group.parts) parts.append(field(p.id,p.name,row.parts[p.id],labels.receipt))
+      receipt.append(element('h3','','分项收图'),total)
+      box.append(receipt,parts,element('p','notes',basis.partPolicy+' 以下复核按整组登记，分项只记录收图状态。'))
+    } else {
+      receipt.append(field('receipt','收图状态',row.receipt,labels.receipt))
+      box.append(receipt)
+    }
+    const fields=element('div','fields')
+    fields.append(field('ref','图号 / 版本',row.ref),field('updated','图纸更新日期',row.updated))
+    box.append(element('p','notes','更换收图状态、图号或日期会重置本组复核、相关标注及填报状态。图号可填多张图的归档索引。未勾选的证据按待核处理。'),fields)
+    const checks=element('div','formgroup'),grid=element('div','gridchecks')
+    for(const key of app.flags(special?'underground':state.active)) grid.append(choice(key,labels.flag[key],row[key]))
+    checks.append(element('h3','','逐项确认'),grid)
+    box.append(checks)
+    if(isVent(id)) {
+      const v=ventRecord(state)
+      const fold=element('div','vent')
+      const review=element('span','tag');review.id='reviewedVent'
+      fold.append(element('h3','','通风图核对 · 5 项标注'),element('p','notes',special?
+        '先核 KA 30 适用范围及全矿图要求，再分项核对。请另查阶段、周期及签字依据。':
+        '只看局部风网无法确认全矿范围和现场一致性。'),
+        choice('whole','已核对全矿实际风网',v.whole))
+      fold.querySelector('h3').append('　',review)
+      for(const g of basis.groups.vent) fold.append(field(g.id,g.name,v.items[g.id],labels.mark,g.hint))
+      box.append(fold)
+    }
+    const end=element('div','formgroup')
+    end.append(choice('reviewed','已人工复核本组记录',row.reviewed))
+    box.append(end)
+  }
+  function update() {
+    const check=inspect(state,selected)
+    const others=view(state).filter(g=>g.id!==selected && !inspect(state,g.id).ready)
+    $('next').disabled=others.length===0
+    const missing=check.gaps.filter(k=>k!=='reviewed')
+    if($('partTotal')) {
+      $('partTotal').textContent='本组 · '+labels.receipt[check.status]
+      $('partTotal').className='tag '+(check.status==='collected'?'ok':check.status==='pending'?'':'warn')
+    }
+    if(isVent(selected)) {
+      const values=Object.values(ventRecord(state).items)
+      const count=v=>values.filter(x=>x===v).length
+      $('reviewedVent').textContent='已核 '+count('checked')+' · 缺项 '+count('issue')+' · 待核 '+count('pending')
+      $('reviewedVent').className='tag '+(count('issue')?'warn':count('checked')===5?'ok':'')
+    }
+    const confirm=$('edit-reviewed')
+    if(confirm) confirm.disabled=missing.length>0&&!confirm.checked
+    const label=check.ready?'已记复核，仍需以原件为准':missing.length?
+      '待确认 · '+missing.map(describe).join('、'):'请核实后勾选人工复核'
+    $('readiness').className=check.ready?'ok':'warn'
+    $('readiness').textContent=label
+    $('filed').value=current().filing
+    stats()
+  }
+  function repaint() {
+    header();list();detail();update()
+  }
+  function syncFields(from) {
+    const row=selected.startsWith('M')?current().marks[selected]:record(state,selected)
+    for(const node of $('detailBody').querySelectorAll('[data-key]')) {
+      const key=node.dataset.key
+      const val=key==='whole'?ventRecord(state).whole:key.startsWith('V')?ventRecord(state).items[key]:row.parts?.[key]??row[key]
+      if(node!==from) {
+        if(node.type==='checkbox') node.checked=val
+        else if(node.value!==val) node.value=val
+      }
+    }
+  }
+  $('detailBody').addEventListener('input',e=>{
+    const input=e.target,key=input.dataset.key
+    if(!key) return
+    const val=input.type==='checkbox'?input.checked:input.value
+    const copy=structuredClone(state)
+    change(copy,selected,key,val)
+    try {validate(copy)} catch(err) {syncFields();announce(err.message);return}
+    state=copy;syncFields(input);announce();markDirty();list();update()
+  })
+  for(const b of document.querySelectorAll('[data-mine]')) b.addEventListener('click',()=>{
+    if(state.active===b.dataset.mine) return
+    change(state,selected,'active',b.dataset.mine)
+    $('filter').checked=false
+    markDirty();header();choose(view(state)[0].id);$('list').scrollTop=0
+  })
+  $('phase').onchange=()=>{
+    const under=state.active==='underground'
+    change(state,selected,under?'stage':'tunnel',$('phase').value)
+    markDirty();header();choose(under?selected:current().tunnel==='yes'?'S01':selected)
+    if(under) announce('已切换阶段。请重新核对各组更新记录、人工复核及填报状态。')
+    else if(current().tunnel==='yes') list(true)
+    else announce('专项原记录保留在完整清单中，当前摘要和打印不含隐藏专项。')
+  }
+  $('filed').onchange=()=>{
+    change(state,selected,'filing',$('filed').value)
+    markDirty();announce('填报状态只作登记，不会联网报送。')
+  }
+  $('list').onclick=e=>{
+    const b=e.target.closest('[data-id]')
+    if(b) choose(b.dataset.id,true)
+  }
+  $('next').onclick=()=>{
+    const rows=view(state),idx=rows.findIndex(g=>g.id===selected)
+    const next=rows.slice(idx+1).concat(rows.slice(0,idx)).find(g=>!inspect(state,g.id).ready)
+    if(next) choose(next.id,true)
+  }
+  $('filter').onchange=()=>{
+    if($('filter').checked&&inspect(state,selected).ready) {
+      const next=view(state).find(g=>!inspect(state,g.id).ready)
+      if (next) choose(next.id)
+      else announce('全部分组记录已填，仅保留当前项。仍需核实依据、原件及填报状态。')
+    } else announce()
+    list(true)
+  }
+  function json(value) {return JSON.stringify(value,null,2)+'\n'}
+  function download(name,text) {
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json;charset=utf-8'}))
+    const a=element('a')
+    a.href=url;a.download=name+'.json'
+    document.body.append(a);a.click();a.remove()
+    setTimeout(()=>URL.revokeObjectURL(url),30000)
+  }
+  $('guide').onclick=()=>download('现状图清单-依据',json(basis))
+  $('save').onclick=()=>{
+    try {
+      download('现状图清单-本机记录-'+app.today(),json(validate(state)))
+      markDirty(false,'已发起下载，请确认文件已保存')
+      announce('完整清单含两套记录、图号及核对依据。请留在本机。分享请用「给 AI 看缺项」。')
+    } catch(e) {announce(e.message)}
+  }
+  $('load').onclick=()=>$('picker').click()
+  $('picker').onchange=async e=>{
+    const file=e.target.files[0],before=generation,num=++readNumber
+    e.target.value=''
+    if(!file) return
+    try {
+      if(file.size>65536) throw Error('文件超过 64 KiB')
+      const data=await file.arrayBuffer()
+      let raw
+      try {raw=new TextDecoder('utf-8',{fatal:true}).decode(data)}
+      catch {throw Error('清单需要 UTF-8 编码')}
+      const next=decode(raw)
+      if(num!==readNumber||before!==generation) throw Error('读取期间记录已变化，请重新选择清单')
+      if(dirty&&!window.confirm('当前两套记录有未保存内容。打开这份清单会全部替换，是否继续？')) return
+      state=next;selected=view(state)[0].id
+      $('filter').checked=false
+      markDirty(false,'已打开完整清单')
+      repaint();$('list').scrollTop=0
+      announce('已读取两套记录，需自行核实版本、日期和签字。')
+    } catch(err) {announce('打开失败，记录未变。'+err.message)}
+  }
+  window.addEventListener('beforeunload',e=>{
+    if(dirty){e.preventDefault();e.returnValue=true}
+  })
+  $('copy').onclick=()=>{
+    $('privacy').textContent='只分享当前'+labels.mine[state.active]+'清单的分组、状态、缺项和依据。不含手填图号、日期、索引或另一套记录。缺项也可能敏感，请审阅后自行分享。'
+    $('preview').value=json(summary(state))
+    $('copyNote').textContent='摘要不能作为完整清单导入，也不会自动发送。'
+    $('assistant').showModal()
+  }
+  $('close').onclick=()=>$('assistant').close()
+  $('download').onclick=()=>download('现状图缺项-'+labels.mine[state.active]+'-AI摘要',$('preview').value)
+  $('clipboard').onclick=async()=>{
+    const field=$('preview')
+    try {await navigator.clipboard.writeText(field.value);$('copyNote').textContent='摘要已复制。'}
+    catch {
+      field.focus();field.select()
+      $('copyNote').textContent='已选中摘要，按 Ctrl+C 复制，或保存摘要文件。'
+    }
+  }
+  $('scope').textContent=basis.scope
+  $('scope2').textContent=basis.ventScope+basis.timingNote+basis.partPolicy
+  $('filingNote').textContent=basis.filing
+  $('refs').append(...Object.keys(basis.sources).map(key=>link(key,true)))
+  $('cautions').append(...basis.cautions.map(t=>element('li','',t)))
+  $('version').textContent='索引 '+basis.revision+'　'+basis.limits
+  function printRows(root,headings,rows,cls) {
+    const table=element('table',cls)
+    const head=table.createTHead().insertRow()
+    for(const text of headings) head.append(element('th','',text))
+    const body=table.createTBody()
+    for(const row of rows) {
+      const tr=body.insertRow()
+      for(const text of row) tr.insertCell().textContent=text||'—'
+    }
+    root.append(table)
+  }
+  function printPage() {
+    const root=$('printout')
+    const brief=summary(state),under=state.active==='underground'
+    const phase=under?context(state).label:labels.tunnel[current().tunnel]
+    const title=brief.scope+'现状图清单 · '+phase+'　'+app.today()
+    root.replaceChildren(element('h2','',title),
+      element('p','',brief.timing+'　系统填报 · '+labels.filing[brief.filing]),
+      element('p','','内部记录，含手填凭据。图件 '+brief.counts.groups+' 组，收齐 '+brief.counts.collected+' 组，复核已记 '+brief.counts.reviewed+' 组。组数不代表张数。'))
+    function printSheets(target,rows,mode) {
+      const flagLabels={range:'范围',matches:'现场',history:'更新',paper:'纸图',signed:'签字'}
+      const flags=app.flags(mode)
+      printRows(target,['图件组','收图','图号 / 版本','更新日期',...flags.map(k=>flagLabels[k]),'复核'],rows.map(item=>{
+        const row=record(state,item.id)
+        return [item.id+' '+item.name,labels.receipt[item.status],row.ref.trim(),row.updated+(item.logged.updated==='dateToCheck'?' 待核':''),
+          ...flags.map(k=>row[k]?'已核':'待核'),item.reviewRecordComplete?'已记':'待核']
+      }),'matrix '+mode)
+    }
+    printSheets(root,brief.items.slice(0,brief.counts.groups),state.active)
+    root.append(element('p','','范围指本组覆盖，现场指图件与实况一致，更新指历次更新记录。'+
+      (under?'纸图指纸质现状图，签字指主要负责人签字。通风标注另列。':'')+'复核已记仅表示本组复核记录填写完整。'))
+    root.append(element('p','','本页依据　'+context(state).refs.map(k=>basis.sources[k].code+' '+basis.sources[k].clause).join('　')))
+    for(const item of brief.items.filter(i=>i.components)) {
+      root.append(element('p','',item.id+' 分项　'+item.components.map(p=>p.name+'（'+labels.receipt[p.status]+'）').join('　')))
+    }
+    const extra=brief.items.slice(brief.counts.groups)
+    if(extra.length) {
+      const section=element('section')
+      root.append(section)
+      section.append(element('h2','',title+'　/　'+(under?'图上标注及通风专项':'井巷通风专项')))
+      if(under) {
+        printRows(section,['标注类别','状态','核对依据','核对内容'],extra.map(item=>{
+          const m=state.underground.marks[item.id]
+          return [item.id+' '+item.name,labels.mark[item.status],m.evidence.trim()||'待补依据',basis.groups.marking.find(g=>g.id===item.id).hint]
+        }),'marking')
+      } else printSheets(section,extra,'underground')
+    }
+    if(brief.ventilation) {
+      const v=brief.ventilation
+      root.append(element('h3','',v.parent+' 全矿风网 · '+(v.whole?'已勾选核对':'仍待核')),
+        element('p','',v.checks.map(c=>c.name+'（'+labels.mark[c.status]+'）').join('　')),
+        element('p','',basis.ventScope))
+    }
+    root.append(element('p','','分组依据　'+Object.values(brief.sources).map(s=>s.code+' '+s.clause).join('　')),
+      element('p','','索引 '+basis.revision+'　'+basis.limits))
+  }
+  window.addEventListener('beforeprint',printPage)
+  window.addEventListener('afterprint',()=>$('printout').replaceChildren())
+  $('print').onclick=()=>window.print()
+  repaint()
+}
+
+start(createRegister({"schema":"mining-drawing-register-basis/1","revision":"2027.01.01.1","name":"金属非金属矿山现状图核对索引","asOf":"2027-01-01","scope":"限金属非金属矿山。GB 16423 第 1 章排除煤系金属非金属矿、河砂或海砂开采和液气态矿藏。通风规范的适用范围单独核对。","limits":"本索引归纳核图问题。组号和提示由工作台编排，组数不等于文件数。需结合现行正式文本、所在地要求、项目阶段和现场记录。不能代签、代报或自动认定合规及重大事故隐患。","sources":{"OP":{"code":"GB 16423-2020","clause":"4.1.9","title":"露天图件，正文第 3–4 页","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=7"},"UG":{"code":"GB 16423-2020","clause":"4.1.10","title":"地下图件及图上标注，正文第 4 页","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=8"},"FV":{"code":"GB 16423-2020","clause":"6.6.2.1","title":"地下通风图要素，正文第 45 页","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=49"},"VS":{"code":"KA 30-2026","clause":"1","title":"通风专项适用范围，正文第 1 页","url":"https://hbba.sacinfo.org.cn/portal/download/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6#page=5"},"VA":{"code":"KA 30-2026","clause":"7.4","title":"全矿风网及更新，正文第 13 页","url":"https://hbba.sacinfo.org.cn/portal/download/11be8635d6cd3d4eef24220d7863c468d5a0263f95dd8c5ff7bf2b20a7bc2bf6#page=17"},"PP":{"code":"矿安〔2022〕4号","clause":"（十四）","title":"地下纸图及主要负责人签认","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202202/t20220216_408015.shtml"},"FR":{"code":"矿安〔2022〕88号","clause":"一（四）1","title":"地下目录保管及更新","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202207/t20220721_418764.shtml"},"EX":{"code":"矿安〔2022〕88号解读","clause":"一（四）1","title":"官方解读，PDF 第 4–5 页","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202301/P020230113737641801078.pdf#page=5"},"IS":{"code":"矿安〔2026〕77号","clause":"（八）","title":"定期更新及信息系统填报","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/tzgg/202606/t20260623_608824.shtml"},"GS":{"code":"GB 16423-2020","clause":"1","title":"规程范围，正文第 1 页","url":"https://www.chinamine-safety.gov.cn/zfxxgk/fdzdgknr/zcfg/hybz_01/fmks/202012/P020201223408397922917.pdf#page=5"}},"contexts":{"open":{"refs":["OP","IS"],"label":"露天","timing":"随现场变化及时修图，定期复查。露天图件更新周期需按适用规定核定。","cadenceMonths":null},"unknown":{"refs":["UG","FR","PP","IS","VA"],"label":"阶段待核","timing":"现场变化要及时改图。先核实阶段，再查周期、纸图和主要负责人签字。","cadenceMonths":null},"build":{"refs":["UG","FR","PP","IS","VA"],"label":"基建","timing":"至少每月更新一次。变化时及时修订，另核纸质现状图及主要负责人签字。","cadenceMonths":1},"production":{"refs":["UG","FR","PP","IS","VA"],"label":"生产","timing":"至少每 3 个月更新一次。变化时及时修订，另核纸质现状图及主要负责人签字。","cadenceMonths":3}},"filing":"另核国家矿山安全生产综合信息系统内图纸的填报和更新情况，按适用范围核对。保存清单不会提交数据。","ventScope":"KA 30 适用于金属非金属地下矿山，也覆盖露天矿地下井巷工程作业。含伴生氡及其子体的地下矿山。放射性矿、煤矿、煤系硫铁矿、其他与煤共生矿藏及液气态开采不在其范围内。露天有地下井巷时，应另核专项边界、阶段、签字和周期。","cautions":["不以一个图号代表一整组图件，不以文件名自动确认图种。","局部风网、教学图、试算结果均不能证明全矿风网与现场一致。","更新日期只作记录。查阅历次更新记录，不能靠一个日期推定周期符合。","地下目录按全部十组盘点。基建示例列项不能用来缩减目录。"],"groups":{"open":[{"id":"O01","name":"地形地质底图","hint":"查看矿区地形和地质内容是否齐全，确认测绘基准及资料时点。","refs":["OP"]},{"id":"O02","name":"年末采剥情况","hint":"核定年份和采剥工程实绩，计划图单独归档。","refs":["OP"]},{"id":"O03","name":"采场边坡","hint":"对照边坡工程平面与各剖面，核对剖切位置、方向和高程。","refs":["OP"],"parts":[{"id":"O03P1","name":"边坡平面"},{"id":"O03P2","name":"边坡剖面"}]},{"id":"O04","name":"采场最终境界","hint":"区分最终境界与当前采场边界，确认采用的设计版本。","refs":["OP"]},{"id":"O05","name":"排土场年末情况","hint":"逐场查对年度实测范围，确认资料年份。","refs":["OP"]},{"id":"O06","name":"排土场工程","hint":"同时查平面和剖面，核对场地、分期及剖面编号。","refs":["OP"],"parts":[{"id":"O06P1","name":"排土场平面"},{"id":"O06P2","name":"排土场剖面"}]},{"id":"O07","name":"供配电","hint":"逐段核对矿区电源、输配路径和现场设备。","refs":["OP"]},{"id":"O08","name":"采空区投影对照","hint":"将井下采空区与露天矿平面放在同一基准比对。无相关工程时记录待核依据。","refs":["OP"]},{"id":"O09","name":"防排水","hint":"比对防水设施和排水系统的现场布置、去向及更新记录。","refs":["OP"]}],"underground":[{"id":"U01","name":"地形地质及水文地质","hint":"兼查矿区地形地质、水文地质资料，确认平面及剖面覆盖。","refs":["UG"],"parts":[{"id":"U01P1","name":"地形地质"},{"id":"U01P2","name":"水文地质平面"},{"id":"U01P3","name":"水文地质剖面"}]},{"id":"U02","name":"开拓系统","hint":"追查井巷开拓路径和各中段联系，核对实际贯通状况。","refs":["UG"]},{"id":"U03","name":"中段平面","hint":"逐中段核查实测范围和标高，留意缺少的中段。","refs":["UG"]},{"id":"U04","name":"全矿通风系统","hint":"需能反映井下实际通风网络。另核下方五项标注。局部风网不能替代。","refs":["UG","FV","VA"]},{"id":"U05","name":"井上下对照","hint":"将地面对象与井下工程放在同一空间基准核对。","refs":["UG"]},{"id":"U06","name":"压风、供水、排水","hint":"三套系统分别清点，可对应多份图。缺一套时保留缺项。","refs":["UG"],"parts":[{"id":"U06P1","name":"压风系统"},{"id":"U06P2","name":"供水系统"},{"id":"U06P3","name":"排水系统"}]},{"id":"U07","name":"通信网络","hint":"按实际通信系统复查覆盖和设备定位。","refs":["UG"]},{"id":"U08","name":"供配电","hint":"核对供电来源、配电关系及现场变更记录。","refs":["UG"]},{"id":"U09","name":"井下避灾路线","hint":"按实际可通行情况查看撤离路径及出口。","refs":["UG"]},{"id":"U10","name":"邻区空间关系","hint":"查对本矿与相邻采区或其他矿山的位置关系和所据资料。","refs":["UG"]}],"marking":[{"id":"M01","name":"巷道标注","hint":"区分已掘、拟掘，核查定位、名称和规格。","refs":["UG"]},{"id":"M02","name":"采空、废弃及计划区域","hint":"核对采空区、充填区、废弃井巷与计划采场的名称、尺寸及定位。","refs":["UG"]},{"id":"M03","name":"主要设备设施","hint":"查图上通风、防尘、防火、防水和排水等设施设备的位置。","refs":["UG"]},{"id":"M04","name":"风向与疏散","hint":"检查风向箭头、人员撤离路线和安全出口的标示。","refs":["UG"]},{"id":"M05","name":"通信设备","hint":"查井下通信装置的具体位置。","refs":["UG"]},{"id":"M06","name":"处置记录及塌陷","hint":"查采空区和废弃井巷怎样处理、当前进度与现状，并定位地表塌陷区域。","refs":["UG"]}],"vent":[{"id":"V01","name":"通风设备","hint":"按现场设备表核对图上标示。","refs":["VA"]},{"id":"V02","name":"风量","hint":"查风量数值、单位和数据来源，区分实测与试算。","refs":["VA"]},{"id":"V03","name":"风流方向","hint":"核对箭头与实际风流。","refs":["VA"]},{"id":"V04","name":"通风构筑物","hint":"核查风门等设施及图例，区分实际类型。","refs":["VA"]},{"id":"V05","name":"隔离区域","hint":"核对与通风系统隔离的范围及现场变化。","refs":["VA"]}]},"ventRefs":{"underground":["FV","VA","VS"],"open":["VS","VA"]},"systemRefs":["IS"],"partPolicy":"分项用于盘点资料，同一份文件可能含多项。分项全部收齐时整组才记收齐。全部缺图记缺图，部分缺失或任一不全记资料不全，其余有未盘点的组保留未盘点。","timingNote":"露天作业另核地下井巷。露天井巷专项的纸图和签字栏用于复核适用要求，不将地下十组目录和更新周期自动套用于整个露天矿。"}))
+</script>
+</body>
+</html>

@@ -9,6 +9,11 @@
 - [规则原始索引](skills/mining-cad/scripts/cad_standards.json) 收录标准编号、适用范围、核对深度、条款摘要和资料链接。
 - [制图核对指南](docs/drawing-review.md) 说明工作台交互、专业限制和工具参数。
 
+## 现状图盘点
+
+- [现状图依据](reference/register/basis.json)按金属非金属露天和地下矿山分组，列出图上标注、全矿通风图要素和阶段提示。用 refs 到 sources 核条款，与样式目录的图号分开。
+- [清单用法](reference/register/README.md)说明离线网页及字段。接收[虚构摘要](reference/register/example-brief.json)这类格式时，先查 reportedMissing。未勾选只能表述为待核，不可推定漏签或缺图。组级记录不能推断单张图的签认。不要把局部 UG-04 算作全矿系统图。
+
 ## 按需读取
 
 - [局部通风图](reference/ai/rules/UG-04.json) 搭配[图例结构](reference/ai/schemas/UG-04-legend.schema.json)和[风门示例](reference/ai/presets/UG-04-legend.json)。

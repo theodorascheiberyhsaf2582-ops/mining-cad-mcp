@@ -1,0 +1,277 @@
+{
+  "schema": "mining-drawing-register/1",
+  "basis": "2027.01.01.1",
+  "active": "underground",
+  "open": {
+    "filing": "pending",
+    "sheets": {
+      "O01": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O02": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O03": {
+        "parts": {
+          "O03P1": "pending",
+          "O03P2": "pending"
+        },
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O04": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O05": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O06": {
+        "parts": {
+          "O06P1": "pending",
+          "O06P2": "pending"
+        },
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O07": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O08": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      },
+      "O09": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "reviewed": false
+      }
+    },
+    "tunnel": "unknown",
+    "special": {
+      "receipt": "pending",
+      "ref": "",
+      "updated": "",
+      "range": false,
+      "matches": false,
+      "history": false,
+      "paper": false,
+      "signed": false,
+      "reviewed": false,
+      "whole": false,
+      "items": {
+        "V01": "pending",
+        "V02": "pending",
+        "V03": "pending",
+        "V04": "pending",
+        "V05": "pending"
+      }
+    }
+  },
+  "underground": {
+    "filing": "pending",
+    "sheets": {
+      "U01": {
+        "parts": {
+          "U01P1": "pending",
+          "U01P2": "pending",
+          "U01P3": "pending"
+        },
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U02": {
+        "receipt": "missing",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U03": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U04": {
+        "receipt": "partial",
+        "ref": "虚构教学 · 局部风网样稿",
+        "updated": "2026-11-05",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U05": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U06": {
+        "parts": {
+          "U06P1": "collected",
+          "U06P2": "missing",
+          "U06P3": "collected"
+        },
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U07": {
+        "receipt": "collected",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U08": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U09": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      },
+      "U10": {
+        "receipt": "pending",
+        "ref": "",
+        "updated": "",
+        "range": false,
+        "matches": false,
+        "history": false,
+        "paper": false,
+        "signed": false,
+        "reviewed": false
+      }
+    },
+    "stage": "build",
+    "marks": {
+      "M01": {
+        "status": "checked",
+        "evidence": "教学示例 · 虚构巷道标注"
+      },
+      "M02": {
+        "status": "pending",
+        "evidence": ""
+      },
+      "M03": {
+        "status": "pending",
+        "evidence": ""
+      },
+      "M04": {
+        "status": "pending",
+        "evidence": ""
+      },
+      "M05": {
+        "status": "pending",
+        "evidence": ""
+      },
+      "M06": {
+        "status": "pending",
+        "evidence": ""
+      }
+    },
+    "ventilation": {
+      "whole": false,
+      "items": {
+        "V01": "checked",
+        "V02": "issue",
+        "V03": "checked",
+        "V04": "pending",
+        "V05": "pending"
+      }
+    }
+  }
+}

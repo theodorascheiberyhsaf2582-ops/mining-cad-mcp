@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-STYLE_HASH'; script-src 'sha256-SCRIPT_HASH'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>现状图清单 · 矿山工作台</title>
+<style>REG_STYLE</style>
+</head>
+<body>
+<header><div class="width bar">
+<div class="brand"><svg viewBox="0 0 36 36" width="37" height="37" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
+<path d="M3 11 18 3l15 8-15 8Z" fill="#117773" stroke-width="1.75"/><path d="m3 18 15 8 15-8M3 25l15 8 15-8" stroke-width="2"/>
+</svg><div><small>矿山工作台　/　制图参考</small><h1>现状图清单</h1></div></div>
+<div class="row buttons">
+<button type="button" id="load">打开清单</button><input type="file" id="picker" accept=".json,application/json" hidden>
+<button type="button" id="save">保存清单</button><button type="button" id="print">打印</button><button type="button" class="primary" id="copy">给 AI 看缺项</button>
+</div></div></header>
+<main class="width">
+<div class="bar status"><span id="state">仅本页暂存 · 完整清单保存露天和地下两套记录</span><a href="#basis">查阅依据 ↓</a></div>
+<div id="alert" role="status" aria-live="polite"></div>
+<section class="strip">
+<div class="bar"><div class="row"><div class="switch" role="group" aria-label="选择清单">
+<button type="button" data-mine="open">露天</button><button type="button" data-mine="underground">地下</button></div>
+<label for="phase" id="phaseName">井巷作业</label><select id="phase"></select></div>
+<div class="row filing"><label for="filed">系统填报</label><select id="filed" aria-describedby="filingNote"></select></div>
+</div>
+<div id="timing"></div>
+<div id="counts" aria-live="polite"></div>
+</section>
+<div class="workspace">
+<nav aria-label="图件盘点">
+<div class="bar sub"><h2>图件分组</h2><label class="tick"><input type="checkbox" id="filter">只看待核</label></div>
+<div id="list"></div>
+</nav>
+<section class="editor" id="detail" aria-labelledby="focusTitle">
+<div id="detailBody"></div>
+<div class="bar nextline"><span id="readiness" role="status"></span><button type="button" id="next">下一待核项 →</button></div>
+</section>
+</div>
+<section class="sources" id="basis">
+<div class="bar"><h2>核对依据</h2><button type="button" id="guide">保存依据 JSON</button></div>
+<p id="scope"></p><p id="filingNote"></p>
+<div id="refs"></div>
+<details><summary>适用范围及记录方法</summary>
+<p id="scope2"></p>
+<ul id="cautions"></ul>
+<p>收图状态、核对项和组号是本工具的记录方式。图号或版本可写多张图的归档索引，更新日期可填本组所核资料中最早的更新日。补充说明可另存于项目档案。日期按本机日历检查，未核实的内容留在待核列表。</p>
+<p>当前页不自动保存，不会上传图纸或向外部 AI 发消息。完整 JSON 包含两套记录和隐藏的专项。每次更换项目请重新打开空白页或打开相应的完整清单。下载后请确认文件已保存。依据链接在新窗口打开。</p>
+</details><p id="version"></p>
+</section>
+</main>
+<div id="printout"></div>
+<dialog id="assistant" aria-labelledby="copyTitle"><h2 id="copyTitle">把当前清单交给 AI</h2>
+<p id="privacy"></p>
+<textarea rows="12" id="preview" aria-label="给 AI 的只读摘要" readonly spellcheck="false"></textarea>
+<div class="row"><button type="button" class="primary" id="clipboard">复制摘要</button><button type="button" id="download">保存摘要</button><button type="button" id="close">关闭</button></div>
+<p id="copyNote" role="status"></p></dialog>
+<noscript>请使用支持 JavaScript 的浏览器打开本地清单。</noscript>
+<script>REG_SCRIPT</script>
+</body>
+</html>
