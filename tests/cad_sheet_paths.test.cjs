@@ -10,8 +10,10 @@ const base={ok:true,ticket,manifest_sha256:digest,folder,pages:1,
   dwg:null,dwg_verified:false,csv:null,manifest:folder+'\\图纸清单.json'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const unesc=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
-function setup({native=false,result={},write,report=false}={}){
-  const dialog={open:true},calls=[],home={cad_sheets:true,workspace_id:'lab',roads:[{name:'R',sha256:pin}]};
+function setup({native=false,result={},write,report=false,vectors=undefined}={}){
+  const events=new Map();
+  const dialog={open:true,addEventListener(k,fn){events.set(k,fn);},
+    removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k);},events},calls=[],home={cad_sheets:true,cad_vectors:vectors!==undefined,workspace_id:'lab',roads:[{name:'R',sha256:pin}]};
   const selection={selectAllChildren(n){this.node=n;},toString(){return this.node?.textContent??'';}};
   const fixture={calls,home,selection,dialog,async done(){await this.promise;}};
   const content={scrollTop:0};
@@ -43,7 +45,7 @@ function setup({native=false,result={},write,report=false}={}){
       assert.equal(args.task,'preview');
       const batch=args.source.batch;
       return {ok:true,mode:args.source.type,mono:args.mono,page:args.page,ticket,preview:'iVBORw0KGgoA',
-        pages:[{code:'A',title:'第一张'},{code:'B',title:'第二张'}],
+        vectors,ratio:'1 : 100',pages:[{code:'RD-02',title:'第一张'},{code:'RD-02-0002',title:'第二张'}],
         pending_book:{total:102,size:50,volumes:3,batch}};
     }};
   vm.runInNewContext(code,env);
@@ -234,4 +236,202 @@ test('zoom controls retain keyboard navigation without intercepting selects or t
   assert.ok(press(n.csZoom,'PageDown'));await app.done();await Promise.resolve();
   assert.equal(n.csPage.selectedIndex,1);assert.ok(press(n.csPrev,'PageUp'));await app.done();
   assert.equal(n.csPage.selectedIndex,0);
+});
+
+const reader={sha256:'2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772',
+  path:'盘符\\安装目录 & <示例>\\cad_review.html'};
+test('A native review click only reveals the fixed offline reader for this export and workspace',async()=>{
+  const app=setup({native:true,result:{inspector:reader}});await app.publish();
+  const n=app.nodes;
+  assert.equal(n.csInspector.textContent,reader.path);
+  assert.doesNotMatch(app.html,/<示例>|href=/);
+  assert.equal(app.calls.length,2);
+  n.csInspector.textContent='different.html';
+  await n.csOpenReview.onclick();
+  assert.deepEqual(app.calls[2],{action:'reveal',args:{target:'cad_inspector',digest}});
+  app.home.workspace_id='new';await n.csOpenReview.onclick();
+  app.home.workspace_id='lab';app.dialog.open=false;await n.csOpenReview.onclick();
+  assert.equal(app.calls.length,3);
+});
+
+test('Review paths on the sidebar are selectable without any file launch',async()=>{
+  const app=setup({result:{inspector:reader}});await app.publish();
+  assert.ok(!app.nodes.csOpenReview);
+  await app.nodes.csInspectorCopy.onclick();
+  assert.equal(app.selection.toString(),reader.path);
+  assert.equal(app.calls.length,2);
+  for(const result of [{inspector:{...reader,sha256:'0'.repeat(64)}},{inspector:null},
+      {inspector:{...reader,path:'https://invalid.example/cad_review.html'}},
+      {inspector:{...reader,path:'bad.file'}},{inspector:reader,review_oversize:true}]){
+    const native=setup({native:true,result});await native.publish();
+    assert.ok(!native.nodes.csInspector&&!native.nodes.csOpenReview);
+    assert.ok(native.nodes.csFolder&&native.nodes.csDxfPath);
+    if(result.review_oversize)assert.match(native.html,/单张导出/);
+  }
+});
+
+const testSvg='<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" preserveAspectRatio="xMidYMid meet"><text x="25" y="28">&lt;测试&gt;</text></svg>';
+const sample={format:'cad-preview/1',svg:testSvg,
+  measure:{axes:['偏距','高程'],box:[20,30,300,240],world:[-10,123,.1],
+    snap:[{layer:'DESIGN_LINE',points:[[100,100],[100,100],[130,60],[150,80]]}]}};
+function point(n,x,y){
+  const r=n.csImage.getBoundingClientRect();
+  const e={clientX:r.left+x*r.width/420,clientY:r.top+y*r.height/297,pointerType:'mouse'};
+  n.csImage.onpointermove(e);n.csImage.onclick(e);
+}
+function command(n,key,target=n.csPaper){
+  let used=false;
+  n.cadPrint.onkeydown({key,target,preventDefault(){used=true;},stopPropagation(){}});
+  return used;
+}
+test('Preview-only vector transport, projected metre reading, cancellation and clean publish',async()=>{
+  const app=setup({vectors:sample});await app.done();
+  const n=app.nodes;viewport(app);
+  assert.equal(app.calls[0].args.vectors,true);
+  assert.ok(n.csImage.src.startsWith('data:image/svg+xml'));
+  assert.equal(decodeURIComponent(n.csImage.src.split(',')[1]),testSvg);
+  assert.doesNotMatch(app.html,/&lt;测试&gt;/);
+  assert.ok(n.csMeasure.hidden);n.csFocus.onclick();assert.ok(!n.csMeasure.hidden);
+  n.csMeasure.onclick();assert.equal(n.csMeasure.textContent,'退出量距');
+  point(n,360,85);assert.match(n.csInfo.textContent,/未捕捉/);
+  point(n,100,100);assert.match(n.csInfo.textContent,/起点.*偏距 0.000.*高程 113.000/);
+  point(n,100,100);assert.match(n.csInfo.textContent,/另选终点/);
+  point(n,130,60);assert.match(n.csInfo.textContent,/断面 5.000 m.*Δ偏距 3.000.*Δ高程 4.000 m/);
+  n.csPlus.onclick();assert.match(n.csInfo.textContent,/5.000 m/);
+  assert.ok(command(n,'Backspace'));assert.match(n.csInfo.textContent,/点选终点/);
+  assert.ok(command(n,'ArrowRight')&&command(n,'Enter'));assert.match(n.csInfo.textContent,/5.000 m/);
+  assert.ok(command(n,'Escape'));assert.ok(n.csPublish.hidden);
+  assert.ok(command(n,'m'));assert.match(n.csInfo.textContent,/点选起点/);
+  n.csReturn.onclick();assert.equal(n.csMeasure.textContent,'量距');
+  await app.publish();
+  const sent=app.calls.at(-1).args;
+  assert.equal(sent.ticket,ticket);
+  for(const key of ['vectors','measure','zoom','points'])assert.ok(!Object.hasOwn(sent,key));
+});
+test('Incompatible SVG falls back to the raster, malformed scales and report pages disable measurement',async()=>{
+  for(const vectors of [null,{...sample,format:'cad-preview/2'},{...sample,svg:'<svg></svg>'},
+      ...['<script/>','<image href="a"/>','<path onclick="f()"/>','<circle fill="url(test)"/>'].map(tag=>
+        ({...sample,svg:testSvg.replace('</svg>',tag+'</svg>')}))]){
+    const app=setup({vectors});await app.done();const n=app.nodes;viewport(app);
+    assert.ok(n.csImage.src.startsWith('data:image/png'));
+    n.csFocus.onclick();assert.ok(n.csMeasure.hidden&&!n.csPublish.disabled);
+  }
+  for(const measure of [null,{axes:['U','V']},{box:[0,10,0,10]},{world:[0,0,1]},
+      {world:[0,0,Infinity]},{snap:[{layer:'XY',points:[[100,100],[301,67]]}]},{snap:[]}]){
+    const app=setup({vectors:{...sample,measure:measure&&{...sample.measure,...measure}}});
+    await app.done();const n=app.nodes;viewport(app);n.csFocus.onclick();
+    assert.ok(n.csImage.src.startsWith('data:image/svg+xml'));assert.ok(n.csMeasure.hidden);
+  }
+  const report=setup({vectors:sample,report:true});await report.done();viewport(report);
+  report.nodes.csFocus.onclick();assert.ok(report.nodes.csMeasure.hidden);
+});
+
+test('Turning a page removes all measurement state before the next preview',async()=>{
+  const app=setup({vectors:sample});await app.done();const n=app.nodes;viewport(app);
+  n.csPage.selectedIndex=0;n.csFocus.onclick();n.csMeasure.onclick();point(n,100,100);
+  await n.csNext.onclick();assert.equal(n.csMeasure.textContent,'量距');
+  assert.doesNotMatch(n.csInfo.textContent,/起点/);
+  n.csMeasure.onclick();assert.match(n.csInfo.textContent,/点选起点/);
+});
+
+test('Subpixel pointer release and dense vertex selection keep the displayed point on a narrow drawing',async()=>{
+  const vectors={...sample,measure:{...sample.measure,snap:[
+    {layer:'DESIGN_VERTEX',points:[[100.6,100.7],[130.6,60.7]]},
+    {layer:'EXISTING_GROUND',points:[[100,100],[130,60]]}
+  ]}};
+  const app=setup({vectors});await app.done();const n=app.nodes;viewport(app);
+  n.csFocus.onclick();n.csMeasure.onclick();
+  n.csImage.getBoundingClientRect=()=>({width:210,height:148.5,left:0,top:0});
+  function tap(x,y){
+    const p={clientX:x,clientY:y,pointerId:7,pointerType:'mouse',button:0,isPrimary:true};
+    n.csImage.onpointerdown(p);n.csImage.onpointerup(p);
+    n.csImage.onclick({...p,clientX:Math.floor(x),clientY:Math.floor(y)});
+  }
+  tap(50.3,50.35);
+  assert.match(n.csPicked.textContent,/设计顶点/);
+  assert.match(n.csInfo.textContent,/0.060/);
+  assert.equal(n.csNearby.textContent,'换点 1/2');
+  tap(65.3,30.35);
+  assert.match(n.csInfo.textContent,/5.000 m/);
+  assert.equal(n.csPicked.textContent,'设计顶点 → 设计顶点');
+  n.csNearby.onclick();
+  assert.equal(n.csPicked.textContent,'设计顶点 → 地面线');
+  assert.doesNotMatch(n.csInfo.textContent,/5.000 m/);
+  assert.ok(command(n,'n'));assert.match(n.csInfo.textContent,/5.000 m/);
+  n.csUndo.onclick();n.csNearby.onclick();assert.match(n.csPicked.textContent,/地面线/);
+  n.csUndo.onclick();assert.ok(n.csUndo.disabled&&n.csNearby.disabled);
+});
+
+test('Unknown drawing layers or measure axes cannot contribute annotation points',async()=>{
+  for(const v of [{axes:['E','N']},{snap:[{layer:'GRID_TEXT',points:[[100,100],[130,60]]}]}]){
+    const app=setup({vectors:{...sample,measure:{...sample.measure,...v}}});await app.done();
+    const n=app.nodes;viewport(app);n.csFocus.onclick();
+    assert.ok(n.csMeasure.hidden);assert.ok(!n.csPublish.disabled);
+  }
+});
+
+test('Measurement copy supports a restricted webview and never changes the publish request',async()=>{
+  for(const denied of [false,true]){
+    const log=[];
+    const app=setup({vectors:sample,write:async v=>{if(denied)throw Error('No permissions');log.push(v);}});
+    await app.done();const n=app.nodes;viewport(app);
+    n.csFocus.onclick();n.csMeasure.onclick();assert.ok(n.csCopyLength.hidden);
+    point(n,100,100);point(n,130,60);
+    assert.equal(n.csCopyLength.hidden,false);
+    const value=n.csInfo.textContent;
+    await n.csCopyLength.onclick();
+    assert.equal(n.csCopyLength.textContent,denied?'Ctrl+C':'已复制');
+    assert.equal(denied?app.selection.toString():log[0],value);
+    assert.equal(app.calls.length,1);
+    n.csUndo.onclick();assert.ok(n.csCopyLength.hidden);
+    assert.equal(n.csCopyLength.textContent,'复制');
+    n.csReturn.onclick();await app.publish();
+    assert.equal(app.calls[1].args.ticket,ticket);
+    assert.equal(app.calls.length,2);
+  }
+});
+test('Changing the selected points cancels late clipboard fallback without changing focus',async()=>{
+  let deny;
+  const app=setup({vectors:sample,write:()=>new Promise((resolve,reject)=>{deny=reject;})});
+  await app.done();const n=app.nodes;viewport(app);
+  n.csFocus.onclick();n.csMeasure.onclick();
+  point(n,100,100);point(n,130,60);
+  const pending=n.csCopyLength.onclick();
+  n.csUndo.onclick();point(n,150,80);
+  deny(Error('denied'));await pending;
+  assert.equal(app.selection.toString(),'');assert.equal(n.csCopyLength.textContent,'复制');
+  assert.match(n.csInfo.textContent,/5.385 m/);
+});
+
+test('Toolbar focus keeps measurement keys and leaves Enter to the active button',async()=>{
+  const app=setup({vectors:sample});await app.done();
+  const n=app.nodes;viewport(app);n.csFocus.onclick();n.csMeasure.onclick();
+  point(n,100,100);point(n,130,60);
+  assert.ok(!command(n,'Enter',n.csCopyLength));
+  assert.ok(!command(n,'Enter',n.csPlus));
+  assert.ok(command(n,'Backspace',n.csCopyLength));
+  assert.ok(n.csCopyLength.hidden);
+  assert.ok(command(n,'ArrowRight',n.csPlus));
+  assert.equal(app.focus,n.csPaper);
+  assert.ok(command(n,'Enter'));assert.equal(n.csCopyLength.hidden,false);
+  assert.ok(command(n,'n',n.csMinus));
+  assert.ok(command(n,'m',n.csCopyLength));
+  assert.ok(n.csMeterBar.hidden);
+  assert.ok(!command(n,'m',n.csSource));
+  assert.ok(!command(n,'PageUp',n.csPage));
+});
+test('Escape from the footer exits measuring before closing and releases the dialog listener',async()=>{
+  const app=setup({vectors:sample});await app.done();
+  const n=app.nodes;viewport(app);n.cadPrint.contains=target=>target===n.csPaper;
+  n.csFocus.onclick();n.csMeasure.onclick();
+  let used=false;
+  const key=(target,repeat=false)=>app.dialog.events.get('keydown')({
+    target,repeat,key:'Escape',preventDefault(){used=true;},stopPropagation(){}});
+  key(n.csPaper);assert.equal(used,false);
+  key(n.csReturn,true);assert.ok(used);assert.ok(!n.csMeterBar.hidden);
+  used=false;key(n.csReturn);assert.ok(used);assert.ok(n.csMeterBar.hidden);
+  app.dialog.events.get('close')();
+  assert.ok(app.dialog.events.has('keydown'));
+  app.dialog.open=false;app.dialog.events.get('close')();
+  assert.equal(app.dialog.events.size,0);
 });

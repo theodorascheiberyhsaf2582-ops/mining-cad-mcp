@@ -1988,7 +1988,7 @@
  #dialog:has(.cs-focus) #dactions{padding:7px 10px}
 }
 @media(max-height:465px){
- #cadPrint.cs-focus #csInfo{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-height:20px}
+ #cadPrint.cs-focus #csInfo{white-space:normal;overflow:auto;min-height:19px;max-height:3.2em;flex:none;font-size:12px}
  #cadPrint.cs-focus #csReadHelp{display:none}
  #cadPrint.cs-focus #csPaper{margin:3px 0}
  #dialog:has(.cs-focus) #dactions{padding-block:4px}
@@ -2014,3 +2014,61 @@
 }
 #dialog .cs-files button{cursor:pointer}
 #dialog code.path:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* A3 overlay shares the preview's grid cell and intrinsic aspect ratio. */
+#csMeasure{white-space:nowrap;min-height:32px;padding:3px 10px;background:var(--paper);color:var(--brand);border:1px solid var(--border);border-radius:7px;font-size:12px}
+#csMeasure:hover{background:var(--tint)}
+#csMeasure[aria-pressed=true]{color:#fff;background:var(--brand);border-color:var(--brand)}
+#csPaper #csImage,#csMeasureInk{grid-area:1/1}
+#csMeasureInk{pointer-events:none;position:relative;z-index:1;width:100%;height:auto;aspect-ratio:420/297;max-width:none;overflow:visible;fill:none;stroke:none}
+#csMeasureInk[hidden],#csReadHelp .cs-meter-help,#csPaper.cs-measuring ~ #csReadHelp span:not(.cs-meter-help){display:none}
+#csPaper.cs-measuring:not(.cs-drag) #csImage{cursor:crosshair}
+#csPaper.cs-measuring ~ #csInfo{font-variant-numeric:tabular-nums;color:var(--brand);font-weight:600;font-size:13px}
+#csMeasureInk>*{vector-effect:non-scaling-stroke}
+#csMeasureInk circle{stroke:#fff;stroke-width:2;fill:#0062b8}
+#csMeasureInk #csPickB{fill:#bd375b}
+#csMeasureInk #csPickHover{fill:#fccc5140;stroke:#a65600;stroke-width:2}
+#csRulerHalo{stroke:white;stroke-width:5}
+#csRulerLine{stroke:#0062b8;stroke-width:2.4;stroke-dasharray:6 3}
+@supports (width:1cqw){
+ #csPaper #csMeasureInk{width:calc(min(100cqw,141.414cqh) * var(--cs-factor,1))}
+}
+@media(min-width:901px) and (min-height:521px){
+ #csPaper.cs-measuring ~ #csReadHelp .cs-meter-help{display:inline}
+}
+@container sheet (max-width:475px){
+ #csPaper.cs-measuring ~ #csInfo{min-height:38px;font-size:12px}
+ #csMeasure{padding-inline:5px}
+}
+@container sheet (max-width:295px){
+ #csMeasure{padding-inline:3px;font-size:11.5px}
+}
+@media(max-height:465px){
+ #cadPrint.cs-focus #csPaper.cs-measuring ~ #csInfo{min-height:19px;font-size:12px}
+}
+#dialog .cs-review{background:var(--tint);border-radius:9px;margin:12px 0 14px;padding:11px 13px;overflow-wrap:anywhere}
+.cs-review .row{justify-content:space-between;flex-wrap:wrap;gap:6px}
+.cs-review strong{color:var(--brand);font-size:14px}
+#dialog .cs-review p{font-size:13px;margin:6px 0;line-height:1.65}
+.cs-review summary{font-size:12px;color:var(--muted);cursor:pointer}
+#dialog .cs-review h3{margin:6px 0}
+#dialog .cs-review button{font-size:12px;padding:4px 8px}
+
+#csMeterBar{display:flex;align-items:center;gap:7px;min-height:30px;flex:none;padding:2px 0 4px}
+#csMeterBar[hidden],#csCopyLength[hidden]{display:none}
+#cadPrint:not(.cs-focus) #csInfo.cs-can-measure:not(:empty)::after{content:'  ·  看大图可量距';color:var(--brand)}
+#csPaper.cs-measuring ~ #csInfo{user-select:text}
+#csPicked{font-size:12px;flex:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#csMeterBar button{border:1px solid var(--border);background:var(--paper);color:var(--brand);font-size:12px;padding:2px 8px;border-radius:6px;min-height:25px;white-space:nowrap}
+#csMeterBar button:disabled{color:var(--muted);opacity:.68}
+#csMeterBar button:hover:not(:disabled){background:var(--tint)}
+#csMeterBar #csNearby:not(:disabled){background:var(--tint);font-weight:600}
+@container sheet (max-width:380px){
+ #csMeterBar{gap:4px}
+ #csMeterBar button{padding-inline:5px}
+ #csPicked{font-size:11.5px}
+}
+@media(max-height:410px){
+ #csMeterBar{padding:0;min-height:22px}
+ #csMeterBar button{min-height:21px;font-size:11px;padding:1px 5px}
+}

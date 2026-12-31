@@ -178,6 +178,161 @@ def pdf(sheets,mono=False):
         return data
 
 
+# Only original main-view coordinates can be measured. Do not infer scale
+# from pixel dimensions, a title pasted into a report, or a secondary view.
+_PREVIEW_SVG_LIMIT=2*1024**2
+_PREVIEW_LIMIT=4*1024**2
+_PREVIEW_POINTS=25000
+_PREVIEW_PATHS={
+    'pit':frozenset('BENCH_CREST BENCH_TOE PIT_RIM ROAD_AXIS ROAD_EDGE SURFACE_LIMIT '
+                    'CONTOUR PLANT_YARD MINERAL_BAND TURNING_PAD BUILDING CONVEYOR SILO STOCKPILE'.split()),
+    'mine':frozenset('LEVEL_AXIS RAMP_AXIS FOCUS_AXIS DRIFT_BOUNDARY FOCUS_BOUNDARY'.split()),
+    'section':frozenset(['SECTION_PROFILE']),
+    'road':frozenset('TERRAIN_20M ALIGNMENT PAVEMENT_EDGE'.split()),
+    'cross':frozenset(['DESIGN_LINE','EXISTING_GROUND']),
+}
+_PREVIEW_CENTRES={
+    'pit':frozenset(),
+    'mine':frozenset(['FOCUS_NODE','JUNCTION','VERTICAL']),
+    'section':frozenset(['SECTION_POINT','SECTION_ORIGIN']),
+    'road':frozenset(['SELECTED','OPEN_END']),
+    'cross':frozenset(['DESIGN_VERTEX','CENTER','ENDPOINT','GAP_POINT']),
+}
+_PREVIEW_PRIORITY=frozenset(['FOCUS_NODE','SELECTED','SECTION_POINT','CENTER','VERTICAL'])
+
+
+def _preview_measure(sheet,ops):
+    code=sheet.get('code')
+    if type(code) is not str:return None
+    if code=='OP-01':kind='pit'
+    elif code in ('UG-01','UG-02'):kind='mine'
+    elif code=='UG-03':kind='section'
+    elif code=='RD-01':kind='road'
+    elif re.fullmatch(r'RD-02(?:-[0-9]{4,8})?',code):kind='cross'
+    else:return None
+    axes,unit={'section':(['U','V'],'局部坐标 / m'),
+               'cross':(['偏距','高程'],'偏距、高程 / m')}.get(kind,(['E','N'],'平面坐标 / m'))
+    world=sheet.get('world')
+    if (sheet.get('unit')!=unit or type(world) not in (tuple,list) or len(world)!=3 or
+            not all(_valid(n) for n in world)):return None
+    ox,oy,u=world
+    ratio=sheet.get('ratio')
+    match=type(ratio) is str and re.fullmatch(r'1\s*:\s*([0-9]{1,10}(?:\.[0-9]{1,8})?)',ratio)
+    if not match or not 1e-6<=u<1e7 or abs(float(match[1])-1000*u)>1e-7:return None
+    frames=[o for o in ops if o['layer']=='GRID_BORDER']
+    if len(frames)!=1:return None
+    frame=frames[0]
+    if (frame['type']!='path' or not frame['color'] or frame.get('closed') is not True or
+            len(frame['xy'])!=4):return None
+    (l,t),(x1,y1),(r,b),(x3,y3)=frame['xy']
+    if (not (0<=l<r<=420 and 0<=t<b<=297) or (x1,y1,x3,y3)!=(r,t,l,b)):return None
+    grid=[o for o in ops if o['layer']=='GRID_TEXT' and o['type']=='text']
+    labels=[o['value'] for o in grid if o['value'].endswith(' / m')]
+    if sorted(labels)!=sorted(a+' / m' for a in axes):return None
+    for label,x,y in ((axes[1],14,39),(axes[0],r,260)):
+        if not any(o['value']==label+' / m' and abs(o['x']-x)<1e-6 and abs(o['y']-y)<1e-6
+                   for o in grid):return None
+    # Recompute the coordinates printed at the bottom and left of the model grid.
+    # The generated ticks use four decimal places, with trailing zeros removed.
+    ticks=[0,0]
+    for o in grid:
+        if o['value'] in labels:continue
+        if not re.fullmatch(r'-?[0-9]+(?:\.[0-9]{1,4})?',o['value']):return None
+        if o['align']=='middle' and abs(o['y']-b-5.6)<1e-6 and l<=o['x']<=r:
+            actual=ox+o['x']*u
+            ticks[0]+=1
+        elif o['align']=='end' and abs(o['x']-l+2.6)<1e-6 and t<=o['y']-1<=b:
+            actual=oy-(o['y']-1)*u
+            ticks[1]+=1
+        else:return None
+        if abs(actual-float(o['value']))>.000051:return None
+    if min(ticks)<2:return None
+    origin={'cross':'CENTER','section':'SECTION_ORIGIN'}.get(kind)
+    if origin and sum(o['layer']==origin for o in ops)!=1:return None
+
+    # Keep the source order within each priority. At equal distance the
+    # first point wins, as in inspector/core.cjs. A shaft's crosshair is
+    # decorative, and a circle contributes its centre only.
+    priority=[];ordinary=[];count=0;origin_seen=False
+    for o in ops:
+        layer=o['layer']
+        if not o['color']:continue
+        if o['type']=='circle' and layer in _PREVIEW_CENTRES[kind]:
+            points=[(o['x'],o['y'])]
+        elif o['type']=='path' and layer in _PREVIEW_PATHS[kind]:
+            points=o['xy']
+        else:continue
+        if not all(l<=x<=r and t<=y<=b for x,y in points):continue
+        count+=len(points)
+        if count>_PREVIEW_POINTS:return None
+        if layer in ('CENTER','SECTION_ORIGIN'):
+            if origin_seen:return None
+            origin_seen=True
+            x,y=points[0]
+            if abs(ox+x*u)>1e-6 or (layer=='SECTION_ORIGIN' and abs(oy-y*u)>1e-6):return None
+        target=priority if layer in _PREVIEW_PRIORITY else ordinary
+        target.append(dict(layer=layer,points=[[x,y] for x,y in points]))
+    if not count or (origin and not origin_seen):return None
+    return dict(box=[l,t,r,b],world=[ox,oy,u],axes=axes,snap=priority+ordinary)
+
+
+def preview_vectors(sheet,mono=False):
+    """Return a passive A3 SVG and optional metre calibration, or None for PNG fallback.
+
+    Sheet positions are millimetres from the upper left. For a position
+    inside box, world = [ox + x*u, oy - y*u]. Snap points use paper units.
+    """
+    import json
+    from html import escape
+    prefix=('<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" '
+            'viewBox="0 0 420 297" preserveAspectRatio="xMidYMid meet" '
+            'stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd" '
+            'font-family="Microsoft YaHei, Noto Sans CJK SC, SimHei, sans-serif" '
+            'xml:space="preserve"><rect width="420" height="297" fill="#ffffff"/>')
+    parts=[prefix];size=len(prefix)+len('</svg>');ops=[]
+    for o in primitives(sheet,mono):
+        ops.append(o)
+        kind=o['type']
+        if kind=='text':
+            # Use the PDF's advance and alphabetic baseline even if the viewer
+            # uses a fallback face. Never place source text inside an attribute.
+            x,y=_fmt(o['x']),_fmt(o['y'])
+            length=text_width(o['value'],o['size'],o['bold'])
+            weight='700' if o['bold'] else '400'
+            node=(f'<text x="{x}" y="{y}" font-size="{_fmt(o["size"])}" '
+                  f'font-weight="{weight}" fill="{o["color"]}" text-anchor="{o["align"]}" '
+                  f'textLength="{_fmt(length)}" lengthAdjust="spacingAndGlyphs">'
+                  f'{escape(o["value"],quote=True)}</text>')
+        else:
+            style=f'fill="{o.get("fill") or "none"}"'
+            if o['color']:
+                style+=f' stroke="{o["color"]}" stroke-width="{_fmt(o["width"])}"'
+                if kind=='path' and o['dash']:
+                    style+=' stroke-dasharray="'+' '.join(map(_fmt,o['dash']))+'"'
+            if kind=='circle':
+                node=(f'<circle cx="{_fmt(o["x"])}" cy="{_fmt(o["y"])}" '
+                      f'r="{_fmt(o["radius"])}" {style}/>')
+            else:
+                # Enforce the byte limit as we go, including a single long path.
+                coords=[];remaining=_PREVIEW_SVG_LIMIT-size
+                for x,y in o['xy']:
+                    pair=_fmt(x)+','+_fmt(y)
+                    remaining-=len(pair)+1
+                    if remaining<0:return None
+                    coords.append(pair)
+                d='M'+' '.join(coords)+('Z' if o['closed'] else '')
+                node=f'<path d="{d}" {style}/>'
+        size+=len(node.encode('utf-8'))
+        if size>_PREVIEW_SVG_LIMIT:return None
+        parts.append(node)
+    parts.append('</svg>')
+    result=dict(format='cad-preview/1',svg=''.join(parts),measure=_preview_measure(sheet,ops))
+    if result['measure'] and len(json.dumps(result,ensure_ascii=False,separators=(',',':'),
+                                             allow_nan=False).encode('utf-8'))>_PREVIEW_LIMIT:
+        result['measure']=None
+    return result
+
+
 def thumbnail(sheet,mono=False):
     """Produce a bounded inline preview from the same strokes as the vector output."""
     from PIL import Image,ImageDraw,ImageFont

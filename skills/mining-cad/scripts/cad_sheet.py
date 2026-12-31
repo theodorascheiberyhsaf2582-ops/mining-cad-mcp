@@ -1047,6 +1047,7 @@ def _doc(obj):
 def _request_check(work,args):
     common={'kind','task','workspace_id','project','source','page','mono'}
     export=args.get('task')=='publish'
+    if not export and args.get('vectors') is True:common.add('vectors')
     need(args.get('task') in ('preview','publish') and args.get('kind')=='cad_sheet' and
          set(args)==(common|{'ticket','book','dwg'} if export else common) and
          args['workspace_id']==Nav.workspace_id(work) and type(args['mono']) is bool and
@@ -1198,7 +1199,7 @@ def _save(engine,args,sheets,pin,ticket):
     dest=S.local(root/('CAD-'+label+'-'+serial))
     names={};pages=[]
     pdf='A3-'+label+('图册' if book else '复核图')+'.pdf'
-    dwg_ok=False;issue=None;size=0
+    dwg_ok=False;issue=None;size=0;wide=False
     with tempfile.TemporaryDirectory(prefix='.cad-',dir=root) as tmp:
         folder=S.local(Path(tmp)/'ready')
         folder.mkdir()
@@ -1214,6 +1215,7 @@ def _save(engine,args,sheets,pin,ticket):
             title=f'{i+1:02}-{code}-'+(label_station(sheet['station']) if series else label)
             raw=plot.dxf(sheet,mono)
             audit=plot.compare(raw)
+            wide=wide or len(raw)>8*1024**2
             put(title+'.dxf',raw)
             page=dict(code=sheet['code'],title=sheet['title'],drawing=title+'.dxf',ratio=sheet['ratio'],
                       coordinate_basis=sheet['unit'],dxf=audit)
@@ -1242,7 +1244,10 @@ def _save(engine,args,sheets,pin,ticket):
                index_csv=csv_name,pending_book=sheets[0].get('pending_book') if series else None,
                monochrome=mono,dwg_requested=args['dwg'],dwg_verified=dwg_ok,warning=issue,
                scope='A3 复核图。封存报告图签沿用原报告，坐标单位详见每页。',production_approval=False)
-        put(book_index,json.dumps(m,indent=2,ensure_ascii=False,allow_nan=False).encode('utf8'))
+        manifest_data=json.dumps(m,indent=2,ensure_ascii=False,allow_nan=False).encode('utf8')
+        put(book_index,manifest_data)
+        wide=(wide or len(manifest_data)>3*1024**2 or len(names)>516 or size>128*1024**2 or
+              sum(page['dxf']['entities'] for page in pages)>65000)
         need(S.tree(folder)==names,'出图写入校验未通过。')
         # Account for long native conversion and project switches. Never promote stale outputs.
         _,again,confirmed=_load(engine,args)
@@ -1252,16 +1257,23 @@ def _save(engine,args,sheets,pin,ticket):
     return dict(ok=True,folder=str(dest),manifest=str(dest/book_index),manifest_sha256=names[book_index],
                 pdf=str(dest/pdf),csv=str(dest/csv_name) if csv_name else None,pages=len(pages),file=str(dest/pages[0]['drawing']) if not book else None,
                 dwg=str(dest/pages[0]['dwg']) if dwg_ok else None,warning=issue,
-                ticket=ticket,dwg_verified=dwg_ok,bytes=size,source_sha256=pin)
+                ticket=ticket,dwg_verified=dwg_ok,bytes=size,source_sha256=pin,review_oversize=wide)
 
 
 def request(engine,args):
     sheets,pin,ticket=_load(engine,args)
     sheet=sheets[args['page']]
     if args['task']=='preview':
-        return dict(ok=True,pages=[dict(code=s['code'],title=s['title']) for s in sheets],
+        result=dict(ok=True,pages=[dict(code=s['code'],title=s['title']) for s in sheets],
                     preview=plot.thumbnail(sheet,args['mono']),ticket=ticket,source_sha256=pin,
                     mode=args['source']['type'],page=args['page'],mono=args['mono'],
                     ratio=sheet['ratio'],unit=sheet['unit'],detail=sheet['detail'],
                     pending_book=sheets[0].get('pending_book'))
+        # Optional display data never enter the ticket or a saved CAD document.
+        if args.get('vectors') is True:
+            try:
+                result['vectors']=plot.preview_vectors(sheet,args['mono'])
+            except (ValueError,OverflowError,OSError,UnicodeError):
+                result['vectors']=None
+        return result
     return _save(engine,args,sheets,pin,ticket)

@@ -15,6 +15,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SKIP_FILES = {"test_hint_road"}
 SKIP_METHODS = {
+    "test_cad_preview_vectors": {"test_misaligned_axis_declarations_and_origin_markers",
+                                 "test_synthetic_main_views"},
+    "test_cad_review_flow": {"test_vector_preview_uses_the_same_seal_and_writes_nothing"},
     "test_cad_desk_extension": {
         "test_export_reads_sealed_rows_only_after_checking_bounds_and_revision",
         "test_plan_samples_match_exact_indices_and_keep_alert_bounds",

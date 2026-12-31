@@ -111,7 +111,8 @@ async function transport(action,args={}){
   try{return JSON.parse(text);}catch{throw Error('宿主未转交工作台数据。请重新加载 MCP 连接。');}
 }
 async function call(action,args={}){
-  if((!child&&!side)||(!['case_data','project_model','project_scene'].includes(action)&&!(action==='desk_nav'&&args?.stage_preview)))return transport(action,args);
+  const vector=action==='export'&&args?.kind==='cad_sheet'&&args.task==='preview'&&args.vectors===true;
+  if((!child&&!side)||(!vector&&!['case_data','project_model','project_scene'].includes(action)&&!(action==='desk_nav'&&args?.stage_preview)))return transport(action,args);
   let part=await transport('project_transfer',{action,body:args});
   const {key,bytes}=part;
   if(!Number.isSafeInteger(bytes)||bytes<1||bytes>132*1024*1024)throw Error('模型尺寸无效。');
@@ -122,7 +123,7 @@ async function call(action,args={}){
     if(part.key!==key||part.bytes!==bytes||part.offset!==offset||!piece.length||offset+piece.length>bytes)
       throw Error('项目数据已变动，请刷新。');
     buffer.set(piece,offset);offset+=piece.length;
-    if(busy)$('task').textContent='载入项目模型　'+Math.round(100*offset/bytes)+'%';
+    if(busy)$('task').textContent=(vector?'载入矢量图纸　':'载入项目模型　')+Math.round(100*offset/bytes)+'%';
   }
   if(globalThis.crypto?.subtle){
     const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',buffer));
@@ -1601,7 +1602,8 @@ function roadEmpty(){
   $('empty').hidden=false;bar();statusNote();footer();shortcuts();
 }
 function showRoad(item,data){
-  if(hub){session=null;hub.observe('roads',item.name);}
+  // Let the project shelf save the previous mine selection before dropping the session.
+  if(hub){hub.observe('roads',item.name);session=null;}
   kind='road';currentRoad=data;roadItem=item;track=false;model=null;
   $('empty').hidden=true;$('profile').hidden=false;$('track').classList.remove('active');
   index=0;$('slider').max=data.sections.length-1;
@@ -2121,7 +2123,7 @@ function more(){
     (session.kind==='report'?option('air-start','wind','补充风网','用 Word 补充井巷和边界，分开建立实体与通风方案'):''):'';
   const navigation=hub?.navEnabled?option('pageMode',hub.independent()?'layers':'sync','页面联动',
     hub.independent()?'本窗口独立浏览 · 设置跟随':'跟随工作区 · 设置独立浏览'):'';
-  const drawings=cadSheets?.available(home.projects?.find(g=>g.name===hub?.current()))?option('pc-cad-sheet','doc','CAD 出图','预览 A3 图纸，导出 DXF、PDF 和 DWG'):'';
+  const drawings=cadSheets?.available(home.projects?.find(g=>g.name===hub?.current()))?option('pc-cad-sheet','doc','CAD 出图','预览 A3 图纸、量距与复核，导出 DXF、PDF 和 DWG'):'';
   modal('工作区与工具',navigation+drawings+option('rep-home','doc','报告建模','从 Word 报告到方案图、原生文件和联用方案')+planning+
     (dualTeaching()?option('pc-lessons','book','教学项目','露天采场与运输道路 · 地下井巷与通风网络'):
     option('yunxiu','cube','云岫全矿','虚构案例 · 井下、工业广场、道路与 F5 对照')+option('classroom','book','练习中心','查找 128 题、交读数与文件、继续上次进度'))+

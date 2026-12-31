@@ -158,7 +158,7 @@ def restore(release):
             kit = f"mining-cad-mcp-{version}-Win64/"
             with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
                 staged = extract(stream, kit, pending, tmp)
-                if manifest.get('patch') in ('2.9.16-r3', '2.9.16-r4'):
+                if manifest.get('patch') in ('2.9.16-r3', '2.9.16-r4', '2.9.16-r5'):
                     extract_r3_desktop(staged)
                 for key, part in staged.items():
                     need(checked(part) and sha(part) == entries[key], "文件校验失败。" + key)
@@ -178,7 +178,7 @@ def main():
         base = ROOT / 'checksums.json'
         if (checked(ROOT / 'tools' / 'prepare_r3.py') and check_parents(base) and checked(base)
                 and sha(base) == '5af9399358f7a51561625538a90728230dfe3b79550080ec580d6706ab264adc'):
-            revision = 'r4' if checked(ROOT / 'tools' / 'prepare_r4.py') else 'r3'
+            revision = next((key for key in ('r5', 'r4') if checked(ROOT / 'tools' / f'prepare_{key}.py')), 'r3')
             parser.error(f'当前是保留 r2 基线的源码目录。请运行 tools/prepare_{revision}.py 建立独立 {revision} 开发目录。')
         restore(args.release)
     except (ValueError, OSError, KeyError, zipfile.BadZipFile) as error:

@@ -1053,8 +1053,8 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    function link(key,label,ico,hint,aliases,available){
      if(available())links.push([key,label,ico,hint,aliases,available]);
    }
-   link('cad-sheet','CAD 出图','doc','预览 A3 图纸，导出 DXF、PDF 或核验 DWG',
-     'CAD出图 CAD导出 导出CAD 导出图纸 图册 打印 导出DXF 导出PDF 导出DWG',()=>cadSheets?.available(pick()));
+   link('cad-sheet','CAD 出图','doc','预览 A3 图纸、量距与复核，导出 DXF、PDF 或核验 DWG',
+     'CAD出图 CAD导出 导出CAD 导出图纸 图册 打印 导出DXF 导出PDF 导出DWG 量距 测距 两点量距 尺寸 读图 离线复核 比图 叠图',()=>cadSheets?.available(pick()));
    link('lessons','教学项目','book','查看露天采场与地下井巷教学项目',
      '双教学 教学案例 教学示例 露天教学 地下教学 云岫',()=>dualTeaching()&&lines().some(v=>v.view==='yunxiu'));
    if(links.length)stock.push(['快捷入口',links]);
@@ -1079,6 +1079,21 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      try{close();act({dataset:{do:'pc-'+item.key}});}catch(err){fail(err);}
    });
  }
+ // A second visit to the current model must not replace the selection used for CAD.
+ // A changed owner, workspace or revision still takes the normal loading path.
+ function sameMine(project,name,revision){
+   return current===project&&workspace===home.workspace&&mode==='mine'&&kind==='mine'&&
+     !!model&&!draft&&session?.session===name&&!!revision&&session.revision===revision;
+ }
+ async function visitRoad(project,item){
+   if(current===project&&workspace===home.workspace&&mode==='road'&&kind==='road'&&
+      currentRoad&&item?.sha256&&roadItem?.name===item.name&&roadItem.sha256===item.sha256){
+     // Recheck the selected source, including changes since the project list was read.
+     await call('open_road',item);
+     return;
+   }
+   await loadRoad(item);
+ }
  async function openFound(item){
    draftGuard();
    const after=await call('home');
@@ -1086,10 +1101,12 @@ if(!snapshot&&(native||child||side))hub=(()=>{
    if(item.type==='mine'){
      const d=await call('state',{session:item.label,inspect:true,verify:true,include:true});
      if(d?.session!==item.label||d.revision!==item.pin)throw Error('方案版本已更新，请刷新后重新选择。');
-     close();home=after;showState(d);return;
+     close();home=after;
+     if(!sameMine(item.project,d.session,d.revision))showState(d);
+     return;
    }
    if(item.type==='road'){
-     home=after;await loadRoad(after.roads.find(r=>r.name===item.label));close();return;
+     home=after;await visitRoad(item.project,after.roads.find(r=>r.name===item.label));close();return;
    }
    close();home=after;
    if(item.type==='report'){
@@ -1662,7 +1679,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      if(!g.sessions.length)return featurePage('mine');
      const prev=remembered.get(current+':sessions');
      const name=g.sessions.includes(prev)?prev:g.sessions[0];
-     if(session?.session===name&&kind==='mine'&&model&&mode==='mine')return;
+     if(sameMine(g.name,name,home.sessions.find(s=>s.session===name)?.revision))return;
      await loadSession(name);
    }
    if(next==='road'){
@@ -1670,7 +1687,7 @@ if(!snapshot&&(native||child||side))hub=(()=>{
      const prev=remembered.get(current+':roads');
      const item=choices.find(i=>i.name===prev)||choices[0];
      if(!item){session=null;enter('road');roadEmpty();return;}
-     await loadRoad(item);
+     await visitRoad(g.name,item);
    }
  }
 

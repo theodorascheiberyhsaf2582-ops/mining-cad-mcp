@@ -316,6 +316,28 @@ def _export_road_ends(work,args):
     return dict(ok=True,file=str(path),sha256=result,count=len(rows),source=pin)
 
 
+_INSPECTOR_SHA = '2d2682b128cb49d2b768ee5b9ccbdc5ea98132216c0e136bc8cb5b287af13772'
+
+
+def _inspector():
+    """The only allowed document is the reviewed, empty, offline reader."""
+    reader=HERE/'cad_review.html'
+    # A source checkout keeps one copy, while a deployed skill is self-contained.
+    if not os.path.lexists(reader):
+        reader=HERE.parents[2]/'inspector'/'mining-cad-inspector.html'
+    path=S.file(reader,256*1024)
+    need(path==reader and L.sha(path)==_INSPECTOR_SHA,'离线复核工具不完整，请核对安装文件。')
+    return path
+
+
+def _review_link():
+    try:
+        path=_inspector()
+    except (OSError,ValueError):
+        return None
+    return dict(path=str(path),sha256=_INSPECTOR_SHA)
+
+
 class Desk:
     def __init__(self,work=DEFAULT,*,desktop=False,practice_root=None):
         self.practice_root=practice_root
@@ -350,7 +372,8 @@ class Desk:
             data['positions']=True
             data['road_outline']=True
             data['cad_sheets']=True
-            data['desk_patch']=VERSION+'-r4'
+            data['cad_vectors']=True
+            data['desk_patch']=VERSION+'-r5'
         return data
 
     def attach(self,result):
@@ -385,6 +408,7 @@ class Desk:
         self.transfers.clear()
         self.style_parts.clear()
         self.work=dest
+        self.cad_folder=None
         self.live=LiveAPI.Hub(dest,self.desktop)
         self.studies=None
         self.watch=S.Watcher(dest)
@@ -397,8 +421,10 @@ class Desk:
         if args.get('kind')=='cad_sheet':
             import cad_sheet
             answer=cad_sheet.request(self,args)
-            if self.desktop and args['task']=='publish':
-                self.cad_folder=(self.work,Path(answer['folder']),answer['manifest_sha256'])
+            if args['task']=='publish':
+                if self.desktop:
+                    self.cad_folder=(self.work,Path(answer['folder']),answer['manifest_sha256'])
+                answer['inspector']=_review_link()
             return answer
         if args.get('kind')=='road_ends':return _export_road_ends(self.work,args)
         if args.get('kind')=="road":
@@ -434,7 +460,9 @@ class Desk:
             action=args['action']
             body=args['body']
             need(action in ('project_model','project_scene','case_data') or
-                 (action=='desk_nav' and type(body) is dict and set(body)=={'stage_preview'}),
+                 (action=='desk_nav' and type(body) is dict and set(body)=={'stage_preview'}) or
+                 (action=='export' and type(body) is dict and body.get('kind')=='cad_sheet' and
+                  body.get('task')=='preview' and body.get('vectors') is True),
                  '仅支持分片读取项目模型。')
             data=self._case_data(body) if action=='case_data' else self.request(action,body)
             raw=encode(data).encode('utf8')
@@ -454,6 +482,8 @@ class Desk:
             need(type(key) is str and key in self.transfers,'项目数据已更新，请重新打开模型。')
             buf=self.transfers[key]
             need(type(offset) is int and 0<=offset<len(buf) and offset%size==0,'模型分段位置无效。')
+            # Keep the most recently read transfers when callers share the same sidebar service.
+            self.transfers[key]=self.transfers.pop(key)
         return dict(key=key,offset=offset,bytes=len(buf),
                     base64=base64.b64encode(buf[offset:offset+size]).decode('ascii'))
 
@@ -559,13 +589,17 @@ class Desk:
             elif target in ('working','folder'):
                 p=Path(S.status(self.work,args["session"],verify=True,include=False)[target])
             elif target=="export":p=S.local(self.work/"工作台导出")
-            elif target=="cad_output":
+            elif target in ("cad_output","cad_inspector"):
                 item=getattr(self,'cad_folder',None)
                 need(item and set(args)=={'target','digest'} and args['digest']==item[2] and item[0]==self.work,
                      "请重新核对当前出图记录。")
                 p=S.local(item[1])
                 need(p.parent==self.work/'工作台导出' and
                      L.sha(S.file(p/'图纸清单.json',64*1024**2))==item[2],"出图目录或清单有变化。")
+                if target=="cad_inspector":
+                    # Explicit native click. Never open a path or URL supplied by the caller.
+                    os.startfile(_inspector(),"open")
+                    return dict(ok=True)
             elif target=="workspace":
                 p=L.folder(self.work)
                 p.mkdir(exist_ok=True,parents=True)
