@@ -166,6 +166,7 @@
   const object=isObject();
   for(const b of modes)pressed(b,b.dataset.mode===state.mode);
   $("objectPanel").hidden=!object;
+  $("reviewReply").hidden=!object;
   document.querySelector(".side").classList.toggle("one",object);
   $("cardHint").hidden=object;
   $("scope").hidden=object;
@@ -232,7 +233,111 @@
   tip(msg,true);if(preview.open)$("notice").textContent=msg;
  }
  $("save").onclick=$("saveAgain").onclick=save;
+ const inspect=createReplyCheck(Brief);
+ const answer=$("answer"),incoming=$("incoming"),verdict=$("verdict");
+ let replyRevision=0;
+ function renderReply(){
+  replyRevision++;
+  const d=draft(),fields=[...d.fields],fixed=fields.length>0;
+  const path=Brief.targetPath(state.id);
+  const allowed=fixed?fields:Brief.fields(card,state.id);
+  $("answerCode").textContent=card.code;
+  $("answerName").textContent=Brief.fullName(card,state.id);
+  $("answerKey").textContent=path;
+  $("answerFields").textContent=fixed?"已勾选　"+fields.map(k=>Brief.names[k]).join("、"):"未勾选字段，按虚构页可用范围核对。";
+  $("answerNote").textContent=d.note.trim()?"原要求　"+d.note.trim():"";
+  $("answerNote").hidden=!d.note.trim();
+  const copy=$("copyReply"),hint=$("answerHint"),out=$("outText");
+  verdict.replaceChildren();verdict.dataset.state="idle";
+  $("seeVerdict").hidden=!incoming.value.trim();
+  $("outgoing").open=false;
+  $("outgoing").hidden=true;
+  out.value="";
+  copy.textContent="复制试用样式";
+  copy.disabled=true;
+  $("clearReply").disabled=!incoming.value;
+  incoming.removeAttribute("aria-invalid");
+  if(!incoming.value.trim()){
+   add("h4",verdict,"等待粘贴");
+   add("p",verdict,"检查对象是否选对、是否多改了字段、取值能否用于这张虚构图。");
+   add("p",verdict,"本项可用字段　"+allowed.join("、"));
+   add("p",verdict,"只提示可能的联动。实际影响请回工作台逐页对照。","caution");
+   hint.textContent="不会自动发送、保存或应用样式。";
+   return;
+  }
+  const result=inspect(card,state.id,d.fields,incoming.value);
+  $("outgoing").hidden=false;
+  copy.disabled=false;
+  if(!result.ok){
+   verdict.dataset.state="error";$("seeVerdict").textContent="需修正 ↓";
+   incoming.setAttribute("aria-invalid","true");
+   add("h4",verdict,"请先修正回复");
+   add("p",verdict,result.reason);
+   add("p",verdict,"需要的路径　"+path,"linked");
+   add("p",verdict,(fixed?"已勾选":"本项可用")+"　"+allowed.join("、"),"linked");
+   copy.textContent="复制纠正说明";
+   hint.textContent="只复制修改要求，不含粘贴的回复。";
+   $("outLabel").textContent="查看给 AI 的纠正说明";
+   out.value=[
+    "请修正上次回复。"+result.reason,
+    "图种 "+card.code+"，只处理"+Brief.fullName(card,state.id)+"。请遵循原要求。",
+    "只返回一份 JSON 对象。schema 为 mining-cad-preset/1，scope 为 "+Brief.kind(state.id)+"，提供简短的 name，样式字段写在 "+path+"。",
+    (fixed?"只允许勾选的字段":"本项可用字段")+"为 "+allowed.join("、")+"。只改原要求明确指定的内容。",
+    "如果联动会影响要求保留的对象，请先说明需要补核的条件。不要擅自生成其他改动。"
+   ].join("\n");
+   return;
+  }
+  $("seeVerdict").textContent="查看 "+result.rows.length+" 项 ↓";
+  verdict.dataset.state=result.limited?"ok":"available";
+  add("h4",verdict,result.limited?"字段在勾选范围内":"字段在样例可用范围内");
+  add("p",verdict,result.name+"　·　"+result.rows.length+" 项设置");
+  for(const row of result.rows){
+   const line=add("div",verdict,undefined,"returned");
+   add("b",line,row.label);
+   if(row.color)add("span",line,undefined,"well").style.backgroundColor=row.value;
+   add("span",line,row.value);
+  }
+  if(!fixed)add("p",verdict,"没有勾选字段，请逐项比对你的要求。","caution");
+  if(result.missing.length)add("p",verdict,"勾选但未返回　"+result.missing.join("、")+"。请核对是否需要这些设置。");
+  for(const text of result.notes)add("p",verdict,text,"caution");
+  for(const link of result.list){
+   const item=Brief.kind(state.id)==="legend"?"layers/"+link.layer:"legend/"+link.legend;
+   add("p",verdict,"可能联动　"+Brief.fullName(card,item)+"　"+Brief.code(item)+" · "+link.fields.map(k=>Brief.names[k]).join("、"),"linked");
+  }
+  add("p",verdict,"样式未绑定图号。请核对要求、实际页、字形和原同步状态。");
+  hint.textContent="复制后到「出图核对 → 试用样式」查看逐页影响。";
+  $("outLabel").textContent="查看待试用的单行 JSON";
+  out.value=result.content;
+ }
+ $("seeVerdict").onclick=()=>{verdict.focus({preventScroll:true});verdict.scrollIntoView({block:"start"});};
+ $("reviewReply").onclick=()=>{
+  if(!isObject())return;
+  incoming.value=draft().reply||"";
+  renderReply();answer.showModal();answer.scrollTop=0;
+ };
+ incoming.oninput=()=>{draft().reply=incoming.value;renderReply();};
+ $("clearReply").onclick=()=>{incoming.value="";incoming.oninput();incoming.focus();};
+ $("copyReply").onclick=async()=>{
+  const out=$("outText"),value=out.value,revision=replyRevision;
+  if(!answer.open||!value||!isObject())return;
+  try{
+   await navigator.clipboard.writeText(value);
+   if(answer.open&&revision===replyRevision)$("answerHint").textContent=verdict.dataset.state==="error"?
+    "已复制纠正说明，可发回给 AI。":"已复制样式。请回工作台试用，尚未保存或应用。";
+  }catch{
+   if(!answer.open||revision!==replyRevision)return;
+   $("outgoing").open=true;out.focus();out.select();
+   $("answerHint").textContent="内容已选中，请按 Ctrl+C 或长按复制。";
+  }
+ };
+ answer.addEventListener("close",()=>{
+  if(answer.open)return;
+  replyRevision++;
+  incoming.value=$("outText").value="";
+  verdict.replaceChildren();
+ });
  function route(){
+  if(answer.open){answer.close();replyRevision++;}
   const id=location.hash.slice(1);
   if(preview.open)preview.close();
   activate(cards.has(id)?id:"UG-04");

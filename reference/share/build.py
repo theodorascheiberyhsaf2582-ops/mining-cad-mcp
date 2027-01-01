@@ -77,7 +77,7 @@ def data():
 def html():
     def read(name):
         return (HERE/name).read_text(encoding="utf8")
-    code='"use strict";\n'+read("brief.js")+"\n"+read("viewer.js")+"\n"+read("app.js")
+    code='"use strict";\n'+read("brief.js")+"\n"+read("reply.js")+"\n"+read("viewer.js")+"\n"+read("app.js")
     if "</script" in code.lower():
         raise ValueError("无效脚本分隔符。")
     javascript=b64encode(sha256(code.encode("utf8")).digest()).decode("ascii")

@@ -141,6 +141,82 @@ async function main(){
    if(w===375||w===1280)await shot("w"+w);
   }
 
+
+  // Reply checks stay on the current synthetic card. No clipboard reads or network.
+  const reply=async text=>{await el("#incoming").fill(text);await step();};
+  const result=()=>el("#verdict").getAttribute("data-state");
+  const proposal=(key,fields)=>JSON.stringify({schema:"mining-cad-preset/1",scope:"legend",
+    name:"测试笔样",data:{items:{[key]:fields}}},null,2);
+  const good=proposal("VENT_DOOR",{color:"#4c2474"});
+  const wide=proposal("VENT_DOOR",{color:"#4c2474",width:70,sync:true});
+  const visible=async()=>{
+   const extra=await p.evaluate(()=>{
+    const nodes=document.querySelectorAll("#answer,#answer .dialog-content,#answer .dialog-bottom,#verdict,#answer .answer-context,#copyReply");
+    return [...nodes].filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>n.id||n.className);
+   });
+   assert.deepEqual(extra,[]);
+   assert.equal(await el("#answer").isVisible(),true);
+   info.replyLayouts++;
+  };
+  info.replyLayouts=0;
+  await size(1440,900);
+  await click("#reviewReply");
+  assert.ok(await el("#copyReply").isDisabled());
+  await reply(wide);
+  assert.equal(await result(),"error");
+  assert.match(await el("#verdict").innerText(),/线宽.*同步主图/);
+  await shot("excess");await click("#copyReply");
+  const revise=await p.evaluate(()=>window.copies.at(-1));
+  assert.ok(revise.includes("data.items.VENT_DOOR")&&revise.includes("多了")&&!revise.includes("#4c2474")&&!revise.includes("测试笔样"));
+  await reply(good);assert.equal(await result(),"ok");
+  assert.match(await el("#verdict").innerText(),/VENT_ANCHOR/);
+  assert.match(await el("#verdict").innerText(),/沿用原设置/);
+  await click("#copyReply");assert.equal(await p.evaluate(()=>window.copies.at(-1)),JSON.stringify(JSON.parse(good)));
+  await shot("scope");
+  for(const [w,h] of widths){
+   await size(w,h);await visible();
+   if(w===320){
+    await click("#seeVerdict");await step();
+    const box=await el("#verdict").boundingBox();assert.ok(box.y>42&&box.y<h/2);
+    await shot("reply320");
+   }
+   await reply(wide);await visible();
+   await reply(good);
+  }
+  await size(1440,900);
+  await p.keyboard.press("Escape");await pick("layers/VENT_DOOR");
+  await click("#reviewReply");
+  assert.equal(await el("#incoming").inputValue(),"");
+  assert.ok(await el("#copyReply").isDisabled());
+  await p.keyboard.press("Escape");await pick("legend/VENT_DOOR");
+  await click("[data-field=color]");await click("#reviewReply");
+  assert.equal(await el("#incoming").inputValue(),good);
+  assert.equal(await result(),"available");
+  await p.evaluate(()=>{window.refuse=true;});
+  await click("#copyReply");
+  assert.ok(await el("#outText").evaluate(e=>e.value.length>1&&e.selectionEnd-e.selectionStart===e.value.length));
+  await p.evaluate(()=>{window.refuse=false;});
+  await click("#clearReply");assert.ok(await el("#copyReply").isDisabled());
+  await reply('<div class="bad-ingress">excess</div>');
+  assert.equal(await result(),"error");
+  assert.equal(await el(".bad-ingress").count(),0);
+  await p.keyboard.press("Escape");
+  await click("[data-mode=rules]");
+  assert.equal(await el("#reviewReply").isVisible(),false);
+  await choose("OP-01");await click("[data-mode=object]");await pick("legend/PIT_RIM");
+  for(const k of ["color","width","sync"])await click("[data-field="+k+"]");
+  await el("#note").fill("把采场境界改成深蓝色 #154776 和 0.70 mm。图例与主图一起变。");
+  await click("#reviewReply");
+  const pit=proposal("PIT_RIM",{color:"#154776",width:70,sync:true}).replace("测试笔样","OP-01 采场境界深蓝样式");
+  await reply(pit);assert.equal(await result(),"ok");
+  assert.match(await el("#verdict").innerText(),/0.70 mm/);
+  assert.match(await el("#verdict").innerText(),/开启同步/);
+  await shot("pit-reply");await click("#copyReply");
+  assert.equal(await p.evaluate(()=>window.copies.at(-1)),JSON.stringify(JSON.parse(pit)));
+  await p.goto(url+"#UG-03");await step();
+  assert.ok(!await el("#answer").isVisible());
+  await choose("UG-04");
+
   await size(1440,900);await p.reload();await step();info.reloaded++;
   assert.equal(await el("#note").inputValue(),"");
   for(const card of data.cards){

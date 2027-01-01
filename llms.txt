@@ -13,6 +13,7 @@
 
 - [矿山制图技能](reference/mine-drawing-standards/SKILL.md)按图种导航。比如[露天采场平面](reference/mine-drawing-standards/references/OP-01.md)和[局部通风图](reference/mine-drawing-standards/references/UG-04.md)各有独立的字段、联动关系、示例和依据。可只读一份。
 - [点图准备说明](reference/README.md#点图准备说明)能限定到单个图层或一项图例。字段来自虚构页。使用真实核对表时按本页 editable 和之前的图例同步状态进一步收窄。
+- [单项回复核对](reference/share/CLI.md)可离线查询虚构图种和字段。运行 `node reference/share/cli.cjs describe UG-04 legend/VENT_DOOR` 查看风门图例。用 `check` 时必须逐项列出本次允许的字段。只把结果中的 `preset` 交给工作台试用。实际图面、原联动和自然语言要求另核。
 - [核对联动](reference/mine-drawing-standards/references/review.md)时留意多图例共用一个主图层。若继续同步和解除同步都会改变主图，先指出与要求的冲突。
 
 ## 纸面试笔

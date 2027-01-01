@@ -38,12 +38,21 @@ python -I -S -B -X utf8 .\reference\build_skill.py --zip .\mine-drawing-standard
 4. 「预览文字」查看要交给 AI 的内容。「复制说明」写入剪贴板，受限时可以手动复制。「保存文件」下载 Markdown。生成的说明默认不含图面坐标。自填内容会出现在输出里，分享前请复查。网页不会读取工程、上传文件或把要求发给任何服务。
 5. 输入真实图页时仍以正式工作台的「供 AI 复核」为准。收到样式后，先在「试用样式」对照主图、图例和跨页影响。若联动同一图例会涉及多个图层，按实际字段检查。保存和应用是独立操作。
 
+6. 在「改一个对象」里点「核对回复」。粘贴一份样式 JSON 或单个 JSON 代码块。窗口按当前图种、对象和勾选字段重算结果。未勾选时仅报告样页可用范围。输入由当前页面按对象暂存，刷新后清除。
+7. 如果回复多改了线宽、同步或另一个对象，可用「复制纠正说明」反馈给原助手。纠正说明仅拼接内置提示和本次所选字段，不带原始回复和自填要求。允许的字段可只用一部分，未返回的勾选项单独列出。确认值和要求一致后，用「复制试用样式」取得一行 JSON。页面不会访问本机样式库。
+8. 样式没有绑定图号。程序可核对结构和已选字段，无法判断自然语言要求、实际页面效果或标准合规性。尤其注意图例原本就已同步的情形。省略同步字段会沿用之前的选择，解除同步也可能改变主图。
+
+### 给能运行命令的助手
+
+[单项回复核对工具](share/CLI.md)只用 Node.js 和仓库里的虚构资料。可查询图种、字段和关联，再用标准输入核对一份拟议样式。支持程序直接读取的单行 JSON，核对成功后提取 `preset` 试用。实际工程请另用 `cad_style_assess` 和逐页影响复核。
+
 生成时需完整源树、虚构样例、工作台 Python 的 ReportLab 和中文字体。以下以配好环境的 Python 为例。Node.js 静态测试读取生成的文件。额外的界面验证需要可用的 Playwright 与 Chrome，`CHROME` 指向 Chrome 可执行文件，使用隔离的离线会话和模拟剪贴板。可视测试只用于本地构建的可信文件，截图放在页面旁的新目录。
 
 ```powershell
 python -I -B -X utf8 .\reference\test_share_models.py
 python -I -B -X utf8 .\reference\share\build.py .\drawing-guide.html
 node .\reference\share\test.cjs .\drawing-guide.html
+node .\reference\share\test_reply.cjs .\drawing-guide.html
 node .\reference\share\check.cjs .\drawing-guide.html
 ```
 

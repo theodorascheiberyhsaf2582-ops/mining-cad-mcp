@@ -85,7 +85,7 @@
     <div class="actions">
      <div id="status" role="status" aria-live="polite"></div>
      <button class="primary" id="copy"><svg class="ico"><use href="#copy-i"/></svg><span>复制说明</span></button>
-     <div class="tools"><button id="preview"><svg class="ico"><use href="#eye-i"/></svg>预览文字</button><button id="save"><svg class="ico"><use href="#download-i"/></svg>保存文件</button></div>
+     <div class="tools"><button id="preview"><svg class="ico"><use href="#eye-i"/></svg>预览文字</button><button id="save"><svg class="ico"><use href="#download-i"/></svg>保存文件</button><button id="reviewReply" title="核对 AI 返回的样式" hidden><svg class="ico" aria-hidden="true"><path d="M4 5h16v14H4zM8 12l3 3 5-6"/></svg>核对回复</button></div>
     </div>
    </section>
   </div>
@@ -96,6 +96,25 @@
  <div class="dialog-content"><p id="notice"></p><textarea id="output" readonly spellcheck="false" aria-label="将复制的完整文字"></textarea></div>
  <div class="dialog-bottom"><button id="saveAgain">保存文件</button><button class="primary" id="copyAgain">复制说明</button></div>
 </dialog>
+<dialog id="answer" aria-labelledby="answerTitle">
+ <div class="dialog-header"><h3 id="answerTitle">核对 AI 回复</h3><button id="seeVerdict" aria-controls="verdict" hidden>查看结果 ↓</button><button data-close aria-label="关闭回复核对">×</button></div>
+ <div class="dialog-content">
+  <div class="answer-context">
+   <div><span id="answerCode"></span><strong id="answerName"></strong><span id="answerKey"></span></div>
+   <p id="answerFields"></p><p id="answerNote"></p>
+  </div>
+  <div class="review-columns">
+   <div class="answer-pane">
+    <div class="row"><label for="incoming">AI 返回的样式</label><button id="clearReply" class="link">清空回复</button></div>
+    <textarea id="incoming" aria-describedby="answerHelp" autofocus spellcheck="false" autocomplete="off" autocapitalize="off" rows="9" placeholder="粘贴一份 JSON 样式，自动核对。"></textarea>
+    <p id="answerHelp">可粘贴 JSON 代码块。本页按对象暂存，刷新即清除。</p>
+   </div>
+   <section id="verdict" tabindex="-1" aria-live="polite" aria-atomic="true"></section>
+  </div>
+  <details id="outgoing" hidden><summary id="outLabel"></summary><textarea id="outText" aria-label="复制的内容" rows="3" readonly spellcheck="false"></textarea></details>
+ </div>
+ <div class="dialog-bottom"><span id="answerHint" role="status"></span><button class="primary" id="copyReply" disabled>复制试用样式</button></div>
+</dialog>
 <dialog id="guide" aria-label="使用说明">
  <div class="dialog-header"><h3>选好资料，再交给 AI</h3><button data-close aria-label="关闭说明">×</button></div>
  <div class="dialog-content prose">
@@ -103,6 +122,7 @@
   <p>要查条款，点「只查依据」。只改一项，在图上点选或用对象列表，再勾选字段。重叠位置可连续点选。滚轮缩放，放大后拖动平移。</p>
   <p>每个图种和对象会在本次打开期间保留各自的要求。关闭或重新载入页面就会清空。分享前用「预览文字」检查内容。</p>
   <p>本页不读取工程或剪贴板，也不会替你发送。复制文字或保存 Markdown 文件后，可交给你选定的助手。请勿在要求中输入不便分享的资料。</p>
+  <p>单项模式可用「核对回复」检查 JSON 的对象、字段和取值。只核对当前选择，原始要求和实际图面需另核。可复制试用样式或反馈给 AI 的修改要求。</p>
   <p>收到样式后，回工作台的「CAD 出图 → 出图核对 → 试用样式」对照主图、图例和逐页影响。需要核对实际值时，优先使用工作台的单项提问。</p>
  </div>
 </dialog>
