@@ -6,6 +6,8 @@
 
 **[给其他 AI 的制图目录](reference/ai/README.md)**　[读取 JSON 索引](reference/ai/index.json)　·　[查制图来源](skills/mining-cad/scripts/cad_standards.json)　·　[试两页影响](reference/ai/impact/result.json)。可直接查图种、条款、样式结构和核对示例，无需安装工作台。
 
+**[离线制图助手整包](reference/handbook/README.md)**　按图种打开点图、查依据和文字说明。[核对 AI 回复](reference/share/CLI.md)可识别超出允许范围的对象和字段。附独立组装器及离线交互测试。
+
 **[给 AI 的制图说明](reference/README.md#把说明交给其他-ai)**　[技能入口](reference/mine-drawing-standards/SKILL.md)　·　[风门图例](reference/mine-drawing-standards/references/UG-04.md)　·　[断面点](reference/mine-drawing-standards/references/UG-03.md)　·　[道路横断面](reference/mine-drawing-standards/references/RD-02.md)　·　[点图选对象](reference/README.md#点图准备说明)。每个图种可单独发送一份中文说明。也可以只给出某项允许改的字段和核对依据。
 
 **[A3 试笔](reference/proof/README.md)**　[十个图种](reference/proof/index.json)　·　[两支风向笔样](reference/proof/example-brief.json)　·　[试用样式](reference/proof/wind-widths.json)。用彩色整页核对表试印并核对 PDF 与 DXF 笔宽。可只复制几行笔样给 AI。

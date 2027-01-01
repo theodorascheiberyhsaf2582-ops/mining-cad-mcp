@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none';connect-src 'none';object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>矿山制图助手 · 离线版</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#163447;background:#f3f6f7}
+body,h1,h2,h3,p{margin:0}
+header{background:#fff;border-top:4px solid #143447;border-bottom:1px solid #dae4e7}
+.line,main{width:min(1190px,93%);margin:auto}
+.line,.mark,.links,.intro,.row,.tools a,.end,.group-title{display:flex;gap:12px;align-items:center}
+.line,.intro,.row,.end,.group-title{justify-content:space-between}
+.line{padding:15px 0}.mark{font-size:19px;font-weight:700;color:#15374b}
+.line span{color:#326657;font-size:13px}.mark svg{width:31px;flex-shrink:0}
+main{padding:25px 0 21px}
+.intro{padding:0 0 20px}
+h1{font-size:24px;line-height:1.4}h2{font-size:18px}h3{font-size:15px}
+.intro p,.end,small{color:#536e7e;font-size:13px}.intro p{margin-top:5px}
+a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:#006558;min-height:35px;border:1px solid #bedad4;background:white;border-radius:6px;line-height:1.45;padding:6px 11px;font-size:14px}
+a:focus-visible{outline:3px solid #007970;outline-offset:2px}
+a:hover{color:#004b43;background:#e7f5f2;border-color:#65a69a}
+a.primary{color:white;border-color:#006f63;background:#006f63;font-weight:600}
+a.primary:hover{background:#005a52}
+.links{gap:8px;flex-wrap:wrap}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.tools a{border-color:#d1e0e4;min-width:0;padding:15px 16px;justify-content:start;gap:13px;border-radius:9px}
+.tools a>span{min-width:0;display:grid;gap:4px;color:#15384c}
+.tools svg{height:45px;width:45px;padding:10px;background:#e9f5f2;color:#006d60;border-radius:9px;flex:none}
+.tools b{font-weight:600;font-size:17px}
+.tools em{margin-left:auto;font:20px system-ui;color:#0b7368}
+.group-title{margin:24px 0 11px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+article{border:1px solid #d8e3e6;border-radius:9px;background:white;min-width:0;overflow:hidden;align-self:start}
+article h3{padding:8px 14px;background:#e9f0f3;border-bottom:1px solid #dae5e8;color:#375469}
+.row{padding:9px 13px;gap:7px;min-width:0}
+.row+.row{border-top:1px solid #e7eff1}
+.row>div:first-child{display:flex;align-items:baseline;gap:9px;min-width:0}
+code{font:600 14px Consolas,monospace;letter-spacing:.01em;color:#216b64}
+strong{font-size:14px;font-weight:500}
+.row a{font-size:13px;min-height:32px;padding:6px 10px}
+.row .links{flex-shrink:0;gap:6px}
+.row .links a:last-child{border-color:#d1dfe3;color:#365e73}
+.col{display:grid;align-content:start;gap:13px}
+.note{margin-top:14px;padding:13px 16px 14px;border-radius:8px;background:#e3f1ec;color:#25594e;line-height:1.7;font-size:13px}
+.note b{display:block;font-size:14px;margin-bottom:3px}
+.end{margin-top:18px;flex-wrap:wrap;border-top:1px solid #cedde1;padding-top:14px;gap:5px}
+.end a{background:transparent;border:0;padding:1px 5px;min-height:30px;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:1100px){.tools svg{display:none}.tools a{padding:13px}.tools a>span{gap:3px}.row a{padding:6px}.row{padding:9px}.intro{flex-wrap:wrap}.links{gap:6px}}
+@media(max-width:976px){.row{display:grid;gap:7px;padding:12px 15px}.row a{padding:7px 13px}.row .links{flex-shrink:1}.intro{display:block}.intro .links{margin-top:11px}.tools em{display:none}.group-title{align-items:baseline;flex-wrap:wrap;gap:5px}}
+@media(max-width:690px){.tools,.grid{grid-template-columns:minmax(0,1fr);gap:10px}.tools a{padding:12px}.tools svg{display:block;width:40px;height:40px;padding:8px}.tools em{display:block}.line{flex-wrap:wrap;gap:5px;padding:11px 0}.line span{font-size:12px}.tools a>span{gap:2px}.intro{padding-bottom:14px}main{padding-top:19px}h1{font-size:21px}.mark{font-size:17px}.links{gap:6px}.end .links{gap:4px}.row a{flex:auto;padding:8px 10px}.row>div:first-child{flex-wrap:wrap}.group-title{margin:19px 0 10px}}
+@media print{body{background:#fff}.tools,.links,.end{display:none}.grid{display:block}article{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="line"><div class="mark"><svg viewBox="0 0 32 32" fill="#006e63" aria-hidden="true"><path d="M16 1 30 8 16 15 2 8Z M2 11 15 17.5V23L2 16.5Z M17 17.5 30 11V16.5L17 23Z M2 19.5 15 26V31L2 24.5Z M17 26 30 19.5V24.5L17 31Z"/></svg>矿山制图助手</div><span>本机离线　·　@VERSION@</span></div></header>
+<main>
+ <section class="intro" aria-label="开始">
+  <div><h1>选择图纸，准备修改说明</h1><p>点图选对象，勾选允许修改的字段。拿到建议后，回到同一对象点「核对回复」。</p></div>
+  <div class="links"><a class="primary" href="llms.txt">给 AI 的入口</a><a href="reference/mine-drawing-standards/SKILL.md">技能说明</a><a href="index.json">JSON 目录</a></div>
+ </section>
+ <nav class="tools" aria-label="常用工具">
+  <a href="给AI的制图说明.html#UG-04"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M5 12H2V3h15v4M10 21H4v-5M8 8l13 5-5 2 4 5-2 2-5-5-2 4Z"/></svg><span><b>点图给 AI</b><small>发单项说明，检查返回的样式</small></span><em aria-hidden="true">↗</em></a>
+  <a href="制图标准速查.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 5C8 2 5 3 2 4v15c3-1 6-2 10 1 4-3 7-2 10-1V4c-3-1-6-2-10 1v15M5 8h4M5 12h4M15 8h4M15 12h4"/></svg><span><b>制图标准速查</b><small>查条款、配图框、试改图例</small></span><em aria-hidden="true">↗</em></a>
+  <a href="reference/register/offline.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 4H3v18h18V4h-5M8 2h8v5H8ZM6 12l2 2 3-4M13 12h5M6 17l2 2 3-4M13 17h5"/></svg><span><b>现状图清单</b><small>盘点图件、标注和签字记录</small></span><em aria-hidden="true">↗</em></a>
+ </nav>
+ <div class="group-title"><h2>按图种打开</h2><small>每种图纸都有单独的文字说明，可只发给 AI 当前需要的那一份。</small></div>
+ <div class="grid">@GROUPS@</div>
+ <div class="note"><b>准备试用</b>先核对图例原有的同步状态。将样式粘到工作台「出图核对 → 试用样式」，逐页查看主图和图例，对比彩色与黑白效果。</div>
+ <div class="end"><span>工作台 @RELEASE@　·　虚构样页　·　访问外部来源时需要联网</span><div class="links"><a href="reference/ai/README.md">资料用法</a><a href="reference/share/CLI.md">命令行</a><a href="reference/register/basis.json">清单依据</a><a href="sha256.json">文件校验</a></div></div>
+</main>
+</body>
+</html>
