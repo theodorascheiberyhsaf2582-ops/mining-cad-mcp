@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@DIGEST@'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>给 AI 的制图说明 · 矿山工作台</title>
+<style>@STYLE@</style>
+</head>
+<body>
+<svg viewBox="0 0 1 1" class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="copy-i" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+ <symbol id="download-i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4"/></symbol>
+ <symbol id="eye-i" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+ <symbol id="target-i" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/><circle cx="12" cy="12" r="4.5"/></symbol>
+ <symbol id="expand-i" viewBox="0 0 24 24"><path d="M3 10V3h7M14 3h7v7M3 14v7h7M14 21h7v-7"/></symbol>
+ <symbol id="doc-i" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h5"/></symbol>
+ <symbol id="help-i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.9 2.9 0 1 1 4.9 2.1c-1.3 1-2.1 1.6-2.1 2.9m0 2.9v.1"/></symbol>
+</svg>
+<header>
+ <div class="brand">
+  <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 2 33 10v16l-15 8L3 26V10Z" fill="#007b70"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="m3 10 15 8 15-8M18 18v16M4 18l14 7 14-7M10 14l15-8"/></g></svg>
+  <strong>矿山工作台</strong>
+ </div>
+ <h1>给 AI 的制图说明</h1>
+ <div class="tool-head">
+  <span class="offline"><i></i>本机离线</span>
+  <button id="help" class="text-button" aria-label="使用说明"><svg class="ico"><use href="#help-i"/></svg><span>使用说明</span></button>
+ </div>
+</header>
+<div class="layout">
+ <aside class="nav" aria-label="选择图种">
+  <div id="navList"></div>
+  <div class="version"><b>制图资料</b> <span id="version"></span></div>
+ </aside>
+ <main>
+  <div class="mobile-title"><label for="jump">选择图种</label><select id="jump"></select></div>
+  <div class="main-head">
+   <div class="title"><span id="code"></span><h2 id="title"></h2></div>
+   <div id="stats"></div>
+  </div>
+  <div class="work">
+   <section id="canvasPanel" aria-label="图纸预览">
+    <div class="toolbar" id="tools">
+     <div class="segmented" role="group" aria-label="显示方式">
+      <button id="color" aria-pressed="true">彩色</button><button id="gray" aria-pressed="false">黑白</button>
+     </div>
+     <div class="zoom">
+      <button class="square" id="less" aria-label="缩小">−</button>
+      <button id="ratio" title="恢复全图" aria-label="恢复全图">100%</button>
+      <button class="square" id="more" aria-label="放大">+</button>
+      <button class="locate" id="locate" disabled aria-label="定位所选对象" title="定位所选对象"><svg class="ico"><use href="#target-i"/></svg><span>定位</span></button>
+      <button class="square" id="fit" aria-label="全图" title="全图"><svg class="ico"><use href="#expand-i"/></svg></button>
+     </div>
+    </div>
+    <div id="stage">
+     <svg id="sheet" xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 420 297" stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"></svg>
+    </div>
+    <div class="foot" id="foot"><span class="dot"></span><span id="hover"></span><span class="demo">虚构样图</span></div>
+    <article id="reader" tabindex="0" hidden></article>
+   </section>
+   <section class="side" aria-label="准备说明">
+    <div class="editor">
+     <div class="row"><h3>说明范围</h3><span id="resetNote"></span></div>
+     <div id="modes" class="segmented" role="group" aria-label="说明范围">
+      <button data-mode="card">整张说明</button><button data-mode="rules">只查依据</button><button data-mode="object">改一个对象</button>
+     </div>
+     <p id="scope"></p>
+     <div id="objectPanel" hidden>
+      <label for="target">当前对象</label>
+      <select id="target"></select>
+      <div id="targetKey"></div>
+      <div class="row"><h4>可改字段</h4><button id="clear" class="link">清空勾选</button></div>
+      <div id="chips" role="group" aria-label="选择允许调整的字段"></div>
+      <p class="hint" id="restriction"></p>
+      <div id="relation"></div>
+     </div>
+     <div id="cardHint" class="tip"></div>
+     <div class="question">
+      <div class="row"><label for="note">你的要求 <small>选填</small></label><span id="length"></span></div>
+      <textarea id="note" maxlength="480" rows="3" spellcheck="false" autocomplete="off" placeholder="例如，只改图例的颜色，主图保持原样。"></textarea>
+     </div>
+    </div>
+    <div class="actions">
+     <div id="status" role="status" aria-live="polite"></div>
+     <button class="primary" id="copy"><svg class="ico"><use href="#copy-i"/></svg><span>复制说明</span></button>
+     <div class="tools"><button id="preview"><svg class="ico"><use href="#eye-i"/></svg>预览文字</button><button id="save"><svg class="ico"><use href="#download-i"/></svg>保存文件</button></div>
+    </div>
+   </section>
+  </div>
+ </main>
+</div>
+<dialog id="textDialog" aria-label="说明原文">
+ <div class="dialog-header"><h3>说明原文</h3><button data-close aria-label="关闭预览">×</button></div>
+ <div class="dialog-content"><p id="notice"></p><textarea id="output" readonly spellcheck="false" aria-label="将复制的完整文字"></textarea></div>
+ <div class="dialog-bottom"><button id="saveAgain">保存文件</button><button class="primary" id="copyAgain">复制说明</button></div>
+</dialog>
+<dialog id="guide" aria-label="使用说明">
+ <div class="dialog-header"><h3>选好资料，再交给 AI</h3><button data-close aria-label="关闭说明">×</button></div>
+ <div class="dialog-content prose">
+  <p>从左侧或顶部选择图种。图中的内容来自虚构样页，用来找对象。切换彩色和黑白只影响预览。</p>
+  <p>要查条款，点「只查依据」。只改一项，在图上点选或用对象列表，再勾选字段。重叠位置可连续点选。滚轮缩放，放大后拖动平移。</p>
+  <p>每个图种和对象会在本次打开期间保留各自的要求。关闭或重新载入页面就会清空。分享前用「预览文字」检查内容。</p>
+  <p>本页不读取工程或剪贴板，也不会替你发送。复制文字或保存 Markdown 文件后，可交给你选定的助手。请勿在要求中输入不便分享的资料。</p>
+  <p>收到样式后，回工作台的「CAD 出图 → 出图核对 → 试用样式」对照主图、图例和逐页影响。需要核对实际值时，优先使用工作台的单项提问。</p>
+ </div>
+</dialog>
+<noscript>需要允许此本地文件运行内置脚本，也可直接打开技能目录内的图种说明。</noscript>
+<script type="application/json" id="data">@DATA@</script>
+<script>@SCRIPT@</script>
+</body>
+</html>

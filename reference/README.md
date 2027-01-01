@@ -6,6 +6,47 @@
 
 用独立的 [A3 试笔工具](proof/README.md)核对彩色、黑白和 CAD 档位，或只选择两支笔复制给 AI。[试笔目录](proof/index.json)按图种链接回本仓库的实际规则和字段，附有[风向笔样](proof/example-brief.json)。该工具使用完整源码树运行，单独分发的制图参考包不含窗口程序。
 
+## 把说明交给其他 AI
+
+只用文字的入口在 [mine-drawing-standards](mine-drawing-standards/SKILL.md)。目录内有 10 份按图种编写的 Markdown，另有[现状图盘点](mine-drawing-standards/references/register.md)和[笔样及逐页影响](mine-drawing-standards/references/review.md)。普通对话可直接附一份文件。支持读取技能目录的助手可使用完整文件夹。此目录不含可执行程序、工程文件或登录信息。没有启用外部连接的要求。
+
+| 要改什么 | 可单独发送的图种说明 |
+| --- | --- |
+| 露天采场 | [平面](mine-drawing-standards/references/OP-01.md) · [剖面](mine-drawing-standards/references/OP-02.md) |
+| 井巷 | [总平面](mine-drawing-standards/references/UG-01.md) · [局部平面](mine-drawing-standards/references/UG-02.md) · [法向断面](mine-drawing-standards/references/UG-03.md) |
+| 通风图 | [局部风网](mine-drawing-standards/references/UG-04.md) |
+| 道路 | [路线平面](mine-drawing-standards/references/RD-01.md) · [横断面](mine-drawing-standards/references/RD-02.md) · [纵断面](mine-drawing-standards/references/RD-03.md) |
+| 封存图件 | [报告图](mine-drawing-standards/references/REPORT.md) |
+
+每张说明标明适用范围、核对深度、字段举例、图例可能影响的图层及样式 JSON。十个样页的 44 条规则实际引用 18 项来源。总索引的第 19 项为[煤炭矿井制图标准](https://www.chinabuilding.com.cn/article-1068.html)，仅提示另行选标。标准原表未核实的内容请查正式版本。
+
+要复核这一纯文字目录，使用可信的完整源码树。在仓库根目录用兼容的 Python（已测 3.14）运行以下命令。导出时给一个尚不存在的 ZIP 文件名。维护者可用 `--cards` 和一个新目录名重新生成 12 份说明后对照。
+
+```powershell
+python -I -S -B -X utf8 .\reference\build_skill.py
+python -I -S -B -X utf8 .\reference\test_build_skill.py
+python -I -S -B -X utf8 .\reference\build_skill.py --zip .\mine-drawing-standards.zip
+```
+
+## 点图准备说明
+
+[选择器](share/)生成独立的「给 AI 的制图说明」网页。页面只加载工作台的 10 张虚构图，以纸面毫米绘制简化矢量预览。替换示例图签的长摘要及提及未附文件的提示。图片不能作为工程资料使用。
+
+1. 打开生成的 HTML，选择图种。可用 `#UG-04` 这样的片段先定位通风图。
+2. 选「整张说明」或「只查依据」。要限定对象，直接点图或选「改一个对象」。重叠位置重复点选，点「定位」放大所选区域。图例和主图层有各自的入口。
+3. 选定对象后勾选允许变化的字段，填写要求。没勾选时列出可选字段，仍以输入的要求为准。图种和对象分别保留本次打开期间的输入。切换画面颜色只影响预览。
+4. 「预览文字」查看要交给 AI 的内容。「复制说明」写入剪贴板，受限时可以手动复制。「保存文件」下载 Markdown。生成的说明默认不含图面坐标。自填内容会出现在输出里，分享前请复查。网页不会读取工程、上传文件或把要求发给任何服务。
+5. 输入真实图页时仍以正式工作台的「供 AI 复核」为准。收到样式后，先在「试用样式」对照主图、图例和跨页影响。若联动同一图例会涉及多个图层，按实际字段检查。保存和应用是独立操作。
+
+生成时需完整源树、虚构样例、工作台 Python 的 ReportLab 和中文字体。以下以配好环境的 Python 为例。Node.js 静态测试读取生成的文件。额外的界面验证需要可用的 Playwright 与 Chrome，`CHROME` 指向 Chrome 可执行文件，使用隔离的离线会话和模拟剪贴板。可视测试只用于本地构建的可信文件，截图放在页面旁的新目录。
+
+```powershell
+python -I -B -X utf8 .\reference\test_share_models.py
+python -I -B -X utf8 .\reference\share\build.py .\drawing-guide.html
+node .\reference\share\test.cjs .\drawing-guide.html
+node .\reference\share\check.cjs .\drawing-guide.html
+```
+
 ## 怎么用
 
 打开 `制图标准速查.html`，左侧选择图种。小屏幕在顶部选择。

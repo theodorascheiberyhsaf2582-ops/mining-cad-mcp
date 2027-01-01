@@ -1,0 +1,4 @@
+interface:
+  display_name: "矿山制图标准"
+  short_description: "查矿山工作台图纸依据，起草图层、图框或图例样式并核对影响"
+  default_prompt: "请用 $mine-drawing-standards 查这张图的适用依据，给出可在矿山工作台试用的样式。"
